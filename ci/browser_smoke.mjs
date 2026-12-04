@@ -254,14 +254,27 @@ async function runSmoke() {
   assert.equal((await snapshot()).impactMaterial, 2);
   await page.waitForFunction(() => window.rattlehelmSmokeAudio.samples.some(({ running, length }) =>
     running && Math.abs(length - 0.66) < 0.025));
-  await moveUntil(['s'], 'heroY', 539);
+  assert.equal((await snapshot()).offhand, '');
+  await moveUntil(['w'], 'heroY', 492, 'lte');
+  await withKeys(['d'], () => waitFor('offhandPickup', 'eq', 'shield', 8_000));
+  await page.keyboard.press('e');
+  await waitFor('offhand', 'eq', 'shield');
+  await page.screenshot({ path: join(output, 'offhand-shield.png') });
+  await withKeys(['s'], () => waitFor('offhandPickup', 'eq', 'sword', 8_000));
+  await page.keyboard.press('e');
+  await waitFor('offhand', 'eq', 'sword');
+  await waitFor('offhandPickup', 'eq', 'shield');
+  await page.screenshot({ path: join(output, 'offhand-sword.png') });
+
+  await moveUntil(['w'], 'heroY', 545, 'lte');
   await moveUntil(['d'], 'heroX', 1073);
   await waitFor('exitReady', 'eq', true);
   await page.keyboard.press('e');
   await waitFor('room', 'eq', 'watch_gate');
+  assert.equal((await snapshot()).offhand, 'sword');
   if (quick) {
     assert.deepEqual(critical, []);
-    console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, keyboard combat and room transition`);
+    console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, keyboard combat, off-hand swaps and room transition`);
     return;
   }
   await page.evaluate(() => {
@@ -346,6 +359,12 @@ async function runSmoke() {
 try {
   await runSmoke();
 } catch (error) {
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const state = await snapshot().catch(() => null);
+    const context = `${error.stack}\nState: ${JSON.stringify(state)}`;
+    const annotation = context.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error(`::error title=Chromium smoke failed::${annotation}`);
+  }
   await page.screenshot({ path: join(output, 'failure.png'), timeout: 4_000 }).catch(() => {});
   throw error;
 } finally {

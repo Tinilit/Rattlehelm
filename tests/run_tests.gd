@@ -40,6 +40,7 @@ func _run() -> void:
 	await _depth_dodge_counter(-1)
 	await _pause_and_heal()
 	await _death_settles_before_summary()
+	await _offhand_pickups()
 	_drop_room()
 	_input_source.queue_free()
 	print("Rattlehelm: %d checks, %d failures" % [_checks, _failures])
@@ -52,6 +53,7 @@ func _catalog() -> void:
 	_check(catalog.weapons.has(&"sword") and catalog.rooms.has(&"watch_gate"),
 		"Catalog path", "sword and watch_gate", catalog.rooms.keys())
 	var pack := ContentCatalog.FORTRESS.duplicate() as ContentPackDef
+	pack.weapons = pack.weapons.duplicate()
 	pack.weapons.append(SWORD)
 	var accepted := catalog.build([pack])
 	_check(not accepted and "duplicate ID 'sword'" in " ".join(catalog.errors),
@@ -436,6 +438,72 @@ func _death_settles_before_summary() -> void:
 	var finished := not final_samples.is_empty()
 	finished = finished and final_samples[0].x >= FighterRig.DEATH_DURATION and final_samples[0].y == 0.0
 	_check(finished, "Defeat waits for the landed final death pose", [FighterRig.DEATH_DURATION, 0.0], final_samples)
+
+
+func _offhand_pickups() -> void:
+	_drop_room()
+	var catalog := ContentCatalog.new()
+	if not catalog.build([ContentCatalog.FORTRESS]):
+		_check(false, "Off-hand pickup fixture catalog", [], catalog.errors)
+		return
+	var director := RunDirector.new()
+	director.preferences = PlayPreferences.new()
+	root.add_child(director)
+	director.start(catalog, _input_source, false)
+	var yard := director.room
+	var hero := yard.hero
+	var shield := yard.get_node(^"Actors/ShieldPickup") as OffhandPickup
+	var sword := yard.get_node(^"Actors/SwordPickup") as OffhandPickup
+	_tap(KEY_E)
+	await _physics_frames(2)
+	_check(hero.offhand_equipment.is_empty() and yard.nearby_offhand_pickup() == null,
+		"Off-hand pickup requires nearby interaction", &"", hero.offhand_equipment)
+
+	hero.position = shield.position + Vector2(-24, 0)
+	_tap(KEY_E)
+	await _until(func() -> bool: return hero.offhand_equipment == &"shield", 6)
+	var shield_state := [hero.offhand_equipment, hero.rig.current_offhand(), shield.visible]
+	_check(shield_state == [&"shield", &"shield", false],
+		"Keyboard pickup equips the shield and clears its stand", [&"shield", &"shield", false], shield_state)
+
+	hero.position = sword.position + Vector2(-24, 0)
+	_tap(KEY_E)
+	await _until(func() -> bool: return hero.offhand_equipment == &"sword", 6)
+	var sword_state := [hero.offhand_equipment, hero.rig.current_offhand(), sword.equipment, hero.weapon]
+	_check(sword_state == [&"sword", &"sword", &"shield", SWORD],
+		"Swapping leaves the old item on the stand and keeps the main weapon",
+		[&"sword", &"sword", &"shield", SWORD], sword_state)
+
+	hero.position = yard.exit.position
+	var yard_id := yard.get_instance_id()
+	_tap(KEY_E)
+	await _until(func() -> bool: return director.room.get_instance_id() != yard_id, 8)
+	var gate_state := [director.state.route_index, director.room.hero.offhand_equipment,
+		director.room.hero.rig.current_offhand()]
+	_check(gate_state == [1, &"sword", &"sword"],
+		"Off-hand equipment carries through the gate", [1, &"sword", &"sword"], gate_state)
+
+	director.start(catalog, _input_source, true)
+	var training := director.room
+	var training_shield := training.get_node(^"Actors/ShieldPickup") as OffhandPickup
+	var reset_state := [training.hero.offhand_equipment, training_shield.equipment]
+	_check(reset_state == [&"", &"shield"], "A new run resets the off hand and the stands",
+		[&"", &"shield"], reset_state)
+	training.hero.position = training_shield.position + Vector2(-24, 0)
+	var button := InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_Y
+	button.pressed = true
+	Input.parse_input_event(button)
+	Input.flush_buffered_events()
+	var release := button.duplicate() as InputEventJoypadButton
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+	await _until(func() -> bool: return training.hero.offhand_equipment == &"shield", 6)
+	_check(training.hero.offhand_equipment == &"shield", "Gamepad pickup works in Training",
+		&"shield", training.hero.offhand_equipment)
+	director.dispose()
+	director.free()
 
 
 func _load_room(scene: PackedScene, encounter: EncounterDef = null) -> void:

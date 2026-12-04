@@ -1,6 +1,6 @@
 # Rattlehelm
 
-Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to a fight with the Gatekeeper. Hit the straw dummy and the hanging shield, then cross the yard and press **E** at the gate. When the club winds up, step up or down out of its marked lane. Charge to the other side, line up the shadows and strike during recovery.
+Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to a fight with the Gatekeeper. Hit the straw dummy and the hanging shield, try the off-hand equipment, then cross the yard and press **E** at the gate. When the club winds up, step up or down out of its marked lane. Charge to the other side, line up the shadows and strike during recovery.
 
 ## Run the game
 
@@ -18,13 +18,13 @@ godot --path .
 | Sword, combo, kick and airborne slash | J | X |
 | Jump | Space | A |
 | Charge | K or left Shift | B |
-| Pass through the gate | E | Y |
+| Pick up equipment or pass through the gate | E | Y |
 | Drink one 30 HP flask | U | LB |
 | Pause | Esc | Menu |
 | Confirm and back | Enter or Space, Esc | A, B |
 | Simulation diagnostics | F4 | — |
 
-Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Training returns to the title through its open gate. The playtest route continues into the encounter and ends when you go through the cleared gate.
+Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Stand near the shield or spare sword and press **E** to hold it in your off hand. The equipped item carries over into the Watch Gate encounter. Training returns to the title through its open gate. The playtest route ends when you go through the cleared gate.
 
 ## Reproduce a combat report
 

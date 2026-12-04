@@ -9,6 +9,7 @@ const RUN := {
 	&"duration": 0.52, &"duty": 0.43, &"stride": 31.0, &"spacing": 1.5,
 	&"lean": 9.0, &"bob": 2.2, &"left_arm": 24.0, &"right_arm": 17.0,
 	&"sword_low": 15.0, &"lift": 8.0, &"flight": 2.4, &"recovery": 0.57,
+	&"rear_hip_advance": 2.0,
 }
 const CHARGE := {
 	&"duration": 0.50, &"duty": 0.43, &"stride": 33.0, &"spacing": 1.5,

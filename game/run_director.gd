@@ -40,7 +40,10 @@ func _load_room() -> void:
 	var definition := _catalog.rooms[state.route[state.route_index]]
 	room = definition.room_scene.instantiate() as RoomController
 	add_child(room)
-	room.begin(definition.encounter, _catalog.weapons[state.weapon_id], state.health, state.flasks, _commands)
+	room.begin(
+		definition.encounter, _catalog.weapons[state.weapon_id], state.health, state.flasks,
+		_commands, state.offhand_equipment
+	)
 	apply_preferences()
 	room.exit_requested.connect(_on_exit)
 	room.hero_defeated.connect(_conclude.bind(false))
@@ -61,6 +64,7 @@ func apply_preferences() -> void:
 func _on_exit() -> void:
 	state.health = room.hero.health
 	state.flasks = room.hero.flasks
+	state.offhand_equipment = room.hero.offhand_equipment
 	if state.route_index + 1 == state.route.size():
 		_conclude(true)
 		return

@@ -24,11 +24,13 @@ func publish(
 	if run.room != null and run.state != null:
 		var room := run.room
 		var hero := room.hero
+		var pickup := room.nearby_offhand_pickup()
 		snapshot.merge({
 			"room": run.state.route[run.state.route_index],
 			"tick": room.clock,
 			"heroX": hero.position.x, "heroY": hero.position.y, "heroFacing": hero.facing,
 			"heroHp": hero.health, "height": hero.height,
+			"offhand": hero.offhand_equipment, "offhandPickup": pickup.equipment if pickup != null else &"",
 			"action": hero.last_action, "phase": hero.action.kind, "actionTick": hero.action.tick,
 			"hits": room.players_hits, "enemyHits": room.enemy_hits, "enemyMisses": room.enemy_misses,
 			"missDepth": room.last_enemy_miss_depth, "missFacing": room.last_enemy_miss_facing,

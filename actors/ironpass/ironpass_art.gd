@@ -24,6 +24,18 @@ const PARTS := {
 
 # Opaque silhouette support points in pivot space for grounding the fallen body.
 const OUTLINES := {
+	&"shield": [
+		Vector2(-8.15, -38.99), Vector2(-13.00, -38.22), Vector2(-18.82, -36.28),
+		Vector2(-27.16, -31.43), Vector2(-31.82, -27.16), Vector2(-36.67, -20.56),
+		Vector2(-40.16, -12.22), Vector2(-41.52, -4.85), Vector2(-41.52, 2.52),
+		Vector2(-39.96, 10.28), Vector2(-36.28, 18.62), Vector2(-30.85, 25.80),
+		Vector2(-25.41, 30.65), Vector2(-17.46, 35.11), Vector2(-12.42, 36.86),
+		Vector2(-5.82, 37.64), Vector2(-1.16, 37.25), Vector2(4.27, 35.70),
+		Vector2(10.09, 32.59), Vector2(16.10, 27.16), Vector2(19.98, 21.73),
+		Vector2(23.67, 13.00), Vector2(25.22, 5.04), Vector2(25.22, -6.40),
+		Vector2(23.47, -14.55), Vector2(20.18, -22.31), Vector2(13.97, -30.65),
+		Vector2(10.09, -33.95), Vector2(4.07, -37.25), Vector2(-0.58, -38.61),
+	],
 	&"torso": [
 		Vector2(-7.44, -59.76), Vector2(-16.56, -59.04), Vector2(-30.72, -54.24),
 		Vector2(-40.56, -47.76), Vector2(-40.80, -47.52), Vector2(-43.20, -41.04),

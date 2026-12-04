@@ -1,8 +1,8 @@
 # Pass Warden animation
 
-The hero, title portrait and Gatekeeper use the [Ironpass rig](../ironpass/IronpassRig.tscn). The torso owns the head, both whole arms and both whole boot sprites. The two boots use separate pivots and the same source art. The weapon arm, held item and its finger overlay move as one group behind the legs and torso. The shield is reserved equipment.
+The hero, title portrait and Gatekeeper use the [Ironpass rig](../ironpass/IronpassRig.tscn). The torso owns the head, both whole arms and both whole boot sprites. The two boots use separate pivots and the same source art. The primary weapon arm, held item and finger overlay move as one group behind the legs and torso. The shield and second sword follow the off-hand arm.
 
-The March profile supplies walking and running. The Cautious profile is reserved for sneaking and the Low Dash profile for a future charge variant. The currently playable charge is a directional burst with the existing evasion window. The ground projections and support calculations use the opaque contours of the boot sprites.
+The March profile supplies walking and running. Its running pose brings the rear hip two actor units forward before solving for foot contact. The Cautious profile is reserved for sneaking and the Low Dash profile for a future charge variant. The currently playable charge is a directional burst with the existing evasion window. The ground projections and support calculations use the opaque contours of the boot sprites.
 
 | Action | Pose and game driver |
 | --- | --- |
@@ -11,7 +11,7 @@ The March profile supplies walking and running. The Cautious profile is reserved
 | `run` | Forward lean, longer steps and short flight intervals. |
 | `charge` | Low braced approach driven by the fixed-tick directional burst. |
 | `jump` | Anticipation, air pose and recovery driven by the jump state and physical height. |
-| `attack` | Whole-arm swing sampled against the attack resource's fixed-tick phases, with pose contexts for the combo, kick, aerial strike and club. |
+| `attack` | Whole-arm swing sampled against the attack resource's fixed-tick phases. Grounded sword swings plant the rear boot throughout the combo. |
 | `hurt` | Recoil and return matching the reaction window. |
 | `die` | Forward fall onto the floor and hold on the final pose. |
 

@@ -4,6 +4,7 @@ const ATLAS := preload("res://actors/ironpass/ironpass_atlas.png")
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAIT := preload("res://actors/ironpass/gait_solver.gd")
 const SCALE := 0.90
+const OFFHAND_SWORD_ANGLE := -26.0
 const ROTATING_PARTS := [
 	&"torso", &"head", &"arm_screen_left", &"arm_screen_right",
 	&"leg_screen_left", &"leg_screen_right",
@@ -11,6 +12,8 @@ const ROTATING_PARTS := [
 
 var _pivots: Dictionary[StringName, Node2D]
 var _sprites: Dictionary[StringName, Sprite2D]
+var _offhand_socket: Marker2D
+var _offhand_sword: Node2D
 
 
 func _ready() -> void:
@@ -27,8 +30,7 @@ func _ready() -> void:
 	_make_part(&"leg_screen_left", torso)
 	_add_art(&"torso", torso)
 	var free_arm := _make_part(&"arm_screen_left", torso)
-	_make_part(&"shield", free_arm)
-	get_part(&"shield").hide()
+	_make_offhand(free_arm)
 	_make_part(&"head", torso)
 
 
@@ -42,6 +44,15 @@ func part_ids() -> Array[StringName]:
 
 func pivot_for(id: StringName) -> Node2D:
 	return _pivots.get(id)
+
+
+func offhand_socket() -> Marker2D:
+	return _offhand_socket
+
+
+func show_offhand(equipment: StringName) -> void:
+	get_part(&"shield").visible = equipment == &"shield"
+	_offhand_sword.visible = equipment == &"sword"
 
 
 func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> void:
@@ -65,6 +76,9 @@ func lowest_visible_point() -> float:
 	for id: StringName in ART.OUTLINES:
 		if _sprites[id].visible:
 			bottom = maxf(bottom, _bottom(id, ART.OUTLINES[id]))
+	if _offhand_sword.visible:
+		bottom = maxf(bottom, _bottom_of(_offhand_sword, ART.OUTLINES[&"weapon"]))
+		bottom = maxf(bottom, _bottom_of(_offhand_sword, ART.OUTLINES[&"grip_fingers"]))
 	return bottom
 
 
@@ -114,11 +128,38 @@ func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
 
 
 func _bottom(id: StringName, outline: Array) -> float:
-	var from_pivot := global_transform.affine_inverse() * _pivots[id].global_transform
+	return _bottom_of(_pivots[id], outline)
+
+
+func _bottom_of(pivot: Node2D, outline: Array) -> float:
+	var from_pivot := global_transform.affine_inverse() * pivot.global_transform
 	var bottom := -INF
 	for point: Vector2 in outline:
 		bottom = maxf(bottom, (from_pivot * point).y)
 	return bottom
+
+
+func _make_offhand(free_arm: Node2D) -> void:
+	_offhand_socket = Marker2D.new()
+	_offhand_socket.name = &"OffHandSocket"
+	_offhand_socket.position = ART.PARTS[&"shield"][3]
+	free_arm.add_child(_offhand_socket)
+
+	var shield := _make_part(&"shield", _offhand_socket)
+	shield.position = Vector2.ZERO
+	_offhand_sword = Node2D.new()
+	_offhand_sword.name = &"Sword"
+	# Mirror the wrap and sword together to fit the opposite palm.
+	_offhand_sword.scale.x = -1.0
+	_offhand_sword.rotation_degrees = OFFHAND_SWORD_ANGLE
+	_offhand_socket.add_child(_offhand_sword)
+	var sword := _art_sprite(&"weapon")
+	sword.name = &"Weapon"
+	_offhand_sword.add_child(sword)
+	var fingers := _art_sprite(&"grip_fingers")
+	fingers.name = &"GripFingers"
+	_offhand_sword.add_child(fingers)
+	show_offhand(&"")
 
 
 func _make_part(id: StringName, parent: Node2D) -> Node2D:
@@ -137,6 +178,12 @@ func _make_pivot(id: StringName, parent: Node2D) -> Node2D:
 
 
 func _add_art(id: StringName, parent: Node2D) -> void:
+	var sprite := _art_sprite(id)
+	parent.add_child(sprite)
+	_sprites[id] = sprite
+
+
+func _art_sprite(id: StringName) -> Sprite2D:
 	var calibration: Array = ART.PARTS[id]
 	var art := AtlasTexture.new()
 	art.atlas = ATLAS
@@ -148,5 +195,4 @@ func _add_art(id: StringName, parent: Node2D) -> void:
 	sprite.centered = false
 	sprite.position = -(calibration[2] as Vector2)
 	sprite.scale = (calibration[1] as Vector2) / art.region.size
-	parent.add_child(sprite)
-	_sprites[id] = sprite
+	return sprite

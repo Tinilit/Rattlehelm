@@ -33,6 +33,7 @@ var max_health := 100
 var health := 100
 var flasks := 0
 var weapon: WeaponDef
+var offhand_equipment: StringName
 var speed := CombatSpace.SPEED.x
 var action := ActionState.new()
 var facing := 1
@@ -60,8 +61,16 @@ func _ready() -> void:
 	if rig != null:
 		if weapon != null:
 			rig.equip(weapon)
+		if not offhand_equipment.is_empty():
+			rig.equip_offhand(offhand_equipment)
 		sample_pose(0.0)
 		present(0.0)
+
+
+func equip_offhand(equipment: StringName) -> void:
+	offhand_equipment = equipment
+	if rig != null:
+		rig.equip_offhand(equipment)
 
 
 func is_dead() -> bool:

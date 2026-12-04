@@ -30,6 +30,7 @@ var _native_blade: Marker2D
 var _held: Node2D
 var _tip: Marker2D
 var _blade_root: Marker2D
+var _offhand: StringName
 var _clip: StringName
 var _context: StringName
 var _revision := -1
@@ -55,6 +56,7 @@ func _ready() -> void:
 	_flask.position = Vector2(20.5, 28.0)
 	_flask.hide()
 	_body.pivot_for(&"arm_screen_left").add_child(_flask)
+	_body.show_offhand(_offhand)
 
 
 func equip(weapon: WeaponDef) -> void:
@@ -103,12 +105,31 @@ func equip_wearable(slot: StringName, wearable: PackedScene) -> bool:
 		if item == null:
 			candidate.free()
 			return false
-	for previous: Node in mount.get_children():
-		mount.remove_child(previous)
-		previous.queue_free()
+	if slot == &"OffHandGear":
+		equip_offhand(&"")
+	else:
+		_clear_mount(mount)
 	if item != null:
 		mount.add_child(item)
 	return true
+
+
+func equip_offhand(equipment: StringName) -> void:
+	if equipment not in [&"", &"shield", &"sword"]:
+		return
+	_offhand = equipment
+	if not is_node_ready():
+		return
+	_clear_mount(_slots[&"OffHandGear"])
+	_body.show_offhand(_offhand if _context != &"flask" else &"")
+
+
+func current_offhand() -> StringName:
+	return _offhand
+
+
+func offhand_socket() -> Marker2D:
+	return _body.offhand_socket()
 
 
 func sample(
@@ -124,6 +145,10 @@ func sample(
 	position = CombatSpace.project(Vector2.ZERO, height)
 
 	var next_pose := _sample_pose(delta, attack, move_speed, vertical_speed)
+	var held_offhand := _offhand if context != &"flask" else &""
+	_body.show_offhand(held_offhand)
+	if held_offhand == &"sword":
+		next_pose[&"arm_screen_left"] = float(next_pose.get(&"arm_screen_left", 0.0)) + 12.0
 	var blend_time := 0.08 if clip == &"idle" or clip in LOCOMOTION else 0.05
 	var active := attack != null and clip == &"attack" and _elapsed >= attack.startup * CombatSpace.STEP
 	if not _entry_pose.is_empty() and _elapsed < blend_time and not active:
@@ -319,7 +344,6 @@ func _add_wearable_anchors() -> void:
 		&"NearArmGear": [&"arm_screen_right", Vector2(20.0, 23.0)],
 		&"FarArmGear": [&"arm_screen_left", Vector2(6.0, 22.0)],
 		&"HandGear": [&"arm_screen_right", Vector2(32.76, 32.09)],
-		&"OffHandGear": [&"arm_screen_left", Vector2(16.665, 33.66)],
 		&"NearLegGear": [&"leg_screen_left", Vector2.ZERO],
 		&"FarLegGear": [&"leg_screen_right", Vector2.ZERO],
 		&"NearShinGear": [&"leg_screen_left", Vector2(0.0, 22.0)],
@@ -329,10 +353,21 @@ func _add_wearable_anchors() -> void:
 	}
 	for id: StringName in mounts:
 		var definition: Array = mounts[id]
-		var anchor := _make_anchor(_body.pivot_for(definition[0]), id, definition[1])
-		anchor.owner = self
-		anchor.unique_name_in_owner = true
-		_slots[id] = anchor
+		_register_wearable_anchor(_body.pivot_for(definition[0]), id, definition[1])
+	_register_wearable_anchor(_body.offhand_socket(), &"OffHandGear", Vector2.ZERO)
+
+
+func _register_wearable_anchor(parent: Node2D, id: StringName, offset: Vector2) -> void:
+	var anchor := _make_anchor(parent, id, offset)
+	anchor.owner = self
+	anchor.unique_name_in_owner = true
+	_slots[id] = anchor
+
+
+func _clear_mount(mount: Marker2D) -> void:
+	for previous: Node in mount.get_children():
+		mount.remove_child(previous)
+		previous.queue_free()
 
 
 func _make_anchor(parent: Node2D, id: StringName, offset := Vector2.ZERO) -> Marker2D:

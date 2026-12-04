@@ -36,6 +36,7 @@ var last_attack_start_tick := -1
 var last_impact_tick := -1
 var last_enemy_miss_tick := -1
 var _brains: Dictionary[int, GatekeeperBrain] = {}
+var _offhand_pickups: Array[OffhandPickup] = []
 var _next_spawn_id := 1
 var _living_enemies := 0
 var _ending := false
@@ -51,12 +52,13 @@ func _ready() -> void:
 
 func begin(
 	encounter: EncounterDef, loadout: WeaponDef, health: int, flasks: int,
-	commands: PlayerCommandSource
+	commands: PlayerCommandSource, offhand_equipment: StringName = &""
 ) -> void:
 	_commands = commands
 	hero = spawn_actor(player_scene, loadout, entry.position, 0, 100)
 	hero.health = health
 	hero.flasks = flasks
+	hero.equip_offhand(offhand_equipment)
 	hero.action_started.connect(_on_hero_action)
 	for child: Node in actor_layer.get_children():
 		var target := child as PracticeTarget
@@ -65,6 +67,8 @@ func begin(
 			_next_spawn_id += 1
 			target.team = 1
 			actor_list.append(target)
+		elif child is OffhandPickup:
+			_offhand_pickups.append(child)
 	if encounter != null:
 		for index: int in encounter.roster.size():
 			var definition := encounter.roster[index]
@@ -129,6 +133,23 @@ func can_exit() -> bool:
 	)
 
 
+func nearby_offhand_pickup() -> OffhandPickup:
+	if hero == null or hero.is_dead() or hero.height > 0.0:
+		return null
+	var nearest: OffhandPickup
+	var distance_limit := OffhandPickup.INTERACT_RANGE ** 2
+	for pickup: OffhandPickup in _offhand_pickups:
+		if not pickup.visible or pickup.equipment == hero.offhand_equipment:
+			continue
+		var distance := pickup.global_position.distance_squared_to(hero.global_position)
+		if distance < distance_limit and ContactResolver.clear_line(
+			get_world_2d().direct_space_state, hero.global_position, pickup.global_position
+		):
+			nearest = pickup
+			distance_limit = distance
+	return nearest
+
+
 func flush_commands() -> void:
 	_commands.clear()
 	if hero != null:
@@ -188,10 +209,23 @@ func _physics_process(delta: float) -> void:
 		room_cleared.emit()
 
 	marks.gate_open = cleared and _gate.is_open()
+	var exit_selected := hero.interact_requested and can_exit()
+	if hero.interact_requested and not exit_selected:
+		_take_offhand_pickup()
 	frame_ready.emit()
-	if hero.interact_requested and can_exit():
+	if exit_selected:
 		_ending = true
 		exit_requested.emit()
+
+
+func _take_offhand_pickup() -> void:
+	var pickup := nearby_offhand_pickup()
+	if pickup == null:
+		return
+	var previous := hero.offhand_equipment
+	hero.equip_offhand(pickup.equipment)
+	pickup.equipment = previous
+	sound.play(preload("res://content/audio/draw.wav"), hero.position)
 
 
 func _present_contacts(contacts: Array[CombatContact]) -> void:

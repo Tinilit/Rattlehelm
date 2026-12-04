@@ -24,6 +24,7 @@ var _portrait: FighterRig
 var _health_fill: ColorRect
 var _health_text: Label
 var _loadout: Label
+var _offhand: Label
 var _weapon_icon: TextureRect
 var _flask_count: Label
 var _status: Label
@@ -88,6 +89,7 @@ func battle(definition: RoomDef, practice: bool) -> void:
 	_health_fill = _line(_layout, Rect2(108, 61, 262, 8), Color("#be605c"))
 	_weapon_icon = _texture(_layout, null, Rect2(107, 80, 42, 24))
 	_loadout = _label(_layout, "", Rect2(153, 78, 178, 26), 15, CREAM)
+	_offhand = _label(_layout, "", Rect2(153, 100, 216, 20), 13, MIST)
 	_texture(_layout, FLASK, Rect2(333, 79, 19, 24))
 	_flask_count = _label(_layout, "", Rect2(355, 78, 26, 25), 15, CREAM)
 
@@ -113,6 +115,7 @@ func update_battle(room: RoomController) -> void:
 	_health_text.text = "%d / %d" % [hero.health, hero.max_health]
 	_weapon_icon.texture = hero.weapon.icon
 	_loadout.text = tr(hero.weapon.label_key)
+	_offhand.text = tr(&"OFFHAND_STATUS") % tr(OffhandPickup.label_key(hero.offhand_equipment))
 	_flask_count.text = str(hero.flasks)
 	var enemy := room.living_enemy()
 	if _room_definition.encounter == null:
@@ -137,8 +140,12 @@ func update_battle(room: RoomController) -> void:
 		"%s %s" % [source.action_label(&"flask"), tr(&"FLASK_NAME")],
 	])
 	_controls.text = "   /   ".join(controls)
+	var pickup := room.nearby_offhand_pickup()
 	if room.can_exit():
 		_hint.text = tr(&"EXIT_TRAINING" if _practice else &"EXIT_HINT") % source.action_label(&"interact")
+	elif pickup != null:
+		var prompt := &"OFFHAND_PICKUP" if hero.offhand_equipment.is_empty() else &"OFFHAND_SWAP"
+		_hint.text = tr(prompt) % [source.action_label(&"interact"), tr(OffhandPickup.label_key(pickup.equipment))]
 	else:
 		_hint.text = tr(&"YARD_HINT" if _room_definition.encounter == null else &"GATE_HINT")
 	_diagnostics.visible = preferences.diagnostics

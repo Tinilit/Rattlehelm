@@ -27,8 +27,9 @@ func pose_at(profile: Dictionary, phase: float, running: bool) -> Dictionary:
 	var gap := maxf(0.0, 0.5 - duty)
 	var transition := minf(0.035, gap * 0.25) if gap > 0.0 else 0.035
 	var half_spacing := 0.5 * float(profile.get(&"spacing", 0.0))
+	var rear_hip_advance := float(profile.get(&"rear_hip_advance", 0.0))
 	var forward_lean := float(profile.get(&"lean", 10.0 if running else 0.8))
-	var left_base := _base_delta(LEFT_HIP, -half_spacing, forward_lean if running else 0.0)
+	var left_base := _base_delta(LEFT_HIP, -half_spacing + rear_hip_advance, forward_lean if running else 0.0)
 	var right_base := _base_delta(RIGHT_HIP, half_spacing, forward_lean if running else 0.0)
 	var left_hip := LEFT_HIP + left_base
 	var right_hip := RIGHT_HIP + right_base
