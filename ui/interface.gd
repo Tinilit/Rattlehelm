@@ -3,6 +3,7 @@ extends Control
 
 signal chosen(choice: StringName)
 signal fitting_changed(selection: PackedInt32Array)
+signal fitting_weapon_changed(weapon: WeaponDef)
 
 const DISPLAY_FONT := preload("res://ui/fonts/DisplaySerif.ttf")
 const UI_FONT := preload("res://ui/fonts/InterfaceSans.ttf")
@@ -20,8 +21,8 @@ const SHIELD := Color("#1b2835")
 
 const FITTING_ROWS := [&"FIT_ARMOR", &"FIT_BOOTS", &"FIT_HEAD", &"FIT_HAIR", &"FIT_BEARD", &"FIT_MUSTACHE", &"FIT_HELMET"]
 const FITTING_OPTIONS := [
-	[&"FIT_DEFAULT_ARMOR", &"FIT_ARMOR_ONE", &"FIT_ARMOR_TWO"],
-	[&"FIT_LEATHER", &"FIT_IRON"],
+	[&"FIT_DEFAULT_ARMOR", &"FIT_ARMOR_ONE", &"FIT_ARMOR_TWO", &"FIT_LOINCLOTH"],
+	[&"FIT_LEATHER", &"FIT_IRON", &"FIT_BARE_FEET"],
 	[&"FIT_FACE_ONE", &"FIT_FACE_TWO", &"FIT_FACE_THREE"],
 	[&"FIT_NONE", &"FIT_HAIR_ONE", &"FIT_HAIR_TWO", &"FIT_HAIR_THREE"],
 	[&"FIT_NONE", &"FIT_BEARD_ONE", &"FIT_BEARD_TWO", &"FIT_BEARD_THREE"],
@@ -37,6 +38,8 @@ var _portrait: FighterRig
 var _fitting_preview: FighterRig
 var _fitting_rows: Array[Button] = []
 var _fitting_selection: PackedInt32Array
+var _fitting_weapons: Array[WeaponDef] = []
+var _fitting_weapon_index := 0
 var _fitting_coverage: Label
 var _health_fill: ColorRect
 var _health_text: Label
@@ -156,6 +159,7 @@ func update_battle(room: RoomController) -> void:
 		"%s %s" % [source.action_label(&"charge"), tr(&"CHARGE")],
 		"%s %s" % [source.action_label(&"jump"), tr(&"JUMP")],
 		"%s %s" % [source.action_label(&"flask"), tr(&"FLASK_NAME")],
+		"%s %s" % [source.action_label(&"throw_knife"), tr(&"KNIFE_NAME")],
 	])
 	_controls.text = "   /   ".join(controls)
 	var pickup := room.nearby_offhand_pickup()
@@ -187,14 +191,19 @@ func pause_menu() -> void:
 	resume.grab_focus()
 
 
-func fitting_room(hero: Combatant) -> void:
+func fitting_room(hero: Combatant, weapons: Array[WeaponDef]) -> void:
 	_overlay(Rect2(178, 65, 924, 590))
 	_label(_menu, tr(&"FIT_TITLE"), Rect2(213, 82, 437, 62), 47, CREAM, true)
 	_label(_menu, tr(&"FIT_CONTROLS"), Rect2(216, 146, 433, 29), 16, MIST)
 	_fitting_selection = hero.appearance.duplicate()
-	for row: int in FITTING_ROWS.size():
-		var y := 189.0 + row * 53.0
-		_label(_menu, tr(FITTING_ROWS[row]), Rect2(217, y, 143, 44), 19, CREAM)
+	_fitting_weapons = weapons
+	_fitting_weapon_index = maxi(0, weapons.find(hero.weapon))
+	var rows := FITTING_ROWS.duplicate()
+	if weapons.size() > 1:
+		rows.append(&"FIT_WEAPON")
+	for row: int in rows.size():
+		var y := 189.0 + row * 47.0
+		_label(_menu, tr(rows[row]), Rect2(217, y, 143, 44), 19, CREAM)
 		var previous := _make_button(_menu, "‹", Rect2(362, y, 45, 44))
 		previous.focus_mode = Control.FOCUS_NONE
 		previous.pressed.connect(_step_fitting.bind(row, -1))
@@ -229,12 +238,18 @@ func cycle_fitting_choice(direction: int) -> void:
 
 
 func _step_fitting(row: int, direction: int) -> void:
-	var count: int = PARTS.CHOICES[row].size()
-	_fitting_selection[row] = posmod(_fitting_selection[row] + direction, count)
+	if row == FITTING_ROWS.size():
+		_fitting_weapon_index = posmod(_fitting_weapon_index + direction, _fitting_weapons.size())
+		var weapon := _fitting_weapons[_fitting_weapon_index]
+		_fitting_preview.equip(weapon)
+		fitting_weapon_changed.emit(weapon)
+	else:
+		var count: int = PARTS.CHOICES[row].size()
+		_fitting_selection[row] = posmod(_fitting_selection[row] + direction, count)
+		_apply_fitting_preview()
+		fitting_changed.emit(_fitting_selection)
 	_fitting_rows[row].text = _fitting_label(row)
 	_fitting_rows[row].grab_focus()
-	_apply_fitting_preview()
-	fitting_changed.emit(_fitting_selection)
 
 
 func _apply_fitting_preview() -> void:
@@ -250,6 +265,8 @@ func _apply_fitting_preview() -> void:
 
 
 func _fitting_label(row: int) -> String:
+	if row == FITTING_ROWS.size():
+		return tr(_fitting_weapons[_fitting_weapon_index].label_key)
 	return tr(FITTING_OPTIONS[row][_fitting_selection[row]])
 
 

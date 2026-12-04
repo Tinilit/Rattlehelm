@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://content/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Texture2D" path="res://content/weapons/starter/branch.png" id="2"]
+[ext_resource type="PackedScene" path="res://content/weapons/starter/branch_held.tscn" id="3"]
+[ext_resource type="Script" path="res://actors/combat/attack_def.gd" id="4"]
+[ext_resource type="AudioStream" path="res://content/audio/club_swing.wav" id="5"]
+[ext_resource type="Resource" path="res://content/weapons/sword/kick.tres" id="6"]
+[ext_resource type="Resource" path="res://content/weapons/sword/air_slash.tres" id="7"]
+
+[sub_resource type="Resource" id="Finish"]
+script = ExtResource("4")
+id = &"branch_finish"
+clip = &"branch_finish"
+swing_audio = ExtResource("5")
+uses_blade_span = true
+startup = 8
+active = 5
+recovery = 15
+damage = 12
+reach = 57.0
+knockback = 168.0
+stun_ticks = 18
+swing_tick = 6
+
+[sub_resource type="Resource" id="Opener"]
+script = ExtResource("4")
+id = &"branch_swing"
+clip = &"branch_swing"
+swing_audio = ExtResource("5")
+uses_blade_span = true
+startup = 7
+active = 5
+recovery = 13
+damage = 8
+reach = 57.0
+knockback = 107.0
+stun_ticks = 15
+combo_input_tick = 10
+chain_tick = 16
+swing_tick = 5
+follow_up = SubResource("Finish")
+
+[resource]
+script = ExtResource("1")
+id = &"branch"
+label_key = &"WEAPON_BRANCH"
+icon = ExtResource("2")
+held_scene = ExtResource("3")
+opener = SubResource("Opener")
+kick = ExtResource("6")
+aerial = ExtResource("7")

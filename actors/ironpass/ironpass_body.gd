@@ -229,12 +229,21 @@ func _make_offhand(free_arm: Node2D) -> void:
 
 
 func _make_extended_sleeve(free_arm: Node2D) -> void:
+	_extended_sleeve = Polygon2D.new()
+	_extended_sleeve.name = &"ExtendedSleeve"
+	_extended_sleeve.hide()
+	free_arm.add_child(_extended_sleeve)
+	refresh_offhand_art()
+
+
+func refresh_offhand_art() -> void:
 	var art := _sprites[&"arm_screen_left"]
 	var atlas := art.texture as AtlasTexture
 	var size := atlas.region.size * art.scale
 	var rows := [art.position.y, OFFHAND_SLEEVE_TOP, OFFHAND_CUFF, art.position.y + size.y]
 	var uvs := PackedVector2Array()
 	var panels: Array[PackedInt32Array] = []
+	_sleeve_vertices.clear()
 	for index in rows.size():
 		var y: float = rows[index]
 		var atlas_y := atlas.region.position.y + (y - art.position.y) / art.scale.y
@@ -245,14 +254,11 @@ func _make_extended_sleeve(free_arm: Node2D) -> void:
 		if index > 0:
 			var first := (index - 1) * 2
 			panels.append(PackedInt32Array([first, first + 1, first + 3, first + 2]))
-	_extended_sleeve = Polygon2D.new()
-	_extended_sleeve.name = &"ExtendedSleeve"
 	_extended_sleeve.texture = atlas.atlas
-	_extended_sleeve.polygon = _sleeve_vertices
+	_extended_sleeve.self_modulate = art.self_modulate
+	_update_sleeve_vertices()
 	_extended_sleeve.uv = uvs
 	_extended_sleeve.polygons = panels
-	_extended_sleeve.hide()
-	free_arm.add_child(_extended_sleeve)
 
 
 func _set_sleeve_extension(extension: float) -> void:
@@ -264,9 +270,11 @@ func _set_sleeve_extension(extension: float) -> void:
 	var extended := not is_zero_approx(extension)
 	_sprites[&"arm_screen_left"].visible = not extended
 	_extended_sleeve.visible = extended
-	if not extended:
-		return
+	if extended:
+		_update_sleeve_vertices()
 
+
+func _update_sleeve_vertices() -> void:
 	# Stretch the sleeve between shoulder and cuff, keeping the glove rigid.
 	var vertices := _sleeve_vertices.duplicate()
 	for index in vertices.size():

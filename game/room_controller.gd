@@ -9,6 +9,7 @@ signal frame_ready
 
 const DEFEAT_HOLD_TICKS := 8
 const OUTFITTER_RANGE := 53.0
+const KNIFE_THROW := preload("res://actors/combat/knife_throw.gd")
 
 @export var training_yard := false
 @export var player_scene: PackedScene
@@ -20,7 +21,7 @@ const OUTFITTER_RANGE := 53.0
 @onready var _gate: Portcullis = $Portcullis
 @onready var entry: Marker2D = $Anchors/Entry
 @onready var exit: Marker2D = $Anchors/Exit
-@onready var enemy_spawns: Node2D = $Anchors/EnemySpawns
+@onready var enemy_spawns := get_node_or_null(^"Anchors/EnemySpawns") as Node2D
 @onready var _reinforcement_spawns := get_node_or_null(^"Anchors/ReinforcementSpawns") as Node2D
 @onready var _outfitter := get_node_or_null(^"Actors/Outfitter") as Node2D
 
@@ -41,18 +42,23 @@ var last_attack_start_tick := -1
 var last_impact_tick := -1
 var last_enemy_miss_tick := -1
 var _brains: Dictionary[int, GatekeeperBrain] = {}
+var _falling_enemies: Array[Combatant] = []
 var _offhand_pickups: Array[OffhandPickup] = []
 var _next_spawn_id := 1
-var _living_required_enemies := 0
+var _required_enemies_remaining := 0
 var _reinforcement: EnemyDef
 var _reinforcement_interval_ticks := 0
+var _first_reinforcement_pending := false
 var _ending := false
 var _defeat_ticks := 0
 var _commands: PlayerCommandSource
+@onready var _knives := KNIFE_THROW.new()
 
 
 func _ready() -> void:
 	fx.camera = $Camera
+	_knives.name = &"ThrownKnives"
+	add_child(_knives)
 	marks.exit_point = exit.position
 	set_physics_process(false)
 
@@ -79,13 +85,15 @@ func begin(
 	if encounter != null:
 		_reinforcement = encounter.reinforcement
 		_reinforcement_interval_ticks = encounter.reinforcement_interval_ticks
+		_first_reinforcement_pending = encounter.first_reinforcement_required
+		_required_enemies_remaining = int(_first_reinforcement_pending)
 		for index: int in encounter.roster.size():
 			var definition := encounter.roster[index]
 			var point := enemy_spawns.get_child(index) as Marker2D
 			var actor := _spawn_enemy(definition, point.position, -1)
 			actor.defeated.connect(_on_required_enemy_defeated)
-			_living_required_enemies += 1
-	cleared = _living_required_enemies == 0
+			_required_enemies_remaining += 1
+	cleared = _required_enemies_remaining == 0
 	if cleared:
 		_gate.open_immediately()
 	marks.fighters = actor_list
@@ -109,6 +117,8 @@ func spawn_actor(
 	actor.reset_physics_interpolation()
 	actor.sound_requested.connect(sound.play)
 	actor.air_landed.connect(_on_landing)
+	if team != 0 and not actor.is_practice_target():
+		actor.defeated.connect(_on_enemy_falling)
 	actor_list.append(actor)
 	return actor
 
@@ -157,7 +167,10 @@ func _spawn_reinforcement_if_due() -> void:
 			farthest = distance
 	if spawn != null:
 		var facing := -1 if hero.position.x < spawn.position.x else 1
-		_spawn_enemy(_reinforcement, spawn.position, facing)
+		var actor := _spawn_enemy(_reinforcement, spawn.position, facing)
+		if _first_reinforcement_pending:
+			actor.defeated.connect(_on_required_enemy_defeated)
+			_first_reinforcement_pending = false
 		if _reinforcement.id == &"goblin":
 			goblins_spawned += 1
 
@@ -234,7 +247,14 @@ func _physics_process(delta: float) -> void:
 	for actor: Combatant in actor_list:
 		actor.sample_pose(delta)
 
-	var contacts := ContactResolver.gather(actor_list, get_world_2d().direct_space_state)
+	var space := get_world_2d().direct_space_state
+	var contacts := ContactResolver.gather(actor_list, space)
+	contacts.append_array(_knives.advance(actor_list, space))
+	if (
+		hero.rig != null and hero.action.kind == ActionState.Kind.KNIFE
+		and hero.action.tick == KNIFE_THROW.TIMING.RELEASE_TICK
+	):
+		_knives.launch(hero, hero.rig.knife_release_point(), space)
 	_note_whiffs()
 	for contact: CombatContact in contacts:
 		contact.target.take_contact(contact)
@@ -251,15 +271,17 @@ func _physics_process(delta: float) -> void:
 		fx.observe_weapon(actor)
 		actor.action.tick += 1
 	_present_contacts(contacts)
+	_despawn_fallen_enemies()
 
 	if hero.is_dead():
-		var pose_finished := hero.rig == null or hero.rig.playback_position() >= FighterRig.DEATH_DURATION
-		if hero.height <= 0.0 and pose_finished:
+		if _death_pose_finished(hero):
+			if _defeat_ticks == 0:
+				_hide_in_smoke(hero)
 			_defeat_ticks += 1
 		if _defeat_ticks >= DEFEAT_HOLD_TICKS:
 			_ending = true
 			hero_defeated.emit()
-	elif not cleared and _living_required_enemies == 0:
+	elif not cleared and _required_enemies_remaining == 0:
 		cleared = true
 		_gate.lift()
 		sound.play(preload("res://content/audio/gate.wav"))
@@ -323,11 +345,37 @@ func _on_landing(floor_point: Vector2) -> void:
 	fx.dust(floor_point)
 
 
+func _on_enemy_falling(actor: Combatant) -> void:
+	_falling_enemies.append(actor)
+
+
+func _despawn_fallen_enemies() -> void:
+	for index in range(_falling_enemies.size() - 1, -1, -1):
+		var actor := _falling_enemies[index]
+		if not _death_pose_finished(actor):
+			continue
+		_hide_in_smoke(actor)
+		_falling_enemies.remove_at(index)
+		actor_list.erase(actor)
+		_brains.erase(actor.spawn_id)
+		actor.queue_free()
+
+
+func _death_pose_finished(actor: Combatant) -> bool:
+	return actor.height <= 0.0 and (actor.rig == null or actor.rig.playback_position() >= FighterRig.DEATH_DURATION)
+
+
+func _hide_in_smoke(actor: Combatant) -> void:
+	var center := fx.to_local(actor.global_position) + Vector2(24.0 * actor.facing, -17.0)
+	fx.corpse_smoke(center, hero.reduce_flashes)
+	actor.hide()
+
+
 func _on_required_enemy_defeated(_actor: Combatant) -> void:
-	_living_required_enemies -= 1
+	_required_enemies_remaining -= 1
 
 
 func _on_hero_action(_clip: StringName) -> void:
-	if hero.action.kind == ActionState.Kind.ATTACK:
+	if hero.action.kind in [ActionState.Kind.ATTACK, ActionState.Kind.KNIFE]:
 		last_attack_facing = hero.facing
 		last_attack_start_tick = clock

@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://content/weapons/starter/slat.png" id="1"]
+
+[node name="FenceSlat" type="Node2D"]
+
+[node name="Grip" type="Marker2D" parent="."]
+
+[node name="BladeRoot" type="Marker2D" parent="."]
+position = Vector2(6.962, -14.514)
+
+[node name="Tip" type="Marker2D" parent="."]
+position = Vector2(31.27, -63.956)
+
+[node name="Artwork" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(-12.862, -65.136)
+scale = Vector2(0.118, 0.118)
+texture = ExtResource("1")
+centered = false

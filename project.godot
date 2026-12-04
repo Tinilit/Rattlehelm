@@ -76,6 +76,10 @@ flask={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":85), Object(InputEventJoypadButton,"device":-1,"button_index":9)]
 }
+throw_knife={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":76), Object(InputEventJoypadButton,"device":-1,"button_index":10)]
+}
 pause_game={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":4194305), Object(InputEventJoypadButton,"device":-1,"button_index":6)]

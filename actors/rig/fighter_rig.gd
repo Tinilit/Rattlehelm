@@ -8,6 +8,7 @@ const ACTIONS := preload("res://actors/ironpass/action_poses.gd")
 const WARDROBE := preload("res://actors/ironpass/ironpass_wardrobe.gd")
 const WARDROBE_PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 const FLASK := preload("res://ui/flask.svg")
+const KNIFE_TIMING := preload("res://actors/combat/knife_throw_timing.gd")
 const LOCOMOTION := [&"walk", &"run", &"charge"]
 const SWORD_TIP := Vector2(39.12, -78.0)
 const BLADE_ROOT := Vector2(9.84, -17.28)
@@ -31,6 +32,7 @@ var _appearance := PackedInt32Array(WARDROBE_PARTS.DEFAULT)
 var _slots: Dictionary[StringName, Marker2D]
 var _socket: Marker2D
 var _flask: Sprite2D
+var _knife: Sprite2D
 var _native_tip: Marker2D
 var _native_blade: Marker2D
 var _held: Node2D
@@ -74,6 +76,14 @@ func _ready() -> void:
 	_flask.position = Vector2(20.5, 28.0)
 	_flask.hide()
 	_body.pivot_for(&"arm_screen_left").add_child(_flask)
+	_knife = Sprite2D.new()
+	_knife.name = &"Knife"
+	_knife.texture = KNIFE_TIMING.TEXTURE
+	_knife.centered = false
+	_knife.offset = -KNIFE_TIMING.GRIP
+	_knife.scale = Vector2.ONE / BODY.SCALE
+	_knife.hide()
+	_body.offhand_socket().add_child(_knife)
 	_body.show_offhand(_offhand)
 
 
@@ -143,7 +153,7 @@ func equip_offhand(equipment: StringName) -> void:
 	if not is_node_ready():
 		return
 	_clear_mount(_slots[&"OffHandGear"])
-	_body.show_offhand(_offhand if _context != &"flask" else &"")
+	_body.show_offhand(_offhand if _context != &"flask" and _clip != &"knife" else &"")
 
 
 func current_offhand() -> StringName:
@@ -164,10 +174,15 @@ func offhand_socket() -> Marker2D:
 	return _body.offhand_socket()
 
 
+func knife_release_point() -> Vector2:
+	return _knife.global_position
+
+
 func sample(
 	clip: StringName, revision: int, facing: int, height: float, delta: float,
 	attack: AttackDef = null, action_tick: int = -1, move_speed: float = 0.0,
-	vertical_speed: float = 0.0, context: StringName = &"", offhand_strike: bool = false
+	vertical_speed: float = 0.0, context: StringName = &"", offhand_strike: bool = false,
+	hurt_progress: float = -1.0, hurt_direction: float = -1.0
 ) -> void:
 	_update_clock(clip, revision, context, delta, action_tick)
 	if facing != _facing:
@@ -176,17 +191,19 @@ func sample(
 		_facing_node.reset_physics_interpolation()
 	position = CombatSpace.project(Vector2.ZERO, height)
 
-	var held_offhand := _offhand if context != &"flask" else &""
+	var throwing_knife := clip == &"knife"
+	var held_offhand := _offhand if context != &"flask" and not throwing_knife else &""
 	_bashing_with_shield = (
 		offhand_strike and clip == &"attack" and held_offhand == &"shield"
 		and attack != null and attack.id == &"offhand_bash"
 	)
 	_striking_offhand = (
 		offhand_strike and clip == &"attack" and held_offhand == &"sword"
-		and _tip == _native_tip
 		and (attack == null or attack.uses_blade_span)
 	)
-	var next_pose := _sample_pose(delta, attack, move_speed, vertical_speed)
+	var next_pose := _sample_pose(
+		delta, attack, move_speed, vertical_speed, hurt_progress, hurt_direction, height <= 0.0 and vertical_speed <= 0.0
+	)
 	_body.show_offhand(held_offhand)
 	if held_offhand == &"sword" and not _striking_offhand:
 		next_pose[&"arm_screen_left"] = float(next_pose.get(&"arm_screen_left", 0.0)) + OFFHAND_GUARD_ANGLE
@@ -194,15 +211,16 @@ func sample(
 	var active := attack != null and clip == &"attack" and _elapsed >= attack.startup * CombatSpace.STEP
 	if not _entry_pose.is_empty() and _elapsed < blend_time and not active:
 		_blend_entry(next_pose, smoothstep(0.0, blend_time, _elapsed))
-	if clip == &"jump" or height > 0.0:
-		# Gameplay altitude already moves the rig as a whole.
+	if clip in [&"jump", &"hurt"] or height > 0.0:
+		# Jump and hurt poses use the fighter's gameplay height.
 		next_pose[&"height"] = 0.0
 	_pose = next_pose
-	var ground_strike := (
-		clip == &"attack" and height <= 0.0 and vertical_speed <= 0.0
-		and (attack == null or _bashing_with_shield or (attack.uses_blade_span and attack.id != &"air_slash"))
+	var sword_or_shield := clip == &"attack" and (
+		attack == null or _bashing_with_shield or (attack.uses_blade_span and attack.id != &"air_slash")
 	)
+	var ground_strike := height <= 0.0 and vertical_speed <= 0.0 and (sword_or_shield or throwing_knife)
 	_body.apply_pose(_pose, clip == &"die", ground_strike)
+	_present_knife(throwing_knife)
 	_flask.visible = context == &"flask" and _elapsed >= 4 * CombatSpace.STEP and _elapsed < 24 * CombatSpace.STEP
 	if clip == &"die" and is_instance_valid(_held) and is_instance_valid(_tip):
 		_body.keep_above_floor(_tip.global_position)
@@ -269,7 +287,10 @@ func _update_clock(clip: StringName, revision: int, context: StringName, delta: 
 		_elapsed = action_tick * CombatSpace.STEP
 
 
-func _sample_pose(delta: float, attack: AttackDef, speed: float, vertical_speed: float) -> Dictionary:
+func _sample_pose(
+	delta: float, attack: AttackDef, speed: float, vertical_speed: float,
+	hurt_progress: float, hurt_direction: float, grounded: bool
+) -> Dictionary:
 	match _clip:
 		&"walk", &"run", &"charge":
 			return _gait_pose(delta, speed)
@@ -286,14 +307,30 @@ func _sample_pose(delta: float, attack: AttackDef, speed: float, vertical_speed:
 				pose[&"leg_screen_left"] += 7.0
 				pose[&"leg_screen_right"] -= 9.0
 			return pose
+		&"knife":
+			var pose := _actions.pose_at(&"knife", _elapsed / (KNIFE_TIMING.DURATION * CombatSpace.STEP))
+			# The clip winds through a full turn. Blend out from its equivalent resting angle.
+			pose[&"arm_screen_left"] = wrapf(pose[&"arm_screen_left"], -180.0, 180.0)
+			return pose
 		&"jump":
 			return _actions.pose_at(&"jump", _jump_phase(vertical_speed))
 		&"hurt":
-			return _actions.pose_at(&"hurt", _elapsed / 0.32)
+			var progress := _elapsed / 0.32 if hurt_progress < 0.0 else hurt_progress
+			return _actions.hurt_pose(progress, hurt_direction, grounded)
 		&"die":
 			return _actions.pose_at(&"die", _elapsed / DEATH_DURATION)
 		_:
 			return _idle_pose()
+
+
+func _present_knife(throwing: bool) -> void:
+	var release_time := KNIFE_TIMING.RELEASE_TICK * CombatSpace.STEP
+	_knife.visible = throwing and _elapsed < release_time
+	_slots[&"OffHandGear"].visible = not throwing
+	if throwing:
+		var arm := _body.pivot_for(&"arm_screen_left")
+		var torso := _body.pivot_for(&"torso")
+		_knife.rotation_degrees = float(_pose[&"knife_angle"]) - torso.rotation_degrees - arm.rotation_degrees
 
 
 func _gait_pose(delta: float, speed: float) -> Dictionary:

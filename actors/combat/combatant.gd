@@ -20,6 +20,8 @@ const JUMP_SPEED := 515.0
 const FLASK_HEAL := 30
 const WARDROBE_PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 const SHIELD_BASH := preload("res://content/weapons/shield/offhand_bash.tres")
+const KNIFE_THROW := preload("res://actors/combat/knife_throw_timing.gd")
+const SWORD := preload("res://content/weapons/sword/sword.tres")
 
 @export var hurt_width := 10.0
 @export var hurt_depth := 4.0
@@ -54,6 +56,7 @@ var _charge_direction := Vector2.ZERO
 var _pending: ActionCommand
 var _pending_until := 0
 var _stagger_ticks := 0
+var _hurt_push_direction := 0.0
 var _air_attack_spent := false
 var _next_strike_offhand := false
 var _allows_actor_collision := true
@@ -82,11 +85,20 @@ func equip_offhand(equipment: StringName, starts_offhand := false) -> void:
 
 
 func alternates_attack_hands() -> bool:
-	return weapon != null and weapon.id == &"sword" and offhand_equipment in [&"sword", &"shield"]
+	return weapon != null and weapon.player_equippable and offhand_equipment in [&"sword", &"shield"]
 
 
 func next_strike_uses_offhand() -> bool:
 	return _next_strike_offhand
+
+
+func equip_weapon(definition: WeaponDef) -> void:
+	if weapon == definition:
+		return
+	weapon = definition
+	_next_strike_offhand = false
+	if rig != null:
+		rig.equip(definition)
 
 
 func equip_appearance(selection: PackedInt32Array) -> void:
@@ -151,6 +163,9 @@ func _end_expired_action() -> void:
 		ActionState.Kind.FLASK:
 			if action.tick >= FLASK_TICKS:
 				action.start(ActionState.Kind.FREE)
+		ActionState.Kind.KNIFE:
+			if action.tick >= KNIFE_THROW.DURATION:
+				action.start(ActionState.Kind.FREE)
 
 
 func _use_commands(commands: Array[ActionCommand], room: RoomController, clock: int) -> void:
@@ -209,6 +224,9 @@ func _apply_command(command: ActionCommand, room: RoomController) -> bool:
 			if flasks == 0 or health == max_health:
 				return false
 			_begin(ActionState.Kind.FLASK, &"flask")
+		ActionCommand.Kind.KNIFE:
+			_aim(command.direction)
+			_begin(ActionState.Kind.KNIFE, &"knife")
 	return true
 
 
@@ -246,7 +264,12 @@ func _begin_attack(definition: AttackDef, index: int = 0) -> void:
 	var use_offhand := alternates and _next_strike_offhand
 	if alternates:
 		_next_strike_offhand = not _next_strike_offhand
-	var strike := SHIELD_BASH if use_offhand and offhand_equipment == &"shield" else definition
+	var strike := definition
+	if use_offhand:
+		if offhand_equipment == &"shield":
+			strike = SHIELD_BASH
+		elif weapon.id != SWORD.id:
+			strike = SWORD.aerial if definition == weapon.aerial else SWORD.opener
 	action.start(ActionState.Kind.ATTACK, strike, index, use_offhand, definition)
 	last_action = strike.id
 	action_started.emit(&"attack")
@@ -277,6 +300,9 @@ func _update_action_cues() -> void:
 				health = mini(max_health, health + FLASK_HEAL)
 				sound_requested.emit(preload("res://content/audio/flask.wav"), position)
 				recovered_health.emit(position)
+		ActionState.Kind.KNIFE:
+			if action.tick == KNIFE_THROW.RELEASE_TICK:
+				sound_requested.emit(KNIFE_THROW.ATTACK.swing_audio, position)
 
 
 func _move_on_floor(direction: Vector2) -> void:
@@ -337,6 +363,8 @@ func take_contact(contact: CombatContact) -> void:
 		return
 	if team == 0:
 		invulnerable_ticks = 39
+	_floor_velocity = Vector2.ZERO
+	_hurt_push_direction = signf(contact.push.x)
 	_stagger_ticks = contact.attack.stun_ticks
 	_begin(ActionState.Kind.STAGGER, &"hurt")
 
@@ -347,9 +375,11 @@ func sample_pose(delta: float) -> void:
 	# Compare movement along either floor axis in the same units.
 	var move_speed := (_floor_velocity / CombatSpace.SPEED).length() * CombatSpace.SPEED.x
 	var clip := _current_clip(move_speed)
+	var hurt_progress := float(action.tick) / maxi(1, _stagger_ticks - 1) if clip == &"hurt" else -1.0
 	rig.sample(
 		clip, action.revision, facing, height, delta, action.attack, action.tick,
-		move_speed, vertical_speed, _sample_context(clip), action.offhand_strike
+		move_speed, vertical_speed, _sample_context(clip), action.offhand_strike,
+		hurt_progress, _hurt_push_direction * facing
 	)
 	_sampled_revision = action.revision
 
@@ -383,6 +413,8 @@ func _current_clip(move_speed: float) -> StringName:
 			return &"die"
 		ActionState.Kind.FLASK:
 			return &"idle"
+		ActionState.Kind.KNIFE:
+			return &"knife"
 	if height > 0.0 or vertical_speed > 0.0:
 		return &"jump"
 	if move_speed * move_speed <= 220.0:

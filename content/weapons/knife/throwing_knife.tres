@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="AttackDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://actors/combat/attack_def.gd" id="1"]
+[ext_resource type="AudioStream" path="res://content/audio/sword_swing.wav" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"throwing_knife"
+hitstop = 2
+damage = 8
+half_depth = 10.0
+knockback = 84.0
+stun_ticks = 12
+contact_on_weapon = false
+swing_audio = ExtResource("2")

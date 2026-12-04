@@ -148,15 +148,21 @@ func _validate_room(room: RoomDef) -> void:
 		_error(room, "room_scene", "entry and exit anchors are required")
 	elif room.encounter != null:
 		var spawns := node.get_node_or_null(^"Anchors/EnemySpawns")
-		if room.encounter.id.is_empty() or room.encounter.roster.is_empty():
-			_error(room.encounter, "id / roster", "an encounter needs an ID and at least one enemy")
-		if spawns == null or spawns.get_child_count() < room.encounter.roster.size():
+		if room.encounter.id.is_empty():
+			_error(room.encounter, "id", "an encounter needs an ID")
+		if room.encounter.roster.is_empty() and not room.encounter.first_reinforcement_required:
+			_error(room.encounter, "roster", "an encounter needs at least one required enemy")
+		if not room.encounter.roster.is_empty() and (
+			spawns == null or spawns.get_child_count() < room.encounter.roster.size()
+		):
 			_error(room, "encounter", "not enough enemy spawn markers")
 		for enemy: EnemyDef in room.encounter.roster:
 			if enemy == null or enemies.get(enemy.id) != enemy:
 				_error(room.encounter, "roster", "enemy reference is outside the enabled packs")
 		if room.encounter.reinforcement != null:
 			_validate_reinforcement(room.encounter, node.get_node_or_null(^"Anchors/ReinforcementSpawns"))
+		elif room.encounter.first_reinforcement_required:
+			_error(room.encounter, "reinforcement", "an enemy is required for the first wave")
 	elif not (node as RoomController).training_yard:
 		_error(room, "encounter", "an encounter is required outside the training yard")
 	node.free()

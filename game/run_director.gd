@@ -38,6 +38,19 @@ func equip_appearance(selection: PackedInt32Array) -> void:
 	state.appearance = room.hero.appearance
 
 
+func fitting_weapons() -> Array[WeaponDef]:
+	var choices: Array[WeaponDef] = []
+	for weapon: WeaponDef in _catalog.weapons.values():
+		if weapon.player_equippable:
+			choices.append(weapon)
+	return choices
+
+
+func equip_weapon(weapon: WeaponDef) -> void:
+	room.hero.equip_weapon(weapon)
+	state.weapon_id = weapon.id
+
+
 func _load_room() -> void:
 	if is_instance_valid(room):
 		room.set_physics_process(false)

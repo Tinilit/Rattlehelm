@@ -11,10 +11,13 @@
 [ext_resource type="Resource" path="res://content/rooms/watch_gate/watch_gate.tres" id="9"]
 [ext_resource type="Resource" path="res://content/enemies/goblin/goblin_sword.tres" id="10"]
 [ext_resource type="Resource" path="res://content/enemies/goblin/goblin.tres" id="11"]
+[ext_resource type="Resource" path="res://content/weapons/starter/slat.tres" id="12"]
+[ext_resource type="Resource" path="res://content/weapons/starter/branch.tres" id="13"]
+[ext_resource type="Resource" path="res://content/weapons/starter/broken_sword.tres" id="14"]
 
 [resource]
 script = ExtResource("1")
 id = &"fortress"
-weapons = Array[ExtResource("2")]([ExtResource("5"), ExtResource("6"), ExtResource("10")])
+weapons = Array[ExtResource("2")]([ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("5"), ExtResource("6"), ExtResource("10")])
 enemies = Array[ExtResource("3")]([ExtResource("7"), ExtResource("11")])
 rooms = Array[ExtResource("4")]([ExtResource("8"), ExtResource("9")])

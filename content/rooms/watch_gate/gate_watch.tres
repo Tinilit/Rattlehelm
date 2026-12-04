@@ -1,13 +1,11 @@
 [gd_resource type="Resource" script_class="EncounterDef" format=3]
 
 [ext_resource type="Script" path="res://content/rooms/encounter_def.gd" id="1"]
-[ext_resource type="Script" path="res://content/enemies/enemy_def.gd" id="2"]
-[ext_resource type="Resource" path="res://content/enemies/gatekeeper/gatekeeper.tres" id="3"]
 [ext_resource type="Resource" path="res://content/enemies/goblin/goblin.tres" id="4"]
 
 [resource]
 script = ExtResource("1")
 id = &"gate_watch"
-roster = Array[ExtResource("2")]([ExtResource("3")])
 reinforcement = ExtResource("4")
-reinforcement_interval_ticks = 1200
+reinforcement_interval_ticks = 300
+first_reinforcement_required = true

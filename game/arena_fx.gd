@@ -1,6 +1,17 @@
 class_name ArenaFX
 extends Node2D
 
+const SMOKE_TICKS := 29
+const SMOKE_PUFFS := [
+	Vector3(-1.0, -0.15, 13.0),
+	Vector3(1.05, -0.19, 14.0),
+	Vector3(-0.59, -0.62, 17.0),
+	Vector3(0.63, -0.64, 16.0),
+	Vector3(-0.13, -0.94, 22.0),
+	Vector3(0.28, 0.04, 19.0),
+	Vector3(-0.48, -0.05, 15.0),
+]
+
 class Impact:
 	var location: Vector2
 	var tint: Color
@@ -14,11 +25,17 @@ class Trail:
 	var age := 0
 	var tint: Color
 
+class SmokeBurst:
+	var location: Vector2
+	var muted: bool
+	var age := 0
+
 var camera: Camera2D
 var shake_enabled := true
 var particles_enabled := true
 var _intensity := 0.0
 var _impacts: Array[Impact] = []
+var _smoke: Array[SmokeBurst] = []
 var _trails: Dictionary[int, Trail] = {}
 var _rng := RandomNumberGenerator.new()
 
@@ -52,6 +69,14 @@ func dust(floor_point: Vector2) -> void:
 	_impacts.append(impact)
 
 
+func corpse_smoke(location: Vector2, muted: bool) -> void:
+	var burst := SmokeBurst.new()
+	burst.location = location
+	burst.muted = muted
+	_smoke.append(burst)
+	queue_redraw()
+
+
 func observe_weapon(actor: Combatant) -> void:
 	if actor.rig == null or actor.action.kind != ActionState.Kind.ATTACK:
 		return
@@ -76,6 +101,9 @@ func _physics_process(_delta: float) -> void:
 	for impact: Impact in _impacts:
 		impact.age += 1
 	_impacts = _impacts.filter(func(impact: Impact) -> bool: return impact.age < 20)
+	for burst: SmokeBurst in _smoke:
+		burst.age += 1
+	_smoke = _smoke.filter(func(burst: SmokeBurst) -> bool: return burst.age < SMOKE_TICKS)
 	for id: int in _trails.keys():
 		_trails[id].age += 1
 		if _trails[id].age > 10:
@@ -110,3 +138,30 @@ func _draw() -> void:
 				var point := impact.location + vector * life * 1.85 + Vector2.DOWN * life * life * 11.0
 				draw_line(point, point + vector.normalized() * (5.5-life*4.0),
 					Color(impact.tint, (1.0-life) * 0.90), 2.1, true)
+	for burst: SmokeBurst in _smoke:
+		_draw_smoke(burst)
+
+
+func _draw_smoke(burst: SmokeBurst) -> void:
+	var life := float(burst.age) / SMOKE_TICKS
+	var spread := ease(life, 0.42)
+	var opacity := 1.0 - smoothstep(0.12, 1.0, life)
+	var radius_scale := 0.45 + 0.76 * spread
+	var center := burst.location + Vector2.UP * (17.0 * spread)
+	for puff: Vector3 in SMOKE_PUFFS:
+		var point := center + Vector2(puff.x, puff.y) * (15.0 + 22.0 * spread)
+		var radius := puff.z * radius_scale
+		draw_circle(point, radius, Color("#514b57", 0.86 * opacity), true)
+		draw_circle(point + Vector2(-1.2, -2.1) * radius_scale, radius * 0.87,
+			Color("#a4a1a8", 0.77 * opacity), true)
+		draw_arc(point - Vector2(0, radius * 0.09), radius * 0.62, PI * 0.96, PI * 1.76, 10,
+			Color("#d2c7c4", 0.38 * opacity), 1.4, true)
+	if particles_enabled:
+		for index in range(6):
+			var direction := Vector2.from_angle(PI + index * PI / 5.0)
+			var drift := center + direction * (22.0 + 42.0 * spread)
+			draw_circle(drift, 2.6 + life * 2.8, Color("#bdb2b1", 0.68 * opacity), true)
+	if not burst.muted and burst.age < 5:
+		var flash := 1.0 - burst.age / 5.0
+		draw_circle(burst.location + Vector2.UP * 10, 16.0 + 8.0 * flash,
+			Color("#fff1d5", 0.78 * flash), true)

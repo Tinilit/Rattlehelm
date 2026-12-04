@@ -33,6 +33,7 @@ func _ready() -> void:
 	_run.fitting_requested.connect(_open_fitting)
 	_interface.chosen.connect(_on_choice)
 	_interface.fitting_changed.connect(_change_fitting)
+	_interface.fitting_weapon_changed.connect(_change_fitting_weapon)
 	_commands.active_device_lost.connect(_pause_if_battling)
 	_commands.device_changed.connect(_refresh)
 	_show_title()
@@ -140,12 +141,17 @@ func _pause_if_battling() -> void:
 
 func _open_fitting() -> void:
 	if _pause_for(&"fitting"):
-		_interface.fitting_room(_run.room.hero)
+		_interface.fitting_room(_run.room.hero, _run.fitting_weapons())
 		_refresh()
 
 
 func _change_fitting(selection: PackedInt32Array) -> void:
 	_run.equip_appearance(selection)
+	_refresh()
+
+
+func _change_fitting_weapon(weapon: WeaponDef) -> void:
+	_run.equip_weapon(weapon)
 	_refresh()
 
 

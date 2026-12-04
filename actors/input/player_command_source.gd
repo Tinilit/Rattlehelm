@@ -5,7 +5,7 @@ signal device_changed
 signal active_device_lost
 
 const ACTIONS: Array[StringName] = [
-	&"charge", &"jump", &"attack", &"interact", &"flask"
+	&"charge", &"jump", &"attack", &"throw_knife", &"interact", &"flask"
 ]
 const MOVE_ACTIONS: Array[StringName] = [
 	&"move_left", &"move_right", &"move_back", &"move_front", &"walk_modifier"
@@ -13,7 +13,7 @@ const MOVE_ACTIONS: Array[StringName] = [
 const WALK_MAGNITUDE := 0.30
 const PAD_POSITIONS := {
 	JOY_BUTTON_A: "SOUTH", JOY_BUTTON_B: "EAST", JOY_BUTTON_X: "WEST",
-	JOY_BUTTON_Y: "NORTH", JOY_BUTTON_LEFT_SHOULDER: "LB",
+	JOY_BUTTON_Y: "NORTH", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
 	JOY_BUTTON_START: "MENU",
 }
 
@@ -93,10 +93,10 @@ func action_label(action: StringName) -> String:
 			var pad_name := Input.get_joy_name(_pad).to_lower()
 			var index: int = binding.button_index
 			if "playstation" in pad_name or "dualsense" in pad_name or "dualshock" in pad_name:
-				var playstation := {0: "×", 1: "○", 2: "□", 3: "△", 9: "L1", 6: "OPTIONS"}
+				var playstation := {0: "×", 1: "○", 2: "□", 3: "△", 9: "L1", 10: "R1", 6: "OPTIONS"}
 				return String(playstation.get(index, tr(&"BUTTON_NUMBER") % index))
 			if "xbox" in pad_name or "xinput" in pad_name:
-				var xbox := {0: "A", 1: "B", 2: "X", 3: "Y", 9: "LB", 6: "MENU"}
+				var xbox := {0: "A", 1: "B", 2: "X", 3: "Y", 9: "LB", 10: "RB", 6: "MENU"}
 				return String(xbox.get(index, tr(&"BUTTON_NUMBER") % index))
 			if PAD_POSITIONS.has(index):
 				return tr(StringName(PAD_POSITIONS[index]))

@@ -1,7 +1,7 @@
 class_name ActionCommand
 extends RefCounted
 
-enum Kind { CHARGE, JUMP, ATTACK, INTERACT, FLASK }
+enum Kind { CHARGE, JUMP, ATTACK, KNIFE, INTERACT, FLASK }
 
 var kind: Kind
 var direction: Vector2

@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://content/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Texture2D" path="res://content/weapons/starter/broken_sword.png" id="2"]
+[ext_resource type="PackedScene" path="res://content/weapons/starter/broken_sword_held.tscn" id="3"]
+[ext_resource type="Script" path="res://actors/combat/attack_def.gd" id="4"]
+[ext_resource type="AudioStream" path="res://content/audio/sword_swing.wav" id="5"]
+[ext_resource type="Resource" path="res://content/weapons/sword/kick.tres" id="6"]
+[ext_resource type="Resource" path="res://content/weapons/sword/air_slash.tres" id="7"]
+
+[sub_resource type="Resource" id="Finish"]
+script = ExtResource("4")
+id = &"broken_finish"
+clip = &"broken_finish"
+swing_audio = ExtResource("5")
+uses_blade_span = true
+startup = 6
+active = 4
+recovery = 14
+damage = 12
+reach = 50.0
+knockback = 138.0
+stun_ticks = 17
+swing_tick = 4
+
+[sub_resource type="Resource" id="Opener"]
+script = ExtResource("4")
+id = &"broken_slash"
+clip = &"broken_slash"
+swing_audio = ExtResource("5")
+uses_blade_span = true
+startup = 5
+active = 4
+recovery = 12
+damage = 10
+reach = 50.0
+knockback = 96.0
+stun_ticks = 15
+combo_input_tick = 8
+chain_tick = 13
+swing_tick = 3
+follow_up = SubResource("Finish")
+
+[resource]
+script = ExtResource("1")
+id = &"broken_sword"
+label_key = &"WEAPON_BROKEN_SWORD"
+icon = ExtResource("2")
+held_scene = ExtResource("3")
+opener = SubResource("Opener")
+kick = ExtResource("6")
+aerial = ExtResource("7")

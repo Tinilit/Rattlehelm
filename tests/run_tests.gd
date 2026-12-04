@@ -4,6 +4,7 @@ const WATCH_GATE := preload("res://content/rooms/watch_gate/WatchGate.tscn")
 const GATE_ROSTER := preload("res://content/rooms/watch_gate/gate_watch.tres")
 const YARD := preload("res://content/rooms/training/TrainingYard.tscn")
 const GUARD := preload("res://content/enemies/gatekeeper/Gatekeeper.tscn")
+const KEEPER := preload("res://content/enemies/gatekeeper/gatekeeper.tres")
 const SWORD := preload("res://content/weapons/sword/sword.tres")
 const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
 const SHIELD_BASH := preload("res://content/weapons/shield/offhand_bash.tres")
@@ -33,6 +34,8 @@ func _run() -> void:
 	await _keyboard_walk_and_run()
 	await _idle_and_tap()
 	await _targets_and_combo()
+	await _throwing_knife(1)
+	await _throwing_knife(-1)
 	await _dual_wield_sequence()
 	await _dual_wield_combo(1)
 	await _dual_wield_combo(-1)
@@ -47,6 +50,10 @@ func _run() -> void:
 	await _wall_and_charge()
 	await _jump_and_action_priority()
 	await _same_tick_trade()
+	await _hurt_steps(1, -1)
+	await _hurt_steps(-1, 1)
+	await _hurt_steps(1, 1)
+	await _hurt_respects_wall()
 	await _depth_dodge_counter(1)
 	await _depth_dodge_counter(-1)
 	await _goblin_reinforcements()
@@ -65,6 +72,8 @@ func _catalog() -> void:
 	_check(catalog.build([ContentCatalog.FORTRESS]), "Base catalog", [], catalog.errors)
 	_check(catalog.weapons.has(&"sword") and catalog.rooms.has(&"watch_gate"),
 		"Catalog path", "sword and watch_gate", catalog.rooms.keys())
+	_check(catalog.weapons.has_all([&"slat", &"branch", &"broken_sword"]),
+		"Starter weapons are all registered in the Fortress pack", true, catalog.weapons.keys())
 	var pack := ContentCatalog.FORTRESS.duplicate() as ContentPackDef
 	pack.weapons = pack.weapons.duplicate()
 	pack.weapons.append(SWORD)
@@ -160,6 +169,7 @@ func _offhand_shoulders_stay_seated(rig: FighterRig) -> void:
 	var rear := rig.get_part(&"arm_screen_right").get_parent() as Node2D
 	var front := rig.get_part(&"arm_screen_left").get_parent() as Node2D
 	var torso := rig.get_part(&"torso")
+	var head := rig.get_part(&"head").get_parent()
 	var rear_rest: Vector2 = ART.PARTS[&"arm_screen_right"][3]
 	var front_rest: Vector2 = ART.PARTS[&"arm_screen_left"][3]
 	var max_shift := 0.0
@@ -179,7 +189,7 @@ func _offhand_shoulders_stay_seated(rig: FighterRig) -> void:
 						attack, tick, 0.0, 0.0, &"", true)
 					max_shift = maxf(max_shift, rear.position.distance_to(rear_rest))
 					max_shift = maxf(max_shift, front.position.distance_to(front_rest))
-					if rear.get_index() >= torso.get_index() or front.get_index() <= torso.get_index():
+					if rear.get_index() >= torso.get_index() or front.get_index() <= head.get_index():
 						layer_errors += 1
 	_check(max_shift < 0.01 and layer_errors == 0,
 		"Off-hand attacks keep both shoulders seated with fixed draw order",
@@ -580,6 +590,64 @@ func _jump_and_action_priority() -> void:
 		[hero.rig.current_clip(), hero.rig.current_context()])
 
 
+func _throwing_knife(facing: int) -> void:
+	const KNIFE := preload("res://actors/combat/knife_throw_timing.gd")
+	const GOBLIN := preload("res://content/enemies/goblin/goblin.tres")
+	_load_room(WATCH_GATE)
+	var hero := _room.hero
+	hero.position = Vector2(640, 550)
+	hero.facing = facing
+	var nearest := _room.spawn_actor(
+		GOBLIN.actor_scene, GOBLIN.weapon, hero.position + Vector2(170 * facing, 0), 1, GOBLIN.health
+	)
+	var second := _room.spawn_actor(GUARD, CLUB, hero.position + Vector2(236 * facing, 0), 1, 100)
+	var next_lane := _room.spawn_actor(GUARD, CLUB, hero.position + Vector2(170 * facing, 45), 1, 100)
+	if facing == 1:
+		_tap(KEY_L)
+	else:
+		_tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.KNIFE, 5)
+	var cast_started := hero.rig.current_clip() == &"knife" and hero.facing == facing
+	var cast_revision := hero.action.revision
+	var front_arm := hero.rig.get_part(&"arm_screen_left").get_parent()
+	var head := hero.rig.get_part(&"head").get_parent()
+	var arm_above_head := true
+	for step in KNIFE.RELEASE_TICK + 1:
+		arm_above_head = arm_above_head and front_arm.get_index() > head.get_index()
+		if hero.action.tick >= KNIFE.RELEASE_TICK:
+			break
+		await physics_frame
+	_check(arm_above_head, "Knife windup keeps the near arm above the head facing %d" % facing, true, arm_above_head)
+	var intact_during_windup := nearest.health == GOBLIN.health and _room.players_hits == 0
+	_tap(KEY_L)
+	await _physics_frames(2)
+	var single_cast := hero.action.revision == cast_revision
+	await _until(func() -> bool: return _room.players_hits > 0, 20)
+	var result := [cast_started, intact_during_windup, single_cast, nearest.health, second.health, next_lane.health]
+	var struck_health := GOBLIN.health - KNIFE.ATTACK.damage
+	var expected := [true, true, true, struck_health, 100, 100]
+	_check(result == expected, "Knife windup releases one projectile that hits the first target in its lane facing %d" % facing,
+		expected, result)
+
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, KNIFE.DURATION)
+	var wall := StaticBody2D.new()
+	wall.position = hero.position + Vector2(114 * facing, 0)
+	wall.collision_layer = CombatSpace.WALL_LAYER
+	var collision := CollisionShape2D.new()
+	var bounds := RectangleShape2D.new()
+	bounds.size = Vector2(16, 38)
+	collision.shape = bounds
+	wall.add_child(collision)
+	_room.add_child(wall)
+	_tap(KEY_L)
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.KNIFE, 5)
+	var cast_again := hero.action.kind == ActionState.Kind.KNIFE
+	await _physics_frames(KNIFE.DURATION + 6)
+	_check(cast_again and nearest.health == struck_health and _room.players_hits == 1,
+		"Knife stops at a wall before reaching the target facing %d" % facing,
+		[true, struck_health, 1], [cast_again, nearest.health, _room.players_hits])
+
+
 func _same_tick_trade() -> void:
 	_load_room(WATCH_GATE)
 	var hero := _room.hero
@@ -596,7 +664,9 @@ func _same_tick_trade() -> void:
 
 
 func _depth_dodge_counter(direction: int) -> void:
-	_load_room(WATCH_GATE, GATE_ROSTER)
+	var fixture := EncounterDef.new()
+	fixture.roster.append(KEEPER)
+	_load_room(WATCH_GATE, fixture)
 	var hero := _room.hero
 	var enemy := _room.living_enemy()
 	var approach := KEY_D if direction > 0 else KEY_A
@@ -636,7 +706,7 @@ func _depth_dodge_counter(direction: int) -> void:
 
 
 func _goblin_reinforcements() -> void:
-	var interval := roundi(20.0 / CombatSpace.STEP)
+	var interval := roundi(5.0 / CombatSpace.STEP)
 	_load_room(YARD)
 	_room.clock = interval - 1
 	await _physics_frames(3)
@@ -645,11 +715,10 @@ func _goblin_reinforcements() -> void:
 
 	_load_room(WATCH_GATE, GATE_ROSTER)
 	var hero := _room.hero
-	var keeper := _room.living_enemy(&"gatekeeper")
-	keeper.speed = 0.0
 	await _until(func() -> bool: return _room.clock >= interval - 1, interval + 2)
-	_check(_room.goblins_spawned == 0 and not _room.cleared, "Watch Gate starts with the Gatekeeper alone",
-		[0, false], [_room.goblins_spawned, _room.cleared])
+	_check(_room.goblins_spawned == 0 and not _room.cleared and _room.living_enemy() == null,
+		"Watch Gate starts empty with its gate shut", [0, false, null],
+		[_room.goblins_spawned, _room.cleared, _room.living_enemy()])
 	var before_spawn := _room.clock
 	paused = true
 	await _physics_frames(8)
@@ -663,9 +732,9 @@ func _goblin_reinforcements() -> void:
 
 	await _until(func() -> bool: return _room.goblins_spawned == 1, 5)
 	var goblin := _room.living_goblin()
-	var arrival := [_room.clock, _room.goblins_spawned, _room.living_enemy() == keeper]
+	var arrival := [_room.clock, _room.goblins_spawned, _room.living_enemy() == goblin]
 	_check(goblin != null and arrival == [interval, 1, true],
-		"First reinforcement arrives after twenty active seconds and leaves the Gatekeeper in charge",
+		"The first goblin arrives after five active seconds as the only enemy",
 		[interval, 1, true], arrival)
 	if goblin == null:
 		return
@@ -679,26 +748,93 @@ func _goblin_reinforcements() -> void:
 	hero.invulnerable_ticks = interval + 60
 
 	var finishing_attack := AttackDef.new()
-	finishing_attack.damage = keeper.health
+	finishing_attack.damage = goblin.health
 	var finishing_contact := CombatContact.new()
 	finishing_contact.attack = finishing_attack
-	keeper.take_contact(finishing_contact)
+	goblin.take_contact(finishing_contact)
+	await _physics_frames(12)
+	_check(goblin.visible and _room.actor_list.has(goblin) and _room.fx.get("_smoke").is_empty(),
+		"The falling goblin remains visible throughout the death animation", true, goblin.visible)
 	await _until(func() -> bool: return _room.marks.gate_open, 45)
 	hero.position = _room.exit.position
-	_check(_room.can_exit() and _room.living_goblin() == goblin,
-		"Defeating the Gatekeeper opens the exit with a goblin still alive", true, _room.can_exit())
+	_check(_room.can_exit() and _room.living_goblin() == null,
+		"Defeating the first goblin opens the exit", true, _room.can_exit())
+	var corpse: WeakRef = weakref(goblin)
+	await _until(func() -> bool: return corpse.get_ref() == null, 55)
+	var corpse_removed := corpse.get_ref() == null
+	var smoke_count: int = _room.fx.get("_smoke").size()
+	_check(corpse_removed and smoke_count == 1,
+		"The fallen goblin despawns with one smoke burst", [true, 1], [corpse_removed, smoke_count])
 
 	await _until(func() -> bool: return _room.clock >= 2 * interval - 1, interval + 15)
 	var before_second := _room.goblins_spawned
 	await _until(func() -> bool: return _room.goblins_spawned == 2, 5)
 	_check(before_second == 1 and _room.goblins_spawned == 2 and _room.clock == 2 * interval,
-		"Another goblin arrives twenty active seconds later even after the gate opens",
+		"Another goblin arrives five active seconds later even after the gate opens",
 		[1, 2, 2 * interval], [before_second, _room.goblins_spawned, _room.clock])
 	var exits: Array[bool] = []
 	_room.exit_requested.connect(func() -> void: exits.append(true))
 	_tap(KEY_E)
 	await _until(func() -> bool: return not exits.is_empty(), 6)
 	_check(exits == [true], "The open exit remains usable during a reinforcement wave", [true], exits)
+
+
+func _hurt_steps(facing: int, push_direction: int) -> void:
+	_load_room(YARD)
+	var hero := _room.hero
+	hero.position = Vector2(358, 548)
+	var movement := KEY_D if facing > 0 else KEY_A
+	_key(movement, true)
+	await _until(func() -> bool: return hero.velocity.x * facing > 200.0, 8)
+	var before := hero.position
+	var contact := CombatContact.new()
+	contact.attack = SWORD.opener
+	contact.push = Vector2(push_direction * contact.attack.knockback, 0.0)
+	hero.take_contact(contact)
+	_key(movement, false)
+	var body := hero.rig.get_node(^"Facing/Body") as Node2D
+	var rear := hero.rig.get_part(&"leg_screen_left").get_parent() as Node2D
+	var front := hero.rig.get_part(&"leg_screen_right").get_parent() as Node2D
+	var rear_peak := Vector2.ZERO
+	var front_peak := Vector2.ZERO
+	var support_error := 0.0
+	await physics_frame
+	var first_travel := (hero.position.x - before.x) * push_direction
+	for tick: int in contact.attack.stun_ticks - 1:
+		var rear_gap := GAIT_SOLVER.FLOOR_Y - _boot_floor(body, rear)
+		var front_gap := GAIT_SOLVER.FLOOR_Y - _boot_floor(body, front)
+		support_error = maxf(support_error, absf(minf(rear_gap, front_gap)))
+		if rear_gap > rear_peak.x:
+			rear_peak = Vector2(rear_gap, tick)
+		if front_gap > front_peak.x:
+			front_peak = Vector2(front_gap, tick)
+		await physics_frame
+	var has_stagger := hero.action.kind == ActionState.Kind.STAGGER
+	await physics_frame
+	var recovered := hero.action.kind == ActionState.Kind.FREE
+	var travel := (hero.position.x - before.x) * push_direction
+	var stepped_in_order := (rear_peak.y < front_peak.y) == (push_direction != facing)
+	var feet_alternate := rear_peak.x > 4.0 and front_peak.x > 4.0 and stepped_in_order
+	_check(feet_alternate and support_error < 0.15,
+		"Recoiling toward %d alternates lifted boots while one sole remains planted facing %d" % [push_direction, facing],
+		"two ordered lifts above 4 units and floor gap below 0.15", [rear_peak, front_peak, support_error])
+	_check(first_travel > 0.0 and travel >= 6.0 and has_stagger and recovered and hero.facing == facing,
+		"Contact halts the run and starts recoil in the push direction for the authored stun",
+		"immediate travel in push direction and unchanged recovery/facing",
+		[first_travel, travel, has_stagger, recovered, hero.facing])
+
+
+func _hurt_respects_wall() -> void:
+	_load_room(YARD)
+	var hero := _room.hero
+	hero.position = Vector2(112, 548)
+	var contact := CombatContact.new()
+	contact.attack = CLUB.opener
+	contact.push = Vector2(-contact.attack.knockback, 0.0)
+	hero.take_contact(contact)
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 27)
+	_check(hero.position.x >= 104.9 and hero.position.x < 108.0,
+		"Knockback stops against the room's wall", "wall contact near x=105", hero.position.x)
 
 
 func _pause_and_heal() -> void:
@@ -738,6 +874,9 @@ func _death_settles_before_summary() -> void:
 	var finished := not final_samples.is_empty()
 	finished = finished and final_samples[0].x >= FighterRig.DEATH_DURATION and final_samples[0].y == 0.0
 	_check(finished, "Defeat waits for the landed final death pose", [FighterRig.DEATH_DURATION, 0.0], final_samples)
+	var smoke_count: int = _room.fx.get("_smoke").size()
+	_check(not hero.visible and smoke_count == 1,
+		"The hero vanishes in one smoke burst before the defeat summary", [false, 1], [hero.visible, smoke_count])
 
 
 func _offhand_pickups() -> void:
@@ -769,10 +908,10 @@ func _offhand_pickups() -> void:
 	hero.position = sword.position + Vector2(-24, 0)
 	_tap(KEY_E)
 	await _until(func() -> bool: return hero.offhand_equipment == &"sword", 6)
-	var sword_state := [hero.offhand_equipment, hero.rig.current_offhand(), sword.equipment, hero.weapon]
-	_check(sword_state == [&"sword", &"sword", &"shield", SWORD],
+	var sword_state := [hero.offhand_equipment, hero.rig.current_offhand(), sword.equipment, hero.weapon.id]
+	_check(sword_state == [&"sword", &"sword", &"shield", RunState.STARTER_WEAPON],
 		"Swapping leaves the old item on the stand and keeps the main weapon",
-		[&"sword", &"sword", &"shield", SWORD], sword_state)
+		[&"sword", &"sword", &"shield", RunState.STARTER_WEAPON], sword_state)
 
 	await _carry_offhand_through_gate(director, &"sword", &"slash_1")
 
@@ -833,6 +972,10 @@ func _outfitter() -> void:
 		return
 	var yard := director.room
 	var hero := yard.hero
+	var starter := PackedInt32Array(PARTS.STARTER)
+	_check(hero.appearance == starter and hero.weapon.id == RunState.STARTER_WEAPON,
+		"Play begins barefoot in a loincloth with a nailed slat",
+		[starter, RunState.STARTER_WEAPON], [hero.appearance, hero.weapon.id])
 	_tap(KEY_E)
 	await _physics_frames(2)
 	_check(not paused and not yard.nearby_outfitter(), "Cannot open the outfitter from the entry point", false, paused)
@@ -847,6 +990,7 @@ func _outfitter() -> void:
 	var torso := hero.rig.get_part(&"torso")
 	var original_armor := torso.texture
 	_tap(KEY_RIGHT)
+	_tap(KEY_RIGHT)
 	var first_armor := torso.texture
 	_tap(KEY_RIGHT)
 	var armor_distinct := torso.texture != first_armor and first_armor != original_armor and torso.texture != original_armor
@@ -854,6 +998,8 @@ func _outfitter() -> void:
 		[2, true], [hero.appearance[PARTS.Slot.ARMOR], armor_distinct])
 	_tap(KEY_DOWN)
 	var boot := hero.rig.get_part(&"leg_screen_left")
+	var bare := boot.texture
+	_tap(KEY_RIGHT)
 	var leather := boot.texture
 	_tap(KEY_RIGHT)
 	var wears_iron := boot.texture != leather
@@ -862,9 +1008,9 @@ func _outfitter() -> void:
 		and (boot.texture as AtlasTexture).region == Rect2(0, 0, 230, 326),
 		"Both iron boots use the iron art cut to the alternate boot shape", Rect2(0, 0, 230, 326), boot.texture)
 	_tap(KEY_RIGHT)
-	_check(hero.appearance[PARTS.Slot.BOOTS] == 0 and wears_iron and boot.texture == leather,
-		"Removing iron boots restores the leather sprite", [0, true, true],
-		[hero.appearance[PARTS.Slot.BOOTS], wears_iron, boot.texture == leather])
+	_check(hero.appearance[PARTS.Slot.BOOTS] == PARTS.BARE_FEET and wears_iron and boot.texture == bare,
+		"Removing iron boots restores bare feet", [PARTS.BARE_FEET, true, true],
+		[hero.appearance[PARTS.Slot.BOOTS], wears_iron, boot.texture == bare])
 	_tap(KEY_LEFT)
 	_tap(KEY_DOWN)
 	var visited_heads := PackedInt32Array()
@@ -909,6 +1055,15 @@ func _outfitter() -> void:
 	var selection := PackedInt32Array([2, 1, 2, 1, 1, 1, 2])
 	_check(hero.appearance == selection and director.state.appearance == selection,
 		"Outfitter applies changes immediately to the hero and run", selection, hero.appearance)
+	_tap(KEY_DOWN)
+	var weapons: Array[StringName] = [hero.weapon.id]
+	for step in 3:
+		_tap(KEY_RIGHT)
+		weapons.append(hero.weapon.id)
+	_check(weapons == [&"slat", &"branch", &"broken_sword", &"sword"],
+		"Outfitter can switch among the three starter weapons and the Warden sword",
+		[&"slat", &"branch", &"broken_sword", &"sword"], weapons)
+	_tap(KEY_LEFT)
 	_tap(KEY_E)
 	await _physics_frames(2)
 	_check(not paused, "Closing the outfitter resumes the yard", false, paused)
@@ -917,12 +1072,13 @@ func _outfitter() -> void:
 	var yard_id := yard.get_instance_id()
 	_tap(KEY_E)
 	await _until(func() -> bool: return director.room.get_instance_id() != yard_id, 8)
-	_check(director.state.route_index == 1 and director.room.hero.appearance == selection,
-		"Outfit survives the room transition", [1, selection], [director.state.route_index, director.room.hero.appearance])
+	var carried := [director.state.route_index, director.room.hero.appearance, director.room.hero.weapon.id]
+	_check(carried == [1, selection, &"broken_sword"],
+		"Outfit and weapon survive the room transition", [1, selection, &"broken_sword"], carried)
 	main.call(&"_start", true)
-	var default_style := PackedInt32Array(PARTS.DEFAULT)
-	_check(director.room.hero.appearance == default_style, "A new run resets the outfit",
-		default_style, director.room.hero.appearance)
+	var reset := [director.room.hero.appearance, director.room.hero.weapon.id]
+	_check(reset == [starter, RunState.STARTER_WEAPON], "A new run resets outfit and weapon",
+		[starter, RunState.STARTER_WEAPON], reset)
 	var training := director.room
 	var training_station := training.get_node(^"Actors/Outfitter") as Node2D
 	training.hero.position = training_station.position + Vector2(24, 12)
@@ -931,8 +1087,8 @@ func _outfitter() -> void:
 	_tap_pad(JOY_BUTTON_DPAD_RIGHT)
 	_tap_pad(JOY_BUTTON_B)
 	var training_armor := training.hero.appearance[PARTS.Slot.ARMOR]
-	_check(not paused and training_armor == 1,
-		"Gamepad opens, adjusts and closes the outfitter in Training", [false, 1], [paused, training_armor])
+	_check(not paused and training_armor == 0,
+		"Gamepad opens, adjusts and closes the outfitter in Training", [false, 0], [paused, training_armor])
 	paused = false
 	(main.get_node(^"Sound") as SoundStage).stop_all()
 	director.dispose()

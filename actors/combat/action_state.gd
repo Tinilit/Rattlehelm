@@ -2,7 +2,7 @@ class_name ActionState
 extends RefCounted
 ## Runtime state of a single fighter. Definitions remain shared and read-only.
 
-enum Kind { FREE, ATTACK, TAKEOFF, LAND, CHARGE, STAGGER, FLASK, DEAD }
+enum Kind { FREE, ATTACK, TAKEOFF, LAND, CHARGE, STAGGER, FLASK, KNIFE, DEAD }
 
 var kind := Kind.FREE
 var tick := 0

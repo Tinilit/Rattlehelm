@@ -1,6 +1,6 @@
 # Rattlehelm
 
-Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to a fight with the Gatekeeper. Hit the straw dummy and the hanging shield, try the off-hand equipment, then cross the yard and press **E** at the gate. When the club winds up, step up or down out of its marked lane. Charge to the other side, line up the shadows and strike during recovery. Goblins enter the Watch Gate every 20 seconds of active play and pursue the Warden until the room ends.
+Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to the Watch Gate. Hit the straw dummy and the hanging shield, try the off-hand equipment, then cross the yard and press **E** at the gate. Goblins arrive every five seconds of active play. Defeat the first goblin to open the gate, then cross while reinforcements continue to arrive.
 
 ## Run the game
 
@@ -15,7 +15,8 @@ godot --path .
 | --- | --- | --- |
 | Run | WASD or arrow keys | Full left-stick tilt or D-pad |
 | Walk | Hold C while moving | Partial left-stick tilt |
-| Sword, combo, kick and airborne slash | J | X |
+| Melee attack, combo, kick and airborne slash | J | X |
+| Throw a knife | L | RB |
 | Jump | Space | A |
 | Charge | K or left Shift | B |
 | Pick up equipment, use the outfitter or pass through the gate | E | Y |
@@ -26,7 +27,9 @@ godot --path .
 
 Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Stand near the shield or spare sword and press **E** to hold it in your off hand. The equipped item carries over into the Watch Gate encounter. Training returns to the title through its open gate. The playtest route ends when you go through the cleared gate.
 
-Successive attacks alternate hands while a second sword or shield is equipped. The off-hand sword follows the same swing direction with its own reach, and the shield delivers a close-range bash. Use the outfitter near the Training Yard entrance to try armor, leather and iron boots, bare heads, hair, beards, mustaches and helmets. Both boot materials use the alternate boot shape. Helmets cover hair and the closed helm covers facial hair too. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit carries through the gate during the same run.
+The Warden starts barefoot in a loincloth with a nailed fence slat. Use the outfitter near the Training Yard entrance to switch to a gnarled branch, a broken sword or the Warden's sword, and to try armor, boots, grooming and helmets. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit and weapons carry through the gate during the same run.
+
+Successive attacks alternate hands while a spare sword or shield is equipped. Two matching swords share the same reach, and the shield delivers a close-range bash. Hold a direction and tap **L** to throw a knife in that direction. Fighters disappear in a puff of smoke after their death pose settles.
 
 ## Reproduce a combat report
 
@@ -66,7 +69,7 @@ node ci/browser_smoke.mjs http://127.0.0.1:8765/Rattlehelm/ local
 
 ## Playtest status
 
-Stage A covers the practice targets, the single Gatekeeper encounter and the sword. Stage B adds the mace, the short fortress route, more techniques and the Gate Bellringer. Branching runs, checkpoints, the full campaign, input remapping and Ukrainian localization are later work. The interface currently uses English locale keys.
+Stage A covers the practice targets and the Watch Gate goblin encounter. Stage B adds the mace, the short fortress route, more techniques and the Gate Bellringer. Branching runs, checkpoints, the full campaign, input remapping and Ukrainian localization are later work. The interface currently uses English locale keys.
 
 The authored motion, art and audio were created for Rattlehelm. Font notices are in [the font directory](ui/fonts).
 

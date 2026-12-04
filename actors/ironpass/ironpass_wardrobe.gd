@@ -5,6 +5,7 @@ const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 const GOBLIN := preload("res://actors/ironpass/goblin/parts.gd")
 const ARMS := [&"arm_screen_left", &"arm_screen_right"]
+const ARMOR_PARTS := [&"torso", &"grip_fingers"] + ARMS
 const BOOT_PARTS := [&"leg_screen_left", &"leg_screen_right"]
 const HEAD_SCALE := 0.92
 const HEAD_LAYERS := {
@@ -26,7 +27,7 @@ static var _pieces: Dictionary[Array, Array]
 
 func attach(body: BODY) -> void:
 	_body = body
-	for id: StringName in BOOT_PARTS + [&"torso"]:
+	for id: StringName in BOOT_PARTS + ARMOR_PARTS:
 		var sprite := body.get_part(id)
 		_originals[id] = [sprite.texture, sprite.position, sprite.scale]
 	for id: StringName in ARMS:
@@ -45,24 +46,33 @@ func feature_visible(slot: int) -> bool:
 func apply_goblin() -> void:
 	for id: StringName in GOBLIN.PARTS:
 		_apply_part(id, GOBLIN.PARTS[id])
+	_body.refresh_offhand_art()
 
 
 func apply(selection: PackedInt32Array) -> void:
 	var armor := PARTS.Slot.ARMOR
 	var boots := PARTS.Slot.BOOTS
-	if selection[armor] != _selection[armor]:
-		_apply_part(&"torso", PARTS.ARMOR[selection[armor]].get(&"torso", []))
-		for id: StringName in ARMS:
-			_apply_pauldron(id, PARTS.PAULDRONS[selection[armor]].get(id, []))
-	if selection[boots] != _selection[boots]:
+	var new_armor := selection[armor] != _selection[armor]
+	var new_boots := selection[boots] != _selection[boots]
+	if new_armor:
+		var armor_kit := PARTS.ARMOR[selection[armor]]
+		var pauldrons := PARTS.PAULDRONS[selection[armor]]
+		for id: StringName in ARMOR_PARTS:
+			var outline := _apply_part(id, armor_kit.get(id, []))
+			if id in ARMS:
+				_apply_pauldron(id, pauldrons.get(id, []), outline)
+	if new_boots:
 		for id: StringName in BOOT_PARTS:
 			_apply_part(id, PARTS.BOOTS[selection[boots]].get(id, []))
 	if selection.slice(PARTS.Slot.HEAD) != _selection.slice(PARTS.Slot.HEAD):
 		_apply_head(selection)
+	if new_armor or new_boots or selection[PARTS.Slot.HEAD] != _selection[PARTS.Slot.HEAD]:
+		_match_skin_tone(selection)
+		_body.refresh_offhand_art()
 	_selection = selection
 
 
-func _apply_part(id: StringName, spec: Array) -> void:
+func _apply_part(id: StringName, spec: Array) -> PackedVector2Array:
 	var sprite := _body.get_part(id)
 	if spec.is_empty():
 		var original := _originals[id]
@@ -70,10 +80,21 @@ func _apply_part(id: StringName, spec: Array) -> void:
 		sprite.position = original[1]
 		sprite.scale = original[2]
 		_body.set_part_outline(id, PackedVector2Array())
-		return
+		return PackedVector2Array()
 	var piece := _piece(spec)
 	_display(sprite, piece)
 	_body.set_part_outline(id, piece[3])
+	return piece[3]
+
+
+func _match_skin_tone(selection: PackedInt32Array) -> void:
+	var tone: Color = PARTS.BARE_TONES[selection[PARTS.Slot.HEAD]]
+	var body_tone := tone if selection[PARTS.Slot.ARMOR] == PARTS.LOINCLOTH_ARMOR else Color.WHITE
+	var feet_tone := tone if selection[PARTS.Slot.BOOTS] == PARTS.BARE_FEET else Color.WHITE
+	for id: StringName in ARMOR_PARTS:
+		_body.get_part(id).self_modulate = body_tone
+	for id: StringName in BOOT_PARTS:
+		_body.get_part(id).self_modulate = feet_tone
 
 
 func _apply_head(selection: PackedInt32Array) -> void:
@@ -102,15 +123,14 @@ func _show_overlay(sprite: Sprite2D, spec: Array) -> PackedVector2Array:
 	return piece[3]
 
 
-func _apply_pauldron(id: StringName, spec: Array) -> void:
+func _apply_pauldron(id: StringName, spec: Array, arm_outline: PackedVector2Array) -> void:
 	var sprite := _pauldrons[id]
 	sprite.visible = not spec.is_empty()
 	if spec.is_empty():
-		_body.set_part_outline(id, PackedVector2Array())
 		return
 	var piece := _piece(spec)
 	_display(sprite, piece)
-	var contour := PackedVector2Array(ART.OUTLINES[id])
+	var contour := PackedVector2Array(ART.OUTLINES[id]) if arm_outline.is_empty() else arm_outline.duplicate()
 	contour.append_array(piece[3])
 	_body.set_part_outline(id, Geometry2D.convex_hull(contour))
 

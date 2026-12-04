@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
+const KNIFE_TIMING := preload("res://actors/combat/knife_throw_timing.gd")
 const JUMP_DURATION := 0.79
 const JUMP_TAKEOFF := 0.10
 const JUMP_FLIGHT := 0.55
@@ -18,6 +19,8 @@ const REST := {
 	&"height": 0.0,
 	&"contacts": Vector2.ONE,
 	&"blade_behind": false,
+	&"knife_angle": -32.0,
+	&"offhand_extension": 0.0,
 }
 
 const JUMP := [
@@ -89,20 +92,60 @@ const SHIELD_BASH := [
 	[1.0, {}],
 ]
 
+const KNIFE := [
+	[0.0, {}],
+	[0.103, {&"torso": -1.8, &"head": 1.0, &"arm_screen_left": 47.0,
+		&"arm_screen_right": 1.5, &"leg_screen_left": 2.0, &"knife_angle": -80.0,
+		&"shift": Vector2(-1.2, 0.0)}],
+	[0.207, {&"torso": -4.5, &"head": 2.3, &"arm_screen_left": 111.0,
+		&"arm_screen_right": 3.5, &"leg_screen_left": 5.0, &"leg_screen_right": 0.8,
+		&"knife_angle": -139.0, &"shift": Vector2(-3.0, 0.0)}],
+	[0.310, {&"torso": -7.0, &"head": 4.0, &"arm_screen_left": 175.0,
+		&"arm_screen_right": 5.3, &"leg_screen_left": 8.0, &"leg_screen_right": 2.5,
+		&"knife_angle": -172.0, &"shift": Vector2(-4.0, 0.0)}],
+	[0.379, {&"torso": -1.0, &"head": 1.5, &"arm_screen_left": 206.0,
+		&"arm_screen_right": 1.0, &"leg_screen_left": 7.0, &"leg_screen_right": -3.0,
+		&"knife_angle": -108.0, &"shift": Vector2(1.3, 0.0)}],
+	[0.414, {&"torso": 7.5, &"head": -2.8, &"arm_screen_left": 236.0,
+		&"arm_screen_right": -5.5, &"leg_screen_left": 7.0, &"leg_screen_right": -9.5,
+		&"knife_angle": -43.0, &"offhand_extension": 4.0, &"shift": Vector2(6.8, 0.0)}],
+	[float(KNIFE_TIMING.RELEASE_TICK) / KNIFE_TIMING.DURATION, {&"torso": 14.0, &"head": -5.2,
+		&"arm_screen_left": 286.0, &"arm_screen_right": -10.5, &"leg_screen_left": 8.5,
+		&"leg_screen_right": -15.0, &"knife_angle": 0.0, &"offhand_extension": 12.0,
+		&"shift": Vector2(12.2, 0.0),
+		&"left_shift": Vector2(0.2, 1.2), &"right_shift": Vector2(0.0, -1.3)}],
+	[0.552, {&"torso": 16.0, &"head": -6.0, &"arm_screen_left": 338.0,
+		&"arm_screen_right": -12.5, &"leg_screen_left": 10.0, &"leg_screen_right": -17.0,
+		&"knife_angle": 0.0, &"offhand_extension": 4.0, &"shift": Vector2(13.0, 0.0),
+		&"left_shift": Vector2(0.3, 1.4), &"right_shift": Vector2(0.0, -1.8)}],
+	[0.690, {&"torso": 10.0, &"head": -3.9, &"arm_screen_left": 368.0,
+		&"arm_screen_right": -7.5, &"leg_screen_left": 7.0, &"leg_screen_right": -11.5,
+		&"shift": Vector2(7.4, 0.0), &"right_shift": Vector2(0.0, -0.8)}],
+	[0.876, {&"torso": 2.0, &"head": -0.8, &"arm_screen_left": 363.5,
+		&"arm_screen_right": -1.4, &"leg_screen_left": 2.0, &"leg_screen_right": -2.1,
+		&"shift": Vector2(1.8, 0.0)}],
+	[1.0, {&"arm_screen_left": 360.0}],
+]
+
 const HURT := [
 	[0.0, {}],
-	[0.154, {&"torso": -8.5, &"head": -4.2, &"arm_screen_left": 17.0,
-		&"arm_screen_right": 22.0, &"leg_screen_left": 5.0, &"leg_screen_right": 8.0,
+	[0.115, {&"torso": -10.0, &"head": -5.0, &"arm_screen_left": 15.0,
+		&"arm_screen_right": 20.0, &"leg_screen_left": 6.0, &"leg_screen_right": -6.0,
+		&"shift": Vector2(-1.5, 0.0)}],
+	[0.245, {&"torso": -13.0, &"head": -8.0, &"arm_screen_left": 23.0,
+		&"arm_screen_right": 27.0, &"leg_screen_left": 25.0, &"leg_screen_right": -5.0,
 		&"shift": Vector2(-4.0, 0.0)}],
-	[0.270, {&"torso": -10.1, &"head": -7.0, &"arm_screen_left": 22.0,
-		&"arm_screen_right": 26.0, &"leg_screen_left": 7.0, &"leg_screen_right": 9.0,
-		&"shift": Vector2(-6.4, 0.0)}],
-	[0.400, {&"torso": -8.8, &"head": -6.2, &"arm_screen_left": 17.0,
-		&"arm_screen_right": 23.0, &"leg_screen_left": 5.0, &"leg_screen_right": 8.0,
-		&"shift": Vector2(-5.9, 0.0)}],
-	[0.715, {&"torso": -2.5, &"head": -2.9, &"arm_screen_left": 5.0,
-		&"arm_screen_right": 8.5, &"leg_screen_left": 1.5, &"leg_screen_right": 3.0,
-		&"shift": Vector2(-1.7, 0.0)}],
+	[0.410, {&"torso": -10.0, &"head": -5.5, &"arm_screen_left": 17.0,
+		&"arm_screen_right": 23.0, &"leg_screen_left": 27.0, &"leg_screen_right": 0.0,
+		&"shift": Vector2(-4.6, 0.0)}],
+	[0.575, {&"torso": -8.0, &"head": -4.0, &"arm_screen_left": 12.0,
+		&"arm_screen_right": 15.0, &"leg_screen_left": 16.0, &"leg_screen_right": 20.0,
+		&"shift": Vector2(-3.3, 0.0)}],
+	[0.745, {&"torso": -5.0, &"head": -2.0, &"arm_screen_left": 7.0,
+		&"arm_screen_right": 8.0, &"leg_screen_left": 9.0, &"leg_screen_right": 24.0,
+		&"shift": Vector2(-2.0, 0.0)}],
+	[0.885, {&"torso": -2.0, &"head": -1.0, &"arm_screen_left": 3.0,
+		&"arm_screen_right": 4.0, &"leg_screen_left": 2.0, &"leg_screen_right": 9.0}],
 	[1.0, {}],
 ]
 
@@ -135,6 +178,7 @@ const CLIPS := {
 	&"jump": JUMP,
 	&"attack": ATTACK,
 	&"offhand_bash": SHIELD_BASH,
+	&"knife": KNIFE,
 	&"hurt": HURT,
 	&"die": DIE,
 }
@@ -146,6 +190,30 @@ func pose_at(clip: StringName, phase: float) -> Dictionary:
 		return REST.duplicate()
 
 	return _sample(keys, clampf(phase, 0.0, 1.0))
+
+
+func hurt_pose(progress: float, recoil_direction: float, grounded: bool) -> Dictionary:
+	var phase := clampf(progress, 0.0, 1.0)
+	var pose := pose_at(&"hurt", phase)
+	var forward := recoil_direction > 0.0
+	if forward:
+		pose[&"torso"] = -pose[&"torso"]
+		pose[&"head"] = -pose[&"head"]
+		pose[&"shift"] = Vector2(-pose[&"shift"].x, pose[&"shift"].y)
+		var rear_angle: float = pose[&"leg_screen_left"]
+		pose[&"leg_screen_left"] = -pose[&"leg_screen_right"]
+		pose[&"leg_screen_right"] = -rear_angle
+	if not grounded or is_zero_approx(recoil_direction):
+		pose[&"leg_screen_left"] *= 0.35
+		pose[&"leg_screen_right"] *= 0.35
+		return pose
+
+	var first := 17.0 * smoothstep(0.09, 0.23, phase) * (1.0 - smoothstep(0.30, 0.43, phase))
+	var second := 11.0 * smoothstep(0.41, 0.57, phase) * (1.0 - smoothstep(0.63, 0.77, phase))
+	var up := Vector2.UP.rotated(-deg_to_rad(pose[&"torso"]))
+	pose[&"left_base"] = up * (second if forward else first)
+	pose[&"right_base"] = up * (first if forward else second)
+	return pose
 
 
 func offhand_sword_pose(phase: float, blade_mount: float, guard: float) -> Dictionary:
