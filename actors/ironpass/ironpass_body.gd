@@ -20,7 +20,6 @@ var _helmet_pivot: Node2D
 var _helmet_outline: PackedVector2Array
 var _offhand_socket: Marker2D
 var _offhand_sword: Node2D
-var _offhand_retargeted := false
 
 
 func _ready() -> void:
@@ -86,12 +85,8 @@ func show_offhand(equipment: StringName) -> void:
 	_offhand_sword.visible = equipment == &"sword"
 
 
-func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false, offhand_strike := false) -> void:
+func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> void:
 	var torso := _pivots[&"torso"]
-	if _offhand_retargeted:
-		_reset_sword_mounts()
-		if not offhand_strike:
-			torso.move_child(_pivots[&"arm_screen_right"], 0)
 	torso.position = pose.get(&"shift", Vector2.ZERO)
 	for id: StringName in ROTATING_PARTS:
 		_pivots[id].rotation_degrees = pose.get(id, 0.0)
@@ -106,47 +101,25 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false, offhan
 	torso.position.y += GAIT.FLOOR_Y - support - float(pose.get(&"height", 0.0))
 	if plant_rear_boot:
 		_plant_rear_boot(torso, pose.get(&"left_base", Vector2.ZERO))
-	if offhand_strike:
-		use_offhand_strike()
 
 
-func use_offhand_strike() -> void:
-	var torso := _pivots[&"torso"]
-	var torso_inverse := torso.global_transform.affine_inverse()
-	var primary := _pivots[&"weapon"]
-	var sword_arm := _pivots[&"arm_screen_right"]
-	var free_arm := _pivots[&"arm_screen_left"]
-	var head := _pivots[&"head"]
-	var strike := primary.global_transform
-	var guard := _offhand_sword.global_transform
-	var forward_shoulder := sword_arm.position
-	var rear_shoulder := free_arm.position
-
-	# Each complete arm is seated at its own distance from the shared grip.
-	# The alternate shoulder seating keeps the hand attached without stretching the arm.
-	_align_arm(free_arm, _offhand_socket.position, forward_shoulder, torso_inverse * strike.origin)
-	_align_arm(sword_arm, primary.position, rear_shoulder, torso_inverse * guard.origin)
-	_offhand_sword.global_transform = strike
-	primary.global_transform = guard
-	_pivots[&"grip_fingers"].global_transform = guard
-	# The guard now occupies the near shoulder, above its opening in the torso art.
-	if sword_arm.get_index() < head.get_index():
-		torso.move_child(sword_arm, head.get_index())
-	_offhand_retargeted = true
-
-
-func _align_arm(arm: Node2D, palm_offset: Vector2, shoulder: Vector2, grip: Vector2) -> void:
-	var angle := palm_offset.angle_to(grip - shoulder)
-	arm.transform = Transform2D(angle, grip - palm_offset.rotated(angle))
-
-
-func _reset_sword_mounts() -> void:
-	for id: StringName in [&"arm_screen_left", &"arm_screen_right"]:
-		_pivots[id].position = ART.PARTS[id][3]
-	for id: StringName in [&"weapon", &"grip_fingers"]:
-		_pivots[id].transform = Transform2D(0.0, ART.PARTS[id][3])
-	_offhand_sword.transform = Transform2D(deg_to_rad(OFFHAND_SWORD_ANGLE), Vector2.ZERO)
-	_offhand_retargeted = false
+func shield_edge(facing: int) -> PackedVector2Array:
+	if not _sprites[&"shield"].visible:
+		return PackedVector2Array()
+	var shield := _pivots[&"shield"].global_transform
+	var forward := Vector2(float(facing), 0.0)
+	var rim := Vector2.ZERO
+	var leading := -INF
+	var trailing := INF
+	for point: Vector2 in _part_outline(&"shield"):
+		var world_point := shield * point
+		var projection := world_point.dot(forward)
+		if projection > leading:
+			leading = projection
+			rim = world_point
+		trailing = minf(trailing, projection)
+	# Only the leading part of the posed shield's face is a striking surface.
+	return PackedVector2Array([rim - forward * 0.42 * (leading - trailing), rim])
 
 
 func lowest_visible_point() -> float:

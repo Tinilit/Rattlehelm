@@ -11,7 +11,7 @@ The March profile supplies walking and running. Its running pose brings the rear
 | `run` | Forward lean, longer steps and short flight intervals. |
 | `charge` | Low braced approach driven by the fixed-tick directional burst. |
 | `jump` | Anticipation, air pose and recovery driven by the jump state and physical height. |
-| `attack` | Whole-arm swing sampled against the attack resource's fixed-tick phases. Dual sword strikes alternate arms along the same visible blade path. Grounded sword swings plant the rear boot throughout the combo. |
+| `attack` | Whole-arm swings and shield thrusts sampled against fixed-tick phases. Shoulders stay seated on their torso pivots with a fixed draw order. Off-hand strikes use their visible sword edge or shield rim. Grounded strikes plant the rear boot through the combo. |
 | `hurt` | Recoil and return matching the reaction window. |
 | `die` | Forward fall onto the floor and hold on the final pose. |
 

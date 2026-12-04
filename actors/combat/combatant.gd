@@ -19,6 +19,7 @@ const FLASK_EFFECT_TICK := 16
 const JUMP_SPEED := 515.0
 const FLASK_HEAL := 30
 const WARDROBE_PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
+const SHIELD_BASH := preload("res://content/weapons/shield/offhand_bash.tres")
 
 @export var hurt_width := 10.0
 @export var hurt_depth := 4.0
@@ -72,11 +73,16 @@ func _ready() -> void:
 
 
 func equip_offhand(equipment: StringName, starts_offhand := false) -> void:
-	if offhand_equipment != equipment:
-		_next_strike_offhand = equipment == &"sword" and starts_offhand
+	var changed := offhand_equipment != equipment
 	offhand_equipment = equipment
+	if changed:
+		_next_strike_offhand = starts_offhand and alternates_attack_hands()
 	if rig != null:
 		rig.equip_offhand(equipment)
+
+
+func alternates_attack_hands() -> bool:
+	return weapon != null and weapon.id == &"sword" and offhand_equipment in [&"sword", &"shield"]
 
 
 func next_strike_uses_offhand() -> bool:
@@ -210,7 +216,7 @@ func _try_attack(direction: Vector2, room: RoomController) -> bool:
 	if weapon == null:
 		return false
 	if action.kind == ActionState.Kind.ATTACK:
-		var definition := action.attack
+		var definition := action.combo_attack
 		if definition.follow_up != null and action.tick >= definition.combo_input_tick and (
 			action.tick >= definition.chain_tick
 		):
@@ -236,12 +242,13 @@ func _try_attack(direction: Vector2, room: RoomController) -> bool:
 
 
 func _begin_attack(definition: AttackDef, index: int = 0) -> void:
-	var dual_wield := offhand_equipment == &"sword" and weapon.id == &"sword" and definition.uses_blade_span
-	var use_offhand := dual_wield and _next_strike_offhand
-	if dual_wield:
+	var alternates := definition.uses_blade_span and alternates_attack_hands()
+	var use_offhand := alternates and _next_strike_offhand
+	if alternates:
 		_next_strike_offhand = not _next_strike_offhand
-	action.start(ActionState.Kind.ATTACK, definition, index, use_offhand)
-	last_action = definition.id
+	var strike := SHIELD_BASH if use_offhand and offhand_equipment == &"shield" else definition
+	action.start(ActionState.Kind.ATTACK, strike, index, use_offhand, definition)
+	last_action = strike.id
 	action_started.emit(&"attack")
 
 

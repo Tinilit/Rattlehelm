@@ -66,6 +66,28 @@ const ATTACK := [
 	[1.0, {}],
 ]
 
+const SHIELD_BASH := [
+	[0.0, {}],
+	[0.16, {&"torso": -3.0, &"head": 1.5, &"arm_screen_left": 14.0,
+		&"arm_screen_right": 2.2, &"leg_screen_left": 3.0,
+		&"shift": Vector2(-2.7, 0.0)}],
+	[0.31, {&"torso": -5.8, &"head": 3.0, &"arm_screen_left": 20.0,
+		&"arm_screen_right": 4.4, &"leg_screen_left": 6.0, &"leg_screen_right": 2.0,
+		&"shift": Vector2(-4.4, 0.0)}],
+	[0.501, {&"torso": 13.0, &"head": -5.0, &"arm_screen_left": -56.0,
+		&"arm_screen_right": -10.0, &"leg_screen_left": 6.0, &"leg_screen_right": -12.0,
+		&"left_shift": Vector2(0.3, 1.1), &"right_shift": Vector2(0.0, -1.2),
+		&"shift": Vector2(15.5, 0.0)}],
+	[0.620, {&"torso": 14.2, &"head": -5.8, &"arm_screen_left": -48.0,
+		&"arm_screen_right": -11.4, &"leg_screen_left": 6.5, &"leg_screen_right": -13.0,
+		&"left_shift": Vector2(0.3, 1.2), &"right_shift": Vector2(0.0, -1.6),
+		&"shift": Vector2(15.3, 0.0)}],
+	[0.80, {&"torso": 6.0, &"head": -2.1, &"arm_screen_left": -22.0,
+		&"arm_screen_right": -4.5, &"leg_screen_left": 4.0, &"leg_screen_right": -5.0,
+		&"shift": Vector2(6.0, 0.0)}],
+	[1.0, {}],
+]
+
 const HURT := [
 	[0.0, {}],
 	[0.154, {&"torso": -8.5, &"head": -4.2, &"arm_screen_left": 17.0,
@@ -111,6 +133,7 @@ const DIE := [
 const CLIPS := {
 	&"jump": JUMP,
 	&"attack": ATTACK,
+	&"offhand_bash": SHIELD_BASH,
 	&"hurt": HURT,
 	&"die": DIE,
 }
@@ -122,6 +145,17 @@ func pose_at(clip: StringName, phase: float) -> Dictionary:
 		return REST.duplicate()
 
 	return _sample(keys, clampf(phase, 0.0, 1.0))
+
+
+func offhand_sword_pose(phase: float, blade_mount: float, guard: float) -> Dictionary:
+	var p := clampf(phase, 0.0, 1.0)
+	var pose := pose_at(&"attack", p)
+	var sweep := smoothstep(0.0, 0.18, p) * (1.0 - smoothstep(0.79, 1.0, p))
+	pose[&"arm_screen_left"] = lerpf(guard, float(pose[&"arm_screen_right"]) - blade_mount, sweep)
+	pose[&"arm_screen_right"] = -0.74 * float(pose[&"torso"]) + 2.4 * sin(PI * p)
+	var lunge := smoothstep(0.31, 0.50, p) * (1.0 - smoothstep(0.64, 0.98, p))
+	pose[&"shift"] += Vector2(16.0 * lunge, 0.0)
+	return pose
 
 
 func _sample(keys: Array, progress: float) -> Dictionary:

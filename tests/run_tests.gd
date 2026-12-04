@@ -6,6 +6,8 @@ const YARD := preload("res://content/rooms/training/TrainingYard.tscn")
 const GUARD := preload("res://content/enemies/gatekeeper/Gatekeeper.tscn")
 const SWORD := preload("res://content/weapons/sword/sword.tres")
 const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
+const SHIELD_BASH := preload("res://content/weapons/shield/offhand_bash.tres")
+const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAITS := preload("res://actors/ironpass/gait_profiles.gd")
 const GAIT_SOLVER := preload("res://actors/ironpass/gait_solver.gd")
 const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
@@ -34,6 +36,8 @@ func _run() -> void:
 	await _dual_wield_sequence()
 	await _dual_wield_combo(1)
 	await _dual_wield_combo(-1)
+	await _shield_combo(1)
+	await _shield_combo(-1)
 	_dual_wield_trajectory()
 	await _blade_reach(1)
 	await _blade_reach(-1)
@@ -146,7 +150,38 @@ func _ironpass_rig() -> void:
 		"Idle stays planted and march poses clear the floor with a running flight phase",
 		[true, true, true], [floor_ok, idle_contact, observed_flight])
 	_grounded_sword_foot(rig, body, left_pivot)
+	_offhand_shoulders_stay_seated(rig)
 	hero.free()
+
+
+func _offhand_shoulders_stay_seated(rig: FighterRig) -> void:
+	var rear := rig.get_part(&"arm_screen_right").get_parent() as Node2D
+	var front := rig.get_part(&"arm_screen_left").get_parent() as Node2D
+	var torso := rig.get_part(&"torso")
+	var rear_rest: Vector2 = ART.PARTS[&"arm_screen_right"][3]
+	var front_rest: Vector2 = ART.PARTS[&"arm_screen_left"][3]
+	var max_shift := 0.0
+	var layer_errors := 0
+	var revision := 200
+	var attacks: Array[AttackDef] = [SWORD.opener, SWORD.opener.follow_up,
+		SWORD.opener.follow_up.follow_up, SWORD.aerial, SHIELD_BASH]
+	for armor in [0, 2]:
+		rig.equip_appearance(PackedInt32Array([armor, 0, 0, 0, 0, 0, 0]))
+		for facing: int in [1, -1]:
+			for attack: AttackDef in attacks:
+				rig.equip_offhand(&"shield" if attack == SHIELD_BASH else &"sword")
+				revision += 1
+				var height := 35.0 if attack == SWORD.aerial else 0.0
+				for tick in attack.duration():
+					rig.sample(&"attack", revision, facing, height, CombatSpace.STEP,
+						attack, tick, 0.0, 0.0, &"", true)
+					max_shift = maxf(max_shift, rear.position.distance_to(rear_rest))
+					max_shift = maxf(max_shift, front.position.distance_to(front_rest))
+					if rear.get_index() >= torso.get_index() or front.get_index() <= torso.get_index():
+						layer_errors += 1
+	_check(max_shift < 0.01 and layer_errors == 0,
+		"Off-hand attacks keep both shoulders seated with fixed draw order",
+		[0.0, 0], [max_shift, layer_errors])
 
 
 func _grounded_sword_foot(rig: FighterRig, body: Node2D, rear_boot: Node2D) -> void:
@@ -270,15 +305,25 @@ func _dual_wield_sequence() -> void:
 	_load_room(WATCH_GATE)
 	var hero := _room.hero
 	hero.equip_offhand(&"sword")
+	_key(KEY_J, true)
+	await _until(func() -> bool: return hero.action.sequence == 1, 6)
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 28)
+	await _physics_frames(3)
+	_key(KEY_J, false)
+	_check(hero.action.sequence == 1 and hero.next_strike_uses_offhand(),
+		"Holding the attack key starts one main-hand swing and preserves the next hand",
+		[1, true], [hero.action.sequence, hero.next_strike_uses_offhand()])
+	hero.equip_offhand(&"sword")
 	var openers: Array[bool] = []
-	for index: int in 3:
-		if index == 1:
-			hero.equip_offhand(&"sword")
+	for index: int in 2:
 		await _tap_attack(hero)
 		openers.append(hero.action.offhand_strike)
+		if index == 0:
+			_tap(KEY_J)
 		await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 28)
-	_check(openers == [false, true, false], "Separate swings alternate hands across recovery",
-		[false, true, false], openers)
+	_check(openers == [true, false] and hero.action.sequence == 3,
+		"Separate swings alternate across recovery and expired inputs consume no turn",
+		[[true, false], 3], [openers, hero.action.sequence])
 
 	hero.position = Vector2(567, 548)
 	_room.spawn_actor(GUARD, CLUB, Vector2(591, 548), 1, 44, -1)
@@ -304,7 +349,7 @@ func _dual_wield_sequence() -> void:
 	hero.equip_offhand(&"sword")
 	await _tap_attack(hero)
 	_check(not shield_swing and not hero.action.offhand_strike and hero.last_action == &"slash_1",
-		"Shield attacks use the main sword and drawing the second sword resets alternation",
+		"Switching between shield and sword resets both sequences to the main hand",
 		[false, false, &"slash_1"], [shield_swing, hero.action.offhand_strike, hero.last_action])
 
 
@@ -346,6 +391,44 @@ func _dual_wield_combo(facing: int) -> void:
 		[false, true, [&"slash_3", false, 2]], [first_strike, second_strike, final_strike])
 
 
+func _shield_combo(facing: int) -> void:
+	_load_room(WATCH_GATE)
+	var hero := _room.hero
+	hero.position = Vector2(640, 550)
+	hero.equip_offhand(&"shield")
+	var direction := KEY_D if facing > 0 else KEY_A
+	_key(direction, true)
+	_key(KEY_J, true)
+	_key(direction, false)
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.ATTACK, 6)
+	var first := [hero.last_action, hero.action.offhand_strike, hero.facing]
+	await _until(func() -> bool: return hero.action.tick > SWORD.opener.chain_tick, 17)
+	var held_first := hero.action.sequence == 1 and hero.next_strike_uses_offhand()
+	_key(KEY_J, false)
+	var target := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 50 * facing, 550), 1, 100, -facing)
+	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 50 * facing, 598), 1, 100, -facing)
+	var outside_rim := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 86 * facing, 550), 1, 100, -facing)
+	_tap(KEY_J)
+	await _until(func() -> bool: return hero.last_action == &"offhand_bash", 8)
+	var second := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
+	await _until(func() -> bool: return _room.players_hits > 0, 13)
+	var rim := hero.rig.shield_edge()
+	var rim_leads := rim.size() == 2 and (rim[1].x - rim[0].x) * facing > 0.0
+	var hit_tick := _room.last_impact_tick - _room.last_attack_start_tick
+	var hit := [target.health, other_lane.health, outside_rim.health, hit_tick, _room.hitstop, rim_leads]
+	var expected_hit := [100 - SHIELD_BASH.damage, 100, 100, SHIELD_BASH.startup, SHIELD_BASH.hitstop, true]
+	_check(hit == expected_hit,
+		"Shield bash hits only inside its visible rim and depth lane facing %d" % facing, expected_hit, hit)
+	await _until(func() -> bool: return hero.action.tick >= SWORD.opener.follow_up.chain_tick - 2, 20)
+	_tap(KEY_J)
+	await _until(func() -> bool: return hero.last_action == &"slash_3", 8)
+	var third := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
+	var expected_chain := [[&"slash_1", false, facing], [&"offhand_bash", true, 1], [&"slash_3", false, 2]]
+	_check(held_first and [first, second, third] == expected_chain,
+		"A second press links to the shield bash and then the sword finisher facing %d" % facing,
+		[true, expected_chain], [held_first, [first, second, third]])
+
+
 func _dual_wield_trajectory() -> void:
 	var main := ContentCatalog.WARDEN.instantiate() as Combatant
 	var second := ContentCatalog.WARDEN.instantiate() as Combatant
@@ -361,15 +444,16 @@ func _dual_wield_trajectory() -> void:
 		for attack: AttackDef in attacks:
 			revision += 1
 			var height := 35.0 if attack == SWORD.aerial else 0.0
-			for tick in attack.duration():
+			for tick in range(attack.startup, attack.startup + attack.active):
 				main.rig.sample(&"attack", revision, facing, height, CombatSpace.STEP, attack, tick)
 				second.rig.sample(&"attack", revision, facing, height, CombatSpace.STEP, attack, tick, 0.0, 0.0, &"", true)
 				var primary_edge := main.rig.weapon_edge()
 				var secondary_edge := second.rig.weapon_edge()
-				for marker in range(2):
-					maximum_error = maxf(maximum_error, primary_edge[marker].distance_to(secondary_edge[marker]))
-	_check(maximum_error < 0.01, "Both hands follow the same blade path across all four sword strikes",
-		"maximum error below 0.01 pixels", maximum_error)
+				var primary_axis := primary_edge[1] - primary_edge[0]
+				var secondary_axis := secondary_edge[1] - secondary_edge[0]
+				maximum_error = maxf(maximum_error, absf(primary_axis.angle_to(secondary_axis)))
+	_check(maximum_error < 0.001, "Both sword hands follow the same blade sweep direction during contact",
+		"maximum direction error below 0.001 radians", maximum_error)
 	main.free()
 	second.free()
 
@@ -667,22 +751,15 @@ func _offhand_pickups() -> void:
 		"Swapping leaves the old item on the stand and keeps the main weapon",
 		[&"sword", &"sword", &"shield", SWORD], sword_state)
 
-	await _tap_attack(hero)
-	var next_strike_offhand := hero.next_strike_uses_offhand()
-	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
-	hero.position = yard.exit.position
-	var yard_id := yard.get_instance_id()
+	await _carry_offhand_through_gate(director, &"sword", &"slash_1")
+
+	director.start(catalog, _input_source, false)
+	var shield_yard := director.room
+	var shield_pickup := shield_yard.get_node(^"Actors/ShieldPickup") as OffhandPickup
+	shield_yard.hero.position = shield_pickup.position + Vector2(-24, 0)
 	_tap(KEY_E)
-	await _until(func() -> bool: return director.room.get_instance_id() != yard_id, 8)
-	var gate_state := [director.state.route_index, director.room.hero.offhand_equipment,
-		director.room.hero.rig.current_offhand()]
-	_check(gate_state == [1, &"sword", &"sword"],
-		"Off-hand equipment carries through the gate", [1, &"sword", &"sword"], gate_state)
-	var gate_hero := director.room.hero
-	await _tap_attack(gate_hero)
-	_check(next_strike_offhand and gate_hero.action.offhand_strike,
-		"The next off-hand swing carries through the gate with the sword",
-		[true, true], [next_strike_offhand, gate_hero.action.offhand_strike])
+	await _until(func() -> bool: return shield_yard.hero.offhand_equipment == &"shield", 6)
+	await _carry_offhand_through_gate(director, &"shield", &"offhand_bash")
 
 	director.start(catalog, _input_source, true)
 	var training := director.room
@@ -697,6 +774,26 @@ func _offhand_pickups() -> void:
 		&"shield", training.hero.offhand_equipment)
 	director.dispose()
 	director.free()
+
+
+func _carry_offhand_through_gate(director: RunDirector, equipment: StringName, strike: StringName) -> void:
+	var yard := director.room
+	var hero := yard.hero
+	await _tap_attack(hero)
+	var next_strike_offhand := hero.next_strike_uses_offhand()
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
+	hero.position = yard.exit.position
+	var yard_id := yard.get_instance_id()
+	_tap(KEY_E)
+	await _until(func() -> bool: return director.room.get_instance_id() != yard_id, 8)
+	var gate_hero := director.room.hero
+	var gate_state := [director.state.route_index, gate_hero.offhand_equipment, gate_hero.rig.current_offhand()]
+	_check(gate_state == [1, equipment, equipment], "%s carries through the gate" % equipment,
+		[1, equipment, equipment], gate_state)
+	await _tap_attack(gate_hero)
+	var carried_strike := [next_strike_offhand, gate_hero.action.offhand_strike, gate_hero.last_action]
+	_check(carried_strike == [true, true, strike], "%s keeps its next off-hand strike through the gate" % equipment,
+		[true, true, strike], carried_strike)
 
 
 func _outfitter() -> void:

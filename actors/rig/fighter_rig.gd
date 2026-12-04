@@ -11,6 +11,7 @@ const FLASK := preload("res://ui/flask.svg")
 const LOCOMOTION := [&"walk", &"run", &"charge"]
 const SWORD_TIP := Vector2(39.12, -78.0)
 const BLADE_ROOT := Vector2(9.84, -17.28)
+const OFFHAND_GUARD_ANGLE := 12.0
 const GAIT_RATE_LIMIT := 1.45
 const DEATH_DURATION := 0.90
 const TAKEOFF_TICKS := 3.0
@@ -38,6 +39,7 @@ var _blade_root: Marker2D
 var _offhand_tip: Marker2D
 var _offhand_blade_root: Marker2D
 var _striking_offhand := false
+var _bashing_with_shield := false
 var _offhand: StringName
 var _clip: StringName
 var _context: StringName
@@ -136,6 +138,8 @@ func equip_offhand(equipment: StringName) -> void:
 	_offhand = equipment
 	if equipment != &"sword":
 		_striking_offhand = false
+	if equipment != &"shield":
+		_bashing_with_shield = false
 	if not is_node_ready():
 		return
 	_clear_mount(_slots[&"OffHandGear"])
@@ -173,6 +177,10 @@ func sample(
 	position = CombatSpace.project(Vector2.ZERO, height)
 
 	var held_offhand := _offhand if context != &"flask" else &""
+	_bashing_with_shield = (
+		offhand_strike and clip == &"attack" and held_offhand == &"shield"
+		and attack != null and attack.id == &"offhand_bash"
+	)
 	_striking_offhand = (
 		offhand_strike and clip == &"attack" and held_offhand == &"sword"
 		and _tip == _native_tip
@@ -180,8 +188,8 @@ func sample(
 	)
 	var next_pose := _sample_pose(delta, attack, move_speed, vertical_speed)
 	_body.show_offhand(held_offhand)
-	if held_offhand == &"sword":
-		next_pose[&"arm_screen_left"] = float(next_pose.get(&"arm_screen_left", 0.0)) + 12.0
+	if held_offhand == &"sword" and not _striking_offhand:
+		next_pose[&"arm_screen_left"] = float(next_pose.get(&"arm_screen_left", 0.0)) + OFFHAND_GUARD_ANGLE
 	var blend_time := 0.08 if clip == &"idle" or clip in LOCOMOTION else 0.05
 	var active := attack != null and clip == &"attack" and _elapsed >= attack.startup * CombatSpace.STEP
 	if not _entry_pose.is_empty() and _elapsed < blend_time and not active:
@@ -190,11 +198,11 @@ func sample(
 		# Gameplay altitude already moves the rig as a whole.
 		next_pose[&"height"] = 0.0
 	_pose = next_pose
-	var ground_sword_swing := (
+	var ground_strike := (
 		clip == &"attack" and height <= 0.0 and vertical_speed <= 0.0
-		and (attack == null or (attack.uses_blade_span and attack.id != &"air_slash"))
+		and (attack == null or _bashing_with_shield or (attack.uses_blade_span and attack.id != &"air_slash"))
 	)
-	_body.apply_pose(_pose, clip == &"die", ground_sword_swing, _striking_offhand)
+	_body.apply_pose(_pose, clip == &"die", ground_strike)
 	_flask.visible = context == &"flask" and _elapsed >= 4 * CombatSpace.STEP and _elapsed < 24 * CombatSpace.STEP
 	if clip == &"die" and is_instance_valid(_held) and is_instance_valid(_tip):
 		_body.keep_above_floor(_tip.global_position)
@@ -206,6 +214,10 @@ func weapon_edge() -> PackedVector2Array:
 	if not is_instance_valid(root_marker) or not is_instance_valid(tip):
 		return PackedVector2Array()
 	return PackedVector2Array([root_marker.global_position, tip.global_position])
+
+
+func shield_edge() -> PackedVector2Array:
+	return _body.shield_edge(_facing) if _bashing_with_shield else PackedVector2Array()
 
 
 func weapon_tip() -> Vector2:
@@ -265,7 +277,11 @@ func _sample_pose(delta: float, attack: AttackDef, speed: float, vertical_speed:
 			var phase := _attack_phase(attack)
 			if attack != null and attack.id == &"kick":
 				return _kick_pose(phase)
-			var pose := _actions.pose_at(&"attack", phase)
+			if _bashing_with_shield:
+				return _actions.pose_at(&"offhand_bash", phase)
+			var pose := _actions.offhand_sword_pose(phase, BODY.OFFHAND_SWORD_ANGLE, OFFHAND_GUARD_ANGLE) if (
+				_striking_offhand
+			) else _actions.pose_at(&"attack", phase)
 			if attack != null and attack.id == &"air_slash":
 				pose[&"leg_screen_left"] += 7.0
 				pose[&"leg_screen_right"] -= 9.0

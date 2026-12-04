@@ -28,11 +28,11 @@ static func _contact_for(
 	var start := source.previous_floor if attack.advance_speed != 0.0 else source.position
 	var origin := closest_point_on_sweep(start, source.position, target.position)
 	var point: Vector2
-	if attack.uses_blade_span:
-		var blade_point: Variant = _blade_contact(source, target, attack)
-		if blade_point == null:
+	if attack.uses_blade_span or attack.uses_shield_span:
+		var contact_point: Variant = _posed_contact(source, target, attack)
+		if contact_point == null:
 			return null
-		point = blade_point
+		point = contact_point
 	else:
 		if not overlaps(origin, source.height, source.facing, attack, target):
 			return null
@@ -53,24 +53,24 @@ static func _contact_for(
 	return contact
 
 
-static func _blade_contact(source: Combatant, target: Combatant, attack: AttackDef) -> Variant:
+static func _posed_contact(source: Combatant, target: Combatant, attack: AttackDef) -> Variant:
 	var offset := target.position - source.position
 	if absf(offset.y) > attack.half_depth + target.hurt_depth:
 		return null
 	if offset.x * source.facing + target.hurt_width < attack.front_start or source.rig == null:
 		return null
 
-	var edge := source.rig.weapon_edge()
+	var edge := source.rig.shield_edge() if attack.uses_shield_span else source.rig.weapon_edge()
 	if edge.size() != 2:
 		return null
 	var floor_layer := source.get_parent() as Node2D
-	var blade_root := floor_layer.to_local(edge[0])
-	var blade_tip := floor_layer.to_local(edge[1])
-	# Depth is checked separately. Compare blade height against the target on the same floor line.
+	var inner_edge := floor_layer.to_local(edge[0])
+	var outer_edge := floor_layer.to_local(edge[1])
+	# Depth is checked separately. Compare the posed edge against the target on the same floor line.
 	var top_left := Vector2(target.position.x - target.hurt_width,
 		source.position.y - target.height - target.hurt_ceiling)
 	var body_size := Vector2(target.hurt_width * 2.0, target.hurt_ceiling - target.hurt_floor)
-	return _segment_contact(blade_root, blade_tip, Rect2(top_left, body_size).grow(2.0))
+	return _segment_contact(inner_edge, outer_edge, Rect2(top_left, body_size).grow(2.0))
 
 
 static func _segment_contact(start: Vector2, finish: Vector2, bounds: Rect2) -> Variant:

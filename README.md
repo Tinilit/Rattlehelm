@@ -26,7 +26,7 @@ godot --path .
 
 Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Stand near the shield or spare sword and press **E** to hold it in your off hand. The equipped item carries over into the Watch Gate encounter. Training returns to the title through its open gate. The playtest route ends when you go through the cleared gate.
 
-With two swords equipped, successive sword attacks alternate hands and follow the same blade path. Use the outfitter near the Training Yard entrance to try armor, leather and iron boots, bare heads, hair, beards, mustaches and helmets. Both boot materials use the alternate boot shape. Helmets cover hair and the closed helm covers facial hair too. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit carries through the gate during the same run.
+Successive attacks alternate hands while a second sword or shield is equipped. The off-hand sword follows the same swing direction with its own reach, and the shield delivers a close-range bash. Use the outfitter near the Training Yard entrance to try armor, leather and iron boots, bare heads, hair, beards, mustaches and helmets. Both boot materials use the alternate boot shape. Helmets cover hair and the closed helm covers facial hair too. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit carries through the gate during the same run.
 
 ## Reproduce a combat report
 
