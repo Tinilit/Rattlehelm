@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://actors/combat/combatant.gd" id="1"]
-[ext_resource type="PackedScene" path="res://content/enemies/gatekeeper/GatekeeperRig.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://actors/ironpass/IronpassRig.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://actors/rig/foot_shadow.svg" id="3"]
 
 [sub_resource type="RectangleShape2D" id="body"]
@@ -23,3 +23,4 @@ texture = ExtResource("3")
 scale = Vector2(0.75, 0.75)
 
 [node name="Rig" parent="." instance=ExtResource("2")]
+palette_tint = Color(0.85, 0.94, 1.13, 1)

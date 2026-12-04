@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d4jp7cq7q21qf"
-path="res://.godot/imported/watchman_guard.png-dd777922da92b17e84f222efba13f0b9.ctex"
+uid="uid://c8ysanf0h8eb8"
+path="res://.godot/imported/club.png-3b133ae68cfaa598578a89a5ae0d890a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/hero/watchman_guard.png"
-dest_files=["res://.godot/imported/watchman_guard.png-dd777922da92b17e84f222efba13f0b9.ctex"]
+source_file="res://content/enemies/gatekeeper/club.png"
+dest_files=["res://.godot/imported/club.png-3b133ae68cfaa598578a89a5ae0d890a.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

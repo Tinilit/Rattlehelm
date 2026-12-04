@@ -9,7 +9,9 @@ signal sound_requested(stream: AudioStream, floor_point: Vector2)
 signal acted(command: ActionCommand.Kind)
 
 const BUFFER_TICKS := 7
-const ROLL_TICKS := 24
+const CHARGE_TICKS := 24
+const RUN_SPEED_RATIO := 0.62
+const MAX_WALK_SPEED := 85.0
 const TAKEOFF_TICKS := 3
 const LAND_TICKS := 7
 const FLASK_TICKS := 27
@@ -44,7 +46,7 @@ var reduce_flashes := false
 
 var _floor_velocity := Vector2.ZERO
 var _knockback := Vector2.ZERO
-var _roll_direction := Vector2.ZERO
+var _charge_direction := Vector2.ZERO
 var _pending: ActionCommand
 var _pending_until := 0
 var _stagger_ticks := 0
@@ -78,7 +80,7 @@ func protected_from(definition: AttackDef) -> bool:
 	if invulnerable_ticks > 0:
 		return true
 	return (
-		action.kind == ActionState.Kind.ROLL
+		action.kind == ActionState.Kind.CHARGE
 		and action.tick >= 3 and action.tick <= 11
 		and definition.reach_height != AttackDef.ReachHeight.LOW
 	)
@@ -101,8 +103,8 @@ func _end_expired_action() -> void:
 		ActionState.Kind.ATTACK:
 			if action.tick >= action.attack.duration():
 				action.start(ActionState.Kind.FREE)
-		ActionState.Kind.ROLL:
-			if action.tick >= ROLL_TICKS:
+		ActionState.Kind.CHARGE:
+			if action.tick >= CHARGE_TICKS:
 				action.start(ActionState.Kind.FREE)
 		ActionState.Kind.TAKEOFF:
 			if action.tick >= TAKEOFF_TICKS:
@@ -161,15 +163,15 @@ func _apply_command(command: ActionCommand, room: RoomController) -> bool:
 	if action.kind != ActionState.Kind.FREE or height > 0.0 or vertical_speed > 0.0:
 		return false
 	match command.kind:
-		ActionCommand.Kind.ROLL:
-			_roll_direction = command.direction.normalized()
-			if _roll_direction == Vector2.ZERO:
-				_roll_direction = Vector2(facing, 0.0)
-			_aim(_roll_direction)
-			_begin(ActionState.Kind.ROLL, &"roll")
+		ActionCommand.Kind.CHARGE:
+			_charge_direction = command.direction.normalized()
+			if _charge_direction == Vector2.ZERO:
+				_charge_direction = Vector2(facing, 0.0)
+			_aim(_charge_direction)
+			_begin(ActionState.Kind.CHARGE, &"charge")
 		ActionCommand.Kind.JUMP:
 			_aim(command.direction)
-			_begin(ActionState.Kind.TAKEOFF, &"takeoff")
+			_begin(ActionState.Kind.TAKEOFF, &"jump")
 		ActionCommand.Kind.INTERACT:
 			interact_requested = true
 		ActionCommand.Kind.FLASK:
@@ -211,7 +213,7 @@ func _try_attack(direction: Vector2, room: RoomController) -> bool:
 func _begin_attack(definition: AttackDef, index: int = 0) -> void:
 	action.start(ActionState.Kind.ATTACK, definition, index)
 	last_action = definition.id
-	action_started.emit(definition.clip)
+	action_started.emit(&"attack")
 
 
 func _begin(next: ActionState.Kind, clip: StringName) -> void:
@@ -230,7 +232,7 @@ func _update_action_cues() -> void:
 		ActionState.Kind.ATTACK:
 			if action.tick == action.attack.swing_tick:
 				sound_requested.emit(action.attack.swing_audio, position)
-		ActionState.Kind.ROLL:
+		ActionState.Kind.CHARGE:
 			if action.tick == 1:
 				sound_requested.emit(preload("res://content/audio/roll.wav"), position)
 		ActionState.Kind.FLASK:
@@ -243,7 +245,7 @@ func _update_action_cues() -> void:
 
 func _move_on_floor(direction: Vector2) -> void:
 	var desired := Vector2.ZERO
-	var pass_through := action.kind == ActionState.Kind.ROLL or is_dead()
+	var pass_through := action.kind == ActionState.Kind.CHARGE or is_dead()
 	if pass_through == _allows_actor_collision:
 		_allows_actor_collision = not pass_through
 		set_collision_mask_value(2, _allows_actor_collision)
@@ -254,16 +256,16 @@ func _move_on_floor(direction: Vector2) -> void:
 				_aim(direction)
 			var control := 0.76 if height > 0.0 else 1.0
 			desired = CombatSpace.velocity_for(direction, speed * control)
-		ActionState.Kind.ROLL:
-			var roll_speed := 468.0 if action.tick < 13 else 254.0
-			desired = CombatSpace.velocity_for(_roll_direction, roll_speed)
+		ActionState.Kind.CHARGE:
+			var charge_speed := 468.0 if action.tick < 13 else 254.0
+			desired = CombatSpace.velocity_for(_charge_direction, charge_speed)
 		ActionState.Kind.ATTACK:
 			if action.tick >= action.attack.advance_tick and action.tick < action.attack.startup + action.attack.active:
 				desired.x = action.attack.advance_speed * facing
 			if height > 0.0:
 				desired = CombatSpace.velocity_for(direction, speed * 0.42)
 	_floor_velocity = _floor_velocity.move_toward(desired, 67.5 if height == 0.0 else 41.0)
-	if action.kind == ActionState.Kind.ROLL:
+	if action.kind == ActionState.Kind.CHARGE:
 		_floor_velocity = desired
 	velocity = _floor_velocity + _knockback
 	move_and_slide()
@@ -294,24 +296,26 @@ func take_contact(contact: CombatContact) -> void:
 	health = maxi(0, health - contact.attack.damage)
 	_knockback = contact.push
 	if health == 0:
-		_begin(ActionState.Kind.DEAD, &"fall")
+		_begin(ActionState.Kind.DEAD, &"die")
 		defeated.emit(self)
 		return
 	if team == 0:
 		invulnerable_ticks = 39
 	_stagger_ticks = contact.attack.stun_ticks
-	_begin(ActionState.Kind.STAGGER, &"stagger")
+	_begin(ActionState.Kind.STAGGER, &"hurt")
 
 
 func sample_pose(delta: float) -> void:
-	if rig != null:
-		var clip := _current_clip()
-		var pose_delta := delta
-		if clip == &"stride":
-			# The stride cycle was keyed for a full-speed run along X.
-			pose_delta *= minf(_floor_velocity.length() / CombatSpace.SPEED.x, 1.0)
-		rig.sample(clip, action.revision, facing, height, pose_delta)
-		_sampled_revision = action.revision
+	if rig == null:
+		return
+	# Compare movement along either floor axis in the same units.
+	var move_speed := (_floor_velocity / CombatSpace.SPEED).length() * CombatSpace.SPEED.x
+	var clip := _current_clip(move_speed)
+	rig.sample(
+		clip, action.revision, facing, height, delta, action.attack, action.tick,
+		move_speed, vertical_speed, _sample_context(clip)
+	)
+	_sampled_revision = action.revision
 
 
 func present(_delta: float) -> void:
@@ -329,22 +333,34 @@ func present(_delta: float) -> void:
 			sound_requested.emit(preload("res://content/audio/boot.wav"), position)
 
 
-func _current_clip() -> StringName:
+func _current_clip(move_speed: float) -> StringName:
 	match action.kind:
 		ActionState.Kind.ATTACK:
-			return action.attack.clip
-		ActionState.Kind.ROLL:
-			return &"roll"
+			return &"attack"
+		ActionState.Kind.CHARGE:
+			return &"charge"
+		ActionState.Kind.TAKEOFF, ActionState.Kind.LAND:
+			return &"jump"
+		ActionState.Kind.STAGGER:
+			return &"hurt"
+		ActionState.Kind.DEAD:
+			return &"die"
+		ActionState.Kind.FLASK:
+			return &"idle"
+	if height > 0.0 or vertical_speed > 0.0:
+		return &"jump"
+	if move_speed * move_speed <= 220.0:
+		return &"idle"
+	var run_speed := minf(MAX_WALK_SPEED, speed * RUN_SPEED_RATIO)
+	return &"run" if move_speed >= run_speed else &"walk"
+
+
+func _sample_context(clip: StringName) -> StringName:
+	match action.kind:
 		ActionState.Kind.TAKEOFF:
 			return &"takeoff"
 		ActionState.Kind.LAND:
 			return &"land"
-		ActionState.Kind.STAGGER:
-			return &"stagger"
-		ActionState.Kind.DEAD:
-			return &"fall"
 		ActionState.Kind.FLASK:
 			return &"flask"
-	if height > 0.0:
-		return &"airborne"
-	return &"stride" if _floor_velocity.length_squared() > 220.0 else &"idle"
+	return &"airborne" if clip == &"jump" else &""

@@ -88,16 +88,9 @@ func _validate_weapon(weapon: WeaponDef) -> bool:
 func _validate_weapon_rig(
 	weapon: WeaponDef, actor: Node, attack_ids: Dictionary[StringName, AttackDef]
 ) -> void:
-	var rig := actor.get_node_or_null(^"Rig")
+	var rig := actor.get_node_or_null(^"Rig") as FighterRig
 	if rig == null:
-		_error(weapon, "held_scene", "actor has no rig")
-		return
-	if not rig.get_node_or_null(FighterRig.SOCKET_PATH) is Marker2D:
-		_error(weapon, "held_scene", "actor has no weapon socket")
-	var player := rig.get_node_or_null(^"AnimationPlayer") as AnimationPlayer
-	var tree := rig.get_node_or_null(^"AnimationTree") as AnimationTree
-	if player == null or tree == null:
-		_error(weapon, "opener.clip", "actor has no animation player or tree")
+		_error(weapon, "held_scene", "actor needs a FighterRig")
 		return
 
 	var has_blade_root := false
@@ -118,11 +111,11 @@ func _validate_weapon_rig(
 					attack_ids[attack.id] = attack
 			if attack.uses_blade_span and not has_blade_root:
 				_error(attack, "uses_blade_span", "held scene needs BladeRoot and Tip markers")
-			_validate_attack(attack, player, tree)
+			_validate_attack(attack)
 			attack = attack.follow_up
 
 
-func _validate_attack(attack: AttackDef, player: AnimationPlayer, tree: AnimationTree) -> void:
+func _validate_attack(attack: AttackDef) -> void:
 	if (
 		attack.startup < 1 or attack.active < 1 or attack.recovery < 1
 		or attack.swing_tick < 0 or attack.swing_tick >= attack.startup + attack.active
@@ -138,11 +131,8 @@ func _validate_attack(attack: AttackDef, player: AnimationPlayer, tree: Animatio
 		or attack.chain_tick >= attack.duration()
 	):
 		_error(attack, "chain_tick", "combo transition is outside its action")
-	var states := tree.tree_root as AnimationNodeStateMachine
-	if states == null or not states.has_node(attack.clip) or not player.has_animation(attack.clip):
-		_error(attack, "clip", "unknown animation '%s'" % attack.clip)
-	elif absf(player.get_animation(attack.clip).length - attack.duration() * CombatSpace.STEP) > 0.001:
-		_error(attack, "clip", "length must match the fixed-tick attack duration")
+	if attack.clip.is_empty():
+		_error(attack, "clip", "missing attack pose context")
 
 
 func _validate_room(room: RoomDef) -> void:

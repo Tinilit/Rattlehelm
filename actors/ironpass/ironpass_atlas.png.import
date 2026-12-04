@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsk0cief3mf1i"
-path="res://.godot/imported/gatekeeper_atlas.png-1c5766873995a9564bc8ce5ad9f200f8.ctex"
+uid="uid://vkwpkco2c6xu"
+path="res://.godot/imported/ironpass_atlas.png-7bd8b1bd801b91ad421b26b6998fa38d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/enemies/gatekeeper/gatekeeper_atlas.png"
-dest_files=["res://.godot/imported/gatekeeper_atlas.png-1c5766873995a9564bc8ce5ad9f200f8.ctex"]
+source_file="res://actors/ironpass/ironpass_atlas.png"
+dest_files=["res://.godot/imported/ironpass_atlas.png-7bd8b1bd801b91ad421b26b6998fa38d.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

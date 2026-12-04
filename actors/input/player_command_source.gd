@@ -5,11 +5,12 @@ signal device_changed
 signal active_device_lost
 
 const ACTIONS: Array[StringName] = [
-	&"roll", &"jump", &"attack", &"interact", &"flask"
+	&"charge", &"jump", &"attack", &"interact", &"flask"
 ]
 const MOVE_ACTIONS: Array[StringName] = [
-	&"move_left", &"move_right", &"move_back", &"move_front"
+	&"move_left", &"move_right", &"move_back", &"move_front", &"walk_modifier"
 ]
+const WALK_MAGNITUDE := 0.30
 const PAD_POSITIONS := {
 	JOY_BUTTON_A: "SOUTH", JOY_BUTTON_B: "EAST", JOY_BUTTON_X: "WEST",
 	JOY_BUTTON_Y: "NORTH", JOY_BUTTON_LEFT_SHOULDER: "LB",
@@ -61,6 +62,8 @@ func movement() -> Vector2:
 	var digital := Input.get_vector(
 		&"move_left", &"move_right", &"move_back", &"move_front", 0.0
 	)
+	if Input.is_action_pressed(&"walk_modifier"):
+		digital *= WALK_MAGNITUDE
 	var analog := Vector2.ZERO
 	if _pad >= 0:
 		analog = radial_response(_raw_stick(_pad), stick_deadzone)

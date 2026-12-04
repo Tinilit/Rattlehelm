@@ -6,6 +6,8 @@ signal exit_requested
 signal hero_defeated
 signal frame_ready
 
+const DEFEAT_HOLD_TICKS := 8
+
 @export var training_yard := false
 @export var player_scene: PackedScene
 
@@ -173,8 +175,10 @@ func _physics_process(delta: float) -> void:
 	_present_contacts(contacts)
 
 	if hero.is_dead():
-		_defeat_ticks += 1
-		if _defeat_ticks >= 37:
+		var pose_finished := hero.rig == null or hero.rig.playback_position() >= FighterRig.DEATH_DURATION
+		if hero.height <= 0.0 and pose_finished:
+			_defeat_ticks += 1
+		if _defeat_ticks >= DEFEAT_HOLD_TICKS:
 			_ending = true
 			hero_defeated.emit()
 	elif not cleared and _living_enemies == 0:

@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Texture2D" path="res://content/enemies/gatekeeper/club_texture.tres" id="1"]
+[ext_resource type="Texture2D" path="res://content/enemies/gatekeeper/club.png" id="1"]
 
 [node name="Club" type="Node2D"]
 

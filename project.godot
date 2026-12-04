@@ -52,6 +52,10 @@ move_front={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":83), Object(InputEventKey,"physical_keycode":4194322), Object(InputEventJoypadButton,"device":-1,"button_index":12)]
 }
+walk_modifier={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":67)]
+}
 attack={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":74), Object(InputEventJoypadButton,"device":-1,"button_index":2)]
@@ -60,7 +64,7 @@ jump={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":32), Object(InputEventJoypadButton,"device":-1,"button_index":0)]
 }
-roll={
+charge={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":75), Object(InputEventKey,"physical_keycode":4194325), Object(InputEventJoypadButton,"device":-1,"button_index":1)]
 }

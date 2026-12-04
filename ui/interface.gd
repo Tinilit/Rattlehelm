@@ -9,7 +9,7 @@ const CREST := preload("res://ui/crest.svg")
 const FLASK := preload("res://ui/flask.svg")
 const FORTRESS := preload("res://content/rooms/watch_gate/fortress.svg")
 const VEIL := preload("res://ui/title_veil.svg")
-const PORTRAIT := preload("res://actors/hero/WardenRig.tscn")
+const PORTRAIT := preload("res://actors/ironpass/IronpassRig.tscn")
 
 const BRASS := Color("#ca9364")
 const CREAM := Color("#ffeed1")
@@ -124,13 +124,19 @@ func update_battle(room: RoomController) -> void:
 			_status.text += "  %d / %d" % [enemy.health, enemy.max_health]
 	else:
 		_status.text = tr(&"GATE_OPEN" if room.marks.gate_open else &"GATE_LOCKED")
-	_controls.text = "%s %s   /   %s %s   /   %s %s   /   %s %s   /   %s %s" % [
-		source.movement_label(), tr(&"MOVE"),
-		source.action_label(&"attack"), tr(&"ATTACK"),
-		source.action_label(&"roll"), tr(&"ROLL"),
-		source.action_label(&"jump"), tr(&"JUMP"),
-		source.action_label(&"flask"), tr(&"FLASK_NAME")
-	]
+	var controls := PackedStringArray([
+		"%s %s" % [source.movement_label(), tr(&"MOVE")],
+	])
+	var walk_key := source.action_label(&"walk_modifier")
+	if not walk_key.is_empty():
+		controls.append("%s %s" % [walk_key, tr(&"WALK")])
+	controls.append_array([
+		"%s %s" % [source.action_label(&"attack"), tr(&"ATTACK")],
+		"%s %s" % [source.action_label(&"charge"), tr(&"CHARGE")],
+		"%s %s" % [source.action_label(&"jump"), tr(&"JUMP")],
+		"%s %s" % [source.action_label(&"flask"), tr(&"FLASK_NAME")],
+	])
+	_controls.text = "   /   ".join(controls)
 	if room.can_exit():
 		_hint.text = tr(&"EXIT_TRAINING" if _practice else &"EXIT_HINT") % source.action_label(&"interact")
 	else:

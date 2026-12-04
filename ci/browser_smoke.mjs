@@ -122,15 +122,39 @@ async function counterattack(direction) {
   return hit;
 }
 
-async function rollAndCounter(direction, name) {
+async function finishSwordCombo(direction, opener) {
+  const key = direction > 0 ? 'd' : 'a';
+  const followUps = [
+    { previous: 'slash_1', next: 'slash_2', bufferAt: 8, enemyHp: 6 },
+    { previous: 'slash_2', next: 'slash_3', bufferAt: 9, enemyHp: 0 },
+  ];
+  let hits = opener.hits;
+  for (const followUp of followUps) {
+    await page.waitForFunction(({ previous, bufferAt }) => {
+      const state = JSON.parse(document.documentElement.dataset.rattlehelm);
+      return state.phase === 1 && state.action === previous && state.actionTick >= bufferAt;
+    }, followUp, { timeout: 4_000 });
+    await withKeys([key], () => page.keyboard.press('j'));
+    await waitFor('hits', 'gte', ++hits, 4_000);
+    const strike = await snapshot();
+    assert.equal(strike.action, followUp.next);
+    assert.equal(strike.attackFacing, direction);
+    assert.equal(strike.enemyHp ?? 0, followUp.enemyHp);
+  }
+  await waitFor('cleared', 'eq', true, 4_000);
+}
+
+async function chargeAndCounter(direction, name, finishCombo = false) {
   const before = await snapshot();
   const towardLane = before.heroY < before.enemyY ? 's' : 'w';
   await withKeys([direction > 0 ? 'd' : 'a', towardLane], () => page.keyboard.press('k'));
   await waitFor('phase', 'eq', 4);
   await waitFor('phase', 'eq', 0);
-  const rolled = await snapshot();
-  assert.ok((rolled.heroX - rolled.enemyX) * direction > 15, 'Roll did not cross the gatekeeper');
+  const charged = await snapshot();
+  assert.equal(charged.action, 'charge');
+  assert.ok((charged.heroX - charged.enemyX) * direction > 15, 'Charge did not cross the gatekeeper');
   const hit = await counterattack(-direction);
+  if (finishCombo) await finishSwordCombo(-direction, hit);
   await page.screenshot({ path: join(output, `counter-${name}.png`) });
   return hit;
 }
@@ -268,7 +292,7 @@ async function runSmoke() {
   await waitFor('screen', 'eq', 'battle');
   await waitFor('tick', 'gte', paused.tick + 1);
 
-  const westCounter = await rollAndCounter(1, 'from-east');
+  const westCounter = await chargeAndCounter(1, 'from-east');
   assert.equal(westCounter.enemyHp, 32);
   await page.waitForFunction(() => {
     const state = JSON.parse(document.documentElement.dataset.rattlehelm);
@@ -282,13 +306,8 @@ async function runSmoke() {
   assert.equal(secondMiss.missFacing, 1);
   assert.ok(secondMiss.missDepth >= 24);
   assert.equal(secondMiss.heroHp, secondWindup.heroHp);
-  const eastCounter = await rollAndCounter(-1, 'from-west');
+  const eastCounter = await chargeAndCounter(-1, 'from-west', true);
   assert.equal(eastCounter.enemyHp, 20);
-
-  while (!(await snapshot()).cleared) {
-    await waitFor('phase', 'eq', 0);
-    await counterattack(1);
-  }
   await moveUntil(['d'], 'heroX', 1075);
   const exit = await snapshot();
   if (exit.heroY > 552) await moveUntil(['w'], 'heroY', 552, 'lte');
@@ -310,7 +329,7 @@ async function runSmoke() {
   const max = frames.at(-1);
   console.log(`Watch Gate ${width}×${height}, Chromium WebGL 2: ${frames.length} rAF intervals, median ${median.toFixed(1)} ms, max ${max.toFixed(1)} ms`);
   assert.deepEqual(critical, []);
-  console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, hit t${hit.impactTick}, depth misses ${miss.missDepth.toFixed(1)}/${secondMiss.missDepth.toFixed(1)}, rolls and counters in both directions, pause, victory`);
+  console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, hit t${hit.impactTick}, depth misses ${miss.missDepth.toFixed(1)}/${secondMiss.missDepth.toFixed(1)}, charges and counters in both directions, buffered finisher, pause, victory`);
 }
 
 try {
