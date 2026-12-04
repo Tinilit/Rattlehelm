@@ -9,6 +9,7 @@ const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAITS := preload("res://actors/ironpass/gait_profiles.gd")
 const GAIT_SOLVER := preload("res://actors/ironpass/gait_solver.gd")
+const MAIN := preload("res://game/Main.tscn")
 
 var _room: RoomController
 var _input_source: PlayerCommandSource
@@ -41,6 +42,7 @@ func _run() -> void:
 	await _pause_and_heal()
 	await _death_settles_before_summary()
 	await _offhand_pickups()
+	await _outfitter()
 	_drop_room()
 	_input_source.queue_free()
 	print("Rattlehelm: %d checks, %d failures" % [_checks, _failures])
@@ -84,12 +86,12 @@ func _ironpass_rig() -> void:
 	var sword_pivot := sword.get_parent()
 	var finger_pivot := fingers.get_parent() as Node2D
 	var approved_region: Rect2 = ART.PARTS[&"leg_screen_right"][0]
-	var boots_match := (left_boot.texture as AtlasTexture).region == approved_region
+	var boots_match := (left_boot.texture as AtlasTexture).region == Rect2(511, 436, 230, 326)
 	boots_match = boots_match and (right_boot.texture as AtlasTexture).region == approved_region
 	var sockets_match := left_pivot.position.is_equal_approx(Vector2(-10.75, 8.0))
 	sockets_match = sockets_match and right_pivot.position.is_equal_approx(Vector2(17.75, 8.0))
 	_check(boots_match and sockets_match and not shield.visible,
-		"Ironpass uses the approved pair of right boots, 15-unit advance and hidden shield",
+		"Each leather boot uses its approved art and socket, with the shield hidden by default",
 		[true, Vector2(-10.75, 8), Vector2(17.75, 8), false],
 		[boots_match, left_pivot.position, right_pivot.position, shield.visible])
 	var rigid_boots := left_pivot.get_parent() == torso_pivot and right_pivot.get_parent() == torso_pivot
@@ -123,9 +125,8 @@ func _ironpass_rig() -> void:
 				grip_ok = grip_ok and rig.weapon_socket().global_position.is_equal_approx(finger_pivot.global_position)
 				floor_ok = floor_ok and bottom <= 59.49 + 0.15
 				if clip == &"idle" and tick > 6:
-					var sole := Vector2(5.0, 51.49)
-					var left_floor := body.to_local(left_pivot.to_global(sole)).y
-					var right_floor := body.to_local(right_pivot.to_global(sole)).y
+					var left_floor := _boot_floor(body, left_pivot, ART.OUTLINES[&"leg_screen_left"])
+					var right_floor := _boot_floor(body, right_pivot, ART.OUTLINES[&"leg_screen_right"])
 					idle_contact = idle_contact and absf(left_floor - 59.49) <= 0.15
 					idle_contact = idle_contact and absf(right_floor - 59.49) <= 0.15
 				elif clip == &"run" and tick > 6:
@@ -154,15 +155,20 @@ func _grounded_sword_foot(rig: FighterRig, body: Node2D, rear_boot: Node2D) -> v
 			while attack != null:
 				for tick: int in attack.duration():
 					rig.sample(&"attack", revision, facing, 0.0, CombatSpace.STEP, attack, tick)
-					var boot := body.global_transform.affine_inverse() * rear_boot.global_transform
-					var sole := -INF
-					for point: Vector2 in GAIT_SOLVER.SOLE_OUTLINE:
-						sole = maxf(sole, (boot * point).y)
+					var sole := _boot_floor(body, rear_boot, ART.OUTLINES[&"leg_screen_left"])
 					error = maxf(error, absf(sole - GAIT_SOLVER.FLOOR_Y))
 				attack = attack.follow_up
 				revision += 1
 	_check(error < 0.01, "Rear boot stays on the floor across the grounded sword combo",
 		"within 0.01 actor units", error)
+
+
+func _boot_floor(body: Node2D, pivot: Node2D, outline: Array) -> float:
+	var boot := body.global_transform.affine_inverse() * pivot.global_transform
+	var sole := -INF
+	for point: Vector2 in outline:
+		sole = maxf(sole, (boot * point).y)
+	return sole
 
 
 func _keyboard_walk_and_run() -> void:
@@ -490,20 +496,110 @@ func _offhand_pickups() -> void:
 	_check(reset_state == [&"", &"shield"], "A new run resets the off hand and the stands",
 		[&"", &"shield"], reset_state)
 	training.hero.position = training_shield.position + Vector2(-24, 0)
-	var button := InputEventJoypadButton.new()
-	button.button_index = JOY_BUTTON_Y
-	button.pressed = true
-	Input.parse_input_event(button)
-	Input.flush_buffered_events()
-	var release := button.duplicate() as InputEventJoypadButton
-	release.pressed = false
-	Input.parse_input_event(release)
-	Input.flush_buffered_events()
+	_tap_pad(JOY_BUTTON_Y)
 	await _until(func() -> bool: return training.hero.offhand_equipment == &"shield", 6)
 	_check(training.hero.offhand_equipment == &"shield", "Gamepad pickup works in Training",
 		&"shield", training.hero.offhand_equipment)
 	director.dispose()
 	director.free()
+
+
+func _outfitter() -> void:
+	_input_source.enabled = false
+	var main := MAIN.instantiate()
+	root.add_child(main)
+	var director := main.get_node(^"Run") as RunDirector
+	await _physics_frames(2)
+	_tap(KEY_ENTER)
+	await _until(func() -> bool: return director.room != null, 6)
+	if director.room == null:
+		_check(false, "Outfitter fixture starts through Play", true, false)
+		main.queue_free()
+		return
+	var yard := director.room
+	var hero := yard.hero
+	_tap(KEY_E)
+	await _physics_frames(2)
+	_check(not paused and not yard.nearby_outfitter(), "Cannot open the outfitter from the entry point", false, paused)
+
+	var station := yard.get_node(^"Actors/Outfitter") as Node2D
+	hero.position = station.position + Vector2(24, 12)
+	_tap(KEY_E)
+	await _until(func() -> bool: return paused, 6)
+	var fitting_tick := yard.clock
+	await _physics_frames(3)
+	_check(paused and yard.clock == fitting_tick, "Outfitter pauses the yard", fitting_tick, yard.clock)
+	var torso := hero.rig.get_part(&"torso")
+	var original_armor := torso.texture
+	_tap(KEY_RIGHT)
+	var first_armor := torso.texture
+	_tap(KEY_RIGHT)
+	var armor_distinct := torso.texture != first_armor and first_armor != original_armor and torso.texture != original_armor
+	_check(hero.appearance.x == 2 and armor_distinct, "Alternate armor sets change the visible torso",
+		[2, true], [hero.appearance.x, armor_distinct])
+	_tap(KEY_DOWN)
+	var boot := hero.rig.get_part(&"leg_screen_left")
+	var leather := boot.texture
+	_tap(KEY_RIGHT)
+	var wears_iron := boot.texture != leather
+	_tap(KEY_LEFT)
+	_check(hero.appearance.y == 0 and wears_iron and boot.texture == leather,
+		"Removing iron boots restores the leather sprite", [0, true, true],
+		[hero.appearance.y, wears_iron, boot.texture == leather])
+	_tap(KEY_RIGHT)
+	_tap(KEY_DOWN)
+	var visited_heads := PackedInt32Array()
+	var head := hero.rig.get_part(&"head")
+	var seen_heads: Array[Texture2D] = [head.texture]
+	for index: int in range(1, 11):
+		_tap(KEY_RIGHT)
+		visited_heads.append(hero.appearance.z)
+		if not seen_heads.has(head.texture):
+			seen_heads.append(head.texture)
+	_check(visited_heads == PackedInt32Array(range(1, 11)) and seen_heads.size() == 11,
+		"Every alternate head applies a distinct sprite", [range(1, 11), 11], [visited_heads, seen_heads.size()])
+	_tap(KEY_DOWN)
+	var helmet := head.get_parent().get_node(^"FittedHelmet") as Sprite2D
+	_tap(KEY_RIGHT)
+	var first_helmet := helmet.texture
+	var first_helmet_visible := helmet.visible
+	_tap(KEY_RIGHT)
+	var second_helmet_visible := helmet.visible and helmet.texture != first_helmet
+	_tap(KEY_RIGHT)
+	_check(hero.appearance.w == 0 and first_helmet_visible and second_helmet_visible and not helmet.visible,
+		"Both helmet sprites can be fitted and removed", [0, true, true, false],
+		[hero.appearance.w, first_helmet_visible, second_helmet_visible, helmet.visible])
+	_tap(KEY_LEFT)
+	var selection := Vector4i(2, 1, 10, 2)
+	_check(hero.appearance == selection and director.state.appearance == selection,
+		"Outfitter applies changes immediately to the hero and run", selection, hero.appearance)
+	_tap(KEY_E)
+	await _physics_frames(2)
+	_check(not paused, "Closing the outfitter resumes the yard", false, paused)
+
+	hero.position = yard.exit.position
+	var yard_id := yard.get_instance_id()
+	_tap(KEY_E)
+	await _until(func() -> bool: return director.room.get_instance_id() != yard_id, 8)
+	_check(director.state.route_index == 1 and director.room.hero.appearance == selection,
+		"Outfit survives the room transition", [1, selection], [director.state.route_index, director.room.hero.appearance])
+	main.call(&"_start", true)
+	_check(director.room.hero.appearance == Vector4i.ZERO, "A new run resets the outfit",
+		Vector4i.ZERO, director.room.hero.appearance)
+	var training := director.room
+	var training_station := training.get_node(^"Actors/Outfitter") as Node2D
+	training.hero.position = training_station.position + Vector2(24, 12)
+	_tap_pad(JOY_BUTTON_Y)
+	await _until(func() -> bool: return paused, 6)
+	_tap_pad(JOY_BUTTON_DPAD_RIGHT)
+	_tap_pad(JOY_BUTTON_B)
+	_check(not paused and training.hero.appearance.x == 1,
+		"Gamepad opens, adjusts and closes the outfitter in Training", [false, 1], [paused, training.hero.appearance.x])
+	paused = false
+	(main.get_node(^"Sound") as SoundStage).stop_all()
+	director.dispose()
+	main.queue_free()
+	await process_frame
 
 
 func _load_room(scene: PackedScene, encounter: EncounterDef = null) -> void:
@@ -537,6 +633,15 @@ func _physics_frames(count: int) -> void:
 func _tap(code: Key) -> void:
 	_key(code, true)
 	_key(code, false)
+
+
+func _tap_pad(code: JoyButton) -> void:
+	for pressed: bool in [true, false]:
+		var button := InputEventJoypadButton.new()
+		button.button_index = code
+		button.pressed = pressed
+		Input.parse_input_event(button)
+		Input.flush_buffered_events()
 
 
 func _key(code: Key, held: bool) -> void:

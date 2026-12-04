@@ -30,7 +30,9 @@ func _ready() -> void:
 	_run.entered_room.connect(_on_room_entered)
 	_run.completed.connect(_on_run_completed)
 	_run.frame_ready.connect(_refresh)
+	_run.fitting_requested.connect(_open_fitting)
 	_interface.chosen.connect(_on_choice)
+	_interface.fitting_changed.connect(_change_fitting)
 	_commands.active_device_lost.connect(_pause_if_battling)
 	_commands.device_changed.connect(_refresh)
 	_show_title()
@@ -43,6 +45,15 @@ func _input(event: InputEvent) -> void:
 		_pause_if_battling()
 	elif _screen == &"pause" and (event.is_action_pressed(&"pause_game") or event.is_action_pressed(&"ui_cancel")):
 		_resume()
+	elif _screen == &"fitting":
+		if event.is_action_pressed(&"interact") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause_game"):
+			_resume()
+		elif event.is_action_pressed(&"ui_left"):
+			_interface.cycle_fitting_choice(-1)
+		elif event.is_action_pressed(&"ui_right"):
+			_interface.cycle_fitting_choice(1)
+		else:
+			return
 	elif _screen in [&"settings", &"credits"] and event.is_action_pressed(&"ui_cancel"):
 		_leave_overlay()
 	elif _screen == &"battle" and event.is_action_pressed(&"show_diagnostics"):
@@ -122,14 +133,30 @@ func _on_room_entered(definition: RoomDef) -> void:
 
 
 func _pause_if_battling() -> void:
+	if _pause_for(&"pause"):
+		_interface.pause_menu()
+		_refresh()
+
+
+func _open_fitting() -> void:
+	if _pause_for(&"fitting"):
+		_interface.fitting_room(_run.room.hero)
+		_refresh()
+
+
+func _change_fitting(selection: Vector4i) -> void:
+	_run.equip_appearance(selection)
+	_refresh()
+
+
+func _pause_for(screen: StringName) -> bool:
 	if _screen != &"battle" or _run == null or _run.room == null:
-		return
-	_screen = &"pause"
+		return false
+	_screen = screen
 	_run.room.flush_commands()
 	_commands.enabled = false
 	get_tree().paused = true
-	_interface.pause_menu()
-	_refresh()
+	return true
 
 
 func _resume() -> void:

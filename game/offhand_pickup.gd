@@ -38,7 +38,9 @@ func _draw() -> void:
 	draw_arc(Vector2.ZERO, 27.0, 0.0, TAU, 32, BRASS, 1.8, true)
 	draw_set_transform(Vector2.ZERO)
 	if equipment == &"shield":
-		draw_texture_rect(_shield, Rect2(-24, -54, 48, 54), false)
+		var shield_size: Vector2 = ART.PARTS[&"shield"][1]
+		var width := 54.0 * shield_size.aspect() * ART.SHIELD_FRONT_SCALE
+		draw_texture_rect(_shield, Rect2(-width * 0.5, -54, width, 54), false)
 	else:
 		draw_texture_rect(SWORD, Rect2(-16, -64, 35, 64), false)
 

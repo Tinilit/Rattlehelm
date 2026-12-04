@@ -18,13 +18,15 @@ godot --path .
 | Sword, combo, kick and airborne slash | J | X |
 | Jump | Space | A |
 | Charge | K or left Shift | B |
-| Pick up equipment or pass through the gate | E | Y |
+| Pick up equipment, use the outfitter or pass through the gate | E | Y |
 | Drink one 30 HP flask | U | LB |
 | Pause | Esc | Menu |
 | Confirm and back | Enter or Space, Esc | A, B |
 | Simulation diagnostics | F4 | — |
 
 Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Stand near the shield or spare sword and press **E** to hold it in your off hand. The equipped item carries over into the Watch Gate encounter. Training returns to the title through its open gate. The playtest route ends when you go through the cleared gate.
+
+Use the outfitter near the Training Yard entrance to try armor, boots, faces and helmets. Up and down select a row. Left and right cycle options and preview the equipped look. Press **E** again or choose **Done** to continue. The outfit carries through the gate during the same run.
 
 ## Reproduce a combat report
 

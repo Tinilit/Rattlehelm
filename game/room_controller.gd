@@ -3,10 +3,12 @@ extends Node2D
 
 signal room_cleared
 signal exit_requested
+signal fitting_requested
 signal hero_defeated
 signal frame_ready
 
 const DEFEAT_HOLD_TICKS := 8
+const OUTFITTER_RANGE := 53.0
 
 @export var training_yard := false
 @export var player_scene: PackedScene
@@ -19,6 +21,7 @@ const DEFEAT_HOLD_TICKS := 8
 @onready var entry: Marker2D = $Anchors/Entry
 @onready var exit: Marker2D = $Anchors/Exit
 @onready var enemy_spawns: Node2D = $Anchors/EnemySpawns
+@onready var _outfitter := get_node_or_null(^"Actors/Outfitter") as Node2D
 
 var actor_list: Array[Combatant] = []
 var hero: Combatant
@@ -150,6 +153,13 @@ func nearby_offhand_pickup() -> OffhandPickup:
 	return nearest
 
 
+func nearby_outfitter() -> bool:
+	return (
+		_outfitter != null and hero != null and not hero.is_dead() and hero.height <= 0.0
+		and _outfitter.global_position.distance_squared_to(hero.global_position) < OUTFITTER_RANGE ** 2
+	)
+
+
 func flush_commands() -> void:
 	_commands.clear()
 	if hero != null:
@@ -211,7 +221,10 @@ func _physics_process(delta: float) -> void:
 	marks.gate_open = cleared and _gate.is_open()
 	var exit_selected := hero.interact_requested and can_exit()
 	if hero.interact_requested and not exit_selected:
-		_take_offhand_pickup()
+		if nearby_outfitter():
+			fitting_requested.emit()
+		else:
+			_take_offhand_pickup()
 	frame_ready.emit()
 	if exit_selected:
 		_ending = true

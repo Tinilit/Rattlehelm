@@ -10,8 +10,13 @@ const ROTATING_PARTS := [
 	&"leg_screen_left", &"leg_screen_right",
 ]
 
+static var _default_outlines: Dictionary[StringName, PackedVector2Array]
+
 var _pivots: Dictionary[StringName, Node2D]
 var _sprites: Dictionary[StringName, Sprite2D]
+var _outline_overrides: Dictionary[StringName, PackedVector2Array]
+var _helmet_pivot: Node2D
+var _helmet_outline: PackedVector2Array
 var _offhand_socket: Marker2D
 var _offhand_sword: Node2D
 
@@ -20,6 +25,9 @@ func _ready() -> void:
 	position.y = -GAIT.FLOOR_Y * SCALE
 	scale = Vector2.ONE * SCALE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	if _default_outlines.is_empty():
+		for id: StringName in ART.OUTLINES:
+			_default_outlines[id] = PackedVector2Array(ART.OUTLINES[id])
 
 	# Tree order keeps the whole actor together in the room's Y sort.
 	var torso := _make_pivot(&"torso", self)
@@ -29,10 +37,10 @@ func _ready() -> void:
 	_make_part(&"leg_screen_right", torso)
 	_make_part(&"leg_screen_left", torso)
 	_add_art(&"torso", torso)
+	_make_part(&"head", torso)
 	var free_arm := _make_pivot(&"arm_screen_left", torso)
 	_make_offhand(free_arm)
 	_add_art(&"arm_screen_left", free_arm)
-	_make_part(&"head", torso)
 	_make_part(&"shield", torso)
 	_mount_shield()
 	show_offhand(&"")
@@ -48,6 +56,18 @@ func part_ids() -> Array[StringName]:
 
 func pivot_for(id: StringName) -> Node2D:
 	return _pivots.get(id)
+
+
+func set_part_outline(id: StringName, outline: PackedVector2Array) -> void:
+	if outline.is_empty():
+		_outline_overrides.erase(id)
+	else:
+		_outline_overrides[id] = outline
+
+
+func set_helmet_outline(pivot: Node2D, outline: PackedVector2Array) -> void:
+	_helmet_pivot = pivot
+	_helmet_outline = outline
 
 
 func offhand_socket() -> Marker2D:
@@ -69,7 +89,7 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> voi
 	_mount_shield()
 
 	var support := lowest_visible_point() if fallen else maxf(
-		_bottom(&"leg_screen_left", GAIT.SOLE_OUTLINE), _bottom(&"leg_screen_right", GAIT.SOLE_OUTLINE)
+		_bottom(&"leg_screen_left"), _bottom(&"leg_screen_right")
 	)
 	torso.position.y += GAIT.FLOOR_Y - support - float(pose.get(&"height", 0.0))
 	if plant_rear_boot:
@@ -77,12 +97,14 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> voi
 
 
 func lowest_visible_point() -> float:
-	var bottom := _bottom(&"leg_screen_left", GAIT.SOLE_OUTLINE)
-	for id: StringName in ART.OUTLINES:
+	var bottom := -INF
+	for id: StringName in _default_outlines:
 		if _sprites[id].visible:
-			bottom = maxf(bottom, _bottom(id, ART.OUTLINES[id]))
+			bottom = maxf(bottom, _bottom(id))
 	if _offhand_sword.visible:
-		bottom = maxf(bottom, _bottom_of(_offhand_sword, ART.OUTLINES[&"weapon"]))
+		bottom = maxf(bottom, _bottom_of(_offhand_sword, _default_outlines[&"weapon"]))
+	if is_instance_valid(_helmet_pivot) and _helmet_pivot.is_visible_in_tree():
+		bottom = maxf(bottom, _bottom_of(_helmet_pivot, _helmet_outline))
 	return bottom
 
 
@@ -97,11 +119,12 @@ func _place_leg(id: StringName, rest_offset: Vector2, shift: Vector2) -> void:
 
 
 func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
-	var clearance := GAIT.FLOOR_Y - _bottom(&"leg_screen_left", GAIT.SOLE_OUTLINE)
+	var rear_outline := _part_outline(&"leg_screen_left")
+	var leg := _pivots[&"leg_screen_left"]
+	var clearance := GAIT.FLOOR_Y - _bottom_of(leg, rear_outline)
 	if clearance <= 0.001:
 		return
 
-	var leg := _pivots[&"leg_screen_left"]
 	var down := Vector2.DOWN.rotated(-torso.rotation)
 	var hip := GAIT.LEFT_HIP + rest_offset
 	var shift := leg.position - hip
@@ -118,7 +141,7 @@ func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
 	var height := GAIT.FLOOR_Y - (torso.transform * leg.position).y
 	var angle := torso.rotation + leg.rotation
 	var turn := INF
-	for point: Vector2 in GAIT.SOLE_OUTLINE:
+	for point: Vector2 in rear_outline:
 		var radius := point.length()
 		if absf(height) > radius:
 			continue
@@ -131,11 +154,15 @@ func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
 		leg.rotation += turn
 
 
-func _bottom(id: StringName, outline: Array) -> float:
-	return _bottom_of(_pivots[id], outline)
+func _part_outline(id: StringName) -> PackedVector2Array:
+	return _outline_overrides.get(id, _default_outlines[id])
 
 
-func _bottom_of(pivot: Node2D, outline: Array) -> float:
+func _bottom(id: StringName) -> float:
+	return _bottom_of(_pivots[id], _part_outline(id))
+
+
+func _bottom_of(pivot: Node2D, outline: PackedVector2Array) -> float:
 	var from_pivot := global_transform.affine_inverse() * pivot.global_transform
 	var bottom := -INF
 	for point: Vector2 in outline:
@@ -161,7 +188,7 @@ func _make_offhand(free_arm: Node2D) -> void:
 func _mount_shield() -> void:
 	# Draw above the head while inheriting the pose of the hand below it.
 	var attachment := _pivots[&"arm_screen_left"].transform * _offhand_socket.transform
-	attachment.x = -attachment.x
+	attachment.x *= -ART.SHIELD_FRONT_SCALE
 	_pivots[&"shield"].transform = attachment
 
 

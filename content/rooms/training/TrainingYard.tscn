@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://content/rooms/training/iron.svg" id="4"]
 [ext_resource type="Texture2D" path="res://actors/rig/foot_shadow.svg" id="5"]
 [ext_resource type="Script" path="res://game/offhand_pickup.gd" id="6"]
+[ext_resource type="Texture2D" path="res://content/rooms/training/outfitter.svg" id="7"]
 
 [sub_resource type="RectangleShape2D" id="stand"]
 size = Vector2(37, 20)
@@ -67,3 +68,8 @@ equipment = &"shield"
 position = Vector2(911, 607)
 script = ExtResource("6")
 equipment = &"sword"
+
+[node name="Outfitter" type="Sprite2D" parent="Actors" index="4"]
+position = Vector2(215, 486)
+texture = ExtResource("7")
+offset = Vector2(0, -43)

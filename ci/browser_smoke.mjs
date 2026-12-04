@@ -228,6 +228,33 @@ async function runSmoke() {
   if (reducedEffects) {
     assert.deepEqual([entry.healthNumbers, entry.shake, entry.particles], [false, false, false]);
   }
+  await moveUntil(['a'], 'heroX', 229, 'lte');
+  await withKeys(['w'], () => waitFor('outfitterReady', 'eq', true, 8_000));
+  await page.keyboard.press('e');
+  await waitFor('screen', 'eq', 'fitting');
+  const fittingTick = (await snapshot()).tick;
+  await page.keyboard.press('ArrowRight');
+  await waitFor('armor', 'eq', 1);
+  await page.keyboard.press('ArrowRight');
+  await waitFor('armor', 'eq', 2);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await waitFor('boots', 'eq', 1);
+  await page.keyboard.press('ArrowLeft');
+  await waitFor('boots', 'eq', 0);
+  await page.keyboard.press('ArrowRight');
+  await waitFor('boots', 'eq', 1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  await waitFor('head', 'eq', 10);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
+  await waitFor('helmet', 'eq', 2);
+  assert.equal((await snapshot()).tick, fittingTick);
+  await page.screenshot({ path: join(output, 'outfitter.png') });
+  await page.keyboard.press('e');
+  await waitFor('screen', 'eq', 'battle');
+
   // Walking into the narrow training lanes limits overshoot on delayed browser frames.
   await moveUntil(['c', 's'], 'heroY', 577);
   await moveUntil(['d'], 'heroX', 360);
@@ -276,10 +303,12 @@ async function runSmoke() {
   await waitFor('exitReady', 'eq', true);
   await page.keyboard.press('e');
   await waitFor('room', 'eq', 'watch_gate');
-  assert.equal((await snapshot()).offhand, 'sword');
+  const loadout = await snapshot();
+  assert.equal(loadout.offhand, 'sword');
+  assert.deepEqual([loadout.armor, loadout.boots, loadout.head, loadout.helmet], [2, 1, 10, 2]);
   if (quick) {
     assert.deepEqual(critical, []);
-    console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, keyboard combat, off-hand swaps and room transition`);
+    console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, outfitter, combat, off-hand swaps and room transition`);
     return;
   }
   await page.evaluate(() => {

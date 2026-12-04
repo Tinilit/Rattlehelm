@@ -3,6 +3,7 @@ extends Node2D
 
 signal entered_room(definition: RoomDef)
 signal frame_ready
+signal fitting_requested
 signal completed(won: bool)
 
 var room: RoomController
@@ -32,6 +33,11 @@ func dispose() -> void:
 	state = null
 
 
+func equip_appearance(selection: Vector4i) -> void:
+	state.appearance = selection
+	room.hero.equip_appearance(selection.x, selection.y, selection.z, selection.w)
+
+
 func _load_room() -> void:
 	if is_instance_valid(room):
 		room.set_physics_process(false)
@@ -44,8 +50,10 @@ func _load_room() -> void:
 		definition.encounter, _catalog.weapons[state.weapon_id], state.health, state.flasks,
 		_commands, state.offhand_equipment
 	)
+	equip_appearance(state.appearance)
 	apply_preferences()
 	room.exit_requested.connect(_on_exit)
+	room.fitting_requested.connect(fitting_requested.emit)
 	room.hero_defeated.connect(_conclude.bind(false))
 	room.frame_ready.connect(frame_ready.emit)
 	_commands.clear()

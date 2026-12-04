@@ -5,6 +5,7 @@ const BODY := preload("res://actors/ironpass/ironpass_body.gd")
 const GAIT := preload("res://actors/ironpass/gait_solver.gd")
 const PROFILES := preload("res://actors/ironpass/gait_profiles.gd")
 const ACTIONS := preload("res://actors/ironpass/action_poses.gd")
+const WARDROBE := preload("res://actors/ironpass/ironpass_wardrobe.gd")
 const FLASK := preload("res://ui/flask.svg")
 const LOCOMOTION := [&"walk", &"run", &"charge"]
 const SWORD_TIP := Vector2(39.12, -78.0)
@@ -22,6 +23,8 @@ const JUMP_SPEED := 515.0
 
 var _gait := GAIT.new()
 var _actions := ACTIONS.new()
+var _wardrobe := WARDROBE.new()
+var _appearance := Vector4i.ZERO
 var _slots: Dictionary[StringName, Marker2D]
 var _socket: Marker2D
 var _flask: Sprite2D
@@ -49,6 +52,8 @@ func _ready() -> void:
 	_tip = _native_tip
 	_blade_root = _native_blade
 	_add_wearable_anchors()
+	_wardrobe.attach(_body)
+	_wardrobe.apply(_appearance)
 
 	_flask = Sprite2D.new()
 	_flask.texture = FLASK
@@ -126,6 +131,12 @@ func equip_offhand(equipment: StringName) -> void:
 
 func current_offhand() -> StringName:
 	return _offhand
+
+
+func equip_appearance(armor: int, boots: int, head: int, helmet: int) -> void:
+	_appearance = WARDROBE.valid_selection(Vector4i(armor, boots, head, helmet))
+	if is_node_ready():
+		_wardrobe.apply(_appearance)
 
 
 func offhand_socket() -> Marker2D:

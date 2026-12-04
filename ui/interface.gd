@@ -2,6 +2,7 @@ class_name GameInterface
 extends Control
 
 signal chosen(choice: StringName)
+signal fitting_changed(selection: Vector4i)
 
 const DISPLAY_FONT := preload("res://ui/fonts/DisplaySerif.ttf")
 const UI_FONT := preload("res://ui/fonts/InterfaceSans.ttf")
@@ -16,11 +17,23 @@ const CREAM := Color("#ffeed1")
 const MIST := Color("#b9b2b7")
 const SHIELD := Color("#1b2835")
 
+const FITTING_ROWS := [&"FIT_ARMOR", &"FIT_BOOTS", &"FIT_HEAD", &"FIT_HELMET"]
+const FITTING_OPTIONS := [
+	[&"FIT_DEFAULT_ARMOR", &"FIT_ARMOR_ONE", &"FIT_ARMOR_TWO"],
+	[&"FIT_LEATHER", &"FIT_IRON"],
+	[&"FIT_ORIGINAL", &"FIT_SCOUT", &"FIT_SILVERBEARD", &"FIT_RANGER", &"FIT_BLACKSMITH",
+		&"FIT_VETERAN", &"FIT_TRAVELER", &"FIT_BRAIDED", &"FIT_ELDER", &"FIT_CAPTAIN", &"FIT_HIGHLANDER"],
+	[&"FIT_NO_HELMET", &"FIT_HELMET_ONE", &"FIT_HELMET_TWO"],
+]
+
 var preferences: PlayPreferences
 var source: PlayerCommandSource
 var _layout: Control
 var _menu: Control
 var _portrait: FighterRig
+var _fitting_preview: FighterRig
+var _fitting_rows: Array[Button] = []
+var _fitting_selection := Vector4i.ZERO
 var _health_fill: ColorRect
 var _health_text: Label
 var _loadout: Label
@@ -43,6 +56,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(_portrait):
 		_portrait.sample(&"idle", 0, -1, 0.0, delta)
+	if is_instance_valid(_fitting_preview):
+		_fitting_preview.sample(&"idle", 0, -1, 0.0, delta)
 
 
 func title(weapon: WeaponDef) -> void:
@@ -143,6 +158,8 @@ func update_battle(room: RoomController) -> void:
 	var pickup := room.nearby_offhand_pickup()
 	if room.can_exit():
 		_hint.text = tr(&"EXIT_TRAINING" if _practice else &"EXIT_HINT") % source.action_label(&"interact")
+	elif room.nearby_outfitter():
+		_hint.text = tr(&"FIT_HINT") % source.action_label(&"interact")
 	elif pickup != null:
 		var prompt := &"OFFHAND_PICKUP" if hero.offhand_equipment.is_empty() else &"OFFHAND_SWAP"
 		_hint.text = tr(prompt) % [source.action_label(&"interact"), tr(OffhandPickup.label_key(pickup.equipment))]
@@ -165,6 +182,65 @@ func pause_menu() -> void:
 	_button(_menu, &"RETURN_TITLE", &"title", Rect2(433, 408, 414, 53))
 	_label(_menu, tr(&"BUILD_LABEL") % BuildVersion.SHA, Rect2(434, 498, 390, 28), 14, MIST)
 	resume.grab_focus()
+
+
+func fitting_room(hero: Combatant) -> void:
+	_overlay(Rect2(178, 95, 924, 530))
+	_label(_menu, tr(&"FIT_TITLE"), Rect2(213, 115, 437, 68), 48, CREAM, true)
+	_label(_menu, tr(&"FIT_CONTROLS"), Rect2(216, 181, 433, 30), 16, MIST)
+	_fitting_selection = hero.appearance
+	for row: int in FITTING_ROWS.size():
+		var y := 229.0 + row * 68.0
+		_label(_menu, tr(FITTING_ROWS[row]), Rect2(217, y, 143, 51), 20, CREAM)
+		var previous := _make_button(_menu, "‹", Rect2(362, y, 45, 51))
+		previous.focus_mode = Control.FOCUS_NONE
+		previous.pressed.connect(_step_fitting.bind(row, -1))
+		var option := _make_button(_menu, _fitting_label(row), Rect2(413, y, 180, 51))
+		option.pressed.connect(_step_fitting.bind(row, 1))
+		_fitting_rows.append(option)
+		var following := _make_button(_menu, "›", Rect2(599, y, 45, 51))
+		following.focus_mode = Control.FOCUS_NONE
+		following.pressed.connect(_step_fitting.bind(row, 1))
+	_button(_menu, &"FIT_DONE", &"resume", Rect2(362, 532, 282, 52), true)
+	_fitting_rows[0].grab_focus()
+
+	_panel(_menu, Rect2(673, 132, 391, 452), Color("#202a37"))
+	_line(_menu, Rect2(706, 553, 325, 1), Color("#57494f"))
+	var display := Node2D.new()
+	display.position = Vector2(890, 553)
+	display.scale = Vector2.ONE * 2.25
+	_menu.add_child(display)
+	_fitting_preview = PORTRAIT.instantiate() as FighterRig
+	display.add_child(_fitting_preview)
+	_fitting_preview.equip(hero.weapon)
+	_fitting_preview.equip_offhand(hero.offhand_equipment)
+	_apply_fitting_preview()
+	_fitting_preview.sample(&"idle", 0, -1, 0.0, 0.0)
+
+
+func cycle_fitting_choice(direction: int) -> void:
+	var row := _fitting_rows.find(get_viewport().gui_get_focus_owner())
+	if row >= 0:
+		_step_fitting(row, direction)
+
+
+func _step_fitting(row: int, direction: int) -> void:
+	var count: int = FITTING_OPTIONS[row].size()
+	_fitting_selection[row] = posmod(_fitting_selection[row] + direction, count)
+	_fitting_rows[row].text = _fitting_label(row)
+	_fitting_rows[row].grab_focus()
+	_apply_fitting_preview()
+	fitting_changed.emit(_fitting_selection)
+
+
+func _apply_fitting_preview() -> void:
+	_fitting_preview.equip_appearance(
+		_fitting_selection.x, _fitting_selection.y, _fitting_selection.z, _fitting_selection.w
+	)
+
+
+func _fitting_label(row: int) -> String:
+	return tr(FITTING_OPTIONS[row][_fitting_selection[row]])
 
 
 func options() -> void:
@@ -213,6 +289,8 @@ func close_menu() -> void:
 		remove_child(_menu)
 		_menu.queue_free()
 	_menu = null
+	_fitting_preview = null
+	_fitting_rows.clear()
 	_set_background_focus(true)
 
 
@@ -279,13 +357,18 @@ func _toggle(key: StringName, y: float, pressed: bool, callback: Callable) -> vo
 
 
 func _button(parent: Control, key: StringName, choice: StringName, area: Rect2, primary := false) -> Button:
+	var button := _make_button(parent, tr(key), area, primary)
+	button.pressed.connect(chosen.emit.bind(choice))
+	return button
+
+
+func _make_button(parent: Control, text: String, area: Rect2, primary := false) -> Button:
 	var button := Button.new()
-	button.text = tr(key)
+	button.text = text
 	parent.add_child(button)
 	button.position = area.position
 	button.size = area.size
 	_button_theme(button, primary, 21 if area.size.y > 48 else 17)
-	button.pressed.connect(chosen.emit.bind(choice))
 	return button
 
 

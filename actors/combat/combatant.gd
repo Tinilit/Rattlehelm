@@ -34,6 +34,7 @@ var health := 100
 var flasks := 0
 var weapon: WeaponDef
 var offhand_equipment: StringName
+var appearance := Vector4i.ZERO
 var speed := CombatSpace.SPEED.x
 var action := ActionState.new()
 var facing := 1
@@ -63,6 +64,8 @@ func _ready() -> void:
 			rig.equip(weapon)
 		if not offhand_equipment.is_empty():
 			rig.equip_offhand(offhand_equipment)
+		if appearance != Vector4i.ZERO:
+			rig.equip_appearance(appearance.x, appearance.y, appearance.z, appearance.w)
 		sample_pose(0.0)
 		present(0.0)
 
@@ -71,6 +74,12 @@ func equip_offhand(equipment: StringName) -> void:
 	offhand_equipment = equipment
 	if rig != null:
 		rig.equip_offhand(equipment)
+
+
+func equip_appearance(armor: int, boots: int, head: int, helmet: int) -> void:
+	appearance = Vector4i(armor, boots, head, helmet)
+	if rig != null:
+		rig.equip_appearance(armor, boots, head, helmet)
 
 
 func is_dead() -> bool:

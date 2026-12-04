@@ -25,7 +25,7 @@ func play(stream: AudioStream, _floor_point: Vector2 = Vector2.ZERO) -> void:
 
 
 func start_score() -> void:
-	if is_instance_valid(_score):
+	if DisplayServer.get_name() == "headless" or is_instance_valid(_score):
 		return
 	_score = AudioStreamPlayer.new()
 	_score.bus = &"Music"
