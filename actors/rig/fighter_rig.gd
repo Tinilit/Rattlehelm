@@ -385,6 +385,13 @@ func _blend_entry(next_pose: Dictionary, amount: float) -> void:
 		var start: Vector2 = _entry_pose.get(id, Vector2.ZERO)
 		next_pose[id] = start.lerp(next_pose.get(id, Vector2.ZERO), amount)
 	next_pose[&"height"] = lerpf(float(_entry_pose.get(&"height", 0.0)), float(next_pose.get(&"height", 0.0)), amount)
+	next_pose[&"offhand_extension"] = lerpf(
+		_entry_pose.get(&"offhand_extension", 0.0), next_pose.get(&"offhand_extension", 0.0), amount
+	)
+	next_pose[&"offhand_mount"] = lerpf(
+		_entry_pose.get(&"offhand_mount", BODY.OFFHAND_SWORD_ANGLE),
+		next_pose.get(&"offhand_mount", BODY.OFFHAND_SWORD_ANGLE), amount
+	)
 
 
 func _add_wearable_anchors() -> void:

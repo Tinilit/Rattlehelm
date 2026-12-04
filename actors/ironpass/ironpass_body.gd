@@ -5,6 +5,8 @@ const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAIT := preload("res://actors/ironpass/gait_solver.gd")
 const SCALE := 0.90
 const OFFHAND_SWORD_ANGLE := 17.0
+const OFFHAND_SLEEVE_TOP := 7.0
+const OFFHAND_CUFF := 23.0
 const ROTATING_PARTS := [
 	&"torso", &"head", &"arm_screen_left", &"arm_screen_right",
 	&"leg_screen_left", &"leg_screen_right",
@@ -20,6 +22,9 @@ var _helmet_pivot: Node2D
 var _helmet_outline: PackedVector2Array
 var _offhand_socket: Marker2D
 var _offhand_sword: Node2D
+var _extended_sleeve: Polygon2D
+var _sleeve_vertices: PackedVector2Array
+var _sleeve_extension := 0.0
 
 
 func _ready() -> void:
@@ -43,6 +48,7 @@ func _ready() -> void:
 	var free_arm := _make_pivot(&"arm_screen_left", torso)
 	_make_offhand(free_arm)
 	_add_art(&"arm_screen_left", free_arm)
+	_make_extended_sleeve(free_arm)
 	_make_part(&"shield", torso)
 	_mount_shield()
 	show_offhand(&"")
@@ -90,6 +96,8 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> voi
 	torso.position = pose.get(&"shift", Vector2.ZERO)
 	for id: StringName in ROTATING_PARTS:
 		_pivots[id].rotation_degrees = pose.get(id, 0.0)
+	_set_sleeve_extension(pose.get(&"offhand_extension", 0.0))
+	_offhand_sword.rotation_degrees = pose.get(&"offhand_mount", OFFHAND_SWORD_ANGLE)
 	_place_leg(&"leg_screen_left", pose.get(&"left_base", Vector2.ZERO), pose.get(&"left_shift", Vector2.ZERO))
 	_place_leg(&"leg_screen_right", pose.get(&"right_base", Vector2.ZERO), pose.get(&"right_shift", Vector2.ZERO))
 	_mount_shield()
@@ -127,6 +135,11 @@ func lowest_visible_point() -> float:
 	for id: StringName in _default_outlines:
 		if _sprites[id].visible:
 			bottom = maxf(bottom, _bottom(id))
+	if _extended_sleeve.visible:
+		var outline := _part_outline(&"arm_screen_left").duplicate()
+		for i in outline.size():
+			outline[i].y = _extended_sleeve_y(outline[i].y)
+		bottom = maxf(bottom, _bottom_of(_pivots[&"arm_screen_left"], outline))
 	if _offhand_sword.visible:
 		bottom = maxf(bottom, _bottom_of(_offhand_sword, _default_outlines[&"weapon"]))
 	if is_instance_valid(_helmet_pivot) and _helmet_pivot.is_visible_in_tree():
@@ -213,6 +226,56 @@ func _make_offhand(free_arm: Node2D) -> void:
 	var sword := _art_sprite(&"weapon")
 	sword.name = &"Weapon"
 	_offhand_sword.add_child(sword)
+
+
+func _make_extended_sleeve(free_arm: Node2D) -> void:
+	var art := _sprites[&"arm_screen_left"]
+	var atlas := art.texture as AtlasTexture
+	var size := atlas.region.size * art.scale
+	var rows := [art.position.y, OFFHAND_SLEEVE_TOP, OFFHAND_CUFF, art.position.y + size.y]
+	var uvs := PackedVector2Array()
+	var panels: Array[PackedInt32Array] = []
+	for index in rows.size():
+		var y: float = rows[index]
+		var atlas_y := atlas.region.position.y + (y - art.position.y) / art.scale.y
+		_sleeve_vertices.append(Vector2(art.position.x, y))
+		_sleeve_vertices.append(Vector2(art.position.x + size.x, y))
+		uvs.append(Vector2(atlas.region.position.x, atlas_y))
+		uvs.append(Vector2(atlas.region.end.x, atlas_y))
+		if index > 0:
+			var first := (index - 1) * 2
+			panels.append(PackedInt32Array([first, first + 1, first + 3, first + 2]))
+	_extended_sleeve = Polygon2D.new()
+	_extended_sleeve.name = &"ExtendedSleeve"
+	_extended_sleeve.texture = atlas.atlas
+	_extended_sleeve.polygon = _sleeve_vertices
+	_extended_sleeve.uv = uvs
+	_extended_sleeve.polygons = panels
+	_extended_sleeve.hide()
+	free_arm.add_child(_extended_sleeve)
+
+
+func _set_sleeve_extension(extension: float) -> void:
+	if is_equal_approx(extension, _sleeve_extension):
+		return
+	_sleeve_extension = extension
+	var grip: Vector2 = ART.PARTS[&"shield"][3]
+	_offhand_socket.position = grip + Vector2(0.0, extension)
+	var extended := not is_zero_approx(extension)
+	_sprites[&"arm_screen_left"].visible = not extended
+	_extended_sleeve.visible = extended
+	if not extended:
+		return
+
+	# Stretch the sleeve between shoulder and cuff, keeping the glove rigid.
+	var vertices := _sleeve_vertices.duplicate()
+	for index in vertices.size():
+		vertices[index].y = _extended_sleeve_y(vertices[index].y)
+	_extended_sleeve.polygon = vertices
+
+
+func _extended_sleeve_y(y: float) -> float:
+	return y + _sleeve_extension * clampf(inverse_lerp(OFFHAND_SLEEVE_TOP, OFFHAND_CUFF, y), 0.0, 1.0)
 
 
 func _mount_shield() -> void:

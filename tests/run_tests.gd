@@ -41,6 +41,8 @@ func _run() -> void:
 	_dual_wield_trajectory()
 	await _blade_reach(1)
 	await _blade_reach(-1)
+	await _blade_reach(1, true)
+	await _blade_reach(-1, true)
 	await _kick()
 	await _wall_and_charge()
 	await _jump_and_action_priority()
@@ -436,9 +438,17 @@ func _dual_wield_trajectory() -> void:
 		actor.weapon = SWORD
 		root.add_child(actor)
 		actor.equip_offhand(&"sword")
+	var main_socket := main.rig.weapon_socket()
+	var main_root := main_socket.get_node(^"BladeRoot") as Marker2D
+	var main_tip := main_socket.get_node(^"Tip") as Marker2D
+	var second_socket := second.rig.offhand_socket()
+	var second_root := second_socket.get_node(^"Sword/BladeRoot") as Marker2D
+	var second_tip := second_socket.get_node(^"Sword/Tip") as Marker2D
 	var attacks: Array[AttackDef] = [SWORD.opener, SWORD.opener.follow_up,
 		SWORD.opener.follow_up.follow_up, SWORD.aerial]
 	var maximum_error := 0.0
+	var matching_markers := true
+	var worst_sample: Array = []
 	var revision := 0
 	for facing: int in [1, -1]:
 		for attack: AttackDef in attacks:
@@ -449,11 +459,20 @@ func _dual_wield_trajectory() -> void:
 				second.rig.sample(&"attack", revision, facing, height, CombatSpace.STEP, attack, tick, 0.0, 0.0, &"", true)
 				var primary_edge := main.rig.weapon_edge()
 				var secondary_edge := second.rig.weapon_edge()
-				var primary_axis := primary_edge[1] - primary_edge[0]
-				var secondary_axis := secondary_edge[1] - secondary_edge[0]
-				maximum_error = maxf(maximum_error, absf(primary_axis.angle_to(secondary_axis)))
-	_check(maximum_error < 0.001, "Both sword hands follow the same blade sweep direction during contact",
-		"maximum direction error below 0.001 radians", maximum_error)
+				matching_markers = matching_markers and primary_edge == PackedVector2Array([
+					main_root.global_position, main_tip.global_position])
+				matching_markers = matching_markers and secondary_edge == PackedVector2Array([
+					second_root.global_position, second_tip.global_position])
+				if primary_edge.size() != 2 or secondary_edge.size() != 2:
+					continue
+				var error := maxf(primary_edge[0].distance_to(secondary_edge[0]),
+					primary_edge[1].distance_to(secondary_edge[1]))
+				if error > maximum_error:
+					maximum_error = error
+					worst_sample = [attack.id, facing, tick]
+	_check(matching_markers and maximum_error < 0.01,
+		"Both hands use matching visible blade roots and tips at every active strike tick",
+		[true, "endpoint distance below 0.01 pixels"], [matching_markers, maximum_error, worst_sample])
 	main.free()
 	second.free()
 
@@ -464,20 +483,24 @@ func _tap_attack(hero: Combatant) -> void:
 	await _until(func() -> bool: return hero.action.sequence > sequence, 6)
 
 
-func _blade_reach(facing: int) -> void:
+func _blade_reach(facing: int, offhand_strike := false) -> void:
 	_load_room(WATCH_GATE)
 	var hero := _room.hero
 	hero.position = Vector2(640, 550)
 	hero.facing = facing
+	if offhand_strike:
+		hero.equip_offhand(&"sword", true)
 	var at_tip := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 112 * facing, 550), 1, 44, -facing)
 	var too_far := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 156 * facing, 550), 1, 44, -facing)
 	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 112 * facing, 590), 1, 44, -facing)
-	_tap(KEY_J)
-	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.ATTACK, 4)
+	await _tap_attack(hero)
+	var used_offhand := hero.action.offhand_strike
 	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
-	_check([at_tip.health, too_far.health, other_lane.health] == [32, 44, 44],
-		"Visible sword edge reaches across a gap facing %d" % facing,
-		[32, 44, 44], [at_tip.health, too_far.health, other_lane.health])
+	var hand := "Off-hand" if offhand_strike else "Main-hand"
+	var result := [used_offhand, at_tip.health, too_far.health, other_lane.health]
+	var expected := [offhand_strike, 32, 44, 44]
+	_check(result == expected, "%s sword reaches the same gap and misses distant or off-lane targets facing %d" % [hand, facing],
+		expected, result)
 
 
 func _kick() -> void:

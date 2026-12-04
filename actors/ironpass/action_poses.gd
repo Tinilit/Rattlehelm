@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const JUMP_DURATION := 0.79
 const JUMP_TAKEOFF := 0.10
 const JUMP_FLIGHT := 0.55
@@ -151,10 +152,38 @@ func offhand_sword_pose(phase: float, blade_mount: float, guard: float) -> Dicti
 	var p := clampf(phase, 0.0, 1.0)
 	var pose := pose_at(&"attack", p)
 	var sweep := smoothstep(0.0, 0.18, p) * (1.0 - smoothstep(0.79, 1.0, p))
-	pose[&"arm_screen_left"] = lerpf(guard, float(pose[&"arm_screen_right"]) - blade_mount, sweep)
-	pose[&"arm_screen_right"] = -0.74 * float(pose[&"torso"]) + 2.4 * sin(PI * p)
-	var lunge := smoothstep(0.31, 0.50, p) * (1.0 - smoothstep(0.64, 0.98, p))
-	pose[&"shift"] += Vector2(16.0 * lunge, 0.0)
+	var drive := smoothstep(0.31, 0.50, p) * (1.0 - smoothstep(0.65, 0.97, p))
+	var reach := smoothstep(0.37, 0.50, p) * (1.0 - smoothstep(0.64, 0.89, p))
+	var main_angle := deg_to_rad(pose[&"arm_screen_right"])
+	pose[&"arm_screen_left"] = lerpf(guard, pose[&"arm_screen_right"] - blade_mount, sweep)
+	pose[&"arm_screen_right"] = -0.74 * float(pose[&"torso"]) + 2.4 * sin(PI * p) - 24.0 * drive
+	var torso_angle := deg_to_rad(pose[&"torso"])
+	var lunge := Vector2(36.0, 9.0) * drive
+	# Tuck both hips up together so the planted soles lower the torso into the lunge.
+	var crouch := Vector2(0.0, -lunge.y).rotated(-torso_angle)
+	pose[&"shift"] += Vector2(lunge.x, 0.0)
+	pose[&"left_base"] = crouch
+	pose[&"right_base"] = crouch
+	if reach == 0.0:
+		return pose
+
+	var arm_angle := deg_to_rad(pose[&"arm_screen_left"])
+	var main_shoulder: Vector2 = ART.PARTS[&"arm_screen_right"][3]
+	var near_shoulder: Vector2 = ART.PARTS[&"arm_screen_left"][3]
+	var main_grip: Vector2 = ART.PARTS[&"weapon"][3]
+	var near_grip: Vector2 = ART.PARTS[&"shield"][3]
+	var main_wrist := main_shoulder + main_grip.rotated(main_angle)
+	# Aim the actual wrist at the main-hand grip after accounting for the torso's travel.
+	var grip_target := main_wrist - near_shoulder - lunge.rotated(-torso_angle)
+	var wrist := near_grip.rotated(arm_angle).lerp(grip_target, reach)
+	var extended_grip := near_grip
+	extended_grip.y = sqrt(maxf(0.0, wrist.length_squared() - near_grip.x ** 2))
+	var reached_angle := wrist.angle() - extended_grip.angle()
+	pose[&"arm_screen_left"] = rad_to_deg(reached_angle)
+	pose[&"offhand_extension"] = extended_grip.y - near_grip.y
+	# The wrist turns independently so the blade keeps the original strike angle.
+	var blade_angle := lerp_angle(arm_angle + deg_to_rad(blade_mount), main_angle, reach)
+	pose[&"offhand_mount"] = rad_to_deg(angle_difference(reached_angle, blade_angle))
 	return pose
 
 
