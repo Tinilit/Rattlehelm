@@ -61,7 +61,7 @@ func _load_room() -> void:
 	add_child(room)
 	room.begin(
 		definition.encounter, _catalog.weapons[state.weapon_id], state.health, state.flasks,
-		_commands, state.offhand_equipment, state.next_strike_offhand
+		_commands, state.offhand_equipment, state.next_strike_index
 	)
 	equip_appearance(state.appearance)
 	apply_preferences()
@@ -86,7 +86,7 @@ func _on_exit() -> void:
 	state.health = room.hero.health
 	state.flasks = room.hero.flasks
 	state.offhand_equipment = room.hero.offhand_equipment
-	state.next_strike_offhand = room.hero.next_strike_uses_offhand()
+	state.next_strike_index = room.hero.next_strike_index()
 	if state.route_index + 1 == state.route.size():
 		_conclude(true)
 		return

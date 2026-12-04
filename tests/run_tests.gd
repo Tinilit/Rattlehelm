@@ -7,7 +7,6 @@ const GUARD := preload("res://content/enemies/gatekeeper/Gatekeeper.tscn")
 const KEEPER := preload("res://content/enemies/gatekeeper/gatekeeper.tres")
 const SWORD := preload("res://content/weapons/sword/sword.tres")
 const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
-const SHIELD_BASH := preload("res://content/weapons/shield/offhand_bash.tres")
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAITS := preload("res://actors/ironpass/gait_profiles.gd")
 const GAIT_SOLVER := preload("res://actors/ironpass/gait_solver.gd")
@@ -177,12 +176,12 @@ func _offhand_shoulders_stay_seated(rig: FighterRig) -> void:
 	var layer_errors := 0
 	var revision := 200
 	var attacks: Array[AttackDef] = [SWORD.opener, SWORD.opener.follow_up,
-		SWORD.opener.follow_up.follow_up, SWORD.aerial, SHIELD_BASH]
+		SWORD.opener.follow_up.follow_up, SWORD.aerial]
+	rig.equip_offhand(&"sword")
 	for armor in [0, 2]:
 		rig.equip_appearance(PackedInt32Array([armor, 0, 0, 0, 0, 0, 0]))
 		for facing: int in [1, -1]:
 			for attack: AttackDef in attacks:
-				rig.equip_offhand(&"shield" if attack == SHIELD_BASH else &"sword")
 				revision += 1
 				var height := 35.0 if attack == SWORD.aerial else 0.0
 				for tick in attack.duration():
@@ -357,33 +356,33 @@ func _dual_wield_sequence() -> void:
 	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 28)
 	await _physics_frames(3)
 	_key(KEY_J, false)
-	_check(hero.action.sequence == 1 and hero.next_strike_uses_offhand(),
-		"Holding the attack key starts one main-hand swing and preserves the next hand",
-		[1, true], [hero.action.sequence, hero.next_strike_uses_offhand()])
+	_check(hero.action.sequence == 1 and hero.next_strike_index() == 1,
+		"Holding the attack key starts one main-hand swing and advances the cycle just once",
+		[1, 1], [hero.action.sequence, hero.next_strike_index()])
 	hero.equip_offhand(&"sword")
 	var openers: Array[bool] = []
-	for index: int in 2:
+	for index: int in 4:
 		await _tap_attack(hero)
 		openers.append(hero.action.offhand_strike)
 		if index == 0:
 			_tap(KEY_J)
 		await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 28)
-	_check(openers == [true, false] and hero.action.sequence == 3,
-		"Separate swings alternate across recovery and expired inputs consume no turn",
-		[[true, false], 3], [openers, hero.action.sequence])
+	_check(openers == [false, true, false, false] and hero.action.sequence == 5 and hero.next_strike_index() == 2,
+		"Separate swings cycle across recovery and expired inputs consume no turn",
+		[[false, true, false, false], 5, 2], [openers, hero.action.sequence, hero.next_strike_index()])
 
 	hero.position = Vector2(567, 548)
 	_room.spawn_actor(GUARD, CLUB, Vector2(591, 548), 1, 44, -1)
 	await _tap_attack(hero)
-	var kick := [hero.last_action, hero.action.offhand_strike]
+	var kick := [hero.last_action, hero.action.offhand_strike, hero.next_strike_index()]
 	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
 	_tap(KEY_SPACE)
 	await _until(func() -> bool: return hero.height > 0.0, 8)
 	await _tap_attack(hero)
-	var aerial := [hero.last_action, hero.action.offhand_strike]
-	_check(kick == [&"kick", false] and aerial == [&"air_slash", true],
-		"Kicks preserve the next sword hand and aerial slashes alternate",
-		[[&"kick", false], [&"air_slash", true]], [kick, aerial])
+	var aerial := [hero.last_action, hero.action.offhand_strike, hero.next_strike_index()]
+	_check(kick == [&"kick", false, 2] and aerial == [&"air_slash", true, 0],
+		"Kicks preserve the sword cycle and aerial slashes use its current hand",
+		[[&"kick", false, 2], [&"air_slash", true, 0]], [kick, aerial])
 
 	await _until(func() -> bool: return hero.height == 0.0 and hero.action.kind == ActionState.Kind.FREE, 60)
 	hero.position = Vector2(400, 548)
@@ -391,13 +390,14 @@ func _dual_wield_sequence() -> void:
 	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
 	hero.equip_offhand(&"shield")
 	await _tap_attack(hero)
-	var shield_swing := hero.action.offhand_strike
+	var shield_swing := [hero.action.offhand_strike, hero.next_strike_index()]
 	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
 	hero.equip_offhand(&"sword")
 	await _tap_attack(hero)
-	_check(not shield_swing and not hero.action.offhand_strike and hero.last_action == &"slash_1",
-		"Switching between shield and sword resets both sequences to the main hand",
-		[false, false, &"slash_1"], [shield_swing, hero.action.offhand_strike, hero.last_action])
+	var restored := [hero.action.offhand_strike, hero.last_action, hero.next_strike_index()]
+	_check(shield_swing == [false, 0] and restored == [false, &"slash_1", 1],
+		"Switching equipment restarts the two-weapon cycle",
+		[[false, 0], [false, &"slash_1", 1]], [shield_swing, restored])
 
 
 func _dual_wield_combo(facing: int) -> void:
@@ -410,13 +410,18 @@ func _dual_wield_combo(facing: int) -> void:
 	await _tap_attack(hero)
 	var first_strike := hero.action.offhand_strike
 	await _until(func() -> bool: return hero.action.tick >= SWORD.opener.chain_tick - 2, 16)
-	var target := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 76 * facing, 550), 1, 100, -facing)
-	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 76 * facing, 598), 1, 100, -facing)
 	_tap(KEY_J)
 	await _until(func() -> bool: return hero.last_action == &"slash_2", 8)
 	var second_strike := hero.action.offhand_strike
-	var offhand_attack := SWORD.opener.follow_up
-	await _until(func() -> bool: return _room.players_hits > 0, 15)
+	var follow_up := SWORD.opener.follow_up
+	await _until(func() -> bool: return hero.action.tick >= follow_up.chain_tick - 2, 22)
+	var target := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 86 * facing, 550), 1, 100, -facing)
+	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 86 * facing, 598), 1, 100, -facing)
+	_tap(KEY_J)
+	await _until(func() -> bool: return hero.last_action == &"slash_3", 8)
+	var final_strike := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
+	var offhand_attack := follow_up.follow_up
+	await _until(func() -> bool: return _room.players_hits > 0, 17)
 	var offhand_grip := hero.rig.offhand_socket()
 	var blade_root := offhand_grip.get_node(^"Sword/BladeRoot") as Marker2D
 	var tip := offhand_grip.get_node(^"Sword/Tip") as Marker2D
@@ -429,51 +434,39 @@ func _dual_wield_combo(facing: int) -> void:
 	var hit := [target.health, other_lane.health, hit_tick, _room.hitstop, selected_edge, selected_grip]
 	var expected_hit := [100 - offhand_attack.damage, 100, offhand_attack.startup, offhand_attack.hitstop, true, true]
 	_check(hit == expected_hit, "Off-hand blade hits within its lane and timing facing %d" % facing, expected_hit, hit)
-	await _until(func() -> bool: return hero.action.tick >= offhand_attack.chain_tick - 2, 22)
-	_tap(KEY_J)
-	await _until(func() -> bool: return hero.last_action == &"slash_3", 8)
-	var final_strike := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
-	_check(not first_strike and second_strike and final_strike == [&"slash_3", false, 2],
-		"Buffered combo alternates main, off hand, main facing %d" % facing,
-		[false, true, [&"slash_3", false, 2]], [first_strike, second_strike, final_strike])
+	_check(not first_strike and not second_strike and final_strike == [&"slash_3", true, 2]
+		and hero.next_strike_index() == 0,
+		"Buffered combo plays main, main, off hand facing %d" % facing,
+		[false, false, [&"slash_3", true, 2], 0],
+		[first_strike, second_strike, final_strike, hero.next_strike_index()])
 
 
 func _shield_combo(facing: int) -> void:
 	_load_room(WATCH_GATE)
 	var hero := _room.hero
 	hero.position = Vector2(640, 550)
+	hero.facing = facing
 	hero.equip_offhand(&"shield")
-	var direction := KEY_D if facing > 0 else KEY_A
-	_key(direction, true)
-	_key(KEY_J, true)
-	_key(direction, false)
-	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.ATTACK, 6)
-	var first := [hero.last_action, hero.action.offhand_strike, hero.facing]
-	await _until(func() -> bool: return hero.action.tick > SWORD.opener.chain_tick, 17)
-	var held_first := hero.action.sequence == 1 and hero.next_strike_uses_offhand()
-	_key(KEY_J, false)
-	var target := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 50 * facing, 550), 1, 100, -facing)
-	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 50 * facing, 598), 1, 100, -facing)
-	var outside_rim := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 86 * facing, 550), 1, 100, -facing)
-	_tap(KEY_J)
-	await _until(func() -> bool: return hero.last_action == &"offhand_bash", 8)
-	var second := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
-	await _until(func() -> bool: return _room.players_hits > 0, 13)
-	var rim := hero.rig.shield_edge()
-	var rim_leads := rim.size() == 2 and (rim[1].x - rim[0].x) * facing > 0.0
-	var hit_tick := _room.last_impact_tick - _room.last_attack_start_tick
-	var hit := [target.health, other_lane.health, outside_rim.health, hit_tick, _room.hitstop, rim_leads]
-	var expected_hit := [100 - SHIELD_BASH.damage, 100, 100, SHIELD_BASH.startup, SHIELD_BASH.hitstop, true]
-	_check(hit == expected_hit,
-		"Shield bash hits only inside its visible rim and depth lane facing %d" % facing, expected_hit, hit)
-	await _until(func() -> bool: return hero.action.tick >= SWORD.opener.follow_up.chain_tick - 2, 20)
-	_tap(KEY_J)
-	await _until(func() -> bool: return hero.last_action == &"slash_3", 8)
-	var third := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
-	var expected_chain := [[&"slash_1", false, facing], [&"offhand_bash", true, 1], [&"slash_3", false, 2]]
-	_check(held_first and [first, second, third] == expected_chain,
-		"A second press links to the shield bash and then the sword finisher facing %d" % facing,
-		[true, expected_chain], [held_first, [first, second, third]])
+	var target := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 76 * facing, 550), 1, 100, -facing)
+	var actions: Array[AttackDef] = [SWORD.opener, SWORD.opener.follow_up, SWORD.opener.follow_up.follow_up]
+	var strikes: Array = []
+	var health := target.health
+	var shield_visible := true
+	for index in actions.size():
+		var attack := actions[index]
+		if index > 0:
+			var chain_tick := actions[index - 1].chain_tick
+			await _until(func() -> bool: return hero.action.tick >= chain_tick - 2, 25)
+		await _tap_attack(hero)
+		strikes.append([hero.last_action, hero.action.offhand_strike, hero.action.impact_index])
+		shield_visible = shield_visible and hero.rig.get_part(&"shield").visible
+		health -= attack.damage
+		await _until(func() -> bool: return target.health <= health, 18)
+	var expected_chain := [[&"slash_1", false, 0], [&"slash_2", false, 1], [&"slash_3", false, 2]]
+	var result := [strikes, target.health, shield_visible, hero.next_strike_index()]
+	var expected := [expected_chain, health, true, 0]
+	_check(result == expected,
+		"Equipped shield stays visible while the sword deals all three combo hits facing %d" % facing, expected, result)
 
 
 func _dual_wield_trajectory() -> void:
@@ -534,7 +527,7 @@ func _blade_reach(facing: int, offhand_strike := false) -> void:
 	hero.position = Vector2(640, 550)
 	hero.facing = facing
 	if offhand_strike:
-		hero.equip_offhand(&"sword", true)
+		hero.equip_offhand(&"sword", 2)
 	var at_tip := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 112 * facing, 550), 1, 44, -facing)
 	var too_far := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 156 * facing, 550), 1, 44, -facing)
 	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 112 * facing, 590), 1, 44, -facing)
@@ -948,7 +941,7 @@ func _offhand_pickups() -> void:
 		"Swapping leaves the old item on the stand and keeps the main weapon",
 		[&"sword", &"sword", &"shield", RunState.STARTER_WEAPON], sword_state)
 
-	await _carry_offhand_through_gate(director, &"sword", &"slash_1")
+	await _carry_offhand_through_gate(director, &"sword")
 
 	director.start(catalog, _input_source, false)
 	var shield_yard := director.room
@@ -956,7 +949,7 @@ func _offhand_pickups() -> void:
 	shield_yard.hero.position = shield_pickup.position + Vector2(-24, 0)
 	_tap(KEY_E)
 	await _until(func() -> bool: return shield_yard.hero.offhand_equipment == &"shield", 6)
-	await _carry_offhand_through_gate(director, &"shield", &"offhand_bash")
+	await _carry_offhand_through_gate(director, &"shield")
 
 	director.start(catalog, _input_source, true)
 	var training := director.room
@@ -973,24 +966,31 @@ func _offhand_pickups() -> void:
 	director.free()
 
 
-func _carry_offhand_through_gate(director: RunDirector, equipment: StringName, strike: StringName) -> void:
+func _carry_offhand_through_gate(director: RunDirector, equipment: StringName) -> void:
 	var yard := director.room
 	var hero := yard.hero
 	await _tap_attack(hero)
-	var next_strike_offhand := hero.next_strike_uses_offhand()
 	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
 	hero.position = yard.exit.position
 	var yard_id := yard.get_instance_id()
 	_tap(KEY_E)
 	await _until(func() -> bool: return director.room.get_instance_id() != yard_id, 8)
 	var gate_hero := director.room.hero
-	var gate_state := [director.state.route_index, gate_hero.offhand_equipment, gate_hero.rig.current_offhand()]
-	_check(gate_state == [1, equipment, equipment], "%s carries through the gate" % equipment,
-		[1, equipment, equipment], gate_state)
+	var next_index := 1 if equipment == &"sword" else 0
+	var gate_state := [director.state.route_index, gate_hero.offhand_equipment, gate_hero.rig.current_offhand(),
+		gate_hero.next_strike_index()]
+	var expected_gate := [1, equipment, equipment, next_index]
+	_check(gate_state == expected_gate, "%s and its cycle position carry through the gate" % equipment,
+		expected_gate, gate_state)
 	await _tap_attack(gate_hero)
-	var carried_strike := [next_strike_offhand, gate_hero.action.offhand_strike, gate_hero.last_action]
-	_check(carried_strike == [true, true, strike], "%s keeps its next off-hand strike through the gate" % equipment,
-		[true, true, strike], carried_strike)
+	var first := [gate_hero.action.offhand_strike, gate_hero.last_action]
+	await _until(func() -> bool: return gate_hero.action.kind == ActionState.Kind.FREE, 30)
+	await _tap_attack(gate_hero)
+	var second := [gate_hero.action.offhand_strike, gate_hero.last_action]
+	var expected_second := [true, &"slash_1"] if equipment == &"sword" else [false, &"slat_swing"]
+	var expected := [[false, &"slat_swing"], expected_second]
+	_check([first, second] == expected, "%s continues the correct attack order after the gate" % equipment,
+		expected, [first, second])
 
 
 func _outfitter() -> void:

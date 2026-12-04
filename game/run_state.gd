@@ -10,6 +10,6 @@ var health := 100
 var flasks := 1
 var weapon_id: StringName = STARTER_WEAPON
 var offhand_equipment: StringName
-var next_strike_offhand := false
+var next_strike_index := 0
 var appearance := PackedInt32Array(WARDROBE_PARTS.STARTER)
 var practice := false

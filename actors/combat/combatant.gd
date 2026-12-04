@@ -18,8 +18,8 @@ const FLASK_TICKS := 27
 const FLASK_EFFECT_TICK := 16
 const JUMP_SPEED := 515.0
 const FLASK_HEAL := 30
+const MAINHAND_STRIKES := 2
 const WARDROBE_PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
-const SHIELD_BASH := preload("res://content/weapons/shield/offhand_bash.tres")
 const KNIFE_THROW := preload("res://actors/combat/knife_throw_timing.gd")
 const SWORD := preload("res://content/weapons/sword/sword.tres")
 
@@ -58,7 +58,7 @@ var _pending_until := 0
 var _stagger_ticks := 0
 var _hurt_push_direction := 0.0
 var _air_attack_spent := false
-var _next_strike_offhand := false
+var _next_strike_index := 0
 var _allows_actor_collision := true
 var _sampled_revision := -1
 
@@ -75,28 +75,28 @@ func _ready() -> void:
 		present(0.0)
 
 
-func equip_offhand(equipment: StringName, starts_offhand := false) -> void:
+func equip_offhand(equipment: StringName, strike_index := 0) -> void:
 	var changed := offhand_equipment != equipment
 	offhand_equipment = equipment
 	if changed:
-		_next_strike_offhand = starts_offhand and alternates_attack_hands()
+		_next_strike_index = clampi(strike_index, 0, MAINHAND_STRIKES) if _has_second_weapon() else 0
 	if rig != null:
 		rig.equip_offhand(equipment)
 
 
-func alternates_attack_hands() -> bool:
-	return weapon != null and weapon.player_equippable and offhand_equipment in [&"sword", &"shield"]
+func _has_second_weapon() -> bool:
+	return weapon != null and weapon.player_equippable and offhand_equipment == &"sword"
 
 
-func next_strike_uses_offhand() -> bool:
-	return _next_strike_offhand
+func next_strike_index() -> int:
+	return _next_strike_index
 
 
 func equip_weapon(definition: WeaponDef) -> void:
 	if weapon == definition:
 		return
 	weapon = definition
-	_next_strike_offhand = false
+	_next_strike_index = 0
 	if rig != null:
 		rig.equip(definition)
 
@@ -260,16 +260,13 @@ func _try_attack(direction: Vector2, room: RoomController) -> bool:
 
 
 func _begin_attack(definition: AttackDef, index: int = 0) -> void:
-	var alternates := definition.uses_blade_span and alternates_attack_hands()
-	var use_offhand := alternates and _next_strike_offhand
-	if alternates:
-		_next_strike_offhand = not _next_strike_offhand
+	var cycles_hands := definition.uses_blade_span and _has_second_weapon()
+	var use_offhand := cycles_hands and _next_strike_index == MAINHAND_STRIKES
+	if cycles_hands:
+		_next_strike_index = 0 if use_offhand else _next_strike_index + 1
 	var strike := definition
-	if use_offhand:
-		if offhand_equipment == &"shield":
-			strike = SHIELD_BASH
-		elif weapon.id != SWORD.id:
-			strike = SWORD.aerial if definition == weapon.aerial else SWORD.opener
+	if use_offhand and weapon.id != SWORD.id:
+		strike = SWORD.aerial if definition == weapon.aerial else SWORD.opener
 	action.start(ActionState.Kind.ATTACK, strike, index, use_offhand, definition)
 	last_action = strike.id
 	action_started.emit(&"attack")

@@ -28,8 +28,8 @@ static func _contact_for(
 	var start := source.previous_floor if attack.advance_speed != 0.0 else source.position
 	var origin := closest_point_on_sweep(start, source.position, target.position)
 	var point: Vector2
-	if attack.uses_blade_span or attack.uses_shield_span:
-		var contact_point: Variant = _posed_contact(source, target, attack)
+	if attack.uses_blade_span:
+		var contact_point: Variant = _blade_contact(source, target, attack)
 		if contact_point == null:
 			return null
 		point = contact_point
@@ -53,14 +53,14 @@ static func _contact_for(
 	return contact
 
 
-static func _posed_contact(source: Combatant, target: Combatant, attack: AttackDef) -> Variant:
+static func _blade_contact(source: Combatant, target: Combatant, attack: AttackDef) -> Variant:
 	var offset := target.position - source.position
 	if absf(offset.y) > attack.half_depth + target.hurt_depth:
 		return null
 	if offset.x * source.facing + target.hurt_width < attack.front_start or source.rig == null:
 		return null
 
-	var edge := source.rig.shield_edge() if attack.uses_shield_span else source.rig.weapon_edge()
+	var edge := source.rig.weapon_edge()
 	if edge.size() != 2:
 		return null
 	var floor_layer := source.get_parent() as Node2D

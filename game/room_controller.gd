@@ -65,13 +65,13 @@ func _ready() -> void:
 
 func begin(
 	encounter: EncounterDef, loadout: WeaponDef, health: int, flasks: int,
-	commands: PlayerCommandSource, offhand_equipment: StringName = &"", next_strike_offhand := false
+	commands: PlayerCommandSource, offhand_equipment: StringName = &"", next_strike_index := 0
 ) -> void:
 	_commands = commands
 	hero = spawn_actor(player_scene, loadout, entry.position, 0, 100)
 	hero.health = health
 	hero.flasks = flasks
-	hero.equip_offhand(offhand_equipment, next_strike_offhand)
+	hero.equip_offhand(offhand_equipment, next_strike_index)
 	hero.action_started.connect(_on_hero_action)
 	for child: Node in actor_layer.get_children():
 		var target := child as PracticeTarget

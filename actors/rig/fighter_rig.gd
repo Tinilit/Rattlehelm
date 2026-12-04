@@ -41,7 +41,6 @@ var _blade_root: Marker2D
 var _offhand_tip: Marker2D
 var _offhand_blade_root: Marker2D
 var _striking_offhand := false
-var _bashing_with_shield := false
 var _offhand: StringName
 var _clip: StringName
 var _context: StringName
@@ -148,8 +147,6 @@ func equip_offhand(equipment: StringName) -> void:
 	_offhand = equipment
 	if equipment != &"sword":
 		_striking_offhand = false
-	if equipment != &"shield":
-		_bashing_with_shield = false
 	if not is_node_ready():
 		return
 	_clear_mount(_slots[&"OffHandGear"])
@@ -193,10 +190,6 @@ func sample(
 
 	var throwing_knife := clip == &"knife"
 	var held_offhand := _offhand if context != &"flask" and not throwing_knife else &""
-	_bashing_with_shield = (
-		offhand_strike and clip == &"attack" and held_offhand == &"shield"
-		and attack != null and attack.id == &"offhand_bash"
-	)
 	_striking_offhand = (
 		offhand_strike and clip == &"attack" and held_offhand == &"sword"
 		and (attack == null or attack.uses_blade_span)
@@ -215,10 +208,10 @@ func sample(
 		# Jump and hurt poses use the fighter's gameplay height.
 		next_pose[&"height"] = 0.0
 	_pose = next_pose
-	var sword_or_shield := clip == &"attack" and (
-		attack == null or _bashing_with_shield or (attack.uses_blade_span and attack.id != &"air_slash")
+	var grounded_melee_clip := clip == &"attack" and (
+		attack == null or (attack.uses_blade_span and attack.id != &"air_slash")
 	)
-	var ground_strike := height <= 0.0 and vertical_speed <= 0.0 and (sword_or_shield or throwing_knife)
+	var ground_strike := height <= 0.0 and vertical_speed <= 0.0 and (grounded_melee_clip or throwing_knife)
 	_body.apply_pose(_pose, clip == &"die", ground_strike)
 	if throwing_knife:
 		_aim_knife_grip(ground_strike)
@@ -234,10 +227,6 @@ func weapon_edge() -> PackedVector2Array:
 	if not is_instance_valid(root_marker) or not is_instance_valid(tip):
 		return PackedVector2Array()
 	return PackedVector2Array([root_marker.global_position, tip.global_position])
-
-
-func shield_edge() -> PackedVector2Array:
-	return _body.shield_edge(_facing) if _bashing_with_shield else PackedVector2Array()
 
 
 func weapon_tip() -> Vector2:
@@ -300,8 +289,6 @@ func _sample_pose(
 			var phase := _attack_phase(attack)
 			if attack != null and attack.id == &"kick":
 				return _kick_pose(phase)
-			if _bashing_with_shield:
-				return _actions.pose_at(&"offhand_bash", phase)
 			var pose := _actions.offhand_sword_pose(phase, BODY.OFFHAND_SWORD_ANGLE, OFFHAND_GUARD_ANGLE) if (
 				_striking_offhand
 			) else _actions.pose_at(&"attack", phase)

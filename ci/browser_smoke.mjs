@@ -100,6 +100,23 @@ const waitForLane = (tolerance) => page.waitForFunction((distance) => {
   return Math.abs(state.heroY - state.enemyY) <= distance;
 }, tolerance);
 
+async function checkIronStrikes(expectedHands) {
+  const approach = await snapshot();
+  if (approach.heroY > 505) await moveUntil(['c', 'w'], 'heroY', 505, 'lte');
+  if (approach.heroY < 499) await moveUntil(['c', 's'], 'heroY', 499);
+  await moveUntil(['c', 'a'], 'heroX', 844, 'lte');
+  for (const offhand of expectedHands) {
+    await waitFor('phase', 'eq', 0);
+    const before = await snapshot();
+    await page.keyboard.press('j');
+    await waitFor('hits', 'gte', before.hits + 1);
+    const hit = await snapshot();
+    assert.ok(hit.attackTick > before.attackTick);
+    assert.equal(hit.impactMaterial, 2);
+    assert.equal(hit.offhandStrike, offhand);
+  }
+}
+
 async function counterattack(direction) {
   const before = await snapshot();
   if (Math.abs(before.heroY - before.enemyY) > 12) {
@@ -129,6 +146,7 @@ async function counterattack(direction) {
   messages.push(`Counter aimed at tick ${aim.tick}, reach ${((aim.enemyX - aim.heroX) * direction).toFixed(1)}, enemy phase ${aim.enemyPhase} tick ${aim.enemyActionTick}`);
   await waitFor('hits', 'gte', before.hits + 1, 4_000);
   const hit = await snapshot();
+  assert.ok(hit.attackTick > before.attackTick);
   assert.equal(hit.attackFacing, direction);
   return hit;
 }
@@ -285,11 +303,14 @@ async function runSmoke() {
   await page.keyboard.press('e');
   await waitFor('offhand', 'eq', 'shield');
   await page.screenshot({ path: join(output, 'offhand-shield.png') });
+  await checkIronStrikes([false, false, false]);
+  await moveUntil(['d'], 'heroX', 886);
   await withKeys(['s'], () => waitFor('offhandPickup', 'eq', 'sword', 8_000));
   await page.keyboard.press('e');
   await waitFor('offhand', 'eq', 'sword');
   await waitFor('offhandPickup', 'eq', 'shield');
   await page.screenshot({ path: join(output, 'offhand-sword.png') });
+  await checkIronStrikes([false, false, true]);
 
   await moveUntil(['w'], 'heroY', 545, 'lte');
   await moveUntil(['d'], 'heroX', 1073);
@@ -355,23 +376,22 @@ async function runSmoke() {
   await page.screenshot({ path: join(output, 'goblin-counter.png') });
 
   let combat = opening;
-  let expectedOffhand = true;
-  for (let strike = 0; strike < 4 && !combat.cleared; strike++) {
+  for (let strike = 1; strike <= 4 && !combat.cleared; strike++) {
     await waitFor('phase', 'eq', 0);
     const linedUp = await snapshot();
     combat = await counterattack(linedUp.enemyX > linedUp.heroX ? 1 : -1);
-    assert.equal(combat.offhandStrike, expectedOffhand);
-    expectedOffhand = !expectedOffhand;
+    assert.equal(combat.offhandStrike, strike % 3 === 2);
   }
   assert.equal(combat.cleared, true);
   await waitFor('goblinsSpawned', 'gte', 2);
   const nextWave = await snapshot();
   assert.ok(nextWave.tick >= 600);
   assert.equal(nextWave.cleared, true);
-  await moveUntil(['d'], 'heroX', 1075);
   const exit = await snapshot();
-  if (exit.heroY > 552) await moveUntil(['w'], 'heroY', 552, 'lte');
-  await waitFor('exitReady', 'eq', true);
+  if (exit.heroY > 530) await moveUntil(['w'], 'heroY', 530, 'lte');
+  if (exit.heroY < 522) await moveUntil(['s'], 'heroY', 522);
+  await withKeys(['d'], () => waitFor('exitReady', 'eq', true, 8_000));
+  await waitFor('phase', 'eq', 0);
   await page.keyboard.press('e');
   await waitFor('screen', 'eq', 'summary');
   assert.equal((await snapshot()).won, true);
@@ -389,7 +409,7 @@ async function runSmoke() {
   const max = frames.at(-1);
   console.log(`Watch Gate ${width}×${height}, Chromium WebGL 2: ${frames.length} rAF intervals, median ${median.toFixed(1)} ms, max ${max.toFixed(1)} ms`);
   assert.deepEqual(critical, []);
-  console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, hit t${hit.impactTick}, goblin depth miss ${miss.missDepth.toFixed(1)}, charge and counter, alternating strikes, waves, pause, victory`);
+  console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, hit t${hit.impactTick}, goblin depth miss ${miss.missDepth.toFixed(1)}, charge and counter, third-strike offhand, waves, pause, victory`);
 }
 
 try {

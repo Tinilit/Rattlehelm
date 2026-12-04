@@ -111,25 +111,6 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> voi
 		_plant_rear_boot(torso, pose.get(&"left_base", Vector2.ZERO))
 
 
-func shield_edge(facing: int) -> PackedVector2Array:
-	if not _sprites[&"shield"].visible:
-		return PackedVector2Array()
-	var shield := _pivots[&"shield"].global_transform
-	var forward := Vector2(float(facing), 0.0)
-	var rim := Vector2.ZERO
-	var leading := -INF
-	var trailing := INF
-	for point: Vector2 in _part_outline(&"shield"):
-		var world_point := shield * point
-		var projection := world_point.dot(forward)
-		if projection > leading:
-			leading = projection
-			rim = world_point
-		trailing = minf(trailing, projection)
-	# Only the leading part of the posed shield's face is a striking surface.
-	return PackedVector2Array([rim - forward * 0.42 * (leading - trailing), rim])
-
-
 func lowest_visible_point() -> float:
 	var bottom := -INF
 	for id: StringName in _default_outlines:

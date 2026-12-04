@@ -29,7 +29,7 @@ Tap **J** for each link of the combo. A neutral tap at very close range kicks. H
 
 The Warden starts barefoot in a loincloth with a nailed fence slat. Use the outfitter near the Training Yard entrance to switch to a gnarled branch, a broken sword or the Warden's sword, and to try armor, boots, grooming and helmets. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit and weapons carry through the gate during the same run.
 
-Successive attacks alternate hands while a spare sword or shield is equipped. Two matching swords share the same reach, and the shield delivers a close-range bash. Hold a direction and tap **L** to throw a knife in that direction. Fighters disappear in a puff of smoke after their death pose settles.
+With a spare sword equipped, weapon attacks repeat two main-hand strikes followed by one off-hand strike. Two matching swords share the same reach. With a shield equipped, weapon attacks use the main hand. Hold a direction and tap **L** to throw a knife in that direction. Fighters disappear in a puff of smoke after their death pose settles.
 
 ## Reproduce a combat report
 

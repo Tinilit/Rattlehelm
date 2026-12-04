@@ -37,8 +37,8 @@ func _draw() -> void:
 			draw_line(actor.position + Vector2.UP * 6.0, actor.position + Vector2.DOWN * 6.0, Color.AQUAMARINE, 1.0)
 			if actor.action.kind == ActionState.Kind.ATTACK and actor.action.attack.is_active(maxi(0, actor.action.tick - 1)):
 				var attack := actor.action.attack
-				if actor.rig != null and (attack.uses_blade_span or attack.uses_shield_span):
-					var edge := actor.rig.shield_edge() if attack.uses_shield_span else actor.rig.weapon_edge()
+				if actor.rig != null and attack.uses_blade_span:
+					var edge := actor.rig.weapon_edge()
 					if edge.size() == 2:
 						draw_line(to_local(edge[0]), to_local(edge[1]), Color.AQUAMARINE, 2.0, true)
 				else:

@@ -76,28 +76,6 @@ const ATTACK := [
 	[1.0, {}],
 ]
 
-const SHIELD_BASH := [
-	[0.0, {}],
-	[0.16, {&"torso": -3.0, &"head": 1.5, &"arm_screen_left": 14.0,
-		&"arm_screen_right": 2.2, &"leg_screen_left": 3.0,
-		&"shift": Vector2(-2.7, 0.0)}],
-	[0.31, {&"torso": -5.8, &"head": 3.0, &"arm_screen_left": 20.0,
-		&"arm_screen_right": 4.4, &"leg_screen_left": 6.0, &"leg_screen_right": 2.0,
-		&"shift": Vector2(-4.4, 0.0)}],
-	[0.501, {&"torso": 13.0, &"head": -5.0, &"arm_screen_left": -56.0,
-		&"arm_screen_right": -10.0, &"leg_screen_left": 6.0, &"leg_screen_right": -12.0,
-		&"left_shift": Vector2(0.3, 1.1), &"right_shift": Vector2(0.0, -1.2),
-		&"shift": Vector2(15.5, 0.0)}],
-	[0.620, {&"torso": 14.2, &"head": -5.8, &"arm_screen_left": -48.0,
-		&"arm_screen_right": -11.4, &"leg_screen_left": 6.5, &"leg_screen_right": -13.0,
-		&"left_shift": Vector2(0.3, 1.2), &"right_shift": Vector2(0.0, -1.6),
-		&"shift": Vector2(15.3, 0.0)}],
-	[0.80, {&"torso": 6.0, &"head": -2.1, &"arm_screen_left": -22.0,
-		&"arm_screen_right": -4.5, &"leg_screen_left": 4.0, &"leg_screen_right": -5.0,
-		&"shift": Vector2(6.0, 0.0)}],
-	[1.0, {}],
-]
-
 const KNIFE := [
 	[0.0, {}],
 	[float(KNIFE_TIMING.READY_TICK) / KNIFE_TIMING.DURATION, {&"torso": -1.8, &"head": 1.0,
@@ -182,7 +160,6 @@ const DIE := [
 const CLIPS := {
 	&"jump": JUMP,
 	&"attack": ATTACK,
-	&"offhand_bash": SHIELD_BASH,
 	&"knife": KNIFE,
 	&"hurt": HURT,
 	&"die": DIE,
