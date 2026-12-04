@@ -228,8 +228,10 @@ async function runSmoke() {
   if (reducedEffects) {
     assert.deepEqual([entry.healthNumbers, entry.shake, entry.particles], [false, false, false]);
   }
-  await moveUntil(['s'], 'heroY', 575);
-  await moveUntil(['d'], 'heroX', 403);
+  // Walking into the narrow training lanes limits overshoot on delayed browser frames.
+  await moveUntil(['c', 's'], 'heroY', 577);
+  await moveUntil(['d'], 'heroX', 360);
+  await moveUntil(['c', 'd'], 'heroX', 403);
   await page.keyboard.press('j');
   await waitFor('hits', 'gte', 1);
   const hit = await snapshot();
@@ -247,16 +249,19 @@ async function runSmoke() {
   });
   await page.screenshot({ path: join(output, 'training-hit.png') });
 
-  await moveUntil(['w'], 'heroY', 511, 'lte');
-  await moveUntil(['d'], 'heroX', 707);
+  await moveUntil(['c', 'w'], 'heroY', 508, 'lte');
+  await moveUntil(['d'], 'heroX', 646);
+  await moveUntil(['c', 'd'], 'heroX', 707);
   await page.keyboard.press('j');
   await waitFor('hits', 'gte', 2);
   assert.equal((await snapshot()).impactMaterial, 2);
   await page.waitForFunction(() => window.rattlehelmSmokeAudio.samples.some(({ running, length }) =>
     running && Math.abs(length - 0.66) < 0.025));
   assert.equal((await snapshot()).offhand, '');
-  await moveUntil(['w'], 'heroY', 492, 'lte');
-  await withKeys(['d'], () => waitFor('offhandPickup', 'eq', 'shield', 8_000));
+  // Cross below the iron target before turning toward the equipment.
+  await moveUntil(['s'], 'heroY', 539);
+  await moveUntil(['d'], 'heroX', 886);
+  await withKeys(['c', 'w'], () => waitFor('offhandPickup', 'eq', 'shield', 8_000));
   await page.keyboard.press('e');
   await waitFor('offhand', 'eq', 'shield');
   await page.screenshot({ path: join(output, 'offhand-shield.png') });
