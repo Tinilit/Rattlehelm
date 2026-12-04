@@ -37,7 +37,7 @@ messages = {
 [&"", &"GATE_OPEN"]: [&"Gate open"],
 [&"", &"EXIT_TRAINING"]: [&"Press %s to return to the title."],
 [&"", &"EXIT_HINT"]: [&"Press %s to go through the gate."],
-[&"", &"GATE_HINT"]: [&"Leave the marked lane before the club lands."],
+[&"", &"GATE_HINT"]: [&"Leave the marked lane before the strike lands."],
 [&"", &"YARD_HINT"]: [&"Outfitter by the entrance. Off-hand gear by the gate."],
 [&"", &"FIT_HINT"]: [&"Press %s to use the outfitter."],
 [&"", &"FIT_TITLE"]: [&"Outfitter"],
