@@ -5,6 +5,11 @@ const KNIFE_TIMING := preload("res://actors/combat/knife_throw_timing.gd")
 const JUMP_DURATION := 0.79
 const JUMP_TAKEOFF := 0.10
 const JUMP_FLIGHT := 0.55
+const KNIFE_SETTLE_TICK := 18
+const KNIFE_GRIP_HEIGHT := -110.0
+const KNIFE_READY_GRIP := Vector2(8.0, KNIFE_GRIP_HEIGHT)
+const KNIFE_RETRACTED_GRIP := Vector2(-58.0, KNIFE_GRIP_HEIGHT)
+const KNIFE_RELEASE_GRIP := Vector2(34.0, KNIFE_GRIP_HEIGHT)
 
 const REST := {
 	&"torso": 0.0,
@@ -20,6 +25,7 @@ const REST := {
 	&"contacts": Vector2.ONE,
 	&"blade_behind": false,
 	&"knife_angle": -32.0,
+	&"knife_crouch": 0.0,
 	&"offhand_extension": 0.0,
 }
 
@@ -94,37 +100,36 @@ const SHIELD_BASH := [
 
 const KNIFE := [
 	[0.0, {}],
-	[0.103, {&"torso": -1.8, &"head": 1.0, &"arm_screen_left": 47.0,
-		&"arm_screen_right": 1.5, &"leg_screen_left": 2.0, &"knife_angle": -80.0,
+	[float(KNIFE_TIMING.READY_TICK) / KNIFE_TIMING.DURATION, {&"torso": -1.8, &"head": 1.0,
+		&"arm_screen_right": 1.5, &"leg_screen_left": 2.0, &"knife_angle": -5.0,
 		&"shift": Vector2(-1.2, 0.0)}],
-	[0.207, {&"torso": -4.5, &"head": 2.3, &"arm_screen_left": 111.0,
+	[6.0 / KNIFE_TIMING.DURATION, {&"torso": -4.5, &"head": 2.3,
 		&"arm_screen_right": 3.5, &"leg_screen_left": 5.0, &"leg_screen_right": 0.8,
-		&"knife_angle": -139.0, &"shift": Vector2(-3.0, 0.0)}],
-	[0.310, {&"torso": -7.0, &"head": 4.0, &"arm_screen_left": 175.0,
+		&"knife_angle": -8.0, &"knife_crouch": 3.5, &"shift": Vector2(-3.0, 0.0)}],
+	[float(KNIFE_TIMING.RETRACT_TICK) / KNIFE_TIMING.DURATION, {&"torso": -7.0, &"head": 4.0,
 		&"arm_screen_right": 5.3, &"leg_screen_left": 8.0, &"leg_screen_right": 2.5,
-		&"knife_angle": -172.0, &"shift": Vector2(-4.0, 0.0)}],
-	[0.379, {&"torso": -1.0, &"head": 1.5, &"arm_screen_left": 206.0,
+		&"knife_angle": -10.0, &"shift": Vector2(-4.0, 0.0)}],
+	[11.0 / KNIFE_TIMING.DURATION, {&"torso": -1.0, &"head": 1.5,
 		&"arm_screen_right": 1.0, &"leg_screen_left": 7.0, &"leg_screen_right": -3.0,
-		&"knife_angle": -108.0, &"shift": Vector2(1.3, 0.0)}],
-	[0.414, {&"torso": 7.5, &"head": -2.8, &"arm_screen_left": 236.0,
+		&"knife_angle": -5.0, &"knife_crouch": 4.4, &"shift": Vector2(1.3, 0.0)}],
+	[12.0 / KNIFE_TIMING.DURATION, {&"torso": 7.5, &"head": -2.8,
 		&"arm_screen_right": -5.5, &"leg_screen_left": 7.0, &"leg_screen_right": -9.5,
-		&"knife_angle": -43.0, &"offhand_extension": 4.0, &"shift": Vector2(6.8, 0.0)}],
+		&"knife_angle": -2.0, &"knife_crouch": 2.0, &"shift": Vector2(6.8, 0.0)}],
 	[float(KNIFE_TIMING.RELEASE_TICK) / KNIFE_TIMING.DURATION, {&"torso": 14.0, &"head": -5.2,
-		&"arm_screen_left": 286.0, &"arm_screen_right": -10.5, &"leg_screen_left": 8.5,
-		&"leg_screen_right": -15.0, &"knife_angle": 0.0, &"offhand_extension": 12.0,
-		&"shift": Vector2(12.2, 0.0),
+		&"arm_screen_left": -35.0, &"arm_screen_right": -10.5, &"leg_screen_left": 8.5,
+		&"leg_screen_right": -15.0, &"knife_angle": 0.0, &"shift": Vector2(12.2, 0.0),
 		&"left_shift": Vector2(0.2, 1.2), &"right_shift": Vector2(0.0, -1.3)}],
-	[0.552, {&"torso": 16.0, &"head": -6.0, &"arm_screen_left": 338.0,
+	[16.0 / KNIFE_TIMING.DURATION, {&"torso": 16.0, &"head": -6.0, &"arm_screen_left": -22.0,
 		&"arm_screen_right": -12.5, &"leg_screen_left": 10.0, &"leg_screen_right": -17.0,
-		&"knife_angle": 0.0, &"offhand_extension": 4.0, &"shift": Vector2(13.0, 0.0),
+		&"shift": Vector2(13.0, 0.0),
 		&"left_shift": Vector2(0.3, 1.4), &"right_shift": Vector2(0.0, -1.8)}],
-	[0.690, {&"torso": 10.0, &"head": -3.9, &"arm_screen_left": 368.0,
+	[20.0 / KNIFE_TIMING.DURATION, {&"torso": 10.0, &"head": -3.9, &"arm_screen_left": 8.0,
 		&"arm_screen_right": -7.5, &"leg_screen_left": 7.0, &"leg_screen_right": -11.5,
 		&"shift": Vector2(7.4, 0.0), &"right_shift": Vector2(0.0, -0.8)}],
-	[0.876, {&"torso": 2.0, &"head": -0.8, &"arm_screen_left": 363.5,
+	[0.876, {&"torso": 2.0, &"head": -0.8, &"arm_screen_left": 3.5,
 		&"arm_screen_right": -1.4, &"leg_screen_left": 2.0, &"leg_screen_right": -2.1,
 		&"shift": Vector2(1.8, 0.0)}],
-	[1.0, {&"arm_screen_left": 360.0}],
+	[1.0, {}],
 ]
 
 const HURT := [
@@ -190,6 +195,30 @@ func pose_at(clip: StringName, phase: float) -> Dictionary:
 		return REST.duplicate()
 
 	return _sample(keys, clampf(phase, 0.0, 1.0))
+
+
+func knife_pose(tick: float) -> Dictionary:
+	var pose := pose_at(&"knife", tick / KNIFE_TIMING.DURATION)
+	# Bring the shoulder below the track while the elbow folds, with both soles grounded.
+	var hip_tuck := Vector2(0.0, -pose[&"knife_crouch"]).rotated(-deg_to_rad(pose[&"torso"]))
+	pose[&"left_base"] = hip_tuck
+	pose[&"right_base"] = hip_tuck
+	return pose
+
+
+func knife_grip_at(tick: float, resting_grip: Vector2) -> Vector2:
+	if tick < KNIFE_TIMING.READY_TICK:
+		return resting_grip.lerp(KNIFE_READY_GRIP, smoothstep(0.0, KNIFE_TIMING.READY_TICK, tick))
+	if tick <= KNIFE_TIMING.RETRACT_TICK:
+		return KNIFE_READY_GRIP.lerp(
+			KNIFE_RETRACTED_GRIP, smoothstep(KNIFE_TIMING.READY_TICK, KNIFE_TIMING.RETRACT_TICK, tick)
+		)
+	if tick <= KNIFE_TIMING.RELEASE_TICK:
+		var drive := inverse_lerp(KNIFE_TIMING.RETRACT_TICK, KNIFE_TIMING.RELEASE_TICK, tick)
+		return KNIFE_RETRACTED_GRIP.lerp(KNIFE_RELEASE_GRIP, drive * sqrt(drive))
+	return KNIFE_RELEASE_GRIP.lerp(
+		resting_grip, smoothstep(KNIFE_TIMING.RELEASE_TICK, KNIFE_SETTLE_TICK, tick)
+	)
 
 
 func hurt_pose(progress: float, recoil_direction: float, grounded: bool) -> Dictionary:

@@ -220,6 +220,8 @@ func sample(
 	)
 	var ground_strike := height <= 0.0 and vertical_speed <= 0.0 and (sword_or_shield or throwing_knife)
 	_body.apply_pose(_pose, clip == &"die", ground_strike)
+	if throwing_knife:
+		_aim_knife_grip(ground_strike)
 	_present_knife(throwing_knife)
 	_flask.visible = context == &"flask" and _elapsed >= 4 * CombatSpace.STEP and _elapsed < 24 * CombatSpace.STEP
 	if clip == &"die" and is_instance_valid(_held) and is_instance_valid(_tip):
@@ -308,10 +310,7 @@ func _sample_pose(
 				pose[&"leg_screen_right"] -= 9.0
 			return pose
 		&"knife":
-			var pose := _actions.pose_at(&"knife", _elapsed / (KNIFE_TIMING.DURATION * CombatSpace.STEP))
-			# The clip winds through a full turn. Blend out from its equivalent resting angle.
-			pose[&"arm_screen_left"] = wrapf(pose[&"arm_screen_left"], -180.0, 180.0)
-			return pose
+			return _actions.knife_pose(_elapsed / CombatSpace.STEP)
 		&"jump":
 			return _actions.pose_at(&"jump", _jump_phase(vertical_speed))
 		&"hurt":
@@ -321,6 +320,25 @@ func _sample_pose(
 			return _actions.pose_at(&"die", _elapsed / DEATH_DURATION)
 		_:
 			return _idle_pose()
+
+
+func _aim_knife_grip(plant_rear_boot: bool) -> void:
+	var tick := _elapsed / CombatSpace.STEP
+	if tick <= 0.0 or tick >= ACTIONS.KNIFE_SETTLE_TICK:
+		return
+	var hand := _body.offhand_socket()
+	var arm := _body.pivot_for(&"arm_screen_left")
+	var torso := _body.pivot_for(&"torso")
+	var resting_grip := _facing_node.to_local(hand.global_position)
+	var target := _actions.knife_grip_at(tick, resting_grip)
+	var reach := torso.to_local(_facing_node.to_global(target)) - arm.position
+	var grip: Vector2 = BODY.ART.PARTS[&"shield"][3]
+	var shortest_sleeve := grip.y + BODY.OFFHAND_SLEEVE_TOP - BODY.OFFHAND_CUFF + 1.0
+	var sleeve := sqrt(maxf(shortest_sleeve ** 2, reach.length_squared() - grip.x ** 2))
+	_pose[&"arm_screen_left"] = rad_to_deg(angle_difference(Vector2(grip.x, sleeve).angle(), reach.angle()))
+	_pose[&"offhand_extension"] = sleeve - grip.y
+	# Resolve the wrist after adapting the body to its current boots and floor contact.
+	_body.apply_pose(_pose, false, plant_rear_boot)
 
 
 func _present_knife(throwing: bool) -> void:

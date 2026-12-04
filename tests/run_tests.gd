@@ -162,6 +162,7 @@ func _ironpass_rig() -> void:
 		[true, true, true], [floor_ok, idle_contact, observed_flight])
 	_grounded_sword_foot(rig, body, left_pivot)
 	_offhand_shoulders_stay_seated(rig)
+	_knife_retraces_wrist_path(rig)
 	hero.free()
 
 
@@ -194,6 +195,40 @@ func _offhand_shoulders_stay_seated(rig: FighterRig) -> void:
 	_check(max_shift < 0.01 and layer_errors == 0,
 		"Off-hand attacks keep both shoulders seated with fixed draw order",
 		[0.0, 0], [max_shift, layer_errors])
+
+
+func _knife_retraces_wrist_path(rig: FighterRig) -> void:
+	const KNIFE := preload("res://actors/combat/knife_throw_timing.gd")
+	const SAMPLES_PER_TICK := 4
+	var ready := KNIFE.READY_TICK * SAMPLES_PER_TICK
+	var turn := KNIFE.RETRACT_TICK * SAMPLES_PER_TICK
+	var release := KNIFE.RELEASE_TICK * SAMPLES_PER_TICK
+	var revision := 250
+	var ordered := true
+	var longest_deviation := 0.0
+	var shortest_pull := INF
+	var shortest_throw := INF
+	rig.equip_offhand(&"")
+	for boots: int in [0, 1, PARTS.BARE_FEET]:
+		rig.equip_appearance(PackedInt32Array([PARTS.LOINCLOTH_ARMOR, boots, 0, 0, 0, 0, 0]))
+		for facing: int in [1, -1]:
+			revision += 1
+			var wrists := PackedVector2Array()
+			for index in range(release + 1):
+				rig.sample(&"knife", revision, facing, 0.0, CombatSpace.STEP / SAMPLES_PER_TICK)
+				wrists.append(rig.knife_release_point())
+			var forward := (wrists[release] - wrists[turn]).normalized()
+			shortest_pull = minf(shortest_pull, (wrists[ready] - wrists[turn]).dot(forward))
+			shortest_throw = minf(shortest_throw, (wrists[release].x - wrists[turn].x) * facing)
+			for index in range(ready + 1, release + 1):
+				var deviation := absf((wrists[index] - wrists[turn]).cross(forward))
+				longest_deviation = maxf(longest_deviation, deviation)
+				var along := (wrists[index] - wrists[index - 1]).dot(forward)
+				ordered = ordered and along * (-1.0 if index <= turn else 1.0) >= -0.01
+	_check(ordered and longest_deviation < 0.1 and shortest_pull > 20.0 and shortest_throw > 20.0,
+		"Knife hand pulls back and retraces the same line at every facing and boot fit",
+		[true, "at most 0.1 px off the path", "two strokes over 20 px"],
+		[ordered, longest_deviation, shortest_pull, shortest_throw])
 
 
 func _grounded_sword_foot(rig: FighterRig, body: Node2D, rear_boot: Node2D) -> void:
