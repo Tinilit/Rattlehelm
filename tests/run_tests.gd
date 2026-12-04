@@ -8,6 +8,7 @@ const SWORD := preload("res://content/weapons/sword/sword.tres")
 const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAITS := preload("res://actors/ironpass/gait_profiles.gd")
+const GAIT_SOLVER := preload("res://actors/ironpass/gait_solver.gd")
 
 var _room: RoomController
 var _input_source: PlayerCommandSource
@@ -134,7 +135,32 @@ func _ironpass_rig() -> void:
 	_check(floor_ok and idle_contact and observed_flight,
 		"Idle stays planted and march poses clear the floor with a running flight phase",
 		[true, true, true], [floor_ok, idle_contact, observed_flight])
+	_grounded_sword_foot(rig, body, left_pivot)
 	hero.free()
+
+
+func _grounded_sword_foot(rig: FighterRig, body: Node2D, rear_boot: Node2D) -> void:
+	var error := 0.0
+	var revision := 20
+	for facing: int in [1, -1]:
+		for previous: StringName in [&"idle", &"run"]:
+			for tick: int in 17:
+				rig.sample(previous, revision, facing, 0.0, CombatSpace.STEP,
+					null, tick, CombatSpace.SPEED.x)
+			revision += 1
+			var attack := SWORD.opener
+			while attack != null:
+				for tick: int in attack.duration():
+					rig.sample(&"attack", revision, facing, 0.0, CombatSpace.STEP, attack, tick)
+					var boot := body.global_transform.affine_inverse() * rear_boot.global_transform
+					var sole := -INF
+					for point: Vector2 in GAIT_SOLVER.SOLE_OUTLINE:
+						sole = maxf(sole, (boot * point).y)
+					error = maxf(error, absf(sole - GAIT_SOLVER.FLOOR_Y))
+				attack = attack.follow_up
+				revision += 1
+	_check(error < 0.01, "Rear boot stays on the floor across the grounded sword combo",
+		"within 0.01 actor units", error)
 
 
 func _keyboard_walk_and_run() -> void:

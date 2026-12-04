@@ -44,7 +44,7 @@ func pivot_for(id: StringName) -> Node2D:
 	return _pivots.get(id)
 
 
-func apply_pose(pose: Dictionary, fallen: bool) -> void:
+func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> void:
 	var torso := _pivots[&"torso"]
 	torso.position = pose.get(&"shift", Vector2.ZERO)
 	for id: StringName in ROTATING_PARTS:
@@ -56,6 +56,8 @@ func apply_pose(pose: Dictionary, fallen: bool) -> void:
 		_bottom(&"leg_screen_left", GAIT.SOLE_OUTLINE), _bottom(&"leg_screen_right", GAIT.SOLE_OUTLINE)
 	)
 	torso.position.y += GAIT.FLOOR_Y - support - float(pose.get(&"height", 0.0))
+	if plant_rear_boot:
+		_plant_rear_boot(torso, pose.get(&"left_base", Vector2.ZERO))
 
 
 func lowest_visible_point() -> float:
@@ -74,6 +76,41 @@ func keep_above_floor(world_point: Vector2) -> void:
 func _place_leg(id: StringName, rest_offset: Vector2, shift: Vector2) -> void:
 	var rest: Vector2 = ART.PARTS[id][3]
 	_pivots[id].position = rest + rest_offset + shift.limit_length(GAIT.HIP_SHIFT_LIMIT)
+
+
+func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
+	var clearance := GAIT.FLOOR_Y - _bottom(&"leg_screen_left", GAIT.SOLE_OUTLINE)
+	if clearance <= 0.001:
+		return
+
+	var leg := _pivots[&"leg_screen_left"]
+	var down := Vector2.DOWN.rotated(-torso.rotation)
+	var hip := GAIT.LEFT_HIP + rest_offset
+	var shift := leg.position - hip
+	var vertical := shift.dot(down)
+	var sideways := shift - down * vertical
+	var available := sqrt(maxf(0.0, GAIT.HIP_SHIFT_LIMIT ** 2 - sideways.length_squared()))
+	var descent := minf(clearance, maxf(0.0, available - vertical))
+	# Keep the torso and blade on their authored path while lowering the rear hip.
+	leg.position += down * descent
+	if clearance - descent <= 0.001:
+		return
+
+	# Use the smallest whole-boot turn that brings an opaque toe or heel to the floor.
+	var height := GAIT.FLOOR_Y - (torso.transform * leg.position).y
+	var angle := torso.rotation + leg.rotation
+	var turn := INF
+	for point: Vector2 in GAIT.SOLE_OUTLINE:
+		var radius := point.length()
+		if absf(height) > radius:
+			continue
+		var contact := asin(height / radius)
+		for target: float in [contact - point.angle(), PI - contact - point.angle()]:
+			var candidate := angle_difference(angle, target)
+			if absf(candidate) < absf(turn):
+				turn = candidate
+	if is_finite(turn):
+		leg.rotation += turn
 
 
 func _bottom(id: StringName, outline: Array) -> float:

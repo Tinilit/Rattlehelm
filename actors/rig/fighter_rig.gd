@@ -132,7 +132,11 @@ func sample(
 		# Gameplay altitude already moves the rig as a whole.
 		next_pose[&"height"] = 0.0
 	_pose = next_pose
-	_body.apply_pose(_pose, clip == &"die")
+	var ground_sword_swing := (
+		clip == &"attack" and height <= 0.0 and vertical_speed <= 0.0
+		and (attack == null or (attack.uses_blade_span and attack.id != &"air_slash"))
+	)
+	_body.apply_pose(_pose, clip == &"die", ground_sword_swing)
 	_flask.visible = context == &"flask" and _elapsed >= 4 * CombatSpace.STEP and _elapsed < 24 * CombatSpace.STEP
 	if clip == &"die" and is_instance_valid(_held) and is_instance_valid(_tip):
 		_body.keep_above_floor(_tip.global_position)
