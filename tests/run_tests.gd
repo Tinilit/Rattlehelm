@@ -34,6 +34,7 @@ func _run() -> void:
 	await _dual_wield_sequence()
 	await _dual_wield_combo(1)
 	await _dual_wield_combo(-1)
+	_dual_wield_trajectory()
 	await _blade_reach(1)
 	await _blade_reach(-1)
 	await _kick()
@@ -42,6 +43,7 @@ func _run() -> void:
 	await _same_tick_trade()
 	await _depth_dodge_counter(1)
 	await _depth_dodge_counter(-1)
+	await _goblin_reinforcements()
 	await _pause_and_heal()
 	await _death_settles_before_summary()
 	await _offhand_pickups()
@@ -88,7 +90,7 @@ func _ironpass_rig() -> void:
 	var arm_pivot := arm.get_parent()
 	var sword_pivot := sword.get_parent()
 	var finger_pivot := fingers.get_parent() as Node2D
-	var approved_region := Rect2(961, 439, 289, 315)
+	var approved_region := Rect2(511, 436, 230, 326)
 	var boot_regions := [(left_boot.texture as AtlasTexture).region, (right_boot.texture as AtlasTexture).region]
 	var boots_match := boot_regions == [approved_region, approved_region]
 	var mounts_match := left_boot.position.is_equal_approx(right_boot.position)
@@ -96,7 +98,7 @@ func _ironpass_rig() -> void:
 	var sockets_match := left_pivot.position.is_equal_approx(Vector2(-10.75, 8.0))
 	sockets_match = sockets_match and right_pivot.position.is_equal_approx(Vector2(17.75, 8.0))
 	_check(boots_match and mounts_match and sockets_match and not shield.visible,
-		"Both leather boots use the approved front-boot art at their own sockets, with no shield by default",
+		"Both leather boots use the approved alternate art at their own sockets, with no shield by default",
 		[[approved_region, approved_region], true, Vector2(-10.75, 8), Vector2(17.75, 8), false],
 		[boot_regions, mounts_match, left_pivot.position, right_pivot.position, shield.visible])
 	var rigid_boots := left_pivot.get_parent() == torso_pivot and right_pivot.get_parent() == torso_pivot
@@ -344,6 +346,34 @@ func _dual_wield_combo(facing: int) -> void:
 		[false, true, [&"slash_3", false, 2]], [first_strike, second_strike, final_strike])
 
 
+func _dual_wield_trajectory() -> void:
+	var main := ContentCatalog.WARDEN.instantiate() as Combatant
+	var second := ContentCatalog.WARDEN.instantiate() as Combatant
+	for actor: Combatant in [main, second]:
+		actor.weapon = SWORD
+		root.add_child(actor)
+		actor.equip_offhand(&"sword")
+	var attacks: Array[AttackDef] = [SWORD.opener, SWORD.opener.follow_up,
+		SWORD.opener.follow_up.follow_up, SWORD.aerial]
+	var maximum_error := 0.0
+	var revision := 0
+	for facing: int in [1, -1]:
+		for attack: AttackDef in attacks:
+			revision += 1
+			var height := 35.0 if attack == SWORD.aerial else 0.0
+			for tick in attack.duration():
+				main.rig.sample(&"attack", revision, facing, height, CombatSpace.STEP, attack, tick)
+				second.rig.sample(&"attack", revision, facing, height, CombatSpace.STEP, attack, tick, 0.0, 0.0, &"", true)
+				var primary_edge := main.rig.weapon_edge()
+				var secondary_edge := second.rig.weapon_edge()
+				for marker in range(2):
+					maximum_error = maxf(maximum_error, primary_edge[marker].distance_to(secondary_edge[marker]))
+	_check(maximum_error < 0.01, "Both hands follow the same blade path across all four sword strikes",
+		"maximum error below 0.01 pixels", maximum_error)
+	main.free()
+	second.free()
+
+
 func _tap_attack(hero: Combatant) -> void:
 	var sequence := hero.action.sequence
 	_tap(KEY_J)
@@ -498,6 +528,72 @@ func _depth_dodge_counter(direction: int) -> void:
 		[_room.players_hits, _room.last_attack_facing, enemy.health])
 
 
+func _goblin_reinforcements() -> void:
+	var interval := roundi(20.0 / CombatSpace.STEP)
+	_load_room(YARD)
+	_room.clock = interval - 1
+	await _physics_frames(3)
+	_check(_room.goblins_spawned == 0 and _room.living_goblin() == null,
+		"Training never receives Watch Gate reinforcements", 0, _room.goblins_spawned)
+
+	_load_room(WATCH_GATE, GATE_ROSTER)
+	var hero := _room.hero
+	var keeper := _room.living_enemy(&"gatekeeper")
+	keeper.speed = 0.0
+	await _until(func() -> bool: return _room.clock >= interval - 1, interval + 2)
+	_check(_room.goblins_spawned == 0 and not _room.cleared, "Watch Gate starts with the Gatekeeper alone",
+		[0, false], [_room.goblins_spawned, _room.cleared])
+	var before_spawn := _room.clock
+	paused = true
+	await _physics_frames(8)
+	var paused_spawn := _room.goblins_spawned
+	paused = false
+	_room.hitstop = 3
+	await _physics_frames(3)
+	_check(_room.clock == before_spawn and paused_spawn == 0 and _room.goblins_spawned == 0,
+		"Pausing and hitstop suspend the reinforcement timer", [before_spawn, 0, 0],
+		[_room.clock, paused_spawn, _room.goblins_spawned])
+
+	await _until(func() -> bool: return _room.goblins_spawned == 1, 5)
+	var goblin := _room.living_goblin()
+	var arrival := [_room.clock, _room.goblins_spawned, _room.living_enemy() == keeper]
+	_check(goblin != null and arrival == [interval, 1, true],
+		"First reinforcement arrives after twenty active seconds and leaves the Gatekeeper in charge",
+		[interval, 1, true], arrival)
+	if goblin == null:
+		return
+
+	var arrival_x := goblin.position.x
+	hero.position = goblin.position + Vector2(-94, 0)
+	await _until(func() -> bool: return hero.health < 100, 105)
+	var damage := [hero.health, goblin.last_action, goblin.rig.weapon_edge().size(), goblin.position.x < arrival_x - 25]
+	_check(damage == [90, &"goblin_slash", 2, true] and goblin.rig.goblin_skin,
+		"Goblin pursues and deals damage with its visible sword", [90, &"goblin_slash", 2, true], damage)
+	hero.invulnerable_ticks = interval + 60
+
+	var finishing_attack := AttackDef.new()
+	finishing_attack.damage = keeper.health
+	var finishing_contact := CombatContact.new()
+	finishing_contact.attack = finishing_attack
+	keeper.take_contact(finishing_contact)
+	await _until(func() -> bool: return _room.marks.gate_open, 45)
+	hero.position = _room.exit.position
+	_check(_room.can_exit() and _room.living_goblin() == goblin,
+		"Defeating the Gatekeeper opens the exit with a goblin still alive", true, _room.can_exit())
+
+	await _until(func() -> bool: return _room.clock >= 2 * interval - 1, interval + 15)
+	var before_second := _room.goblins_spawned
+	await _until(func() -> bool: return _room.goblins_spawned == 2, 5)
+	_check(before_second == 1 and _room.goblins_spawned == 2 and _room.clock == 2 * interval,
+		"Another goblin arrives twenty active seconds later even after the gate opens",
+		[1, 2, 2 * interval], [before_second, _room.goblins_spawned, _room.clock])
+	var exits: Array[bool] = []
+	_room.exit_requested.connect(func() -> void: exits.append(true))
+	_tap(KEY_E)
+	await _until(func() -> bool: return not exits.is_empty(), 6)
+	_check(exits == [true], "The open exit remains usable during a reinforcement wave", [true], exits)
+
+
 func _pause_and_heal() -> void:
 	_load_room(WATCH_GATE)
 	var hero := _room.hero
@@ -641,12 +737,10 @@ func _outfitter() -> void:
 	var leather := boot.texture
 	_tap(KEY_RIGHT)
 	var wears_iron := boot.texture != leather
-	_tap(KEY_RIGHT)
 	var other_boot := hero.rig.get_part(&"leg_screen_right")
-	var alternate_region := Rect2(511, 436, 230, 326)
-	_check(hero.appearance[PARTS.Slot.BOOTS] == 2 and (boot.texture as AtlasTexture).region == alternate_region
-		and (other_boot.texture as AtlasTexture).region == alternate_region,
-		"The alternate leather pair uses the opposite boot sprite on both hips", alternate_region, boot.texture)
+	_check(hero.appearance[PARTS.Slot.BOOTS] == 1 and boot.texture == other_boot.texture
+		and (boot.texture as AtlasTexture).region == Rect2(0, 0, 230, 326),
+		"Both iron boots use the iron art cut to the alternate boot shape", Rect2(0, 0, 230, 326), boot.texture)
 	_tap(KEY_RIGHT)
 	_check(hero.appearance[PARTS.Slot.BOOTS] == 0 and wears_iron and boot.texture == leather,
 		"Removing iron boots restores the leather sprite", [0, true, true],
@@ -692,7 +786,7 @@ func _outfitter() -> void:
 		[[false, true, true], [false, false, false], [true, true, true]],
 		[open_visibility, closed_visibility, _grooming_visibility(hero.rig)])
 	_tap(KEY_LEFT)
-	var selection := PackedInt32Array([2, 2, 2, 1, 1, 1, 2])
+	var selection := PackedInt32Array([2, 1, 2, 1, 1, 1, 2])
 	_check(hero.appearance == selection and director.state.appearance == selection,
 		"Outfitter applies changes immediately to the hero and run", selection, hero.appearance)
 	_tap(KEY_E)

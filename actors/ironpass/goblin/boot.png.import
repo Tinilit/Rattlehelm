@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ci6fmrsd4vbux"
-path="res://.godot/imported/iron_front_boot.png-a5ec1974f36ff89a0c984a4cb5de69e6.ctex"
+uid="uid://c2a152crdnbi1"
+path="res://.godot/imported/boot.png-6c8307621afc04fb291c3f1b974102ee.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ironpass/wardrobe/iron_front_boot.png"
-dest_files=["res://.godot/imported/iron_front_boot.png-a5ec1974f36ff89a0c984a4cb5de69e6.ctex"]
+source_file="res://actors/ironpass/goblin/boot.png"
+dest_files=["res://.godot/imported/boot.png-6c8307621afc04fb291c3f1b974102ee.ctex"]
 
 [params]
 

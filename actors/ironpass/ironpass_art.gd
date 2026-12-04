@@ -2,9 +2,9 @@ extends RefCounted
 
 # Correct the horizontal foreshortening of the shield artwork.
 const SHIELD_FRONT_SCALE := 1.145
-const LEATHER_BOOT_REGION := Rect2(961, 439, 289, 315)
-const LEATHER_BOOT_SIZE := Vector2(54.91, 59.85)
-const LEATHER_BOOT_ORIGIN := Vector2(20.71, 6.84)
+const LEATHER_BOOT_REGION := Rect2(511, 436, 230, 326)
+const LEATHER_BOOT_SIZE := Vector2(43.7, 61.94)
+const LEATHER_BOOT_ORIGIN := Vector2(18.24, 9.12)
 
 # Draw sizes, pivots and sockets are in actor units. Regions are in atlas pixels.
 const PARTS := {
@@ -93,17 +93,23 @@ const OUTLINES := {
 		Vector2(2.64, -11.06),
 	],
 	&"leg_screen_right": [
-		Vector2(0.38, -5.89), Vector2(-3.99, -5.51), Vector2(-8.55, -4.56),
-		Vector2(-13.11, -2.85), Vector2(-14.63, -2.09), Vector2(-17.29, -0.38),
-		Vector2(-17.48, -0.19), Vector2(-18.24, 1.14), Vector2(-19.00, 3.04),
-		Vector2(-19.57, 5.32), Vector2(-19.76, 6.46), Vector2(-16.91, 49.59),
-		Vector2(-16.72, 49.97), Vector2(-16.53, 50.16), Vector2(-15.77, 50.54),
-		Vector2(-15.01, 50.73), Vector2(-8.36, 51.49), Vector2(17.67, 51.49),
-		Vector2(31.54, 49.59), Vector2(32.11, 49.40), Vector2(32.68, 48.83),
-		Vector2(32.87, 48.45), Vector2(32.87, 46.55), Vector2(32.68, 44.84),
-		Vector2(19.95, 7.98), Vector2(15.01, -0.76), Vector2(13.30, -2.85),
-		Vector2(13.11, -3.04), Vector2(12.35, -3.61), Vector2(11.21, -4.18),
-		Vector2(9.12, -4.94), Vector2(5.13, -5.70),
+		Vector2(21.47, 3.23), Vector2(24.13, 45.41), Vector2(24.13, 49.02),
+		Vector2(23.56, 49.59), Vector2(22.42, 49.97), Vector2(19.57, 50.54),
+		Vector2(18.43, 50.73), Vector2(17.10, 50.92), Vector2(13.68, 51.30),
+		Vector2(11.02, 51.49), Vector2(5.32, 51.49), Vector2(1.71, 51.11),
+		Vector2(-8.93, 49.78), Vector2(-10.26, 49.59), Vector2(-12.16, 49.21),
+		Vector2(-14.44, 48.45), Vector2(-15.01, 47.88), Vector2(-15.20, 47.50),
+		Vector2(-15.39, 44.65), Vector2(-17.10, 6.27), Vector2(-17.10, 4.37),
+		Vector2(-16.91, 3.42), Vector2(-16.34, 1.14), Vector2(-15.01, -2.85),
+		Vector2(-14.06, -4.75), Vector2(-13.49, -5.32), Vector2(-12.35, -5.89),
+		Vector2(-11.40, -6.27), Vector2(-10.26, -6.65), Vector2(-8.74, -7.03),
+		Vector2(-7.79, -7.22), Vector2(-6.65, -7.41), Vector2(-5.32, -7.60),
+		Vector2(-3.61, -7.79), Vector2(-1.33, -7.98), Vector2(4.18, -7.98),
+		Vector2(6.46, -7.79), Vector2(8.17, -7.60), Vector2(9.50, -7.41),
+		Vector2(10.64, -7.22), Vector2(11.59, -7.03), Vector2(14.63, -6.27),
+		Vector2(17.29, -5.32), Vector2(17.67, -5.13), Vector2(18.81, -4.37),
+		Vector2(19.76, -3.42), Vector2(19.95, -3.04), Vector2(20.71, -0.76),
+		Vector2(21.09, 0.76), Vector2(21.28, 1.90),
 	],
 	&"weapon": [
 		Vector2(38.64, -78.48), Vector2(37.44, -78.00), Vector2(32.64, -75.36),

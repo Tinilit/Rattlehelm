@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AttackDef" format=3]
+
+[ext_resource type="Script" path="res://actors/combat/attack_def.gd" id="1"]
+[ext_resource type="AudioStream" path="res://content/audio/sword_swing.wav" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"goblin_slash"
+clip = &"goblin_slash"
+swing_audio = ExtResource("2")
+uses_blade_span = true
+startup = 19
+active = 5
+recovery = 24
+hitstop = 3
+damage = 10
+reach = 66.0
+half_depth = 14.0
+knockback = 108.0
+stun_ticks = 15
+swing_tick = 16

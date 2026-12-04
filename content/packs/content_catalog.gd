@@ -155,9 +155,20 @@ func _validate_room(room: RoomDef) -> void:
 		for enemy: EnemyDef in room.encounter.roster:
 			if enemy == null or enemies.get(enemy.id) != enemy:
 				_error(room.encounter, "roster", "enemy reference is outside the enabled packs")
+		if room.encounter.reinforcement != null:
+			_validate_reinforcement(room.encounter, node.get_node_or_null(^"Anchors/ReinforcementSpawns"))
 	elif not (node as RoomController).training_yard:
 		_error(room, "encounter", "an encounter is required outside the training yard")
 	node.free()
+
+
+func _validate_reinforcement(encounter: EncounterDef, markers: Node) -> void:
+	if enemies.get(encounter.reinforcement.id) != encounter.reinforcement:
+		_error(encounter, "reinforcement", "enemy reference is outside the enabled packs")
+	if encounter.reinforcement_interval_ticks <= 0:
+		_error(encounter, "reinforcement_interval_ticks", "a positive spawn interval is required")
+	if markers == null or markers.find_children("*", "Marker2D", false, false).is_empty():
+		_error(encounter, "reinforcement", "a reinforcement spawn marker is required")
 
 
 func _error(resource: Resource, field: String, problem: String) -> void:

@@ -4,7 +4,6 @@ enum Slot { ARMOR, BOOTS, HEAD, HAIR, BEARD, MUSTACHE, HELMET }
 
 const DEFAULT := [0, 0, 0, 0, 0, 0, 0]
 const CLOSED_HELMET := 2
-const BODY_ATLAS := preload("res://actors/ironpass/ironpass_atlas.png")
 const HEAD_ATLAS := preload("res://actors/ironpass/wardrobe/faces.png")
 const GROOMING_ATLAS := preload("res://actors/ironpass/wardrobe/grooming.png")
 const HEAD_DRAW := Rect2(-51.5625, -84.375, 100.0, 100.0)
@@ -12,7 +11,8 @@ const TORSO_REGION := Rect2i(0, 0, 364, 385)
 const TORSO_DRAW := Rect2(-44.64, -61.2, 87.36, 92.4)
 const LEFT_PAULDRON_DRAW := Rect2(-21.0, -13.0, 39.0, 35.0)
 const RIGHT_PAULDRON_DRAW := Rect2(-20.0, -14.0, 41.0, 37.0)
-const ALTERNATE_BOOT := [BODY_ATLAS, Rect2i(511, 436, 230, 326), Rect2(-18.24, -9.12, 43.7, 61.94)]
+const IRON_BOOT := [preload("res://actors/ironpass/wardrobe/iron_rear_boot.png"),
+	Rect2i(0, 0, 230, 326), Rect2(-18.24, -9.12, 43.7, 61.94)]
 
 # Each entry supplies a texture, its source region and the draw rectangle relative to the bone.
 const ARMOR: Array[Dictionary] = [
@@ -37,13 +37,7 @@ const PAULDRONS: Array[Dictionary] = [
 ]
 const BOOTS: Array[Dictionary] = [
 	{},
-	{
-		&"leg_screen_left": [preload("res://actors/ironpass/wardrobe/iron_rear_boot.png"),
-			Rect2i(0, 0, 230, 326), Rect2(-18.24, -9.12, 43.7, 61.94)],
-		&"leg_screen_right": [preload("res://actors/ironpass/wardrobe/iron_front_boot.png"),
-			Rect2i(0, 0, 289, 315), Rect2(-20.71, -6.84, 54.91, 59.85)],
-	},
-	{&"leg_screen_left": ALTERNATE_BOOT, &"leg_screen_right": ALTERNATE_BOOT},
+	{&"leg_screen_left": IRON_BOOT, &"leg_screen_right": IRON_BOOT},
 ]
 const HEADS: Array[Array] = [
 	[HEAD_ATLAS, Rect2i(0, 0, 256, 256), HEAD_DRAW],

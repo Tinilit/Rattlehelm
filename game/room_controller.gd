@@ -21,6 +21,7 @@ const OUTFITTER_RANGE := 53.0
 @onready var entry: Marker2D = $Anchors/Entry
 @onready var exit: Marker2D = $Anchors/Exit
 @onready var enemy_spawns: Node2D = $Anchors/EnemySpawns
+@onready var _reinforcement_spawns := get_node_or_null(^"Anchors/ReinforcementSpawns") as Node2D
 @onready var _outfitter := get_node_or_null(^"Actors/Outfitter") as Node2D
 
 var actor_list: Array[Combatant] = []
@@ -31,6 +32,7 @@ var hitstop := 0
 var players_hits := 0
 var enemy_hits := 0
 var enemy_misses := 0
+var goblins_spawned := 0
 var last_enemy_miss_depth := 0.0
 var last_enemy_miss_facing := 0
 var last_material := -1
@@ -41,7 +43,9 @@ var last_enemy_miss_tick := -1
 var _brains: Dictionary[int, GatekeeperBrain] = {}
 var _offhand_pickups: Array[OffhandPickup] = []
 var _next_spawn_id := 1
-var _living_enemies := 0
+var _living_required_enemies := 0
+var _reinforcement: EnemyDef
+var _reinforcement_interval_ticks := 0
 var _ending := false
 var _defeat_ticks := 0
 var _commands: PlayerCommandSource
@@ -73,15 +77,15 @@ func begin(
 		elif child is OffhandPickup:
 			_offhand_pickups.append(child)
 	if encounter != null:
+		_reinforcement = encounter.reinforcement
+		_reinforcement_interval_ticks = encounter.reinforcement_interval_ticks
 		for index: int in encounter.roster.size():
 			var definition := encounter.roster[index]
 			var point := enemy_spawns.get_child(index) as Marker2D
-			var actor := spawn_actor(definition.actor_scene, definition.weapon, point.position, 1, definition.health, -1)
-			actor.speed = definition.move_speed
-			_brains[actor.spawn_id] = GatekeeperBrain.new(definition, clock)
-			actor.defeated.connect(_on_enemy_defeated)
-			_living_enemies += 1
-	cleared = _living_enemies == 0
+			var actor := _spawn_enemy(definition, point.position, -1)
+			actor.defeated.connect(_on_required_enemy_defeated)
+			_living_required_enemies += 1
+	cleared = _living_required_enemies == 0
 	if cleared:
 		_gate.open_immediately()
 	marks.fighters = actor_list
@@ -109,11 +113,53 @@ func spawn_actor(
 	return actor
 
 
-func living_enemy() -> Combatant:
+func living_enemy(enemy_id: StringName = &"") -> Combatant:
 	for actor: Combatant in actor_list:
-		if actor.team != 0 and not actor.is_practice_target() and not actor.is_dead():
+		if actor.team == 0 or actor.is_practice_target() or actor.is_dead():
+			continue
+		var brain: GatekeeperBrain = _brains.get(actor.spawn_id)
+		if enemy_id.is_empty() or (brain != null and brain.definition.id == enemy_id):
 			return actor
 	return null
+
+
+func living_goblin() -> Combatant:
+	return living_enemy(&"goblin")
+
+
+func enemy_label_key(actor: Combatant) -> StringName:
+	var brain: GatekeeperBrain = _brains.get(actor.spawn_id)
+	return brain.definition.label_key if brain != null else &""
+
+
+func _spawn_enemy(definition: EnemyDef, point: Vector2, facing: int) -> Combatant:
+	var actor := spawn_actor(definition.actor_scene, definition.weapon, point, 1, definition.health, facing)
+	actor.speed = definition.move_speed
+	_brains[actor.spawn_id] = GatekeeperBrain.new(definition, clock)
+	return actor
+
+
+func _spawn_reinforcement_if_due() -> void:
+	if (
+		_reinforcement == null or _reinforcement_interval_ticks <= 0 or _reinforcement_spawns == null
+		or clock % _reinforcement_interval_ticks != 0 or hero.is_dead()
+	):
+		return
+	var spawn: Marker2D
+	var farthest := -1.0
+	for child: Node in _reinforcement_spawns.get_children():
+		var marker := child as Marker2D
+		if marker == null:
+			continue
+		var distance := marker.position.distance_squared_to(hero.position)
+		if distance > farthest:
+			spawn = marker
+			farthest = distance
+	if spawn != null:
+		var facing := -1 if hero.position.x < spawn.position.x else 1
+		_spawn_enemy(_reinforcement, spawn.position, facing)
+		if _reinforcement.id == &"goblin":
+			goblins_spawned += 1
 
 
 func has_kick_target(source: Combatant) -> bool:
@@ -174,6 +220,7 @@ func _physics_process(delta: float) -> void:
 		frame_ready.emit()
 		return
 	clock += 1
+	_spawn_reinforcement_if_due()
 	for actor: Combatant in actor_list:
 		var intent: CombatIntent
 		if actor == hero:
@@ -212,7 +259,7 @@ func _physics_process(delta: float) -> void:
 		if _defeat_ticks >= DEFEAT_HOLD_TICKS:
 			_ending = true
 			hero_defeated.emit()
-	elif not cleared and _living_enemies == 0:
+	elif not cleared and _living_required_enemies == 0:
 		cleared = true
 		_gate.lift()
 		sound.play(preload("res://content/audio/gate.wav"))
@@ -276,8 +323,8 @@ func _on_landing(floor_point: Vector2) -> void:
 	fx.dust(floor_point)
 
 
-func _on_enemy_defeated(_actor: Combatant) -> void:
-	_living_enemies -= 1
+func _on_required_enemy_defeated(_actor: Combatant) -> void:
+	_living_required_enemies -= 1
 
 
 func _on_hero_action(_clip: StringName) -> void:

@@ -66,36 +66,6 @@ const ATTACK := [
 	[1.0, {}],
 ]
 
-# Left arm rotations start from the equipped off-hand guard.
-const OFFHAND_ATTACK := [
-	[0.0, {}],
-	[0.13, {&"torso": -2.5, &"head": 1.2, &"arm_screen_left": -28.0,
-		&"arm_screen_right": 2.0, &"leg_screen_left": 3.0, &"leg_screen_right": 1.0,
-		&"shift": Vector2(-2.2, 0.0)}],
-	[0.27, {&"torso": -6.4, &"head": 3.7, &"arm_screen_left": -72.0,
-		&"arm_screen_right": 6.2, &"leg_screen_left": 7.0, &"leg_screen_right": 3.4,
-		&"shift": Vector2(-4.4, 0.0)}],
-	[0.32, {&"torso": -4.5, &"head": 3.1, &"arm_screen_left": -69.0,
-		&"arm_screen_right": 4.4, &"leg_screen_left": 6.0, &"leg_screen_right": 2.3,
-		&"shift": Vector2(-3.4, 0.0)}],
-	[0.501, {&"torso": 18.5, &"head": -7.0, &"arm_screen_left": -16.0,
-		&"arm_screen_right": -17.7, &"leg_screen_left": 8.0, &"leg_screen_right": -18.5,
-		&"left_shift": Vector2(0.4, 1.7), &"right_shift": Vector2(0.0, -0.8),
-		&"shift": Vector2(19.0, 0.0)}],
-	[0.620, {&"torso": 20.0, &"head": -6.4, &"arm_screen_left": -4.0,
-		&"arm_screen_right": -18.3, &"leg_screen_left": 7.0, &"leg_screen_right": -20.0,
-		&"left_shift": Vector2(0.4, 1.9), &"right_shift": Vector2(0.0, -1.0),
-		&"shift": Vector2(20.0, 0.0)}],
-	[0.71, {&"torso": 14.8, &"head": -4.1, &"arm_screen_left": 7.0,
-		&"arm_screen_right": -13.7, &"leg_screen_left": 7.0, &"leg_screen_right": -13.8,
-		&"left_shift": Vector2(0.3, 1.35), &"right_shift": Vector2(0.0, -0.5),
-		&"shift": Vector2(14.1, 0.0)}],
-	[0.85, {&"torso": 5.2, &"head": -2.0, &"arm_screen_left": 5.2,
-		&"arm_screen_right": -4.7, &"leg_screen_left": 2.1, &"leg_screen_right": -5.0,
-		&"shift": Vector2(5.4, 0.0)}],
-	[1.0, {}],
-]
-
 const HURT := [
 	[0.0, {}],
 	[0.154, {&"torso": -8.5, &"head": -4.2, &"arm_screen_left": 17.0,
@@ -141,7 +111,6 @@ const DIE := [
 const CLIPS := {
 	&"jump": JUMP,
 	&"attack": ATTACK,
-	&"offhand_attack": OFFHAND_ATTACK,
 	&"hurt": HURT,
 	&"die": DIE,
 }

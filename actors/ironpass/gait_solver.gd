@@ -5,14 +5,14 @@ const RIGHT_HIP := Vector2(17.75, 8)
 const HIP_SHIFT_LIMIT := 2.8
 const FLOOR_Y := 59.49
 
-# Pixel (151, 299) in the approved right boot, in drawn pivot-relative units.
+# Near the center of the grounded boot's sole, in drawn pivot-relative units.
 const FOOT_LANDMARK := Vector2(7.98, 49.97)
 const SOLE_OUTLINE: Array[Vector2] = [
-	Vector2(-16.91, 49.59), Vector2(-16.15, 50.35), Vector2(-15.01, 50.73),
-	Vector2(-14.06, 50.92), Vector2(-12.54, 51.11), Vector2(-10.64, 51.30),
-	Vector2(-7.98, 51.49), Vector2(17.10, 51.49), Vector2(22.04, 51.11),
-	Vector2(23.75, 50.92), Vector2(28.69, 50.16), Vector2(30.59, 49.78),
-	Vector2(32.11, 49.40), Vector2(32.68, 48.83),
+	Vector2(-15.20, 47.50), Vector2(-15.01, 47.88), Vector2(-14.44, 48.45),
+	Vector2(-12.16, 49.21), Vector2(-10.26, 49.59), Vector2(-8.93, 49.78),
+	Vector2(1.71, 51.11), Vector2(5.32, 51.49), Vector2(11.02, 51.49),
+	Vector2(13.68, 51.30), Vector2(17.10, 50.92), Vector2(19.57, 50.54),
+	Vector2(22.42, 49.97), Vector2(23.56, 49.59), Vector2(24.13, 49.02),
 ]
 
 

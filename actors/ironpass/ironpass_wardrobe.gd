@@ -3,6 +3,7 @@ extends RefCounted
 const BODY := preload("res://actors/ironpass/ironpass_body.gd")
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
+const GOBLIN := preload("res://actors/ironpass/goblin/parts.gd")
 const ARMS := [&"arm_screen_left", &"arm_screen_right"]
 const BOOT_PARTS := [&"leg_screen_left", &"leg_screen_right"]
 const HEAD_SCALE := 0.92
@@ -39,6 +40,11 @@ func attach(body: BODY) -> void:
 func feature_visible(slot: int) -> bool:
 	var layer: Sprite2D = _head_layers.get(slot)
 	return layer != null and layer.visible
+
+
+func apply_goblin() -> void:
+	for id: StringName in GOBLIN.PARTS:
+		_apply_part(id, GOBLIN.PARTS[id])
 
 
 func apply(selection: PackedInt32Array) -> void:

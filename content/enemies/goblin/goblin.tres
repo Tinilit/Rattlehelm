@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://content/enemies/enemy_def.gd" id="1"]
+[ext_resource type="PackedScene" path="res://content/enemies/goblin/Goblin.tscn" id="2"]
+[ext_resource type="Resource" path="res://content/enemies/goblin/goblin_sword.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"goblin"
+label_key = &"ENEMY_GOBLIN"
+actor_scene = ExtResource("2")
+weapon = ExtResource("3")
+health = 26
+move_speed = 184.0
+preferred_reach = 58.0
+engagement_delay = 22

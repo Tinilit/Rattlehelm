@@ -21,7 +21,7 @@ const SHIELD := Color("#1b2835")
 const FITTING_ROWS := [&"FIT_ARMOR", &"FIT_BOOTS", &"FIT_HEAD", &"FIT_HAIR", &"FIT_BEARD", &"FIT_MUSTACHE", &"FIT_HELMET"]
 const FITTING_OPTIONS := [
 	[&"FIT_DEFAULT_ARMOR", &"FIT_ARMOR_ONE", &"FIT_ARMOR_TWO"],
-	[&"FIT_LEATHER", &"FIT_IRON", &"FIT_ALT_LEATHER"],
+	[&"FIT_LEATHER", &"FIT_IRON"],
 	[&"FIT_FACE_ONE", &"FIT_FACE_TWO", &"FIT_FACE_THREE"],
 	[&"FIT_NONE", &"FIT_HAIR_ONE", &"FIT_HAIR_TWO", &"FIT_HAIR_THREE"],
 	[&"FIT_NONE", &"FIT_BEARD_ONE", &"FIT_BEARD_TWO", &"FIT_BEARD_THREE"],
@@ -140,8 +140,7 @@ func update_battle(room: RoomController) -> void:
 	if _room_definition.encounter == null:
 		_status.text = tr(&"YARD_TARGETS")
 	elif enemy != null:
-		var label := _room_definition.encounter.roster[0].label_key
-		_status.text = tr(label)
+		_status.text = tr(room.enemy_label_key(enemy))
 		if preferences.health_numbers:
 			_status.text += "  %d / %d" % [enemy.health, enemy.max_health]
 	else:

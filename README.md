@@ -1,6 +1,6 @@
 # Rattlehelm
 
-Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to a fight with the Gatekeeper. Hit the straw dummy and the hanging shield, try the off-hand equipment, then cross the yard and press **E** at the gate. When the club winds up, step up or down out of its marked lane. Charge to the other side, line up the shadows and strike during recovery.
+Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to a fight with the Gatekeeper. Hit the straw dummy and the hanging shield, try the off-hand equipment, then cross the yard and press **E** at the gate. When the club winds up, step up or down out of its marked lane. Charge to the other side, line up the shadows and strike during recovery. Goblins enter the Watch Gate every 20 seconds of active play and pursue the Warden until the room ends.
 
 ## Run the game
 
@@ -26,7 +26,7 @@ godot --path .
 
 Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Stand near the shield or spare sword and press **E** to hold it in your off hand. The equipped item carries over into the Watch Gate encounter. Training returns to the title through its open gate. The playtest route ends when you go through the cleared gate.
 
-With two swords equipped, successive sword attacks alternate hands. Use the outfitter near the Training Yard entrance to try armor, paired leather boots, iron boots, bare heads, hair, beards, mustaches and helmets. Helmets cover hair and the closed helm covers facial hair too. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit carries through the gate during the same run.
+With two swords equipped, successive sword attacks alternate hands and follow the same blade path. Use the outfitter near the Training Yard entrance to try armor, leather and iron boots, bare heads, hair, beards, mustaches and helmets. Both boot materials use the alternate boot shape. Helmets cover hair and the closed helm covers facial hair too. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit carries through the gate during the same run.
 
 ## Reproduce a combat report
 

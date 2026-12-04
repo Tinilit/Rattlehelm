@@ -81,3 +81,11 @@ position = Vector2(1109, 526)
 
 [node name="Sentry" type="Marker2D" parent="Anchors/EnemySpawns"]
 position = Vector2(738, 548)
+
+[node name="ReinforcementSpawns" type="Node2D" parent="Anchors"]
+
+[node name="UpperLane" type="Marker2D" parent="Anchors/ReinforcementSpawns"]
+position = Vector2(1163, 486)
+
+[node name="LowerLane" type="Marker2D" parent="Anchors/ReinforcementSpawns"]
+position = Vector2(1163, 617)

@@ -18,6 +18,7 @@ const LAND_TICKS := 7.0
 const JUMP_SPEED := 515.0
 
 @export var palette_tint := Color.WHITE
+@export var goblin_skin := false
 
 @onready var _facing_node: Node2D = $Facing
 @onready var _body: BODY = $Facing/Body
@@ -60,7 +61,10 @@ func _ready() -> void:
 	_blade_root = _native_blade
 	_add_wearable_anchors()
 	_wardrobe.attach(_body)
-	_wardrobe.apply(_appearance)
+	if goblin_skin:
+		_wardrobe.apply_goblin()
+	else:
+		_wardrobe.apply(_appearance)
 
 	_flask = Sprite2D.new()
 	_flask.texture = FLASK
@@ -144,7 +148,7 @@ func current_offhand() -> StringName:
 
 func equip_appearance(selection: PackedInt32Array) -> void:
 	_appearance = WARDROBE_PARTS.normalize(selection)
-	if is_node_ready():
+	if is_node_ready() and not goblin_skin:
 		_wardrobe.apply(_appearance)
 
 
@@ -171,6 +175,7 @@ func sample(
 	var held_offhand := _offhand if context != &"flask" else &""
 	_striking_offhand = (
 		offhand_strike and clip == &"attack" and held_offhand == &"sword"
+		and _tip == _native_tip
 		and (attack == null or attack.uses_blade_span)
 	)
 	var next_pose := _sample_pose(delta, attack, move_speed, vertical_speed)
@@ -189,7 +194,7 @@ func sample(
 		clip == &"attack" and height <= 0.0 and vertical_speed <= 0.0
 		and (attack == null or (attack.uses_blade_span and attack.id != &"air_slash"))
 	)
-	_body.apply_pose(_pose, clip == &"die", ground_sword_swing)
+	_body.apply_pose(_pose, clip == &"die", ground_sword_swing, _striking_offhand)
 	_flask.visible = context == &"flask" and _elapsed >= 4 * CombatSpace.STEP and _elapsed < 24 * CombatSpace.STEP
 	if clip == &"die" and is_instance_valid(_held) and is_instance_valid(_tip):
 		_body.keep_above_floor(_tip.global_position)
@@ -260,14 +265,10 @@ func _sample_pose(delta: float, attack: AttackDef, speed: float, vertical_speed:
 			var phase := _attack_phase(attack)
 			if attack != null and attack.id == &"kick":
 				return _kick_pose(phase)
-			var attack_clip := &"offhand_attack" if _striking_offhand else &"attack"
-			var pose := _actions.pose_at(attack_clip, phase)
+			var pose := _actions.pose_at(&"attack", phase)
 			if attack != null and attack.id == &"air_slash":
 				pose[&"leg_screen_left"] += 7.0
 				pose[&"leg_screen_right"] -= 9.0
-				if _striking_offhand:
-					var follow := smoothstep(0.30, 0.50, phase) * (1.0 - smoothstep(0.66, 0.92, phase))
-					pose[&"arm_screen_left"] += 20.0 * follow
 			return pose
 		&"jump":
 			return _actions.pose_at(&"jump", _jump_phase(vertical_speed))

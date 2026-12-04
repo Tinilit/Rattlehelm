@@ -242,11 +242,9 @@ async function runSmoke() {
   await page.keyboard.press('ArrowRight');
   await waitFor('boots', 'eq', 1);
   await page.keyboard.press('ArrowRight');
-  await waitFor('boots', 'eq', 2);
-  await page.keyboard.press('ArrowRight');
   await waitFor('boots', 'eq', 0);
-  await page.keyboard.press('ArrowLeft');
-  await waitFor('boots', 'eq', 2);
+  await page.keyboard.press('ArrowRight');
+  await waitFor('boots', 'eq', 1);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowLeft');
   await waitFor('head', 'eq', 2);
@@ -324,9 +322,10 @@ async function runSmoke() {
   await page.keyboard.press('e');
   await waitFor('room', 'eq', 'watch_gate');
   const loadout = await snapshot();
+  assert.equal(loadout.goblinsSpawned, 0);
   assert.equal(loadout.offhand, 'sword');
   assert.deepEqual([loadout.armor, loadout.boots, loadout.head, loadout.hair,
-    loadout.beard, loadout.mustache, loadout.helmet], [2, 2, 2, 1, 1, 1, 1]);
+    loadout.beard, loadout.mustache, loadout.helmet], [2, 1, 2, 1, 1, 1, 1]);
   if (quick) {
     assert.deepEqual(critical, []);
     console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, outfitter, combat, off-hand swaps and room transition`);

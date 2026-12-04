@@ -49,6 +49,7 @@ func publish(
 			"attackTick": room.last_attack_start_tick, "attackFacing": room.last_attack_facing,
 			"missTick": room.last_enemy_miss_tick, "sfx": room.sound.cue_count,
 			"cleared": room.cleared, "exitReady": room.can_exit(), "hitstop": room.hitstop,
+			"goblinsSpawned": room.goblins_spawned,
 			"healthNumbers": run.preferences.health_numbers, "shake": room.fx.shake_enabled,
 			"particles": room.fx.particles_enabled,
 		})
@@ -60,4 +61,9 @@ func publish(
 				"enemyAction": enemy.last_action, "enemyPhase": enemy.action.kind,
 				"enemyActionTick": enemy.action.tick,
 			})
+		var goblin := room.living_goblin()
+		if goblin != null:
+			snapshot["goblinAction"] = goblin.last_action
+			snapshot["goblinX"] = goblin.position.x
+			snapshot["goblinY"] = goblin.position.y
 	_document_root.setAttribute("data-rattlehelm", JSON.stringify(snapshot))
