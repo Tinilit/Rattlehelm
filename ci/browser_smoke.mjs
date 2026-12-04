@@ -88,7 +88,7 @@ const snapshot = () => page.evaluate(() => JSON.parse(document.documentElement.d
 const withKeys = async (keys, callback) => {
   for (const key of keys) await page.keyboard.down(key);
   try {
-    await callback();
+    return await callback();
   } finally {
     for (const key of keys.toReversed()) await page.keyboard.up(key);
   }
@@ -106,17 +106,28 @@ async function counterattack(direction) {
     const step = before.heroY > before.enemyY ? 'w' : 's';
     await withKeys([step], () => waitForLane(9));
   }
-  const key = direction > 0 ? 'd' : 'a';
-  await withKeys([key], async () => {
-    await page.waitForFunction((direction) => {
+  const toward = direction > 0 ? 'd' : 'a';
+  const away = direction > 0 ? 'a' : 'd';
+  const aligned = await snapshot();
+  if ((aligned.enemyX - aligned.heroX) * direction < 60) {
+    await withKeys([away], () => page.waitForFunction((facing) => {
       const state = JSON.parse(document.documentElement.dataset.rattlehelm);
-      const reach = (state.enemyX - state.heroX) * direction;
-      return state.phase === 0 && reach > 0 && reach <= 62 &&
-        Math.abs(state.heroY - state.enemyY) <= 17;
-    }, direction);
+      return (state.enemyX - state.heroX) * facing >= 68;
+    }, direction, { timeout: 4_000 }));
+  }
+  const aim = await withKeys([toward], async () => {
+    const ready = await page.waitForFunction((facing) => {
+      const state = JSON.parse(document.documentElement.dataset.rattlehelm);
+      const reach = (state.enemyX - state.heroX) * facing;
+      if (state.phase === 0 && reach >= 52 && reach <= 78
+        && Math.abs(state.heroY - state.enemyY) <= 17) return state;
+      return false;
+    }, direction, { timeout: 4_000 });
     await page.keyboard.press('j', { delay: 20 });
+    return ready.jsonValue();
   });
-  await waitFor('hits', 'gte', before.hits + 1);
+  messages.push(`Counter aimed at tick ${aim.tick}, reach ${((aim.enemyX - aim.heroX) * direction).toFixed(1)}, enemy phase ${aim.enemyPhase} tick ${aim.enemyActionTick}`);
+  await waitFor('hits', 'gte', before.hits + 1, 4_000);
   const hit = await snapshot();
   assert.equal(hit.attackFacing, direction);
   return hit;
