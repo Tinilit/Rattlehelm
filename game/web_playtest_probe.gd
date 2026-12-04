@@ -2,6 +2,8 @@ class_name WebPlaytestProbe
 extends RefCounted
 ## Opt-in read-only surface for browser smoke tests. It exposes no controls or player data.
 
+const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
+
 var _document_root: JavaScriptObject
 
 
@@ -32,8 +34,14 @@ func publish(
 			"heroHp": hero.health, "height": hero.height,
 			"offhand": hero.offhand_equipment, "offhandPickup": pickup.equipment if pickup != null else &"",
 			"outfitterReady": room.nearby_outfitter(),
-			"armor": hero.appearance.x, "boots": hero.appearance.y,
-			"head": hero.appearance.z, "helmet": hero.appearance.w,
+			"armor": hero.appearance[PARTS.Slot.ARMOR], "boots": hero.appearance[PARTS.Slot.BOOTS],
+			"head": hero.appearance[PARTS.Slot.HEAD], "helmet": hero.appearance[PARTS.Slot.HELMET],
+			"hair": hero.appearance[PARTS.Slot.HAIR], "beard": hero.appearance[PARTS.Slot.BEARD],
+			"mustache": hero.appearance[PARTS.Slot.MUSTACHE],
+			"hairVisible": hero.rig.appearance_feature_visible(PARTS.Slot.HAIR),
+			"beardVisible": hero.rig.appearance_feature_visible(PARTS.Slot.BEARD),
+			"mustacheVisible": hero.rig.appearance_feature_visible(PARTS.Slot.MUSTACHE),
+			"offhandStrike": hero.action.offhand_strike,
 			"action": hero.last_action, "phase": hero.action.kind, "actionTick": hero.action.tick,
 			"hits": room.players_hits, "enemyHits": room.enemy_hits, "enemyMisses": room.enemy_misses,
 			"missDepth": room.last_enemy_miss_depth, "missFacing": room.last_enemy_miss_facing,

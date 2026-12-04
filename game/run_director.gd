@@ -33,9 +33,9 @@ func dispose() -> void:
 	state = null
 
 
-func equip_appearance(selection: Vector4i) -> void:
-	state.appearance = selection
-	room.hero.equip_appearance(selection.x, selection.y, selection.z, selection.w)
+func equip_appearance(selection: PackedInt32Array) -> void:
+	room.hero.equip_appearance(selection)
+	state.appearance = room.hero.appearance
 
 
 func _load_room() -> void:
@@ -48,7 +48,7 @@ func _load_room() -> void:
 	add_child(room)
 	room.begin(
 		definition.encounter, _catalog.weapons[state.weapon_id], state.health, state.flasks,
-		_commands, state.offhand_equipment
+		_commands, state.offhand_equipment, state.next_strike_offhand
 	)
 	equip_appearance(state.appearance)
 	apply_preferences()
@@ -73,6 +73,7 @@ func _on_exit() -> void:
 	state.health = room.hero.health
 	state.flasks = room.hero.flasks
 	state.offhand_equipment = room.hero.offhand_equipment
+	state.next_strike_offhand = room.hero.next_strike_uses_offhand()
 	if state.route_index + 1 == state.route.size():
 		_conclude(true)
 		return

@@ -11,12 +11,12 @@ The March profile supplies walking and running. Its running pose brings the rear
 | `run` | Forward lean, longer steps and short flight intervals. |
 | `charge` | Low braced approach driven by the fixed-tick directional burst. |
 | `jump` | Anticipation, air pose and recovery driven by the jump state and physical height. |
-| `attack` | Whole-arm swing sampled against the attack resource's fixed-tick phases. Grounded sword swings plant the rear boot throughout the combo. |
+| `attack` | Whole-arm swing sampled against the attack resource's fixed-tick phases. Dual sword strikes alternate arms and sample the visible striking edge. Grounded sword swings plant the rear boot throughout the combo. |
 | `hurt` | Recoil and return matching the reaction window. |
 | `die` | Forward fall onto the floor and hold on the final pose. |
 
 The simulation owns attack events, hitstop and traversal. Blade-driven attacks sample the weapon markers from the same pose used for rendering. The portcullis and training target animations remain property-driven room effects.
 
-The outfitter replaces the art on existing pivots for armor, boots and heads. Helmets are mounted on the head pivot. The [wardrobe catalog](../ironpass/wardrobe/parts.gd) records source regions and fitted draw rectangles. The rig caches opaque equipment contours for floor contact and fall poses.
+The outfitter replaces the art on existing pivots for armor, boots and heads. Hair, beards, mustaches and helmets mount on the same head pivot. Helmet coverage toggles the grooming layers while preserving the player's selections. The [wardrobe catalog](../ironpass/wardrobe/parts.gd) records source regions and fitted draw rectangles. The rig caches opaque equipment contours for floor contact and fall poses.
 
 The locomotion uses [Godot's cutout hierarchy](https://docs.godotengine.org/en/stable/tutorials/animation/cutout_animation.html) and the [WalkUnpack stance contact method](https://github.com/nerk987/WalkUnpack#prevent-slip).

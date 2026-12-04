@@ -18,6 +18,7 @@ const FLASK_TICKS := 27
 const FLASK_EFFECT_TICK := 16
 const JUMP_SPEED := 515.0
 const FLASK_HEAL := 30
+const WARDROBE_PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 
 @export var hurt_width := 10.0
 @export var hurt_depth := 4.0
@@ -34,7 +35,7 @@ var health := 100
 var flasks := 0
 var weapon: WeaponDef
 var offhand_equipment: StringName
-var appearance := Vector4i.ZERO
+var appearance := PackedInt32Array(WARDROBE_PARTS.DEFAULT)
 var speed := CombatSpace.SPEED.x
 var action := ActionState.new()
 var facing := 1
@@ -53,6 +54,7 @@ var _pending: ActionCommand
 var _pending_until := 0
 var _stagger_ticks := 0
 var _air_attack_spent := false
+var _next_strike_offhand := false
 var _allows_actor_collision := true
 var _sampled_revision := -1
 
@@ -64,22 +66,27 @@ func _ready() -> void:
 			rig.equip(weapon)
 		if not offhand_equipment.is_empty():
 			rig.equip_offhand(offhand_equipment)
-		if appearance != Vector4i.ZERO:
-			rig.equip_appearance(appearance.x, appearance.y, appearance.z, appearance.w)
+		rig.equip_appearance(appearance)
 		sample_pose(0.0)
 		present(0.0)
 
 
-func equip_offhand(equipment: StringName) -> void:
+func equip_offhand(equipment: StringName, starts_offhand := false) -> void:
+	if offhand_equipment != equipment:
+		_next_strike_offhand = equipment == &"sword" and starts_offhand
 	offhand_equipment = equipment
 	if rig != null:
 		rig.equip_offhand(equipment)
 
 
-func equip_appearance(armor: int, boots: int, head: int, helmet: int) -> void:
-	appearance = Vector4i(armor, boots, head, helmet)
+func next_strike_uses_offhand() -> bool:
+	return _next_strike_offhand
+
+
+func equip_appearance(selection: PackedInt32Array) -> void:
+	appearance = WARDROBE_PARTS.normalize(selection)
 	if rig != null:
-		rig.equip_appearance(armor, boots, head, helmet)
+		rig.equip_appearance(appearance)
 
 
 func is_dead() -> bool:
@@ -229,7 +236,11 @@ func _try_attack(direction: Vector2, room: RoomController) -> bool:
 
 
 func _begin_attack(definition: AttackDef, index: int = 0) -> void:
-	action.start(ActionState.Kind.ATTACK, definition, index)
+	var dual_wield := offhand_equipment == &"sword" and weapon.id == &"sword" and definition.uses_blade_span
+	var use_offhand := dual_wield and _next_strike_offhand
+	if dual_wield:
+		_next_strike_offhand = not _next_strike_offhand
+	action.start(ActionState.Kind.ATTACK, definition, index, use_offhand)
 	last_action = definition.id
 	action_started.emit(&"attack")
 
@@ -331,7 +342,7 @@ func sample_pose(delta: float) -> void:
 	var clip := _current_clip(move_speed)
 	rig.sample(
 		clip, action.revision, facing, height, delta, action.attack, action.tick,
-		move_speed, vertical_speed, _sample_context(clip)
+		move_speed, vertical_speed, _sample_context(clip), action.offhand_strike
 	)
 	_sampled_revision = action.revision
 

@@ -76,6 +76,10 @@ func offhand_socket() -> Marker2D:
 	return _offhand_socket
 
 
+func offhand_sword_pivot() -> Node2D:
+	return _offhand_sword
+
+
 func show_offhand(equipment: StringName) -> void:
 	get_part(&"shield").visible = equipment == &"shield"
 	_offhand_sword.visible = equipment == &"sword"

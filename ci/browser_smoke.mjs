@@ -136,8 +136,8 @@ async function counterattack(direction) {
 async function finishSwordCombo(direction, opener) {
   const key = direction > 0 ? 'd' : 'a';
   const followUps = [
-    { previous: 'slash_1', next: 'slash_2', bufferAt: 8, enemyHp: 6 },
-    { previous: 'slash_2', next: 'slash_3', bufferAt: 9, enemyHp: 0 },
+    { previous: 'slash_1', next: 'slash_2', bufferAt: 8, enemyHp: 6, offhand: false },
+    { previous: 'slash_2', next: 'slash_3', bufferAt: 9, enemyHp: 0, offhand: true },
   ];
   let hits = opener.hits;
   for (const followUp of followUps) {
@@ -150,6 +150,7 @@ async function finishSwordCombo(direction, opener) {
     const strike = await snapshot();
     assert.equal(strike.action, followUp.next);
     assert.equal(strike.attackFacing, direction);
+    assert.equal(strike.offhandStrike, followUp.offhand);
     assert.equal(strike.enemyHp ?? 0, followUp.enemyHp);
   }
   await waitFor('cleared', 'eq', true, 4_000);
@@ -240,16 +241,35 @@ async function runSmoke() {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
   await waitFor('boots', 'eq', 1);
-  await page.keyboard.press('ArrowLeft');
-  await waitFor('boots', 'eq', 0);
   await page.keyboard.press('ArrowRight');
-  await waitFor('boots', 'eq', 1);
+  await waitFor('boots', 'eq', 2);
+  await page.keyboard.press('ArrowRight');
+  await waitFor('boots', 'eq', 0);
+  await page.keyboard.press('ArrowLeft');
+  await waitFor('boots', 'eq', 2);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowLeft');
-  await waitFor('head', 'eq', 10);
+  await waitFor('head', 'eq', 2);
+  for (const feature of ['hair', 'beard', 'mustache']) {
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await waitFor(`${feature}Visible`, 'eq', true);
+  }
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await waitFor('helmet', 'eq', 1);
+  const open = await snapshot();
+  assert.deepEqual([open.hairVisible, open.beardVisible, open.mustacheVisible], [false, true, true]);
+  await page.keyboard.press('ArrowRight');
   await waitFor('helmet', 'eq', 2);
+  const closed = await snapshot();
+  assert.deepEqual([closed.hairVisible, closed.beardVisible, closed.mustacheVisible], [false, false, false]);
+  await page.keyboard.press('ArrowRight');
+  await waitFor('helmet', 'eq', 0);
+  const uncovered = await snapshot();
+  assert.deepEqual([uncovered.hairVisible, uncovered.beardVisible, uncovered.mustacheVisible], [true, true, true]);
+  await page.keyboard.press('ArrowRight');
+  await waitFor('helmet', 'eq', 1);
   assert.equal((await snapshot()).tick, fittingTick);
   await page.screenshot({ path: join(output, 'outfitter.png') });
   await page.keyboard.press('e');
@@ -305,7 +325,8 @@ async function runSmoke() {
   await waitFor('room', 'eq', 'watch_gate');
   const loadout = await snapshot();
   assert.equal(loadout.offhand, 'sword');
-  assert.deepEqual([loadout.armor, loadout.boots, loadout.head, loadout.helmet], [2, 1, 10, 2]);
+  assert.deepEqual([loadout.armor, loadout.boots, loadout.head, loadout.hair,
+    loadout.beard, loadout.mustache, loadout.helmet], [2, 2, 2, 1, 1, 1, 1]);
   if (quick) {
     assert.deepEqual(critical, []);
     console.log(`PASS ${build}: Chromium WebGL 2, WebAudio, outfitter, combat, off-hand swaps and room transition`);
@@ -352,6 +373,7 @@ async function runSmoke() {
 
   const westCounter = await chargeAndCounter(1, 'from-east');
   assert.equal(westCounter.enemyHp, 32);
+  assert.equal(westCounter.offhandStrike, false);
   await page.waitForFunction(() => {
     const state = JSON.parse(document.documentElement.dataset.rattlehelm);
     return state.phase === 0 && state.enemyPhase === 1 &&
@@ -366,6 +388,7 @@ async function runSmoke() {
   assert.equal(secondMiss.heroHp, secondWindup.heroHp);
   const eastCounter = await chargeAndCounter(-1, 'from-west', true);
   assert.equal(eastCounter.enemyHp, 20);
+  assert.equal(eastCounter.offhandStrike, true);
   await moveUntil(['d'], 'heroX', 1075);
   const exit = await snapshot();
   if (exit.heroY > 552) await moveUntil(['w'], 'heroY', 552, 'lte');

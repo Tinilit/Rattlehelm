@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://jj3rxeyuegpd"
-path="res://.godot/imported/heads.png-6de802e9facf6d96ab08461c77882a13.ctex"
+uid="uid://dml3rfiy86wlq"
+path="res://.godot/imported/open_helmet.png-4334d04c3b2e67c9dc7816927f3b318a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ironpass/wardrobe/heads.png"
-dest_files=["res://.godot/imported/heads.png-6de802e9facf6d96ab08461c77882a13.ctex"]
+source_file="res://actors/ironpass/wardrobe/open_helmet.png"
+dest_files=["res://.godot/imported/open_helmet.png-4334d04c3b2e67c9dc7816927f3b318a.ctex"]
 
 [params]
 

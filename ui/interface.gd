@@ -2,7 +2,7 @@ class_name GameInterface
 extends Control
 
 signal chosen(choice: StringName)
-signal fitting_changed(selection: Vector4i)
+signal fitting_changed(selection: PackedInt32Array)
 
 const DISPLAY_FONT := preload("res://ui/fonts/DisplaySerif.ttf")
 const UI_FONT := preload("res://ui/fonts/InterfaceSans.ttf")
@@ -11,19 +11,22 @@ const FLASK := preload("res://ui/flask.svg")
 const FORTRESS := preload("res://content/rooms/watch_gate/fortress.svg")
 const VEIL := preload("res://ui/title_veil.svg")
 const PORTRAIT := preload("res://actors/ironpass/IronpassRig.tscn")
+const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 
 const BRASS := Color("#ca9364")
 const CREAM := Color("#ffeed1")
 const MIST := Color("#b9b2b7")
 const SHIELD := Color("#1b2835")
 
-const FITTING_ROWS := [&"FIT_ARMOR", &"FIT_BOOTS", &"FIT_HEAD", &"FIT_HELMET"]
+const FITTING_ROWS := [&"FIT_ARMOR", &"FIT_BOOTS", &"FIT_HEAD", &"FIT_HAIR", &"FIT_BEARD", &"FIT_MUSTACHE", &"FIT_HELMET"]
 const FITTING_OPTIONS := [
 	[&"FIT_DEFAULT_ARMOR", &"FIT_ARMOR_ONE", &"FIT_ARMOR_TWO"],
-	[&"FIT_LEATHER", &"FIT_IRON"],
-	[&"FIT_ORIGINAL", &"FIT_SCOUT", &"FIT_SILVERBEARD", &"FIT_RANGER", &"FIT_BLACKSMITH",
-		&"FIT_VETERAN", &"FIT_TRAVELER", &"FIT_BRAIDED", &"FIT_ELDER", &"FIT_CAPTAIN", &"FIT_HIGHLANDER"],
-	[&"FIT_NO_HELMET", &"FIT_HELMET_ONE", &"FIT_HELMET_TWO"],
+	[&"FIT_LEATHER", &"FIT_IRON", &"FIT_ALT_LEATHER"],
+	[&"FIT_FACE_ONE", &"FIT_FACE_TWO", &"FIT_FACE_THREE"],
+	[&"FIT_NONE", &"FIT_HAIR_ONE", &"FIT_HAIR_TWO", &"FIT_HAIR_THREE"],
+	[&"FIT_NONE", &"FIT_BEARD_ONE", &"FIT_BEARD_TWO", &"FIT_BEARD_THREE"],
+	[&"FIT_NONE", &"FIT_MUSTACHE_ONE", &"FIT_MUSTACHE_TWO", &"FIT_MUSTACHE_THREE"],
+	[&"FIT_NONE", &"FIT_OPEN_HELMET", &"FIT_CLOSED_HELMET"],
 ]
 
 var preferences: PlayPreferences
@@ -33,7 +36,8 @@ var _menu: Control
 var _portrait: FighterRig
 var _fitting_preview: FighterRig
 var _fitting_rows: Array[Button] = []
-var _fitting_selection := Vector4i.ZERO
+var _fitting_selection: PackedInt32Array
+var _fitting_coverage: Label
 var _health_fill: ColorRect
 var _health_text: Label
 var _loadout: Label
@@ -185,29 +189,30 @@ func pause_menu() -> void:
 
 
 func fitting_room(hero: Combatant) -> void:
-	_overlay(Rect2(178, 95, 924, 530))
-	_label(_menu, tr(&"FIT_TITLE"), Rect2(213, 115, 437, 68), 48, CREAM, true)
-	_label(_menu, tr(&"FIT_CONTROLS"), Rect2(216, 181, 433, 30), 16, MIST)
-	_fitting_selection = hero.appearance
+	_overlay(Rect2(178, 65, 924, 590))
+	_label(_menu, tr(&"FIT_TITLE"), Rect2(213, 82, 437, 62), 47, CREAM, true)
+	_label(_menu, tr(&"FIT_CONTROLS"), Rect2(216, 146, 433, 29), 16, MIST)
+	_fitting_selection = hero.appearance.duplicate()
 	for row: int in FITTING_ROWS.size():
-		var y := 229.0 + row * 68.0
-		_label(_menu, tr(FITTING_ROWS[row]), Rect2(217, y, 143, 51), 20, CREAM)
-		var previous := _make_button(_menu, "‹", Rect2(362, y, 45, 51))
+		var y := 189.0 + row * 53.0
+		_label(_menu, tr(FITTING_ROWS[row]), Rect2(217, y, 143, 44), 19, CREAM)
+		var previous := _make_button(_menu, "‹", Rect2(362, y, 45, 44))
 		previous.focus_mode = Control.FOCUS_NONE
 		previous.pressed.connect(_step_fitting.bind(row, -1))
-		var option := _make_button(_menu, _fitting_label(row), Rect2(413, y, 180, 51))
+		var option := _make_button(_menu, _fitting_label(row), Rect2(413, y, 180, 44))
 		option.pressed.connect(_step_fitting.bind(row, 1))
 		_fitting_rows.append(option)
-		var following := _make_button(_menu, "›", Rect2(599, y, 45, 51))
+		var following := _make_button(_menu, "›", Rect2(599, y, 45, 44))
 		following.focus_mode = Control.FOCUS_NONE
 		following.pressed.connect(_step_fitting.bind(row, 1))
-	_button(_menu, &"FIT_DONE", &"resume", Rect2(362, 532, 282, 52), true)
+	_button(_menu, &"FIT_DONE", &"resume", Rect2(362, 574, 282, 49), true)
 	_fitting_rows[0].grab_focus()
 
-	_panel(_menu, Rect2(673, 132, 391, 452), Color("#202a37"))
-	_line(_menu, Rect2(706, 553, 325, 1), Color("#57494f"))
+	_panel(_menu, Rect2(673, 112, 391, 511), Color("#202a37"))
+	_line(_menu, Rect2(706, 560, 325, 1), Color("#57494f"))
+	_fitting_coverage = _label(_menu, "", Rect2(704, 578, 328, 26), 15, MIST)
 	var display := Node2D.new()
-	display.position = Vector2(890, 553)
+	display.position = Vector2(890, 560)
 	display.scale = Vector2.ONE * 2.25
 	_menu.add_child(display)
 	_fitting_preview = PORTRAIT.instantiate() as FighterRig
@@ -225,7 +230,7 @@ func cycle_fitting_choice(direction: int) -> void:
 
 
 func _step_fitting(row: int, direction: int) -> void:
-	var count: int = FITTING_OPTIONS[row].size()
+	var count: int = PARTS.CHOICES[row].size()
 	_fitting_selection[row] = posmod(_fitting_selection[row] + direction, count)
 	_fitting_rows[row].text = _fitting_label(row)
 	_fitting_rows[row].grab_focus()
@@ -234,9 +239,15 @@ func _step_fitting(row: int, direction: int) -> void:
 
 
 func _apply_fitting_preview() -> void:
-	_fitting_preview.equip_appearance(
-		_fitting_selection.x, _fitting_selection.y, _fitting_selection.z, _fitting_selection.w
-	)
+	_fitting_preview.equip_appearance(_fitting_selection)
+	var helmet := _fitting_selection[PARTS.Slot.HELMET]
+	match helmet:
+		0:
+			_fitting_coverage.text = ""
+		PARTS.CLOSED_HELMET:
+			_fitting_coverage.text = tr(&"FIT_COVER_FACE")
+		_:
+			_fitting_coverage.text = tr(&"FIT_COVER_HAIR")
 
 
 func _fitting_label(row: int) -> String:

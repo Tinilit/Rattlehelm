@@ -6,6 +6,7 @@ const GAIT := preload("res://actors/ironpass/gait_solver.gd")
 const PROFILES := preload("res://actors/ironpass/gait_profiles.gd")
 const ACTIONS := preload("res://actors/ironpass/action_poses.gd")
 const WARDROBE := preload("res://actors/ironpass/ironpass_wardrobe.gd")
+const WARDROBE_PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 const FLASK := preload("res://ui/flask.svg")
 const LOCOMOTION := [&"walk", &"run", &"charge"]
 const SWORD_TIP := Vector2(39.12, -78.0)
@@ -24,7 +25,7 @@ const JUMP_SPEED := 515.0
 var _gait := GAIT.new()
 var _actions := ACTIONS.new()
 var _wardrobe := WARDROBE.new()
-var _appearance := Vector4i.ZERO
+var _appearance := PackedInt32Array(WARDROBE_PARTS.DEFAULT)
 var _slots: Dictionary[StringName, Marker2D]
 var _socket: Marker2D
 var _flask: Sprite2D
@@ -33,6 +34,9 @@ var _native_blade: Marker2D
 var _held: Node2D
 var _tip: Marker2D
 var _blade_root: Marker2D
+var _offhand_tip: Marker2D
+var _offhand_blade_root: Marker2D
+var _striking_offhand := false
 var _offhand: StringName
 var _clip: StringName
 var _context: StringName
@@ -49,6 +53,9 @@ func _ready() -> void:
 	_socket = _make_anchor(_body.pivot_for(&"weapon"), &"WeaponSocket")
 	_native_tip = _make_anchor(_socket, &"Tip", SWORD_TIP)
 	_native_blade = _make_anchor(_socket, &"BladeRoot", BLADE_ROOT)
+	var second_sword := _body.offhand_sword_pivot()
+	_offhand_tip = _make_anchor(second_sword, &"Tip", SWORD_TIP)
+	_offhand_blade_root = _make_anchor(second_sword, &"BladeRoot", BLADE_ROOT)
 	_tip = _native_tip
 	_blade_root = _native_blade
 	_add_wearable_anchors()
@@ -123,6 +130,8 @@ func equip_offhand(equipment: StringName) -> void:
 	if equipment not in [&"", &"shield", &"sword"]:
 		return
 	_offhand = equipment
+	if equipment != &"sword":
+		_striking_offhand = false
 	if not is_node_ready():
 		return
 	_clear_mount(_slots[&"OffHandGear"])
@@ -133,10 +142,14 @@ func current_offhand() -> StringName:
 	return _offhand
 
 
-func equip_appearance(armor: int, boots: int, head: int, helmet: int) -> void:
-	_appearance = WARDROBE.valid_selection(Vector4i(armor, boots, head, helmet))
+func equip_appearance(selection: PackedInt32Array) -> void:
+	_appearance = WARDROBE_PARTS.normalize(selection)
 	if is_node_ready():
 		_wardrobe.apply(_appearance)
+
+
+func appearance_feature_visible(slot: int) -> bool:
+	return _wardrobe.feature_visible(slot)
 
 
 func offhand_socket() -> Marker2D:
@@ -146,7 +159,7 @@ func offhand_socket() -> Marker2D:
 func sample(
 	clip: StringName, revision: int, facing: int, height: float, delta: float,
 	attack: AttackDef = null, action_tick: int = -1, move_speed: float = 0.0,
-	vertical_speed: float = 0.0, context: StringName = &""
+	vertical_speed: float = 0.0, context: StringName = &"", offhand_strike: bool = false
 ) -> void:
 	_update_clock(clip, revision, context, delta, action_tick)
 	if facing != _facing:
@@ -155,8 +168,12 @@ func sample(
 		_facing_node.reset_physics_interpolation()
 	position = CombatSpace.project(Vector2.ZERO, height)
 
-	var next_pose := _sample_pose(delta, attack, move_speed, vertical_speed)
 	var held_offhand := _offhand if context != &"flask" else &""
+	_striking_offhand = (
+		offhand_strike and clip == &"attack" and held_offhand == &"sword"
+		and (attack == null or attack.uses_blade_span)
+	)
+	var next_pose := _sample_pose(delta, attack, move_speed, vertical_speed)
 	_body.show_offhand(held_offhand)
 	if held_offhand == &"sword":
 		next_pose[&"arm_screen_left"] = float(next_pose.get(&"arm_screen_left", 0.0)) + 12.0
@@ -179,19 +196,24 @@ func sample(
 
 
 func weapon_edge() -> PackedVector2Array:
-	if not is_instance_valid(_blade_root) or not is_instance_valid(_tip):
+	var root_marker := _offhand_blade_root if _striking_offhand else _blade_root
+	var tip := _offhand_tip if _striking_offhand else _tip
+	if not is_instance_valid(root_marker) or not is_instance_valid(tip):
 		return PackedVector2Array()
-	return PackedVector2Array([_blade_root.global_position, _tip.global_position])
+	return PackedVector2Array([root_marker.global_position, tip.global_position])
 
 
 func weapon_tip() -> Vector2:
-	return _tip.global_position if is_instance_valid(_tip) else global_position
+	var tip := _offhand_tip if _striking_offhand else _tip
+	return tip.global_position if is_instance_valid(tip) else global_position
 
 
 func point_on_weapon(world_point: Vector2) -> Vector2:
-	if not is_instance_valid(_tip):
+	var tip := _offhand_tip if _striking_offhand else _tip
+	if not is_instance_valid(tip):
 		return world_point
-	return Geometry2D.get_closest_point_to_segment(world_point, _socket.global_position, _tip.global_position)
+	var grip := _body.offhand_socket() if _striking_offhand else _socket
+	return Geometry2D.get_closest_point_to_segment(world_point, grip.global_position, tip.global_position)
 
 
 func playback_position() -> float:
@@ -238,10 +260,14 @@ func _sample_pose(delta: float, attack: AttackDef, speed: float, vertical_speed:
 			var phase := _attack_phase(attack)
 			if attack != null and attack.id == &"kick":
 				return _kick_pose(phase)
-			var pose := _actions.pose_at(&"attack", phase)
+			var attack_clip := &"offhand_attack" if _striking_offhand else &"attack"
+			var pose := _actions.pose_at(attack_clip, phase)
 			if attack != null and attack.id == &"air_slash":
 				pose[&"leg_screen_left"] += 7.0
 				pose[&"leg_screen_right"] -= 9.0
+				if _striking_offhand:
+					var follow := smoothstep(0.30, 0.50, phase) * (1.0 - smoothstep(0.66, 0.92, phase))
+					pose[&"arm_screen_left"] += 20.0 * follow
 			return pose
 		&"jump":
 			return _actions.pose_at(&"jump", _jump_phase(vertical_speed))

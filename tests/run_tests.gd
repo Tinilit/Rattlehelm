@@ -8,6 +8,7 @@ const SWORD := preload("res://content/weapons/sword/sword.tres")
 const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
 const GAITS := preload("res://actors/ironpass/gait_profiles.gd")
 const GAIT_SOLVER := preload("res://actors/ironpass/gait_solver.gd")
+const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 const MAIN := preload("res://game/Main.tscn")
 
 var _room: RoomController
@@ -30,6 +31,9 @@ func _run() -> void:
 	await _keyboard_walk_and_run()
 	await _idle_and_tap()
 	await _targets_and_combo()
+	await _dual_wield_sequence()
+	await _dual_wield_combo(1)
+	await _dual_wield_combo(-1)
 	await _blade_reach(1)
 	await _blade_reach(-1)
 	await _kick()
@@ -260,6 +264,92 @@ func _targets_and_combo() -> void:
 		[left.rig.current_clip(), right.rig.current_clip()])
 
 
+func _dual_wield_sequence() -> void:
+	_load_room(WATCH_GATE)
+	var hero := _room.hero
+	hero.equip_offhand(&"sword")
+	var openers: Array[bool] = []
+	for index: int in 3:
+		if index == 1:
+			hero.equip_offhand(&"sword")
+		await _tap_attack(hero)
+		openers.append(hero.action.offhand_strike)
+		await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 28)
+	_check(openers == [false, true, false], "Separate swings alternate hands across recovery",
+		[false, true, false], openers)
+
+	hero.position = Vector2(567, 548)
+	_room.spawn_actor(GUARD, CLUB, Vector2(591, 548), 1, 44, -1)
+	await _tap_attack(hero)
+	var kick := [hero.last_action, hero.action.offhand_strike]
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
+	_tap(KEY_SPACE)
+	await _until(func() -> bool: return hero.height > 0.0, 8)
+	await _tap_attack(hero)
+	var aerial := [hero.last_action, hero.action.offhand_strike]
+	_check(kick == [&"kick", false] and aerial == [&"air_slash", true],
+		"Kicks preserve the next sword hand and aerial slashes alternate",
+		[[&"kick", false], [&"air_slash", true]], [kick, aerial])
+
+	await _until(func() -> bool: return hero.height == 0.0 and hero.action.kind == ActionState.Kind.FREE, 60)
+	hero.position = Vector2(400, 548)
+	await _tap_attack(hero)
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
+	hero.equip_offhand(&"shield")
+	await _tap_attack(hero)
+	var shield_swing := hero.action.offhand_strike
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
+	hero.equip_offhand(&"sword")
+	await _tap_attack(hero)
+	_check(not shield_swing and not hero.action.offhand_strike and hero.last_action == &"slash_1",
+		"Shield attacks use the main sword and drawing the second sword resets alternation",
+		[false, false, &"slash_1"], [shield_swing, hero.action.offhand_strike, hero.last_action])
+
+
+func _dual_wield_combo(facing: int) -> void:
+	_load_room(WATCH_GATE)
+	var hero := _room.hero
+	hero.position = Vector2(640, 550)
+	hero.facing = facing
+	hero.equip_offhand(&"sword")
+	var main_grip := hero.rig.weapon_socket()
+	await _tap_attack(hero)
+	var first_strike := hero.action.offhand_strike
+	await _until(func() -> bool: return hero.action.tick >= SWORD.opener.chain_tick - 2, 16)
+	var target := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 76 * facing, 550), 1, 100, -facing)
+	var other_lane := _room.spawn_actor(GUARD, CLUB, Vector2(640 + 76 * facing, 598), 1, 100, -facing)
+	_tap(KEY_J)
+	await _until(func() -> bool: return hero.last_action == &"slash_2", 8)
+	var second_strike := hero.action.offhand_strike
+	var offhand_attack := SWORD.opener.follow_up
+	await _until(func() -> bool: return _room.players_hits > 0, 15)
+	var offhand_grip := hero.rig.offhand_socket()
+	var blade_root := offhand_grip.get_node(^"Sword/BladeRoot") as Marker2D
+	var tip := offhand_grip.get_node(^"Sword/Tip") as Marker2D
+	var selected_edge := hero.rig.weapon_edge() == PackedVector2Array([blade_root.global_position, tip.global_position])
+	var grip := offhand_grip.global_position
+	var main_grip_point := main_grip.global_position
+	var selected_grip := hero.rig.point_on_weapon(grip).distance_to(grip) < 0.01
+	selected_grip = selected_grip and hero.rig.point_on_weapon(main_grip_point).distance_to(main_grip_point) > 1.0
+	var hit_tick := _room.last_impact_tick - _room.last_attack_start_tick
+	var hit := [target.health, other_lane.health, hit_tick, _room.hitstop, selected_edge, selected_grip]
+	var expected_hit := [100 - offhand_attack.damage, 100, offhand_attack.startup, offhand_attack.hitstop, true, true]
+	_check(hit == expected_hit, "Off-hand blade hits within its lane and timing facing %d" % facing, expected_hit, hit)
+	await _until(func() -> bool: return hero.action.tick >= offhand_attack.chain_tick - 2, 22)
+	_tap(KEY_J)
+	await _until(func() -> bool: return hero.last_action == &"slash_3", 8)
+	var final_strike := [hero.last_action, hero.action.offhand_strike, hero.action.impact_index]
+	_check(not first_strike and second_strike and final_strike == [&"slash_3", false, 2],
+		"Buffered combo alternates main, off hand, main facing %d" % facing,
+		[false, true, [&"slash_3", false, 2]], [first_strike, second_strike, final_strike])
+
+
+func _tap_attack(hero: Combatant) -> void:
+	var sequence := hero.action.sequence
+	_tap(KEY_J)
+	await _until(func() -> bool: return hero.action.sequence > sequence, 6)
+
+
 func _blade_reach(facing: int) -> void:
 	_load_room(WATCH_GATE)
 	var hero := _room.hero
@@ -481,6 +571,9 @@ func _offhand_pickups() -> void:
 		"Swapping leaves the old item on the stand and keeps the main weapon",
 		[&"sword", &"sword", &"shield", SWORD], sword_state)
 
+	await _tap_attack(hero)
+	var next_strike_offhand := hero.next_strike_uses_offhand()
+	await _until(func() -> bool: return hero.action.kind == ActionState.Kind.FREE, 30)
 	hero.position = yard.exit.position
 	var yard_id := yard.get_instance_id()
 	_tap(KEY_E)
@@ -489,6 +582,11 @@ func _offhand_pickups() -> void:
 		director.room.hero.rig.current_offhand()]
 	_check(gate_state == [1, &"sword", &"sword"],
 		"Off-hand equipment carries through the gate", [1, &"sword", &"sword"], gate_state)
+	var gate_hero := director.room.hero
+	await _tap_attack(gate_hero)
+	_check(next_strike_offhand and gate_hero.action.offhand_strike,
+		"The next off-hand swing carries through the gate with the sword",
+		[true, true], [next_strike_offhand, gate_hero.action.offhand_strike])
 
 	director.start(catalog, _input_source, true)
 	var training := director.room
@@ -536,42 +634,65 @@ func _outfitter() -> void:
 	var first_armor := torso.texture
 	_tap(KEY_RIGHT)
 	var armor_distinct := torso.texture != first_armor and first_armor != original_armor and torso.texture != original_armor
-	_check(hero.appearance.x == 2 and armor_distinct, "Alternate armor sets change the visible torso",
-		[2, true], [hero.appearance.x, armor_distinct])
+	_check(hero.appearance[PARTS.Slot.ARMOR] == 2 and armor_distinct, "Alternate armor sets change the visible torso",
+		[2, true], [hero.appearance[PARTS.Slot.ARMOR], armor_distinct])
 	_tap(KEY_DOWN)
 	var boot := hero.rig.get_part(&"leg_screen_left")
 	var leather := boot.texture
 	_tap(KEY_RIGHT)
 	var wears_iron := boot.texture != leather
-	_tap(KEY_LEFT)
-	_check(hero.appearance.y == 0 and wears_iron and boot.texture == leather,
-		"Removing iron boots restores the leather sprite", [0, true, true],
-		[hero.appearance.y, wears_iron, boot.texture == leather])
 	_tap(KEY_RIGHT)
+	var other_boot := hero.rig.get_part(&"leg_screen_right")
+	var alternate_region := Rect2(511, 436, 230, 326)
+	_check(hero.appearance[PARTS.Slot.BOOTS] == 2 and (boot.texture as AtlasTexture).region == alternate_region
+		and (other_boot.texture as AtlasTexture).region == alternate_region,
+		"The alternate leather pair uses the opposite boot sprite on both hips", alternate_region, boot.texture)
+	_tap(KEY_RIGHT)
+	_check(hero.appearance[PARTS.Slot.BOOTS] == 0 and wears_iron and boot.texture == leather,
+		"Removing iron boots restores the leather sprite", [0, true, true],
+		[hero.appearance[PARTS.Slot.BOOTS], wears_iron, boot.texture == leather])
+	_tap(KEY_LEFT)
 	_tap(KEY_DOWN)
 	var visited_heads := PackedInt32Array()
 	var head := hero.rig.get_part(&"head")
 	var seen_heads: Array[Texture2D] = [head.texture]
-	for index: int in range(1, 11):
+	for _step in 3:
 		_tap(KEY_RIGHT)
-		visited_heads.append(hero.appearance.z)
+		visited_heads.append(hero.appearance[PARTS.Slot.HEAD])
 		if not seen_heads.has(head.texture):
 			seen_heads.append(head.texture)
-	_check(visited_heads == PackedInt32Array(range(1, 11)) and seen_heads.size() == 11,
-		"Every alternate head applies a distinct sprite", [range(1, 11), 11], [visited_heads, seen_heads.size()])
+	_check(visited_heads == PackedInt32Array([1, 2, 0]) and seen_heads.size() == 3,
+		"The three bare heads apply distinct sprites", [[1, 2, 0], 3], [visited_heads, seen_heads.size()])
+	_tap(KEY_LEFT)
+	var grooming := [PARTS.Slot.HAIR, PARTS.Slot.BEARD, PARTS.Slot.MUSTACHE]
+	for slot: int in grooming:
+		_tap(KEY_DOWN)
+		_tap(KEY_RIGHT)
+		var equipped := hero.rig.appearance_feature_visible(slot)
+		_tap(KEY_LEFT)
+		_check(equipped and not hero.rig.appearance_feature_visible(slot),
+			"Each grooming layer can be worn or removed independently", [slot, true], [slot, equipped])
+		_tap(KEY_RIGHT)
 	_tap(KEY_DOWN)
 	var helmet := head.get_parent().get_node(^"FittedHelmet") as Sprite2D
 	_tap(KEY_RIGHT)
 	var first_helmet := helmet.texture
 	var first_helmet_visible := helmet.visible
+	var open_visibility := _grooming_visibility(hero.rig)
 	_tap(KEY_RIGHT)
 	var second_helmet_visible := helmet.visible and helmet.texture != first_helmet
+	var closed_visibility := _grooming_visibility(hero.rig)
 	_tap(KEY_RIGHT)
-	_check(hero.appearance.w == 0 and first_helmet_visible and second_helmet_visible and not helmet.visible,
+	_check(hero.appearance[PARTS.Slot.HELMET] == 0 and first_helmet_visible and second_helmet_visible and not helmet.visible,
 		"Both helmet sprites can be fitted and removed", [0, true, true, false],
-		[hero.appearance.w, first_helmet_visible, second_helmet_visible, helmet.visible])
+		[hero.appearance[PARTS.Slot.HELMET], first_helmet_visible, second_helmet_visible, helmet.visible])
+	_check(open_visibility == [false, true, true] and closed_visibility == [false, false, false]
+		and _grooming_visibility(hero.rig) == [true, true, true],
+		"Open and closed helmets cover the appropriate layers and removing them restores the chosen style",
+		[[false, true, true], [false, false, false], [true, true, true]],
+		[open_visibility, closed_visibility, _grooming_visibility(hero.rig)])
 	_tap(KEY_LEFT)
-	var selection := Vector4i(2, 1, 10, 2)
+	var selection := PackedInt32Array([2, 2, 2, 1, 1, 1, 2])
 	_check(hero.appearance == selection and director.state.appearance == selection,
 		"Outfitter applies changes immediately to the hero and run", selection, hero.appearance)
 	_tap(KEY_E)
@@ -585,8 +706,9 @@ func _outfitter() -> void:
 	_check(director.state.route_index == 1 and director.room.hero.appearance == selection,
 		"Outfit survives the room transition", [1, selection], [director.state.route_index, director.room.hero.appearance])
 	main.call(&"_start", true)
-	_check(director.room.hero.appearance == Vector4i.ZERO, "A new run resets the outfit",
-		Vector4i.ZERO, director.room.hero.appearance)
+	var default_style := PackedInt32Array(PARTS.DEFAULT)
+	_check(director.room.hero.appearance == default_style, "A new run resets the outfit",
+		default_style, director.room.hero.appearance)
 	var training := director.room
 	var training_station := training.get_node(^"Actors/Outfitter") as Node2D
 	training.hero.position = training_station.position + Vector2(24, 12)
@@ -594,13 +716,22 @@ func _outfitter() -> void:
 	await _until(func() -> bool: return paused, 6)
 	_tap_pad(JOY_BUTTON_DPAD_RIGHT)
 	_tap_pad(JOY_BUTTON_B)
-	_check(not paused and training.hero.appearance.x == 1,
-		"Gamepad opens, adjusts and closes the outfitter in Training", [false, 1], [paused, training.hero.appearance.x])
+	var training_armor := training.hero.appearance[PARTS.Slot.ARMOR]
+	_check(not paused and training_armor == 1,
+		"Gamepad opens, adjusts and closes the outfitter in Training", [false, 1], [paused, training_armor])
 	paused = false
 	(main.get_node(^"Sound") as SoundStage).stop_all()
 	director.dispose()
 	main.queue_free()
 	await process_frame
+
+
+func _grooming_visibility(rig: FighterRig) -> Array[bool]:
+	return [
+		rig.appearance_feature_visible(PARTS.Slot.HAIR),
+		rig.appearance_feature_visible(PARTS.Slot.BEARD),
+		rig.appearance_feature_visible(PARTS.Slot.MUSTACHE),
+	]
 
 
 func _load_room(scene: PackedScene, encounter: EncounterDef = null) -> void:

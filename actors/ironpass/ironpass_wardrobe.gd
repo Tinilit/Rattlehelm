@@ -5,10 +5,18 @@ const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const PARTS := preload("res://actors/ironpass/wardrobe/parts.gd")
 const ARMS := [&"arm_screen_left", &"arm_screen_right"]
 const BOOT_PARTS := [&"leg_screen_left", &"leg_screen_right"]
+const HEAD_SCALE := 0.92
+const HEAD_LAYERS := {
+	PARTS.Slot.HAIR: &"FittedHair",
+	PARTS.Slot.BEARD: &"FittedBeard",
+	PARTS.Slot.MUSTACHE: &"FittedMustache",
+	PARTS.Slot.HELMET: &"FittedHelmet",
+}
 
 var _body: BODY
-var _helmet: Sprite2D
-var _selection := Vector4i.ZERO
+var _head_pivot: Node2D
+var _head_layers: Dictionary[int, Sprite2D]
+var _selection := PackedInt32Array([-1, -1, -1, -1, -1, -1, -1])
 var _originals: Dictionary[StringName, Array]
 var _pauldrons: Dictionary[StringName, Sprite2D]
 static var _images: Dictionary[Texture2D, Image]
@@ -17,35 +25,34 @@ static var _pieces: Dictionary[Array, Array]
 
 func attach(body: BODY) -> void:
 	_body = body
-	for id: StringName in BOOT_PARTS + [&"torso", &"head"]:
+	for id: StringName in BOOT_PARTS + [&"torso"]:
 		var sprite := body.get_part(id)
 		_originals[id] = [sprite.texture, sprite.position, sprite.scale]
 	for id: StringName in ARMS:
 		_pauldrons[id] = _overlay(body.pivot_for(id), &"Pauldron")
-	_helmet = _overlay(body.pivot_for(&"head"), &"FittedHelmet")
+	_head_pivot = body.pivot_for(&"head")
+	_head_pivot.scale = Vector2.ONE * HEAD_SCALE
+	for slot: int in HEAD_LAYERS:
+		_head_layers[slot] = _overlay(_head_pivot, HEAD_LAYERS[slot])
 
 
-static func valid_selection(selection: Vector4i) -> Vector4i:
-	return Vector4i(
-		clampi(selection.x, 0, PARTS.ARMOR.size() - 1),
-		clampi(selection.y, 0, PARTS.BOOTS.size() - 1),
-		clampi(selection.z, 0, PARTS.HEADS.size() - 1),
-		clampi(selection.w, 0, PARTS.HELMETS.size() - 1)
-	)
+func feature_visible(slot: int) -> bool:
+	var layer: Sprite2D = _head_layers.get(slot)
+	return layer != null and layer.visible
 
 
-func apply(selection: Vector4i) -> void:
-	if selection.x != _selection.x:
-		_apply_part(&"torso", PARTS.ARMOR[selection.x].get(&"torso", []))
+func apply(selection: PackedInt32Array) -> void:
+	var armor := PARTS.Slot.ARMOR
+	var boots := PARTS.Slot.BOOTS
+	if selection[armor] != _selection[armor]:
+		_apply_part(&"torso", PARTS.ARMOR[selection[armor]].get(&"torso", []))
 		for id: StringName in ARMS:
-			_apply_pauldron(id, PARTS.PAULDRONS[selection.x].get(id, []))
-	if selection.y != _selection.y:
+			_apply_pauldron(id, PARTS.PAULDRONS[selection[armor]].get(id, []))
+	if selection[boots] != _selection[boots]:
 		for id: StringName in BOOT_PARTS:
-			_apply_part(id, PARTS.BOOTS[selection.y].get(id, []))
-	if selection.z != _selection.z:
-		_apply_part(&"head", PARTS.HEADS[selection.z])
-	if selection.w != _selection.w:
-		_apply_helmet(PARTS.HELMETS[selection.w])
+			_apply_part(id, PARTS.BOOTS[selection[boots]].get(id, []))
+	if selection.slice(PARTS.Slot.HEAD) != _selection.slice(PARTS.Slot.HEAD):
+		_apply_head(selection)
 	_selection = selection
 
 
@@ -63,14 +70,30 @@ func _apply_part(id: StringName, spec: Array) -> void:
 	_body.set_part_outline(id, piece[3])
 
 
-func _apply_helmet(spec: Array) -> void:
-	_helmet.visible = not spec.is_empty()
+func _apply_head(selection: PackedInt32Array) -> void:
+	var base := _body.get_part(&"head")
+	var head_piece := _piece(PARTS.HEADS[selection[PARTS.Slot.HEAD]])
+	var helmet := selection[PARTS.Slot.HELMET]
+	var closed := helmet == PARTS.CLOSED_HELMET
+	_display(base, head_piece)
+	base.visible = not closed
+	var contour := (head_piece[3] as PackedVector2Array).duplicate()
+	for slot: int in [PARTS.Slot.HAIR, PARTS.Slot.BEARD, PARTS.Slot.MUSTACHE]:
+		var covered := closed or (slot == PARTS.Slot.HAIR and helmet != 0)
+		var spec: Array = [] if covered else PARTS.CHOICES[slot][selection[slot]]
+		contour.append_array(_show_overlay(_head_layers[slot], spec))
+	_body.set_part_outline(&"head", Geometry2D.convex_hull(contour))
+	var helmet_contour := _show_overlay(_head_layers[PARTS.Slot.HELMET], PARTS.HELMETS[helmet])
+	_body.set_helmet_outline(_head_pivot if not helmet_contour.is_empty() else null, helmet_contour)
+
+
+func _show_overlay(sprite: Sprite2D, spec: Array) -> PackedVector2Array:
+	sprite.visible = not spec.is_empty()
 	if spec.is_empty():
-		_body.set_helmet_outline(null, PackedVector2Array())
-		return
+		return PackedVector2Array()
 	var piece := _piece(spec)
-	_display(_helmet, piece)
-	_body.set_helmet_outline(_body.pivot_for(&"head"), piece[3])
+	_display(sprite, piece)
+	return piece[3]
 
 
 func _apply_pauldron(id: StringName, spec: Array) -> void:

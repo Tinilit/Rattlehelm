@@ -144,7 +144,7 @@ func _open_fitting() -> void:
 		_refresh()
 
 
-func _change_fitting(selection: Vector4i) -> void:
+func _change_fitting(selection: PackedInt32Array) -> void:
 	_run.equip_appearance(selection)
 	_refresh()
 
