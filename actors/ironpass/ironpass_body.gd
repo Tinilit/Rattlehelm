@@ -4,7 +4,7 @@ const ATLAS := preload("res://actors/ironpass/ironpass_atlas.png")
 const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAIT := preload("res://actors/ironpass/gait_solver.gd")
 const SCALE := 0.90
-const OFFHAND_SWORD_ANGLE := -26.0
+const OFFHAND_SWORD_ANGLE := 17.0
 const ROTATING_PARTS := [
 	&"torso", &"head", &"arm_screen_left", &"arm_screen_right",
 	&"leg_screen_left", &"leg_screen_right",
@@ -29,9 +29,13 @@ func _ready() -> void:
 	_make_part(&"leg_screen_right", torso)
 	_make_part(&"leg_screen_left", torso)
 	_add_art(&"torso", torso)
-	var free_arm := _make_part(&"arm_screen_left", torso)
+	var free_arm := _make_pivot(&"arm_screen_left", torso)
 	_make_offhand(free_arm)
+	_add_art(&"arm_screen_left", free_arm)
 	_make_part(&"head", torso)
+	_make_part(&"shield", torso)
+	_mount_shield()
+	show_offhand(&"")
 
 
 func get_part(id: StringName) -> Sprite2D:
@@ -62,6 +66,7 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> voi
 		_pivots[id].rotation_degrees = pose.get(id, 0.0)
 	_place_leg(&"leg_screen_left", pose.get(&"left_base", Vector2.ZERO), pose.get(&"left_shift", Vector2.ZERO))
 	_place_leg(&"leg_screen_right", pose.get(&"right_base", Vector2.ZERO), pose.get(&"right_shift", Vector2.ZERO))
+	_mount_shield()
 
 	var support := lowest_visible_point() if fallen else maxf(
 		_bottom(&"leg_screen_left", GAIT.SOLE_OUTLINE), _bottom(&"leg_screen_right", GAIT.SOLE_OUTLINE)
@@ -78,7 +83,6 @@ func lowest_visible_point() -> float:
 			bottom = maxf(bottom, _bottom(id, ART.OUTLINES[id]))
 	if _offhand_sword.visible:
 		bottom = maxf(bottom, _bottom_of(_offhand_sword, ART.OUTLINES[&"weapon"]))
-		bottom = maxf(bottom, _bottom_of(_offhand_sword, ART.OUTLINES[&"grip_fingers"]))
 	return bottom
 
 
@@ -145,21 +149,20 @@ func _make_offhand(free_arm: Node2D) -> void:
 	_offhand_socket.position = ART.PARTS[&"shield"][3]
 	free_arm.add_child(_offhand_socket)
 
-	var shield := _make_part(&"shield", _offhand_socket)
-	shield.position = Vector2.ZERO
 	_offhand_sword = Node2D.new()
 	_offhand_sword.name = &"Sword"
-	# Mirror the wrap and sword together to fit the opposite palm.
-	_offhand_sword.scale.x = -1.0
 	_offhand_sword.rotation_degrees = OFFHAND_SWORD_ANGLE
 	_offhand_socket.add_child(_offhand_sword)
 	var sword := _art_sprite(&"weapon")
 	sword.name = &"Weapon"
 	_offhand_sword.add_child(sword)
-	var fingers := _art_sprite(&"grip_fingers")
-	fingers.name = &"GripFingers"
-	_offhand_sword.add_child(fingers)
-	show_offhand(&"")
+
+
+func _mount_shield() -> void:
+	# Draw above the head while inheriting the pose of the hand below it.
+	var attachment := _pivots[&"arm_screen_left"].transform * _offhand_socket.transform
+	attachment.x = -attachment.x
+	_pivots[&"shield"].transform = attachment
 
 
 func _make_part(id: StringName, parent: Node2D) -> Node2D:
