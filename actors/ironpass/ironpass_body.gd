@@ -10,6 +10,7 @@ const ROTATING_PARTS := [
 	&"leg_screen_left", &"leg_screen_right",
 ]
 
+static var _leather_sole := PackedVector2Array(GAIT.SOLE_OUTLINE)
 static var _default_outlines: Dictionary[StringName, PackedVector2Array]
 
 var _pivots: Dictionary[StringName, Node2D]
@@ -28,6 +29,7 @@ func _ready() -> void:
 	if _default_outlines.is_empty():
 		for id: StringName in ART.OUTLINES:
 			_default_outlines[id] = PackedVector2Array(ART.OUTLINES[id])
+		_default_outlines[&"leg_screen_left"] = _leather_sole
 
 	# Tree order keeps the whole actor together in the room's Y sort.
 	var torso := _make_pivot(&"torso", self)
@@ -89,7 +91,8 @@ func apply_pose(pose: Dictionary, fallen: bool, plant_rear_boot := false) -> voi
 	_mount_shield()
 
 	var support := lowest_visible_point() if fallen else maxf(
-		_bottom(&"leg_screen_left"), _bottom(&"leg_screen_right")
+		_bottom_of(_pivots[&"leg_screen_left"], _sole_outline(&"leg_screen_left")),
+		_bottom_of(_pivots[&"leg_screen_right"], _sole_outline(&"leg_screen_right"))
 	)
 	torso.position.y += GAIT.FLOOR_Y - support - float(pose.get(&"height", 0.0))
 	if plant_rear_boot:
@@ -119,7 +122,7 @@ func _place_leg(id: StringName, rest_offset: Vector2, shift: Vector2) -> void:
 
 
 func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
-	var rear_outline := _part_outline(&"leg_screen_left")
+	var rear_outline := _sole_outline(&"leg_screen_left")
 	var leg := _pivots[&"leg_screen_left"]
 	var clearance := GAIT.FLOOR_Y - _bottom_of(leg, rear_outline)
 	if clearance <= 0.001:
@@ -156,6 +159,10 @@ func _plant_rear_boot(torso: Node2D, rest_offset: Vector2) -> void:
 
 func _part_outline(id: StringName) -> PackedVector2Array:
 	return _outline_overrides.get(id, _default_outlines[id])
+
+
+func _sole_outline(id: StringName) -> PackedVector2Array:
+	return _outline_overrides.get(id, _leather_sole)
 
 
 func _bottom(id: StringName) -> float:

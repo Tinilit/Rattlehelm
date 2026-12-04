@@ -6,7 +6,6 @@ const YARD := preload("res://content/rooms/training/TrainingYard.tscn")
 const GUARD := preload("res://content/enemies/gatekeeper/Gatekeeper.tscn")
 const SWORD := preload("res://content/weapons/sword/sword.tres")
 const CLUB := preload("res://content/enemies/gatekeeper/club.tres")
-const ART := preload("res://actors/ironpass/ironpass_art.gd")
 const GAITS := preload("res://actors/ironpass/gait_profiles.gd")
 const GAIT_SOLVER := preload("res://actors/ironpass/gait_solver.gd")
 const MAIN := preload("res://game/Main.tscn")
@@ -85,15 +84,17 @@ func _ironpass_rig() -> void:
 	var arm_pivot := arm.get_parent()
 	var sword_pivot := sword.get_parent()
 	var finger_pivot := fingers.get_parent() as Node2D
-	var approved_region: Rect2 = ART.PARTS[&"leg_screen_right"][0]
-	var boots_match := (left_boot.texture as AtlasTexture).region == Rect2(511, 436, 230, 326)
-	boots_match = boots_match and (right_boot.texture as AtlasTexture).region == approved_region
+	var approved_region := Rect2(961, 439, 289, 315)
+	var boot_regions := [(left_boot.texture as AtlasTexture).region, (right_boot.texture as AtlasTexture).region]
+	var boots_match := boot_regions == [approved_region, approved_region]
+	var mounts_match := left_boot.position.is_equal_approx(right_boot.position)
+	mounts_match = mounts_match and left_boot.scale.is_equal_approx(right_boot.scale)
 	var sockets_match := left_pivot.position.is_equal_approx(Vector2(-10.75, 8.0))
 	sockets_match = sockets_match and right_pivot.position.is_equal_approx(Vector2(17.75, 8.0))
-	_check(boots_match and sockets_match and not shield.visible,
-		"Each leather boot uses its approved art and socket, with the shield hidden by default",
-		[true, Vector2(-10.75, 8), Vector2(17.75, 8), false],
-		[boots_match, left_pivot.position, right_pivot.position, shield.visible])
+	_check(boots_match and mounts_match and sockets_match and not shield.visible,
+		"Both leather boots use the approved front-boot art at their own sockets, with no shield by default",
+		[[approved_region, approved_region], true, Vector2(-10.75, 8), Vector2(17.75, 8), false],
+		[boot_regions, mounts_match, left_pivot.position, right_pivot.position, shield.visible])
 	var rigid_boots := left_pivot.get_parent() == torso_pivot and right_pivot.get_parent() == torso_pivot
 	rigid_boots = rigid_boots and body.find_children("*", "Bone2D", true, false).is_empty()
 	_check(rigid_boots, "Each boot is a whole limb on one torso socket", true, rigid_boots)
@@ -125,8 +126,8 @@ func _ironpass_rig() -> void:
 				grip_ok = grip_ok and rig.weapon_socket().global_position.is_equal_approx(finger_pivot.global_position)
 				floor_ok = floor_ok and bottom <= 59.49 + 0.15
 				if clip == &"idle" and tick > 6:
-					var left_floor := _boot_floor(body, left_pivot, ART.OUTLINES[&"leg_screen_left"])
-					var right_floor := _boot_floor(body, right_pivot, ART.OUTLINES[&"leg_screen_right"])
+					var left_floor := _boot_floor(body, left_pivot)
+					var right_floor := _boot_floor(body, right_pivot)
 					idle_contact = idle_contact and absf(left_floor - 59.49) <= 0.15
 					idle_contact = idle_contact and absf(right_floor - 59.49) <= 0.15
 				elif clip == &"run" and tick > 6:
@@ -155,7 +156,7 @@ func _grounded_sword_foot(rig: FighterRig, body: Node2D, rear_boot: Node2D) -> v
 			while attack != null:
 				for tick: int in attack.duration():
 					rig.sample(&"attack", revision, facing, 0.0, CombatSpace.STEP, attack, tick)
-					var sole := _boot_floor(body, rear_boot, ART.OUTLINES[&"leg_screen_left"])
+					var sole := _boot_floor(body, rear_boot)
 					error = maxf(error, absf(sole - GAIT_SOLVER.FLOOR_Y))
 				attack = attack.follow_up
 				revision += 1
@@ -163,10 +164,10 @@ func _grounded_sword_foot(rig: FighterRig, body: Node2D, rear_boot: Node2D) -> v
 		"within 0.01 actor units", error)
 
 
-func _boot_floor(body: Node2D, pivot: Node2D, outline: Array) -> float:
+func _boot_floor(body: Node2D, pivot: Node2D) -> float:
 	var boot := body.global_transform.affine_inverse() * pivot.global_transform
 	var sole := -INF
-	for point: Vector2 in outline:
+	for point: Vector2 in GAIT_SOLVER.SOLE_OUTLINE:
 		sole = maxf(sole, (boot * point).y)
 	return sole
 
