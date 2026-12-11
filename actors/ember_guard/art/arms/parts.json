@@ -1,0 +1,98 @@
+{
+  "near_upper_arm": {
+    "path": "near-upper-arm.png",
+    "pivot_px": [
+      186,
+      105
+    ],
+    "end_px": [
+      146,
+      416
+    ],
+    "units_per_px": 0.073350773
+  },
+  "near_forearm": {
+    "path": "near-forearm.png",
+    "pivot_px": [
+      98,
+      65
+    ],
+    "end_px": [
+      219,
+      352
+    ],
+    "units_per_px": 0.070634102
+  },
+  "near_hand": {
+    "path": "near-hand.png",
+    "pivot_px": [
+      74,
+      126
+    ],
+    "end_px": [
+      243.993276,
+      163
+    ],
+    "units_per_px": 0.045984064
+  },
+  "near_fingers": {
+    "path": "near-fingers.png",
+    "pivot_px": [
+      74,
+      126
+    ],
+    "end_px": [
+      243.993276,
+      163
+    ],
+    "units_per_px": 0.045984064
+  },
+  "far_upper_arm": {
+    "path": "far-upper-arm.png",
+    "pivot_px": [
+      153,
+      74
+    ],
+    "end_px": [
+      118,
+      358
+    ],
+    "units_per_px": 0.080377828
+  },
+  "far_forearm": {
+    "path": "far-forearm.png",
+    "pivot_px": [
+      82,
+      56
+    ],
+    "end_px": [
+      191,
+      317
+    ],
+    "units_per_px": 0.077780774
+  },
+  "far_hand": {
+    "path": "far-hand.png",
+    "pivot_px": [
+      55,
+      116
+    ],
+    "end_px": [
+      202,
+      167
+    ],
+    "units_per_px": 0.051415326
+  },
+  "weapon": {
+    "path": "falchion.png",
+    "pivot_px": [
+      144.496707,
+      96.65311
+    ],
+    "end_px": [
+      1019.183443,
+      107.712919
+    ],
+    "units_per_px": 0.070019473
+  }
+}
