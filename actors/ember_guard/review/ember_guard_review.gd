@@ -4,6 +4,7 @@ const GUARD_PATH := "res://actors/ember_guard/EmberGuard.tscn"
 const CARD := preload("res://actors/ember_guard/review/pose_card.gd")
 const GRID := preload("res://actors/ember_guard/review/module_grid.gd")
 const BOARDS := preload("res://actors/ember_guard/review/review_boards.gd")
+const POLISH := preload("res://actors/ember_guard/review/polish_boards.gd")
 const TITLE := preload("res://ui/fonts/DisplaySerif.ttf")
 const TEXT := preload("res://ui/fonts/InterfaceSans.ttf")
 const DARK := Color("24211e")
@@ -29,6 +30,8 @@ var _status := Label.new()
 var _measure := Label.new()
 var _save := Button.new()
 var _stance := 0
+var _family: StringName = &"stance"
+var _preferred_variant := 1
 var _mode_index := 0
 var _active_layer: StringName
 var _capturing := false
@@ -37,23 +40,23 @@ var _capturing := false
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var capture_requested := args.size() == 2 and args[0] == "--capture"
+	var polish_requested := args.size() in [3, 4] and args[0] == "--capture-polish"
 	if ResourceLoader.exists(GUARD_PATH):
 		_guard = load(GUARD_PATH) as PackedScene
 	_create_interface()
 	if _guard == null or _normal.actor == null:
 		_status.text = "The Ember Guard scene could not be loaded."
 		_save.disabled = true
-		if capture_requested:
+		if capture_requested or polish_requested:
 			push_error(_status.text)
 			get_tree().quit(1)
 		return
-	for index: int in range(_count()):
-		_normal.show_pose(index, &"artwork")
-		_stances.add_item("%02d  %s" % [index + 1, _normal.snapshot.get("name", "Stance")])
-	_stances.select(0)
-	_update_view()
+	_populate_poses()
 	if capture_requested:
 		_capture_and_quit.call_deferred(args[1])
+	elif polish_requested:
+		var selected := int(args[3]) if args.size() == 4 else _preferred_variant
+		_capture_polish_and_quit.call_deferred(args[1], args[2], selected)
 
 
 func _create_interface() -> void:
@@ -80,7 +83,7 @@ func _create_interface() -> void:
 	title.add_theme_font_override("font", TITLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stances.custom_minimum_size.x = 234.0
-	_stances.tooltip_text = "Choose the static combat stance"
+	_stances.tooltip_text = "Choose a static guard, knee study, or diagnostic pose"
 	_stances.item_selected.connect(_select_stance)
 	headline.add_child(_stances)
 	for mode: Array in MODES:
@@ -155,7 +158,11 @@ func _add_stage(parent: Control, card: SubViewport, title: String, zoom: float, 
 
 
 func _select_stance(index: int) -> void:
-	_stance = index
+	var entry: Array = _stances.get_item_metadata(index)
+	_family = entry[0]
+	_stance = int(entry[1])
+	if _family == &"polish":
+		_preferred_variant = _stance
 	_active_layer = &""
 	_update_view()
 
@@ -177,8 +184,10 @@ func _update_view() -> void:
 	var mode: StringName = MODES[_mode_index][0]
 	_drawings.visible = mode != &"modules"
 	_modules.visible = mode == &"modules"
-	_normal.show_pose(_stance, mode, _active_layer)
-	_detail.show_pose(_stance, mode, _active_layer)
+	_normal.diagnostic_variant = _preferred_variant
+	_detail.diagnostic_variant = _preferred_variant
+	_normal.show_pose(_stance, mode, _active_layer, _family)
+	_detail.show_pose(_stance, mode, _active_layer, _family)
 	var layers: Array = _normal.snapshot.get("layers", [])
 	_layers.clear()
 	for layer: Dictionary in layers:
@@ -213,6 +222,14 @@ func _capture_and_quit(directory: String) -> void:
 	get_tree().quit(0 if error == OK else 1)
 
 
+func _capture_polish_and_quit(directory: String, baseline: String, variant: int) -> void:
+	var board := POLISH.new()
+	add_child(board)
+	var error := await board.save_polish(_guard, directory, baseline, variant)
+	board.queue_free()
+	get_tree().quit(0 if error == OK else 1)
+
+
 func _save_review() -> void:
 	await _capture(ProjectSettings.globalize_path(OUTPUT))
 
@@ -235,6 +252,26 @@ func _capture(directory: String) -> Error:
 
 func _count() -> int:
 	return int(_normal.actor.call(&"stance_count"))
+
+
+func _populate_poses() -> void:
+	var start := 0
+	if _normal.actor.has_method(&"polish_variant_count"):
+		_add_pose_family(&"polish", "Balanced Guard refinements", int(_normal.actor.call(&"polish_variant_count")))
+		_add_pose_family(&"knee", "Knee bend studies", int(_normal.actor.call(&"knee_study_count")))
+		_add_pose_family(&"diagnostic", "Diagnostic poses", int(_normal.actor.call(&"diagnostic_pose_count")))
+		start = 2
+	_add_pose_family(&"stance", "Stance library", _count())
+	_stances.select(start if _stances.item_count > start else 1)
+	_select_stance(_stances.selected)
+
+
+func _add_pose_family(pose_family: StringName, label: String, count: int) -> void:
+	_stances.add_separator(label)
+	for index: int in range(count):
+		_normal.show_pose(index, &"artwork", &"", pose_family)
+		_stances.add_item(String(_normal.snapshot.get("name", "%s %d" % [label, index + 1])))
+		_stances.set_item_metadata(_stances.item_count - 1, [pose_family, index])
 
 
 func _label(parent: Node, title: String, size: int) -> Label:

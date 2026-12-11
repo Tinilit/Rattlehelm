@@ -40,10 +40,8 @@ func _draw() -> void:
 			_draw_skeleton(joints)
 			_draw_contacts(floor.y)
 		&"pivots":
-			for id: StringName in joints:
-				_draw_pivot(id, actor_transform * (joints[id] as Vector2))
+			_draw_pivots(joints)
 			_draw_contacts(floor.y)
-			_draw_sockets()
 		&"layers":
 			_draw_highlight()
 
@@ -62,18 +60,42 @@ func _draw_skeleton(joints: Dictionary) -> void:
 		draw_circle(center, 2.4, _bone_ink(id), true, -1.0, true)
 
 
-func _draw_pivot(id: StringName, center: Vector2) -> void:
-	var color := _bone_ink(id)
-	draw_circle(center, 5.0, PAPER, true, -1.0, true)
-	draw_circle(center, 3.8, color, false, 1.2, true)
-	draw_line(center - Vector2(2.3, 0.0), center + Vector2(2.3, 0.0), color, 1.2, true)
-	draw_line(center - Vector2(0.0, 2.3), center + Vector2(0.0, 2.3), color, 1.2, true)
-	var key := String(id).trim_prefix("near_").trim_prefix("far_")
-	if ANATOMICAL_LABELS.has(key):
-		var offset := Vector2(12.0, 5.0) if color == FAR else Vector2(-12.0, -4.0)
-		if color == CORE:
-			offset.y -= 11.0
-		_tag(center, ANATOMICAL_LABELS[key], color, offset)
+func _draw_pivots(joints: Dictionary) -> void:
+	var near_marks: Array[Dictionary] = []
+	var far_marks: Array[Dictionary] = []
+	for id: StringName in joints:
+		var center := actor_transform * (joints[id] as Vector2)
+		var color := _bone_ink(id)
+		draw_circle(center, 5.0, PAPER, true, -1.0, true)
+		draw_circle(center, 3.8, color, false, 1.2, true)
+		draw_line(center - Vector2(2.3, 0.0), center + Vector2(2.3, 0.0), color, 1.2, true)
+		draw_line(center - Vector2(0.0, 2.3), center + Vector2(0.0, 2.3), color, 1.2, true)
+		var key := String(id).trim_prefix("near_").trim_prefix("far_")
+		if ANATOMICAL_LABELS.has(key):
+			var lane := far_marks if color == FAR else near_marks
+			lane.append({"point": center, "text": ANATOMICAL_LABELS[key], "color": color})
+	_draw_sockets(near_marks, far_marks)
+	_draw_pivot_lane(near_marks, true)
+	_draw_pivot_lane(far_marks, false)
+
+
+func _draw_pivot_lane(marks: Array[Dictionary], on_left: bool) -> void:
+	marks.sort_custom(func(first: Dictionary, second: Dictionary) -> bool: return first.point.y < second.point.y)
+	var font := ThemeDB.fallback_font
+	var next_y := 15.0
+	var lane_edge := 65.0 if on_left else extent.x - 97.0
+	for mark: Dictionary in marks:
+		var point: Vector2 = mark["point"]
+		var text: String = mark["text"]
+		var color: Color = mark["color"]
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var y := clampf(point.y + 4.0, next_y, maxf(next_y, extent.y - 10.0))
+		var at := Vector2(lane_edge - width if on_left else lane_edge, y)
+		var edge := Vector2(lane_edge + (4.0 if on_left else -4.0), y - 4.0)
+		draw_line(point, edge, Color(color, 0.63), 1.0, true)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, PAPER)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+		next_y = y + 14.0
 
 
 func _draw_contacts(floor_y: float) -> void:
@@ -86,6 +108,10 @@ func _draw_contacts(floor_y: float) -> void:
 		draw_line(point - Vector2(7.0, 0.0), point + Vector2(7.0, 0.0), color, 2.3, true)
 		draw_circle(point, 3.4, PAPER, true, -1.0, true)
 		draw_circle(point, 2.3, color, true, -1.0, true)
+		for edge: String in ["heel", "toe"]:
+			if contact.get(edge) is Vector2:
+				var landmark := actor_transform * (contact[edge] as Vector2)
+				draw_circle(landmark, 2.0, color, false, 1.1, true)
 		if grounded:
 			planted.append(point.x)
 	if planted.size() >= 2:
@@ -97,24 +123,35 @@ func _draw_contacts(floor_y: float) -> void:
 		draw_circle(weight, 1.8, CORE, true, -1.0, true)
 
 
-func _draw_sockets() -> void:
+func _draw_sockets(near_marks: Array[Dictionary], far_marks: Array[Dictionary]) -> void:
 	var sockets: Dictionary = details.get("sockets", {})
+	for mount: Array in [[&"helmet", "Helmet mount"], [&"back", "Back gear"], [&"front", "Front gear"]]:
+		if not sockets.has(mount[0]):
+			continue
+		var center := actor_transform * (sockets[mount[0]] as Vector2)
+		_draw_socket_marker(center)
+		var lane := near_marks if mount[0] == &"back" else far_marks
+		lane.append({"point": center, "text": mount[1], "color": SUPPORT})
 	if not sockets.has(&"grip") or not sockets.has(&"weapon"):
 		return
 	var grip := actor_transform * (sockets[&"grip"] as Vector2)
 	var weapon := actor_transform * (sockets[&"weapon"] as Vector2)
 	draw_circle(grip, 6.0, INK, false, 2.0, true)
 	draw_circle(grip, 6.0, PAPER, false, 1.0, true)
-	var diamond := PackedVector2Array([
-		weapon + Vector2(0, -4), weapon + Vector2(4, 0), weapon + Vector2(0, 4), weapon + Vector2(-4, 0),
-	])
-	draw_colored_polygon(diamond, SUPPORT)
+	_draw_socket_marker(weapon)
 	if grip.distance_to(weapon) <= 0.5:
-		_tag(weapon, "Grip and socket", INK, Vector2(11.0, -15.0))
+		far_marks.append({"point": weapon, "text": "Grip and socket", "color": INK})
 	else:
 		draw_line(grip, weapon, NEAR, 1.0, true)
-		_tag(grip, "Grip", INK, Vector2(-8.0, -8.0))
-		_tag(weapon, "Weapon", SUPPORT, Vector2(9.0, -8.0))
+		near_marks.append({"point": grip, "text": "Grip", "color": INK})
+		far_marks.append({"point": weapon, "text": "Weapon", "color": SUPPORT})
+
+
+func _draw_socket_marker(at: Vector2) -> void:
+	var diamond := PackedVector2Array([
+		at + Vector2(0, -4), at + Vector2(4, 0), at + Vector2(0, 4), at + Vector2(-4, 0),
+	])
+	draw_colored_polygon(diamond, SUPPORT)
 
 
 func _draw_highlight() -> void:

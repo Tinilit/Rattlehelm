@@ -1,46 +1,37 @@
-# Ember Guard static design
+# Ember Guard anatomical polish
 
-## Reference study
+The approved Ember Guard art and Balanced Guard pose define this pass. The face, hair, weapon and original boot textures still use the approved source files. The movement reference informs the compact stance, forward gaze and relationship between the leading hand and the supporting fist. The archived first-phase render comes directly from the native scene at `bd272af`.
 
-The supplied movement sheet shows compact fighters with prominent heads, strong forearms and short, wide foot support. During the approach the weapon stays close to the chest and the silhouette settles before the hit reaction. The recovery and fall are held long enough to read. The first static study uses the proportions, compact guard and weight cues from that sheet. The character, clothing, blade and poses are original.
+## Proportions and stance
 
-The working art direction is a fortress guard with a warm rust scarf, slate-blue quilting, one brass shoulder cap, charcoal trousers and a short clipped-point falchion. The pale hair streak, asymmetrical shoulder and fabric palette keep the character legible against the Training Yard. A separate Rattlehelm character image was not included with the new brief, so this study uses the original Ember Guard concept as the color and costume reference.
+The original measures 73.35 game units from the waist to the near floor rail. All comparisons use the same room or review camera, scale, light and floor projection. The blade and boots keep their calibrated dimensions. Variant C uses a side-view near boot with the same projected width and ankle-to-sole depth, and a slightly foreshortened cuff.
 
-## Proportions and registration
+| Variant | Waist to floor | Adjustment |
+| --- | ---: | --- |
+| A · Conservative | 75.19 | Original leg link lengths. Straightening the rear knee brings the waist slightly higher. |
+| B · Compact | 69.68 | Five percent shorter than the original. Both boots remain readable, the knees bend about 20° and 28°, and the chest maintains its slight forward lean. |
+| C · Closer to profile | 66.01 | Ten percent shorter than the original. Redrawn chest, pelvis, belt and near boot show a more side-turned orientation. The head keeps its original proportions. |
 
-| Region | Scale in the game view | Reason |
-| --- | --- | --- |
-| Head | 57 px tall in an approximately 165 px figure | The hair, brow and nose still read at game scale. |
-| Neck | 5 px between collar and skull base | The scarf takes the overlap and hides the short joint. |
-| Chest | 39 px from waist to collar | A compact jacket leaves room between the elbow and torso. |
-| Pelvis | 10 px to the waist, separate hip sockets | The belt covers the jacket hem and the visible trousers cover the tops of both legs. |
-| Arms | 23 px upper, 22 px forearm, 8 px wrist to grip | The art around the bracers and hands stays broad without changing link length between poses. |
-| Legs | 26 px thigh and 25 px shin | The short broad legs can bend with both boots grounded. |
-| Boots | Approx. 12 px ankle to sole | There is a separate opaque outsole for each boot and a clear difference in perspective. |
-| Falchion | 61.25 px grip to tip | The clipped blade stays legible while leaving space around the face. |
+B is the proposed default. The knee study compares 10°, 20° and 30° in the same stance. The final standing knees are kept between those ends of the study. The new trousers use broad folds, softer inner overlaps and aligned taper into the two original boots. The shorter pelvis overlaps the top of the thigh, and the low belt covers the jacket seam. The head socket is 1.35 units closer to the collar and the scarf remains just under the jaw.
 
-The 18 painted modules include head, scarf, torso, pelvis, separate paired upper arms, forearms, hands, thighs, shins and boots, the falchion and an overlay for the near fingers. Each module defines a pixel-space pivot and facing axis. The pelvis and jacket also supply hip, shoulder and collar sockets. The two boots record outsole contours so the floor check uses the visible leather. Near and far modules have independently drawn shapes. [Center registration](art/center/parts.json) · [Arm and weapon registration](art/arms/parts.json) · [Leg registration](art/legs/parts.json)
+## Module registration
 
-## Skeleton and rendering
+A module defines its proximal pivot, distal point, reference scale and default texture axis in source pixels. The chest and pelvis define structural sockets. The two boot registrations also include their heel and toe landmarks and sampled outsole contour. A compatible texture can be swapped at the same registration. Compare variations against the same palm, shoulder or heel pivot before fitting them to the rig.
 
-`Root` and `Body` carry the figure and eventual locomotion. `Pelvis` carries both leg chains and the torso. `Torso` carries the neck, head and independent arm chains. The near hand carries the weapon socket. Front and back torso sockets reserve stable positions for equipment. The scene stores the Balanced guard as its native Bone2D rest pose.
+The head, neck scarf, chest and pelvis are separate. Both arms and legs keep independent upper and lower segments, hands and boots. The belt, scarf tail, near pauldron and bracers are detachable layers. The scarf tail owns a separate bone for small rotations. Blade art sits between the palm and finger overlay. Helmet, front and back sockets accept textures registered with a pivot and scale. Alternate hand poses can use the current hand registration, with the finger overlay matched to the chosen grip.
 
-For each static stance, two-bone solves seat the limbs against the authored wrist and boot targets. With the camera's shallow depth offset, the far sole touches its own floor point 2.2 px behind the near sole. The wrist-to-grip transform is fixed across all five falchion poses and matches the painted angle of the handle in the glove. Remote transforms keep each sprite attached to its bone without changing the order of the painted siblings.
+[Center modules](art/center/parts.json) · [Side-view modules](art/center/side/parts.json) · [Arms and grip](art/arms/parts.json) · [Boot and leg contacts](art/legs/parts.json)
 
-The far arm starts behind both legs and the torso. The visible belt and hips cover the lower jacket hem and the tops of the thighs. The collar and head sit above the torso. The near arm draws in front. The falchion sits above the palm and below the near fingers. Compact high guard raises the far forearm and fist in front of the body while the far upper arm stays under the jacket. The overall character uses one canvas depth for sorting against the room. [Native rig](EmberGuard.tscn)
+## Skeleton, floor and drawing
 
-## Static comparison
+`Root` and `Body` carry the actor and local figure respectively. The ground shadow follows the actor origin independently of the pose. The pelvis carries both independent hip chains and the torso. The torso carries the neck and arms. The skull and scarf tail each turn about their own attachment. The near hand's `WeaponSocket/GripPoint` holds the falchion with the grip axis at −81.8° relative to the wrist-to-palm line. The weapon pose follows the hand, with no independent grip compensation. [Ember Guard scene](EmberGuard.tscn)
 
-| Pose | Main difference | Readability |
-| --- | --- | --- |
-| 01 Balanced guard | Offset boots, level gaze and a diagonal blade | Best base. Both boots, the fist and the blade are visible with breathing room. |
-| 02 Wide low guard | Lower pelvis, wider footprint and a lowered blade | A compressed torso over a broad base. Raising the free fist keeps it clear of the blade. |
-| 03 Forward pressure | The chest advances over the front of the stance | An assertive option with less room between the face and the sword. |
-| 04 Rear-weighted guard | Pelvis shifts back and the defender keeps the sword close | A readable defensive alternate with weight behind the hands. |
-| 05 Compact high guard | Narrower feet and a lifted blade | The tall silhouette is clear. The rear forearm comes forward to keep the outer arm readable. |
+The static studies author the body, head, hand targets and blade direction in actor space. The rig uses fixed two-link lengths for each fitting, gives the knee and elbow explicit bend directions, and caps flexion at 135° and 150° respectively. The planted near and far rails are at 0 and −2.2 game units, and the outlined outsole is brought to its rail without rescaling the boot. Heel, toe, lowest painted support point and rail remain separate diagnostic values. The floor pose uses an opaque silhouette outline to set the body down. The skeleton can drive the paint through FK while a later motion pass locks the foot targets during the support phases.
 
-## Review and approval
+Paint remains in sibling order at one room canvas depth. The far shoulder is behind the torso, the hips cover the tops of the thighs, the belt passes above the jacket hem, and the scarf tail is behind the collar. The far forearm can come forward independently. The near shoulder cap and bracers draw above their base sprites, and the fingertips draw above the blade's handle. Each diagnostic can set an explicit ordered override on any part. Bone orientations have no effect on draw order.
 
-Run the review scene to select any of the five stances. It shows the figure at game scale and at 2×, with silhouette, skeleton, pivots and draw order modes. It can capture still comparison boards and show the modular parts. The floor and support marks stay available beside the diagnostics, and the grip view shows the contact between the socket and the palm. [Static review scene](review/EmberGuardReview.tscn)
+## Static review
 
-The first motion pass needs a new check of elbow and knee overlaps at the extremes of each approved clip, real foot locking through a stride, and the fit against any weapon with a larger handle. The static review ends with approval of the base stance before any animation work.
+The review scene shows the three fittings, the knee study and ten diagnostic poses with art, flat silhouettes, skeleton, pivots, contacts and color-coded layers. The static range covers both heel contacts, the passing leg, sword raise, windup, forward reach, lean back, airborne tuck and a pose on the back. The recommended Compact fitting is the static display in the Training Yard. [Ember Guard review scene](review/EmberGuardReview.tscn)
+
+A forthcoming motion pass should check continuity between diagnostics, lock the visible heel or toe during support and verify alternative grips against different weapon handles. The renderer also needs the chosen fitting to be confirmed before building production clips.

@@ -11,8 +11,32 @@
     ],
     "units_per_px": 0.073350773
   },
+  "near_pauldron": {
+    "path": "near-pauldron.png",
+    "pivot_px": [
+      186,
+      105
+    ],
+    "end_px": [
+      146,
+      416
+    ],
+    "units_per_px": 0.073350773
+  },
   "near_forearm": {
     "path": "near-forearm.png",
+    "pivot_px": [
+      98,
+      65
+    ],
+    "end_px": [
+      219,
+      352
+    ],
+    "units_per_px": 0.070634102
+  },
+  "near_bracer": {
+    "path": "near-bracer.png",
     "pivot_px": [
       98,
       65
@@ -33,7 +57,8 @@
       243.993276,
       163
     ],
-    "units_per_px": 0.045984064
+    "units_per_px": 0.045984064,
+    "grip_axis_offset_deg": -81.8
   },
   "near_fingers": {
     "path": "near-fingers.png",
@@ -45,7 +70,8 @@
       243.993276,
       163
     ],
-    "units_per_px": 0.045984064
+    "units_per_px": 0.045984064,
+    "grip_axis_offset_deg": -81.8
   },
   "far_upper_arm": {
     "path": "far-upper-arm.png",
@@ -61,6 +87,18 @@
   },
   "far_forearm": {
     "path": "far-forearm.png",
+    "pivot_px": [
+      82,
+      56
+    ],
+    "end_px": [
+      191,
+      317
+    ],
+    "units_per_px": 0.077780774
+  },
+  "far_bracer": {
+    "path": "far-bracer.png",
     "pivot_px": [
       82,
       56

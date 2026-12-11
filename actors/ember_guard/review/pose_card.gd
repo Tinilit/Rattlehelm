@@ -1,14 +1,19 @@
 extends SubViewport
 
 const OVERLAY := preload("res://actors/ember_guard/review/pose_overlay.gd")
+const LAYERS := preload("res://actors/ember_guard/review/layer_palette.gd")
 
 var zoom := 1.0
 var stance := 0
+var family: StringName = &"stance"
+var diagnostic_variant := 1
 var view_mode: StringName = &"artwork"
 var highlighted: StringName
 var actor: Node2D
 var snapshot: Dictionary = {}
 var _guide := OVERLAY.new()
+var _palette := LAYERS.new()
+var _original_materials: Dictionary[StringName, Material] = {}
 
 
 func mount(guard_scene: PackedScene, dimensions: Vector2i, magnification: float) -> void:
@@ -34,21 +39,28 @@ func mount(guard_scene: PackedScene, dimensions: Vector2i, magnification: float)
 	add_child(_guide)
 	_guide.z_index = 100
 	size_changed.connect(_fit_to_card)
-	show_pose(stance, view_mode)
+	show_pose(stance, view_mode, &"", family)
 
 
-func show_pose(selected: int, mode: StringName, selected_layer: StringName = &"") -> void:
+func show_pose(selected: int, mode: StringName, selected_layer: StringName = &"",
+		pose_family: StringName = &"stance") -> void:
 	stance = selected
+	family = pose_family
 	view_mode = mode
 	highlighted = selected_layer
 	if is_instance_valid(actor):
-		actor.call(&"set_stance", stance)
+		apply_pose(actor, family, stance, diagnostic_variant)
 		actor.call(&"set_silhouette", mode == &"silhouette")
 		snapshot = actor.call(&"diagnostics")
 		for layer: Dictionary in snapshot.get("layers", []):
 			var id: StringName = layer.get("id", &"")
 			var sprite := actor.call(&"get_part", id) as Sprite2D
-			if sprite == null or mode == &"silhouette":
+			if sprite == null:
+				continue
+			if not _original_materials.has(id):
+				_original_materials[id] = sprite.material
+			sprite.material = _palette.material_for(id) if mode == &"layers" else _original_materials[id]
+			if mode == &"silhouette":
 				continue
 			sprite.self_modulate.a = 0.23 if mode == &"layers" and highlighted != &"" and id != highlighted else 1.0
 	_fit_to_card()
@@ -62,3 +74,16 @@ func _fit_to_card() -> void:
 	if is_instance_valid(actor):
 		actor.transform = transform_on_canvas
 	_guide.update_view(snapshot, transform_on_canvas, Vector2(size), view_mode, highlighted)
+
+
+static func apply_pose(guard: Node2D, pose_family: StringName, index: int, variant: int) -> void:
+	match pose_family:
+		&"polish":
+			guard.call(&"set_polish_variant", index)
+		&"diagnostic":
+			guard.call(&"set_polish_variant", variant)
+			guard.call(&"set_diagnostic_pose", index)
+		&"knee":
+			guard.call(&"set_knee_study", index)
+		_:
+			guard.call(&"set_stance", index)
