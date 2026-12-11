@@ -5,6 +5,7 @@ const CARD := preload("res://actors/ember_guard/review/pose_card.gd")
 const GRID := preload("res://actors/ember_guard/review/module_grid.gd")
 const BOARDS := preload("res://actors/ember_guard/review/review_boards.gd")
 const POLISH := preload("res://actors/ember_guard/review/polish_boards.gd")
+const GRIPS := preload("res://actors/ember_guard/review/grip_boards.gd")
 const TITLE := preload("res://ui/fonts/DisplaySerif.ttf")
 const TEXT := preload("res://ui/fonts/InterfaceSans.ttf")
 const DARK := Color("24211e")
@@ -41,13 +42,14 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var capture_requested := args.size() == 2 and args[0] == "--capture"
 	var polish_requested := args.size() in [3, 4] and args[0] == "--capture-polish"
+	var grips_requested := args.size() == 2 and args[0] == "--capture-grips"
 	if ResourceLoader.exists(GUARD_PATH):
 		_guard = load(GUARD_PATH) as PackedScene
 	_create_interface()
 	if _guard == null or _normal.actor == null:
 		_status.text = "The Ember Guard scene could not be loaded."
 		_save.disabled = true
-		if capture_requested or polish_requested:
+		if capture_requested or polish_requested or grips_requested:
 			push_error(_status.text)
 			get_tree().quit(1)
 		return
@@ -57,6 +59,8 @@ func _ready() -> void:
 	elif polish_requested:
 		var selected := int(args[3]) if args.size() == 4 else _preferred_variant
 		_capture_polish_and_quit.call_deferred(args[1], args[2], selected)
+	elif grips_requested:
+		_capture_grips_and_quit.call_deferred(args[1])
 
 
 func _create_interface() -> void:
@@ -210,10 +214,19 @@ func _update_measurements(snapshot: Dictionary) -> void:
 		if contact.get("planted", false):
 			planted += 1
 	lines.append("Planted feet  %d/%d" % [planted, contacts.size()])
-	var sockets: Dictionary = snapshot.get("sockets", {})
-	if sockets.has(&"grip") and sockets.has(&"weapon"):
-		var grip: Vector2 = sockets[&"grip"]
-		lines.append("Grip offset  %.2f px" % grip.distance_to(sockets[&"weapon"]))
+	var hands: Dictionary = snapshot.get("hands", {})
+	for side: StringName in [&"near", &"far"]:
+		var hand: Dictionary = hands.get(side, {})
+		var title := String(side).capitalize()
+		if _family == &"grip" and not hand.is_empty():
+			lines.append("%s hand  %s" % [title, GRIPS.hand_label(hand)])
+		if hand.get("item", &"") == &"" or not hand.get("grip") is Vector2:
+			continue
+		for layer: Dictionary in snapshot.get("layers", []):
+			if layer["id"] == hand["item_layer"] and layer.get("position") is Vector2:
+				var grip: Vector2 = hand["grip"]
+				lines.append("%s grip offset  %.2f px" % [title, grip.distance_to(layer["position"])])
+				break
 	_measure.text = "\n".join(lines)
 
 
@@ -230,8 +243,36 @@ func _capture_polish_and_quit(directory: String, baseline: String, variant: int)
 	get_tree().quit(0 if error == OK else 1)
 
 
+func _capture_grips_and_quit(directory: String) -> void:
+	var error := await _capture_grips(directory)
+	get_tree().quit(0 if error == OK else 1)
+
+
 func _save_review() -> void:
-	await _capture(ProjectSettings.globalize_path(OUTPUT))
+	var directory := ProjectSettings.globalize_path(OUTPUT)
+	if _family == &"grip":
+		await _capture_grips(directory.path_join("grips"))
+	else:
+		await _capture(directory)
+
+
+func _capture_grips(directory: String) -> Error:
+	if _capturing or _guard == null:
+		return ERR_BUSY
+	if not _normal.actor.has_method(&"grip_pose_count"):
+		push_error("The Ember Guard scene does not expose grip review poses.")
+		return ERR_UNAVAILABLE
+	_capturing = true
+	_save.disabled = true
+	_status.text = "Rendering grip review PNGs…"
+	var board := GRIPS.new()
+	add_child(board)
+	var error := await board.save_grips(_guard, int(_normal.actor.call(&"grip_pose_count")), directory)
+	board.queue_free()
+	_save.disabled = false
+	_capturing = false
+	_status.text = "Saved review in %s" % directory if error == OK else error_string(error)
+	return error
 
 
 func _capture(directory: String) -> Error:
@@ -256,11 +297,15 @@ func _count() -> int:
 
 func _populate_poses() -> void:
 	var start := 0
+	if _normal.actor.has_method(&"grip_pose_count"):
+		_add_pose_family(&"grip", "Grip checks", int(_normal.actor.call(&"grip_pose_count")))
+		start = 1
 	if _normal.actor.has_method(&"polish_variant_count"):
 		_add_pose_family(&"polish", "Balanced Guard refinements", int(_normal.actor.call(&"polish_variant_count")))
 		_add_pose_family(&"knee", "Knee bend studies", int(_normal.actor.call(&"knee_study_count")))
 		_add_pose_family(&"diagnostic", "Diagnostic poses", int(_normal.actor.call(&"diagnostic_pose_count")))
-		start = 2
+		if start == 0:
+			start = 2
 	_add_pose_family(&"stance", "Stance library", _count())
 	_stances.select(start if _stances.item_count > start else 1)
 	_select_stance(_stances.selected)

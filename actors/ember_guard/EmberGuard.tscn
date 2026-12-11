@@ -70,27 +70,27 @@ rest = Transform2D(1, 0, 0, 1, -11.787224, -3.749458)
 
 [node name="FarUpperArm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
 position = Vector2(16.000034, -30.099876)
-rotation = 1.121233
+rotation = 0.658619
 auto_calculate_length_and_angle = false
 length = 23
 bone_angle = 0
-rest = Transform2D(0.434572, 0.900637, -0.900637, 0.434572, 16.000034, -30.099876)
+rest = Transform2D(0.790838, 0.612025, -0.612025, 0.790838, 16.000034, -30.099876)
 
 [node name="FarForearm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm"]
-position = Vector2(23.000008, 0)
-rotation = -1.792002
+position = Vector2(23.000004, 0)
+rotation = -1.538851
 auto_calculate_length_and_angle = false
 length = 22
 bone_angle = 0
-rest = Transform2D(-0.219406, -0.975634, 0.975634, -0.219406, 23.000008, 0)
+rest = Transform2D(0.03194, -0.99949, 0.99949, 0.03194, 23.000004, 0)
 
 [node name="FarHand" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm/FarForearm"]
-position = Vector2(21.999996, 0)
-rotation = 0.04245
+position = Vector2(22.000008, 0.000004)
+rotation = 0.007567
 auto_calculate_length_and_angle = false
 length = 8
 bone_angle = 0
-rest = Transform2D(0.999099, 0.042437, -0.042437, 0.999099, 21.999996, 0)
+rest = Transform2D(0.999971, 0.007567, -0.007567, 0.999971, 22.000008, 0.000004)
 
 [node name="FarThigh" type="Bone2D" parent="Skeleton/Root/Body/Pelvis"]
 position = Vector2(9.700027, 2.399986)
@@ -118,27 +118,27 @@ rest = Transform2D(-0.26744, -0.963575, 0.963575, -0.26744, 22.225006, 0)
 
 [node name="NearUpperArm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
 position = Vector2(-16.799919, -29.700005)
-rotation = 0.721879
+rotation = 0.899894
 auto_calculate_length_and_angle = false
 length = 23
 bone_angle = 0
-rest = Transform2D(0.750566, 0.660796, -0.660796, 0.750566, -16.799919, -29.700005)
+rest = Transform2D(0.621693, 0.783261, -0.783261, 0.621693, -16.799919, -29.700005)
 
 [node name="NearForearm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm"]
-position = Vector2(23, 0)
-rotation = -0.783616
+position = Vector2(23.000008, -0.000004)
+rotation = -0.903001
 auto_calculate_length_and_angle = false
 length = 22
 bone_angle = 0
-rest = Transform2D(0.708366, -0.705846, 0.705846, 0.708366, 23, 0)
+rest = Transform2D(0.619256, -0.785189, 0.785189, 0.619256, 23.000008, -0.000004)
 
 [node name="NearHand" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm/NearForearm"]
-position = Vector2(22.000002, 0)
-rotation = 0.28514
+position = Vector2(21.999996, -0.000008)
+rotation = 0.261416
 auto_calculate_length_and_angle = false
 length = 8
 bone_angle = 0
-rest = Transform2D(0.959622, 0.281291, -0.281291, 0.959622, 22.000002, 0)
+rest = Transform2D(0.966025, 0.258449, -0.258449, 0.966025, 21.999996, -0.000008)
 
 [node name="NearThigh" type="Bone2D" parent="Skeleton/Root/Body/Pelvis"]
 position = Vector2(-10.300058, 2.300026)
@@ -169,6 +169,12 @@ position = Vector2(8, 0)
 rotation = -1.427679
 
 [node name="GripPoint" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm/NearForearm/NearHand/WeaponSocket"]
+
+[node name="WeaponSocket" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm/FarForearm/FarHand"]
+position = Vector2(8, 0)
+rotation = -1.427679
+
+[node name="GripPoint" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm/FarForearm/FarHand/WeaponSocket"]
 
 [node name="HelmetMount" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/Neck/Head"]
 position = Vector2(0, -28)

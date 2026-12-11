@@ -78,6 +78,8 @@ func _fit_to_card() -> void:
 
 static func apply_pose(guard: Node2D, pose_family: StringName, index: int, variant: int) -> void:
 	match pose_family:
+		&"grip":
+			guard.call(&"set_grip_pose", index)
 		&"polish":
 			guard.call(&"set_polish_variant", index)
 		&"diagnostic":

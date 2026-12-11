@@ -1,0 +1,174 @@
+{
+  "near_grip_palm": {
+    "path": "near-grip-palm.png",
+    "pivot_px": [
+      214.1,
+      357.719
+    ],
+    "end_px": [
+      580.196759,
+      401.400584
+    ],
+    "palm_center_px": [
+      580.196759,
+      401.400584
+    ],
+    "units_per_px": 0.021698238,
+    "anatomical_hand": "right",
+    "view": "dorsal_three_quarter",
+    "thumb_side": "upper_far",
+    "grip_px": [
+      580.196759,
+      401.400584
+    ],
+    "grip_axis_offset_deg": -81.8
+  },
+  "near_grip_fingers": {
+    "path": "near-grip-fingers.png",
+    "pivot_px": [
+      214.1,
+      357.719
+    ],
+    "end_px": [
+      580.196759,
+      401.400584
+    ],
+    "palm_center_px": [
+      580.196759,
+      401.400584
+    ],
+    "units_per_px": 0.021698238,
+    "anatomical_hand": "right",
+    "view": "dorsal_three_quarter",
+    "thumb_side": "upper_far",
+    "grip_px": [
+      580.196759,
+      401.400584
+    ],
+    "grip_axis_offset_deg": -81.8
+  },
+  "far_grip_palm": {
+    "path": "far-grip-palm.png",
+    "pivot_px": [
+      188.675,
+      342.719
+    ],
+    "end_px": [
+      537.710726,
+      390.601194
+    ],
+    "palm_center_px": [
+      537.710726,
+      390.601194
+    ],
+    "units_per_px": 0.022707613,
+    "anatomical_hand": "left",
+    "view": "palmar_three_quarter",
+    "thumb_side": "upper_near",
+    "grip_px": [
+      537.710726,
+      390.601194
+    ],
+    "grip_axis_offset_deg": -81.8
+  },
+  "far_grip_fingers": {
+    "path": "far-grip-fingers.png",
+    "pivot_px": [
+      188.675,
+      342.719
+    ],
+    "end_px": [
+      537.710726,
+      390.601194
+    ],
+    "palm_center_px": [
+      537.710726,
+      390.601194
+    ],
+    "units_per_px": 0.022707613,
+    "anatomical_hand": "left",
+    "view": "palmar_three_quarter",
+    "thumb_side": "upper_near",
+    "grip_px": [
+      537.710726,
+      390.601194
+    ],
+    "grip_axis_offset_deg": -81.8
+  },
+  "near_closed": {
+    "path": "near-closed.png",
+    "pivot_px": [
+      223.044,
+      347.378
+    ],
+    "end_px": [
+      590.208,
+      368.861
+    ],
+    "palm_center_px": [
+      590.208,
+      368.861
+    ],
+    "units_per_px": 0.021751427,
+    "anatomical_hand": "right",
+    "view": "dorsal_three_quarter",
+    "thumb_side": "upper_far"
+  },
+  "far_closed": {
+    "path": "far-closed.png",
+    "pivot_px": [
+      197.873,
+      319.425
+    ],
+    "end_px": [
+      559.178,
+      342.861
+    ],
+    "palm_center_px": [
+      559.178,
+      342.861
+    ],
+    "units_per_px": 0.022095524,
+    "anatomical_hand": "left",
+    "view": "palmar_three_quarter",
+    "thumb_side": "upper_near"
+  },
+  "near_support": {
+    "path": "near-support.png",
+    "pivot_px": [
+      226.308,
+      426.756
+    ],
+    "end_px": [
+      616.536,
+      395.286
+    ],
+    "palm_center_px": [
+      616.536,
+      395.286
+    ],
+    "units_per_px": 0.020434494,
+    "anatomical_hand": "right",
+    "view": "dorsal_three_quarter",
+    "thumb_side": "upper_far"
+  },
+  "far_support": {
+    "path": "far-support.png",
+    "pivot_px": [
+      178.426,
+      428.756
+    ],
+    "end_px": [
+      562.36,
+      386.796
+    ],
+    "palm_center_px": [
+      562.36,
+      386.796
+    ],
+    "units_per_px": 0.020713578,
+    "anatomical_hand": "left",
+    "view": "palmar_three_quarter",
+    "thumb_side": "upper_near"
+  }
+}

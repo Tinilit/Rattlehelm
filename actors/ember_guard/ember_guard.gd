@@ -5,6 +5,8 @@ extends Node2D
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const POSES := preload("res://actors/ember_guard/guard_stances.gd")
 const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
+const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
+const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
 const UPPER_ARM := 23.0
 const FOREARM := 22.0
 const HAND := 8.0
@@ -12,6 +14,10 @@ const LEG := Vector2(26.0, 25.0)
 const KNEE_FLEXION_LIMIT := 135.0
 const ELBOW_FLEXION_LIMIT := 150.0
 const SIDES: Array[StringName] = [&"near", &"far"]
+const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
+const GRIP_STYLE := &"weapon_grip"
+const CLOSED_STYLE := &"closed"
+const HAND_PAINT: Array[StringName] = [&"hand", &"item", &"fingers"]
 const LINKS := [
 	[&"root", &"body"], [&"body", &"pelvis"], [&"pelvis", &"torso"],
 	[&"torso", &"neck"], [&"neck", &"head"], [&"neck", &"scarf_tail"],
@@ -25,9 +31,10 @@ const DRAW_DEPTHS := {
 	&"far_thigh": 20, &"far_shin": 21, &"far_foot": 22,
 	&"near_thigh": 30, &"near_shin": 31, &"near_foot": 32,
 	&"pelvis": 40, &"torso": 50, &"belt": 55, &"neck": 60, &"head": 65, &"helmet": 66,
-	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"near_upper_arm": 90, &"near_pauldron": 91,
+	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84,
+	&"near_upper_arm": 90, &"near_pauldron": 91,
 	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
-	&"weapon": 120, &"near_fingers": 130, &"front_gear": 140,
+	&"near_item": 111, &"near_fingers": 112, &"front_gear": 140,
 }
 const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail"]
 
@@ -38,8 +45,6 @@ const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer"
 @onready var _skeleton: Skeleton2D = $Skeleton
 @onready var _paint: Node2D = $PaintedParts
 @onready var _ground_shadow: Polygon2D = $GroundShadow
-@onready var _weapon: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/NearUpperArm/NearForearm/NearHand/WeaponSocket
-@onready var _grip: Marker2D = _weapon.get_node(^"GripPoint")
 @onready var _back_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/BackMount
 @onready var _front_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/FrontMount
 @onready var _helmet_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/Neck/Head/HelmetMount
@@ -47,7 +52,7 @@ const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer"
 var _bones: Dictionary[StringName, Bone2D] = {}
 var _sprites: Dictionary[StringName, Sprite2D] = {}
 var _attachments: Dictionary[StringName, RemoteTransform2D] = {}
-var _swapped: Dictionary[StringName, Texture2D] = {}
+var _swapped: Dictionary[StringName, Dictionary] = {}
 var _depths: Dictionary = DRAW_DEPTHS.duplicate()
 var _contacts: Array[Dictionary] = []
 var _knees: Dictionary[StringName, float] = {}
@@ -57,6 +62,15 @@ var _parts: Dictionary = ART.PARTS
 var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
 var _leg := LEG
 var _weight_center := Vector2.ZERO
+var _hand_sockets: Dictionary[StringName, Marker2D] = {}
+var _grip_points: Dictionary[StringName, Marker2D] = {}
+var _held_items: Dictionary[StringName, StringName] = {&"near": &"falchion", &"far": &""}
+var _empty_styles: Dictionary[StringName, StringName] = {&"near": CLOSED_STYLE, &"far": CLOSED_STYLE}
+var _held_styles: Dictionary[StringName, StringName] = {&"near": GRIP_STYLE, &"far": GRIP_STYLE}
+var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
+var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS)
+var _active_grip_specs: Dictionary = {}
+var _grip_depths: Dictionary[StringName, int] = {}
 
 
 func _ready() -> void:
@@ -65,8 +79,21 @@ func _ready() -> void:
 		_bones[StringName(str(node.name).to_snake_case())] = node as Bone2D
 	for id: StringName in ART.PARTS:
 		_add_paint(id, _paint_driver(id))
+	for side: StringName in SIDES:
+		var hand := _bones[_side_id(side, "hand")]
+		var socket := hand.get_node(^"WeaponSocket") as Marker2D
+		_hand_sockets[side] = socket
+		_grip_points[side] = socket.get_node(^"GripPoint") as Marker2D
+		_add_paint(_side_id(side, "hand"), hand)
+		_add_paint(_side_id(side, "item"), _grip_points[side])
+		_add_paint(_side_id(side, "fingers"), hand)
 	if starting_stance == 0:
-		set_polish_variant(starting_variant)
+		if starting_variant == 1:
+			_variant_index = starting_variant
+			var fitting: Dictionary = POLISH.FITTINGS[_variant_index]
+			_set_pose(fitting.merged(GRIP_POSES.STANCES[0], true), fitting)
+		else:
+			set_polish_variant(starting_variant)
 	else:
 		set_stance(starting_stance)
 
@@ -85,6 +112,111 @@ func diagnostic_pose_count() -> int:
 
 func knee_study_count() -> int:
 	return POLISH.KNEE_STUDIES.size()
+
+
+func grip_pose_count() -> int:
+	return GRIP_POSES.STANCES.size()
+
+
+func set_grip_pose(index: int) -> void:
+	var fitting: Dictionary = POLISH.FITTINGS[1]
+	var choice: Dictionary = GRIP_POSES.STANCES[clampi(index, 0, grip_pose_count() - 1)]
+	_variant_index = 1
+	_grip_depths.clear()
+	for side: StringName in SIDES:
+		_held_items[side] = choice.get(_side_id(side, "item"), &"")
+		_empty_styles[side] = choice.get(_side_id(side, "hand_pose"), CLOSED_STYLE)
+		_held_styles[side] = GRIP_STYLE
+	_set_pose(fitting.merged(choice, true), fitting)
+
+
+func register_held_item(id: StringName, texture: Texture2D, grip: Vector2, tip: Vector2, reference_scale: float) -> bool:
+	if id.is_empty() or _item_specs.has(id) or texture == null or not is_finite(reference_scale) or reference_scale <= 0.0:
+		return false
+	var canvas := Rect2(Vector2.ZERO, texture.get_size())
+	if not canvas.has_point(grip) or not canvas.has_point(tip) or grip.distance_squared_to(tip) < 1.0:
+		return false
+	_item_specs[id] = {&"texture": texture, &"pivot_px": grip, &"end_px": tip, &"units_per_px": reference_scale}
+	return true
+
+
+func register_hand_pose(side: StringName, id: StringName, palm: Dictionary, fingers: Dictionary = {}) -> bool:
+	if side not in SIDES or id.is_empty() or _hand_styles[side].has(id):
+		return false
+	if not _valid_hand_art(side, palm):
+		return false
+	if not fingers.is_empty() and (not _valid_hand_art(side, fingers)
+		or palm.texture.get_size() != fingers.texture.get_size()
+		or palm.pivot_px != fingers.pivot_px or palm.grip_px != fingers.grip_px
+		or palm.palm_center_px != fingers.palm_center_px or palm.thumb_side != fingers.thumb_side
+		or palm.grip_axis_offset_deg != fingers.grip_axis_offset_deg):
+		return false
+	_hand_styles[side][id] = {&"palm": palm.duplicate(true), &"fingers": fingers.duplicate(true)}
+	return true
+
+
+func _valid_hand_art(side: StringName, spec: Dictionary) -> bool:
+	if not spec.has_all([&"texture", &"pivot_px", &"end_px", &"grip_px", &"palm_center_px",
+			&"anatomical_hand", &"thumb_side", &"grip_axis_offset_deg", &"units_per_px"]):
+		return false
+	if not spec.texture is Texture2D or spec.anatomical_hand != ANATOMICAL_HANDS[side]:
+		return false
+	if typeof(spec.grip_axis_offset_deg) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(spec.grip_axis_offset_deg):
+		return false
+	if typeof(spec.units_per_px) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(spec.units_per_px) or spec.units_per_px <= 0.0:
+		return false
+	if not (spec.pivot_px is Vector2 and spec.grip_px is Vector2 and spec.palm_center_px is Vector2):
+		return false
+	var canvas := Rect2(Vector2.ZERO, spec.texture.get_size())
+	return canvas.has_point(spec.pivot_px) and canvas.has_point(spec.grip_px) and canvas.has_point(spec.palm_center_px) \
+		and spec.end_px == spec.grip_px and spec.pivot_px.distance_squared_to(spec.grip_px) >= 1.0
+
+
+func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = GRIP_STYLE) -> bool:
+	if side not in SIDES or (not item_id.is_empty() and not _item_specs.has(item_id)):
+		return false
+	if not item_id.is_empty():
+		var style: Dictionary = _hand_styles[side].get(grip_style, {})
+		if style.get(&"fingers", {}).is_empty():
+			return false
+		_held_styles[side] = grip_style
+	_held_items[side] = item_id
+	_refresh_hand(side)
+	return true
+
+
+func set_hand_pose(side: StringName, style: StringName) -> bool:
+	if side not in SIDES or not _hand_styles[side].has(style):
+		return false
+	if not _hand_styles[side][style].get(&"fingers", {}).is_empty():
+		return false
+	_empty_styles[side] = style
+	if _held_items[side].is_empty():
+		_refresh_hand(side)
+	return true
+
+
+func get_grip_point(side: StringName) -> Marker2D:
+	return _grip_points.get(side)
+
+
+func set_grip_depth(side: StringName, depth: int) -> bool:
+	if side not in SIDES:
+		return false
+	_grip_depths[side] = depth
+	_order_grip(side, depth)
+	_sort_paint()
+	return true
+
+
+func _refresh_hand(side: StringName) -> void:
+	if _pose.is_empty():
+		return
+	_register_hand_paint(side)
+	var hand := _side_id(side, "hand")
+	var axis := _axis(hand)
+	_fit_art(hand, -axis.angle(), HAND / axis.length())
+	_fit_held_paint(side)
 
 
 func set_stance(index: int) -> void:
@@ -122,19 +254,23 @@ func set_knee_study(index: int) -> void:
 
 
 func get_part(id: StringName) -> Sprite2D:
-	return _sprites.get(id)
+	return _sprites.get(_paint_id(id))
 
 
 func module_spec(id: StringName) -> Dictionary:
-	return (_parts.get(id, {}) as Dictionary).duplicate(true)
+	return _part_spec(_paint_id(id)).duplicate(true)
 
 
 func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 	# A replacement shares the chosen module's pixel-space registration.
+	id = _paint_id(id)
 	var part := get_part(id)
-	if part == null or not _parts.has(id) or texture == null or texture.get_size() != _parts[id].texture.get_size():
+	var spec := _part_spec(id)
+	if part == null or spec.is_empty() or texture == null or texture.get_size() != spec.texture.get_size():
 		return false
-	_swapped[id] = texture
+	if not _swapped.has(id):
+		_swapped[id] = {}
+	_swapped[id][spec.texture] = texture
 	part.texture = texture
 	return true
 
@@ -170,8 +306,13 @@ func mount_equipment(slot: StringName, texture: Texture2D, pivot: Vector2, refer
 
 
 func set_layer(id: StringName, depth: int) -> bool:
+	id = _paint_id(id)
 	if not _sprites.has(id):
 		return false
+	for side: StringName in SIDES:
+		for index: int in HAND_PAINT.size():
+			if id == _side_id(side, HAND_PAINT[index]):
+				return set_grip_depth(side, depth - index)
 	_depths[id] = depth
 	_sort_paint()
 	return true
@@ -197,8 +338,6 @@ func _add_paint(id: StringName, driver: Node2D) -> void:
 
 func _paint_driver(id: StringName) -> Node2D:
 	match id:
-		&"weapon": return _grip
-		&"near_fingers": return _bones[&"near_hand"]
 		&"near_pauldron": return _bones[&"near_upper_arm"]
 		&"near_bracer": return _bones[&"near_forearm"]
 		&"far_bracer": return _bones[&"far_forearm"]
@@ -209,11 +348,42 @@ func _paint_driver(id: StringName) -> Node2D:
 func _register_view(profile: bool) -> void:
 	_parts = _profile_parts if profile else ART.PARTS
 	for id: StringName in _parts:
-		var spec: Dictionary = _parts[id]
-		var sprite := _sprites[id]
-		var replacement: Texture2D = _swapped.get(id)
-		sprite.texture = replacement if replacement != null and replacement.get_size() == spec.texture.get_size() else spec.texture
-		sprite.offset = -spec.pivot_px
+		_register_texture(id, _parts[id])
+	for side: StringName in SIDES:
+		_register_hand_paint(side)
+
+
+func _register_hand_paint(side: StringName) -> void:
+	var item := _held_items[side]
+	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
+	_register_grip_part(_side_id(side, "hand"), pose.palm)
+	_register_grip_part(_side_id(side, "item"), _item_specs.get(item, {}))
+	_register_grip_part(_side_id(side, "fingers"), pose.get(&"fingers", {}) if not item.is_empty() else {})
+
+
+func _hand_style(side: StringName) -> StringName:
+	return _empty_styles[side] if _held_items[side].is_empty() else _held_styles[side]
+
+
+func _register_grip_part(id: StringName, spec: Dictionary) -> void:
+	_sprites[id].visible = not spec.is_empty()
+	if spec.is_empty():
+		_active_grip_specs.erase(id)
+		_sprites[id].texture = null
+		return
+	_active_grip_specs[id] = spec
+	_register_texture(id, spec)
+
+
+func _register_texture(id: StringName, spec: Dictionary) -> void:
+	var sprite := _sprites[id]
+	sprite.texture = _swapped.get(id, {}).get(spec.texture, spec.texture)
+	sprite.offset = -spec.pivot_px
+
+
+func _order_grip(side: StringName, depth: int) -> void:
+	for index: int in HAND_PAINT.size():
+		_depths[_side_id(side, HAND_PAINT[index])] = depth + index
 
 
 func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
@@ -223,6 +393,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
 	_depths.merge(pose.get(&"layers", {}), true)
+	for side: StringName in SIDES:
+		_order_grip(side, _grip_depths.get(side, _depths[_side_id(side, "hand")]))
 	_contacts.clear()
 	_knees.clear()
 
@@ -257,9 +429,6 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pose)
 		_place_arm(side, waist, torso_turn, pose)
 
-	var weapon_angle := deg_to_rad(pose.weapon_deg)
-	_weapon.rotation = weapon_angle - _bone_rotation(&"near_hand")
-	_fit_art(&"weapon", -_axis(&"weapon").angle(), _scale(&"weapon"))
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
 	_apply_body_roll(pelvis, pose)
 	_sort_paint()
@@ -348,10 +517,12 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var upper := _side_id(side, "upper_arm")
 	var lower := _side_id(side, "forearm")
 	var hand := _side_id(side, "hand")
+	var item := _side_id(side, "item")
 	var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
+	var grip_angle := float(_active_grip_specs[hand].grip_axis_offset_deg)
 	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
-	if side == &"near":
-		hand_angle = deg_to_rad(float(pose.weapon_deg) - float(_parts[hand].get(&"grip_axis_offset_deg", -81.8)))
+	if _active_grip_specs.has(item):
+		hand_angle = deg_to_rad(float(pose.get(_side_id(side, "weapon_deg"), pose.weapon_deg)) - grip_angle)
 	var hand_offset := Vector2.from_angle(hand_angle) * HAND
 	var grip: Vector2 = pose[_side_id(side, "grip")]
 	var chain := _fit_chain(shoulder, grip - hand_offset, Vector2(UPPER_ARM, FOREARM),
@@ -359,13 +530,22 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	_place_link(upper, shoulder, chain[0], UPPER_ARM)
 	_place_link(lower, chain[0], chain[1], FOREARM)
 	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
+	_fit_held_paint(side)
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
-	if side == &"near":
-		_fit_art(&"near_fingers", -_axis(hand).angle(), HAND / _axis(hand).length())
-		if _parts.has(&"near_pauldron"):
-			_fit_art(&"near_pauldron", -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
+	if side == &"near" and _parts.has(&"near_pauldron"):
+		_fit_art(&"near_pauldron", -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
+
+
+func _fit_held_paint(side: StringName) -> void:
+	var palm: Dictionary = _active_grip_specs[_side_id(side, "hand")]
+	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
+	var item := _side_id(side, "item")
+	if _active_grip_specs.has(item):
+		var fingers := _side_id(side, "fingers")
+		_fit_art(item, -_axis(item).angle(), _scale(item))
+		_fit_art(fingers, -_axis(fingers).angle(), HAND / _axis(fingers).length())
 
 
 func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
@@ -396,6 +576,14 @@ func _side_id(side: StringName, suffix: String) -> StringName:
 	return StringName(str(side) + "_" + suffix)
 
 
+func _paint_id(id: StringName) -> StringName:
+	return &"near_item" if id == &"weapon" else id
+
+
+func _part_spec(id: StringName) -> Dictionary:
+	return _active_grip_specs.get(id, _parts.get(id, {}))
+
+
 func _place_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
 	var axis := _axis(id)
 	_set_bone(id, at, (end - at).angle())
@@ -415,10 +603,6 @@ func _set_bone(id: StringName, at: Vector2, rotation: float) -> void:
 	_bones[id].global_transform = global_transform * Transform2D(rotation, at)
 
 
-func _bone_rotation(id: StringName) -> float:
-	return (global_transform.affine_inverse() * _bones[id].global_transform).get_rotation()
-
-
 func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 	var mount := _attachments[id]
 	mount.rotation = rotation
@@ -432,7 +616,7 @@ func _painted_point(id: StringName, pixel: Vector2) -> Vector2:
 
 
 func _axis(id: StringName) -> Vector2:
-	var spec: Dictionary = _parts[id]
+	var spec := _part_spec(id)
 	return spec.end_px - spec.pivot_px
 
 
@@ -447,7 +631,7 @@ func _socket_offset(id: StringName, name: StringName) -> Vector2:
 
 
 func _scale(id: StringName) -> float:
-	return _parts[id].units_per_px
+	return _part_spec(id).units_per_px
 
 
 func _sort_paint() -> void:
@@ -474,12 +658,27 @@ func diagnostics() -> Dictionary:
 		var extent := sprite.transform * sprite.get_rect()
 		bounds = extent if layers.is_empty() else bounds.merge(extent)
 		layers.append({&"id": sprite.name, &"z": _depths[sprite.name], &"position": sprite.position})
-	var grip := to_local(_grip.global_position)
+	var hands: Dictionary[StringName, Dictionary] = {}
+	for side: StringName in SIDES:
+		var hand := _side_id(side, "hand")
+		var point := _grip_points[side]
+		var spec: Dictionary = _active_grip_specs[hand]
+		hands[side] = {
+			&"item": _held_items[side], &"pose": _hand_style(side),
+			&"anatomical_hand": spec.anatomical_hand, &"thumb_side": spec.thumb_side,
+			&"wrist": joints[hand], &"palm": _painted_point(hand, spec.palm_center_px),
+			&"grip": to_local(point.global_position),
+			&"angle": (global_transform.affine_inverse() * point.global_transform).get_rotation(),
+			&"back_layer": hand, &"item_layer": _side_id(side, "item"), &"front_layer": _side_id(side, "fingers"),
+		}
+	var near_grip: Vector2 = hands[&"near"].grip
 	return {
 		&"name": _pose.name, &"reason": _pose.reason, &"support": _pose.support,
 		&"variant": POLISH.FITTINGS[_variant_index].name, &"knees": _knees.duplicate(), &"legs": _leg,
 		&"joints": joints, &"bones": LINKS, &"layers": layers, &"contacts": _contacts.duplicate(true),
-		&"sockets": {&"weapon": _sprites[&"weapon"].position, &"grip": grip,
+		&"hands": hands,
+		&"sockets": {&"weapon": _sprites[&"near_item"].position if not _held_items[&"near"].is_empty() else near_grip, &"grip": near_grip,
+			&"near_grip": near_grip, &"far_grip": hands[&"far"].grip,
 			&"back": to_local(_back_mount.global_position), &"front": to_local(_front_mount.global_position),
 			&"helmet": to_local(_helmet_mount.global_position)},
 		&"weight_center": _weight_center, &"floor_y": 0.0, &"art_bounds": bounds,

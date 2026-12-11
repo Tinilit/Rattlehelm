@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://brukjaannl6tb"
-path="res://.godot/imported/near-fingers.png-5dbdce5e3515d4c7020216dc3c9d515e.ctex"
+uid="uid://b2k06s5h2w5fi"
+path="res://.godot/imported/near-grip-fingers.png-9711478002a41dc6797bf6456d1f1bfd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/arms/near-fingers.png"
-dest_files=["res://.godot/imported/near-fingers.png-5dbdce5e3515d4c7020216dc3c9d515e.ctex"]
+source_file="res://actors/ember_guard/art/hands/near-grip-fingers.png"
+dest_files=["res://.godot/imported/near-grip-fingers.png-9711478002a41dc6797bf6456d1f1bfd.ctex"]
 
 [params]
 

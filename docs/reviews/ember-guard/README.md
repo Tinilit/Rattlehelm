@@ -1,10 +1,14 @@
 # Ember Guard visual review
 
-The current static review compares the original Balanced Guard against A · Conservative, B · Compact and C · Closer to profile at the same scale. B · Compact is the proposed base and is shown in the Training Yard and the ten diagnostic poses. The original comes from the first-phase scene at `bd272af`. The polished rig is from `cabc771`.
+The current Training Yard pose uses B · Compact with the falchion held in the near right hand and the far left hand raised in a closed guard. The grip review shows the stance and silhouette, zoomed wrist and thumb details, and seven checks for swords, torches and empty hands. [Grip review](grips/README.md) · [Design specification](DESIGN.md)
+
+![Compact one-handed guard at game scale and enlarged, with its silhouette](grips/ember-guard-one-hand-stance.png)
+
+## Anatomical polish
+
+The prior static review compares the original Balanced Guard against A · Conservative, B · Compact and C · Closer to profile at the same scale. The original comes from the first-phase scene at `bd272af`. The polished rig is from `cabc771`.
 
 ![Original Balanced Guard and variants A, B and C on light and dark backgrounds, with silhouettes](ember-guard-polish-comparison.png)
-
-## Current polish
 
 | Material | Contents |
 | --- | --- |
@@ -14,7 +18,6 @@ The current static review compares the original Balanced Guard against A · Cons
 | [Diagnostic poses](ember-guard-diagnostic-poses.png) | Ten static poses for B · Compact, from guard through foot contact, weapon reach, air and fall |
 | [Knee bend study](ember-guard-knee-study.png) | Standing knee bends at 10°, 20° and 30° |
 | [Training Yard](ember-guard-training-yard.png) | B · Compact in the game scene at 1280×720 |
-| [Design specification](DESIGN.md) | Proportions, modular part registration, rig, draw order and review notes |
 
 ## First-phase baseline
 

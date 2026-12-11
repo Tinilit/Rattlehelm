@@ -46,9 +46,9 @@ func material_for(id: StringName) -> ShaderMaterial:
 
 
 func _group(id: StringName) -> StringName:
-	if id in [&"weapon", &"blade"]:
-		return &"weapon"
 	var key := String(id)
+	if id in [&"weapon", &"blade"] or key.ends_with("_item") or key.ends_with("_weapon"):
+		return &"weapon"
 	if key.contains("scarf") or id in [&"head", &"neck", &"hair", &"helmet"]:
 		return &"head"
 	if key.begins_with("near_") or key.begins_with("far_"):

@@ -132,6 +132,17 @@ func _draw_sockets(near_marks: Array[Dictionary], far_marks: Array[Dictionary]) 
 		_draw_socket_marker(center)
 		var lane := near_marks if mount[0] == &"back" else far_marks
 		lane.append({"point": center, "text": mount[1], "color": SUPPORT})
+	var hands: Dictionary = details.get("hands", {})
+	if not hands.is_empty():
+		for side: StringName in [&"near", &"far"]:
+			var hand: Dictionary = hands.get(side, {})
+			if hand.get("item", &"") == &"" or not hand.get("grip") is Vector2:
+				continue
+			var point := actor_transform * (hand["grip"] as Vector2)
+			var lane := near_marks if side == &"near" else far_marks
+			_draw_socket_marker(point)
+			lane.append({"point": point, "text": "Grip and socket", "color": INK})
+		return
 	if not sockets.has(&"grip") or not sockets.has(&"weapon"):
 		return
 	var grip := actor_transform * (sockets[&"grip"] as Vector2)

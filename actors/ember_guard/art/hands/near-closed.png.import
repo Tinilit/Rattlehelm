@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5ebi6yr8b7s0"
-path="res://.godot/imported/far-hand.png-22b3388c9ae7adbc80a647e465e36329.ctex"
+uid="uid://dbgjxeh5s03ve"
+path="res://.godot/imported/near-closed.png-13172d5297a6905fc693a115958a4a05.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/arms/far-hand.png"
-dest_files=["res://.godot/imported/far-hand.png-22b3388c9ae7adbc80a647e465e36329.ctex"]
+source_file="res://actors/ember_guard/art/hands/near-closed.png"
+dest_files=["res://.godot/imported/near-closed.png-13172d5297a6905fc693a115958a4a05.ctex"]
 
 [params]
 

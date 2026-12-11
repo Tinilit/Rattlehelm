@@ -2,6 +2,7 @@ extends SceneTree
 
 const SCENE_PATH := "res://actors/ember_guard/EmberGuard.tscn"
 const ART := preload("res://actors/ember_guard/guard_art.gd")
+const GRIP_CHECKS := preload("res://tests/ember_guard_grip_checks.gd")
 const CONTACT_TOLERANCE := 0.02
 const MAX_FAR_DEPTH := 2.4
 const ANGLE_TOLERANCE := 0.25
@@ -73,6 +74,7 @@ func _run() -> void:
 	var bones := _check_bones(skeleton)
 	var parts := _check_parts(rig, painted)
 	if bones.has_all(BONE_PARENTS.keys()) and parts.size() == PART_IDS.size():
+		await GRIP_CHECKS.new().run(rig, bones, _expect)
 		_expect(_moves_independently(bones[&"FarUpperArm"], bones[&"FarHand"], bones[&"NearHand"]),
 			"Rotating the far arm leaves the near hand independent")
 		_expect(_moves_independently(bones[&"NearThigh"], bones[&"NearFoot"], bones[&"FarFoot"]),
@@ -510,7 +512,10 @@ func _diagnostic_layers(rig: Node2D, view: Dictionary) -> bool:
 			return false
 		ids.append(id)
 		previous_index = part.get_index()
-	return PART_IDS.all(func(id: StringName) -> bool: return ids.has(id))
+	return PART_IDS.all(func(id: StringName) -> bool:
+		var part := rig.call(&"get_part", id) as Sprite2D
+		return part != null and ids.has(part.name)
+	)
 
 
 func _lower_body_height(view: Dictionary) -> float:

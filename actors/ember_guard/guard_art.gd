@@ -1,6 +1,14 @@
 extends RefCounted
 
 
+const FALCHION := {
+	"texture": preload("res://actors/ember_guard/art/arms/falchion.png"),
+	"units_per_px": 0.070019473,
+	"pivot_px": Vector2(144.497, 96.6531),
+	"end_px": Vector2(1019.18, 107.713),
+}
+
+
 # Pixel-space registrations for the approved Ember Guard art.
 const PARTS := {
 	&"head": {
@@ -136,20 +144,6 @@ const PARTS := {
 		"pivot_px": Vector2(98, 65),
 		"end_px": Vector2(219, 352),
 	},
-	&"near_hand": {
-		"texture": preload("res://actors/ember_guard/art/arms/near-hand.png"),
-		"units_per_px": 0.045984064,
-		"pivot_px": Vector2(74, 126),
-		"end_px": Vector2(243.993, 163),
-		"grip_axis_offset_deg": -81.8,
-	},
-	&"near_fingers": {
-		"texture": preload("res://actors/ember_guard/art/arms/near-fingers.png"),
-		"units_per_px": 0.045984064,
-		"pivot_px": Vector2(74, 126),
-		"end_px": Vector2(243.993, 163),
-		"grip_axis_offset_deg": -81.8,
-	},
 	&"far_upper_arm": {
 		"texture": preload("res://actors/ember_guard/art/arms/far-upper-arm.png"),
 		"units_per_px": 0.080377828,
@@ -167,18 +161,6 @@ const PARTS := {
 		"units_per_px": 0.077780774,
 		"pivot_px": Vector2(82, 56),
 		"end_px": Vector2(191, 317),
-	},
-	&"far_hand": {
-		"texture": preload("res://actors/ember_guard/art/arms/far-hand.png"),
-		"units_per_px": 0.051415326,
-		"pivot_px": Vector2(55, 116),
-		"end_px": Vector2(202, 167),
-	},
-	&"weapon": {
-		"texture": preload("res://actors/ember_guard/art/arms/falchion.png"),
-		"units_per_px": 0.070019473,
-		"pivot_px": Vector2(144.497, 96.6531),
-		"end_px": Vector2(1019.18, 107.713),
 	},
 	&"near_thigh": {
 		"texture": preload("res://actors/ember_guard/art/legs/near-thigh.png"),

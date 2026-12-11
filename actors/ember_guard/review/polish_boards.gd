@@ -115,7 +115,7 @@ func _sample_family(guard: PackedScene, family: StringName, count: int, variant:
 				var sprite := actor.call(&"get_part", layer.id) as Sprite2D
 				if sprite != null:
 					originals[sprite] = sprite.material
-					sprite.material = _palette.material_for(layer.id)
+					sprite.material = _layer_material(layer.id, debug)
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
 			pose["colored"] = ImageTexture.create_from_image(view.get_texture().get_image())
@@ -124,6 +124,10 @@ func _sample_family(guard: PackedScene, family: StringName, count: int, variant:
 		samples.append(pose)
 	view.queue_free()
 	return samples
+
+
+func _layer_material(id: StringName, _debug: Dictionary) -> Material:
+	return _palette.material_for(id)
 
 
 func _comparison(versions: Array[Dictionary]) -> SubViewport:
@@ -224,7 +228,7 @@ func _titles(page: Control) -> void:
 
 
 func _tile(page: Control, capture: Dictionary, area: Rect2, zoom: float, background: Color,
-		mode: StringName, focus := Vector2.ZERO) -> void:
+		mode: StringName, focus := Vector2.ZERO) -> Control:
 	var frame := ColorRect.new()
 	frame.color = background
 	frame.position = area.position
@@ -258,6 +262,7 @@ func _tile(page: Control, capture: Dictionary, area: Rect2, zoom: float, backgro
 		baseline.position = Vector2(9, origin.y)
 		baseline.size = Vector2(area.size.x - 18, 1)
 		frame.add_child(baseline)
+	return frame
 
 
 func _point(value: Variant) -> Vector2:
