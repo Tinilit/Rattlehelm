@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="220" height="244" viewBox="-110 -244 220 244">
+  <defs>
+    <path id="uprights" d="M-90-152.4V-31M-70-173.2V-31M-50-194V-31M-30-214.8V-31M-10-235.6V-31M10-235.6V-31M30-214.8V-31M50-194V-31M70-173.2V-31M90-152.4V-31"/>
+    <path id="point" d="M-3-31H5L0-21Z"/>
+  </defs>
+  <g fill="none">
+    <use xlink:href="#uprights" stroke="#141a26" stroke-width="10"/>
+    <use xlink:href="#uprights" x="1" stroke="#5a4b4c" stroke-width="5"/>
+    <use xlink:href="#uprights" x="-.5" stroke="#8a6959"/>
+    <path d="M-104-118H104M-104-68H104" stroke="#221e28" stroke-width="11"/>
+    <path d="M-104-119H104M-104-69H104" stroke="#806256" stroke-width="6"/>
+  </g>
+  <g fill="#4a3f46">
+    <use xlink:href="#point" x="-90"/>
+    <use xlink:href="#point" x="-70"/>
+    <use xlink:href="#point" x="-50"/>
+    <use xlink:href="#point" x="-30"/>
+    <use xlink:href="#point" x="-10"/>
+    <use xlink:href="#point" x="10"/>
+    <use xlink:href="#point" x="30"/>
+    <use xlink:href="#point" x="50"/>
+    <use xlink:href="#point" x="70"/>
+    <use xlink:href="#point" x="90"/>
+  </g>
+</svg>

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn1mw6q1onj0"
-path="res://.godot/imported/outfitter.svg-7e7cfcd95f15adc58882a808d8b50443.ctex"
+uid="uid://cyqys1txpt2tc"
+path="res://.godot/imported/portcullis.svg-1558ed5aa9f9834dec418c82efb0acf0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/rooms/training/outfitter.svg"
-dest_files=["res://.godot/imported/outfitter.svg-7e7cfcd95f15adc58882a808d8b50443.ctex"]
+source_file="res://content/rooms/watch_gate/portcullis.svg"
+dest_files=["res://.godot/imported/portcullis.svg-1558ed5aa9f9834dec418c82efb0acf0.ctex"]
 
 [params]
 

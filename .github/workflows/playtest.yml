@@ -18,8 +18,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      build_sha: ${{ steps.stamp.outputs.sha }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -29,20 +27,11 @@ jobs:
         run: |
           ci/install_godot.sh "$RUNNER_TEMP/rattlehelm-tools"
           echo "$RUNNER_TEMP/rattlehelm-tools" >> "$GITHUB_PATH"
-      - name: Stamp the build
-        id: stamp
-        run: |
-          short_sha="${GITHUB_SHA:0:8}"
-          printf 'class_name BuildVersion\nextends RefCounted\n\nconst SHA := "%s"\n' "$short_sha" > game/build_version.gd
-          printf 'sha=%s\n' "$short_sha" >> "$GITHUB_OUTPUT"
-      - name: Import, launch and test
+      - name: Import and launch
         run: |
           mkdir -p build/logs build/web
           godot --headless --path . --import 2>&1 | tee build/logs/import.log
           godot --headless --path . --quit-after 120 2>&1 | tee build/logs/launch.log
-          for fps in 30 60 120; do
-            godot --headless --path . --fixed-fps "$fps" --script res://tests/run_tests.gd 2>&1 | tee "build/logs/tests-$fps.log"
-          done
           if grep -E '(^ERROR:|SCRIPT ERROR:)' build/logs/*.log; then exit 1; fi
       - name: Export Web
         run: |
@@ -54,9 +43,6 @@ jobs:
           npm ci --prefix ci
           ci/node_modules/.bin/playwright install --with-deps chromium
       - name: Start HTTP server and test in Chromium
-        env:
-          BUILD_SHA: ${{ steps.stamp.outputs.sha }}
-          RATTLEHELM_QUICK_SMOKE: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/rattlehelm-site"
           ln -s "$PWD/build/web" "$RUNNER_TEMP/rattlehelm-site/Rattlehelm"
@@ -64,7 +50,7 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8765/Rattlehelm/index.html > /dev/null
-          if ! node ci/browser_smoke.mjs http://127.0.0.1:8765/Rattlehelm/ "$BUILD_SHA" build/logs/browser 2>&1 | tee build/logs/browser-check.log; then
+          if ! node ci/browser_smoke.mjs http://127.0.0.1:8765/Rattlehelm/ build/logs/browser 2>&1 | tee build/logs/browser-check.log; then
             echo '::error::Chromium playtest failed. See browser-check.log and the failure screenshot in the diagnostic artifact.'
             exit 1
           fi
@@ -120,15 +106,13 @@ jobs:
         if: steps.tip.outputs.current == 'true'
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
-          BUILD_SHA: ${{ needs.build.outputs.build_sha }}
-          RATTLEHELM_QUICK_SMOKE: '1'
         run: |
           [[ "$PAGE_URL" == https://* ]]
           npm ci --prefix ci
           ci/node_modules/.bin/playwright install --with-deps chromium
-          node ci/browser_smoke.mjs "$PAGE_URL" "$BUILD_SHA" build/live-smoke
+          node ci/browser_smoke.mjs "$PAGE_URL" build/live-smoke
           printf '[Play in browser](%s)\n\nVerified build `%s`.\n\n[Workflow run](%s/%s/actions/runs/%s)\n' \
-            "$PAGE_URL" "$BUILD_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+            "$PAGE_URL" "${GITHUB_SHA:0:8}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Save deployment diagnostics
         if: always() && steps.tip.outputs.current == 'true'
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0

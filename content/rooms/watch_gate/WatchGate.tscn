@@ -1,13 +1,7 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://game/room_controller.gd" id="1"]
-[ext_resource type="Texture2D" path="res://content/rooms/watch_gate/fortress.svg" id="2"]
-[ext_resource type="Script" path="res://game/floor_marks.gd" id="3"]
-[ext_resource type="Script" path="res://game/arena_fx.gd" id="4"]
-[ext_resource type="Script" path="res://game/sound_stage.gd" id="5"]
-[ext_resource type="Script" path="res://content/rooms/watch_gate/portcullis.gd" id="6"]
-
-[ext_resource type="PackedScene" path="res://actors/hero/Warden.tscn" id="7"]
+[ext_resource type="Texture2D" path="res://content/rooms/watch_gate/fortress.svg" id="1"]
+[ext_resource type="Texture2D" path="res://content/rooms/watch_gate/portcullis.svg" id="2"]
 
 [sub_resource type="RectangleShape2D" id="horizontal"]
 size = Vector2(1280, 50)
@@ -16,16 +10,15 @@ size = Vector2(1280, 50)
 size = Vector2(72, 244)
 
 [node name="WatchGate" type="Node2D"]
-script = ExtResource("1")
-player_scene = ExtResource("7")
 
 [node name="Fortress" type="Sprite2D" parent="."]
-texture = ExtResource("2")
+texture = ExtResource("1")
 centered = false
 
-[node name="Portcullis" type="Node2D" parent="."]
-position = Vector2(1109, 450)
-script = ExtResource("6")
+[node name="Portcullis" type="Sprite2D" parent="."]
+position = Vector2(999, 206)
+texture = ExtResource("2")
+centered = false
 
 [node name="Walls" type="StaticBody2D" parent="."]
 collision_layer = 1
@@ -47,20 +40,6 @@ shape = SubResource("vertical")
 position = Vector2(1222, 558)
 shape = SubResource("vertical")
 
-[node name="FloorMarks" type="Node2D" parent="."]
-physics_interpolation_mode = 2
-script = ExtResource("3")
-
-[node name="Actors" type="Node2D" parent="."]
-y_sort_enabled = true
-
-[node name="FX" type="Node2D" parent="."]
-physics_interpolation_mode = 2
-script = ExtResource("4")
-
-[node name="Sound" type="Node" parent="."]
-script = ExtResource("5")
-
 [node name="Camera" type="Camera2D" parent="."]
 position = Vector2(640, 360)
 process_callback = 0
@@ -68,24 +47,3 @@ limit_left = 0
 limit_top = 0
 limit_right = 1280
 limit_bottom = 720
-
-[node name="Anchors" type="Node2D" parent="."]
-
-[node name="Entry" type="Marker2D" parent="Anchors"]
-position = Vector2(271, 548)
-
-[node name="Exit" type="Marker2D" parent="Anchors"]
-position = Vector2(1109, 526)
-
-[node name="EnemySpawns" type="Node2D" parent="Anchors"]
-
-[node name="Sentry" type="Marker2D" parent="Anchors/EnemySpawns"]
-position = Vector2(738, 548)
-
-[node name="ReinforcementSpawns" type="Node2D" parent="Anchors"]
-
-[node name="UpperLane" type="Marker2D" parent="Anchors/ReinforcementSpawns"]
-position = Vector2(1163, 486)
-
-[node name="LowerLane" type="Marker2D" parent="Anchors/ReinforcementSpawns"]
-position = Vector2(1163, 617)
