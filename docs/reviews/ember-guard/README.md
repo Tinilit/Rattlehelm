@@ -1,5 +1,11 @@
 # Ember Guard visual review
 
+## Run and combat
+
+The current animation pass covers the run in place and in the Training Yard, four attacks, a three-hit chain, near and far hand strikes, alternating dual wield and the return to movement after an attack. The contact sheets show the skeleton, grip and active weapon path. [Run and combat previews](animation-pass-02/README.md)
+
+## Grip and starting stance
+
 The current Training Yard pose uses B · Compact with the falchion held in the near right hand and the far left hand raised in a closed guard. The grip review shows the stance and silhouette, zoomed wrist and thumb details, and seven checks for swords, torches and empty hands. [Grip review](grips/README.md) · [Design specification](DESIGN.md)
 
 The thumb layer study shows the near right thumb passing behind the handle and the far left thumb wrapping over it. [Thumb layer study](grips/ember-guard-thumb-order.png)

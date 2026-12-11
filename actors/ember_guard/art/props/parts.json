@@ -16,6 +16,45 @@
       47.26412,
       8.56662
     ],
-    "handle_radius": 1.846
+    "handle_radius": 1.846,
+    "profile": "none"
+  },
+  "dagger": {
+    "path": "dagger.png",
+    "pivot_px": [
+      235,
+      132
+    ],
+    "end_px": [
+      1373,
+      126
+    ],
+    "hit_from_px": [
+      389,
+      132
+    ],
+    "units_per_px": 0.035,
+    "profile": "short"
+  },
+  "axe": {
+    "path": "axe.png",
+    "pivot_px": [
+      234,
+      104
+    ],
+    "end_px": [
+      1248,
+      103
+    ],
+    "hit_from_px": [
+      996,
+      311
+    ],
+    "hit_to_px": [
+      1297,
+      307
+    ],
+    "units_per_px": 0.036,
+    "profile": "heavy"
   }
 }

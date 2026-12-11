@@ -146,11 +146,29 @@ const HANDS := {
 }
 
 const ITEMS := {
+	&"dagger": {
+		"texture": preload("res://actors/ember_guard/art/props/dagger.png"),
+		"units_per_px": 0.035,
+		"pivot_px": Vector2(235, 132),
+		"end_px": Vector2(1373, 126),
+		"hit_from_px": Vector2(389, 132),
+		"profile": &"short",
+	},
+	&"axe": {
+		"texture": preload("res://actors/ember_guard/art/props/axe.png"),
+		"units_per_px": 0.036,
+		"pivot_px": Vector2(234, 104),
+		"end_px": Vector2(1248, 103),
+		"hit_from_px": Vector2(996, 311),
+		"hit_to_px": Vector2(1297, 307),
+		"profile": &"heavy",
+	},
 	&"torch": {
 		"texture": preload("res://actors/ember_guard/art/props/torch.png"),
 		"units_per_px": 0.07385019,
 		"pivot_px": Vector2(125.4778, 67.9293),
 		"end_px": Vector2(623.1067, 67.5222),
 		"handle_radius": 1.846,
+		"profile": &"none",
 	},
 }

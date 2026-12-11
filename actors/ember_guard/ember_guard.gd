@@ -17,6 +17,7 @@ const SIDES: Array[StringName] = [&"near", &"far"]
 const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
 const CLOSED_STYLE := &"closed"
+const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"none"]
 const THUMB_BEHIND := &"behind_item"
 const THUMB_IN_FRONT := &"in_front_of_item"
 const GRIP_THUMB_BEHIND: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
@@ -61,6 +62,7 @@ var _contacts: Array[Dictionary] = []
 var _knees: Dictionary[StringName, float] = {}
 var _pose: Dictionary = {}
 var _variant_index: int
+var _facing := 1
 var _parts: Dictionary = ART.PARTS
 var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
 var _leg := LEG
@@ -134,13 +136,22 @@ func set_grip_pose(index: int) -> void:
 	_set_pose(fitting.merged(choice, true), fitting)
 
 
-func register_held_item(id: StringName, texture: Texture2D, grip: Vector2, tip: Vector2, reference_scale: float) -> bool:
-	if id.is_empty() or _item_specs.has(id) or texture == null or not is_finite(reference_scale) or reference_scale <= 0.0:
+func register_held_item(id: StringName, texture: Texture2D, grip: Vector2, tip: Vector2,
+		reference_scale: float, profile: StringName = &"sword",
+		hit_from: Vector2 = Vector2.INF, hit_to: Vector2 = Vector2.INF) -> bool:
+	if id.is_empty() or _item_specs.has(id) or texture == null or not is_finite(reference_scale) \
+		or reference_scale <= 0.0 or profile not in ITEM_PROFILES:
 		return false
 	var canvas := Rect2(Vector2.ZERO, texture.get_size())
 	if not canvas.has_point(grip) or not canvas.has_point(tip) or grip.distance_squared_to(tip) < 1.0:
 		return false
-	_item_specs[id] = {&"texture": texture, &"pivot_px": grip, &"end_px": tip, &"units_per_px": reference_scale}
+	hit_from = grip if hit_from == Vector2.INF else hit_from
+	hit_to = tip if hit_to == Vector2.INF else hit_to
+	if profile != &"none" and (not canvas.has_point(hit_from) or not canvas.has_point(hit_to)
+		or hit_from.distance_squared_to(hit_to) < 1.0):
+		return false
+	_item_specs[id] = {&"texture": texture, &"pivot_px": grip, &"end_px": tip,
+		&"units_per_px": reference_scale, &"profile": profile, &"hit_from_px": hit_from, &"hit_to_px": hit_to}
 	return true
 
 
@@ -216,6 +227,63 @@ func set_hand_pose(side: StringName, style: StringName) -> bool:
 
 func get_grip_point(side: StringName) -> Marker2D:
 	return _grip_points.get(side)
+
+
+func held_item(side: StringName) -> StringName:
+	return _held_items.get(side, &"")
+
+
+func held_profile(side: StringName) -> StringName:
+	return _item_specs.get(held_item(side), {}).get(&"profile", &"none")
+
+
+func weapon_segment(side: StringName) -> PackedVector2Array:
+	if held_profile(side) == &"none":
+		return PackedVector2Array()
+	var id := _side_id(side, "item")
+	var sprite: Sprite2D = _sprites.get(id)
+	if sprite == null:
+		return PackedVector2Array()
+	var spec := _part_spec(id)
+	var from: Vector2 = spec.get(&"hit_from_px", spec.pivot_px)
+	var to: Vector2 = spec.get(&"hit_to_px", spec.end_px)
+	return PackedVector2Array([sprite.to_global(sprite.offset + from), sprite.to_global(sprite.offset + to)])
+
+
+func set_facing(direction: int) -> void:
+	if direction == 0 or signi(direction) == _facing:
+		return
+	_facing = signi(direction)
+	var mirrored := transform
+	mirrored.x *= -1.0
+	transform = mirrored
+	reset_physics_interpolation()
+
+
+func motion_base_pose() -> Dictionary:
+	var near := held_item(&"near")
+	var far := held_item(&"far")
+	var guard := 6
+	if not near.is_empty() and not far.is_empty():
+		guard = 4
+	elif not near.is_empty():
+		guard = 2 if near == &"torch" else 0
+		if guard == 0 and _empty_styles[&"far"] == &"support":
+			guard = 5
+	elif not far.is_empty():
+		guard = 3 if far == &"torch" else 1
+	var base: Dictionary = POLISH.FITTINGS[1].merged(GRIP_POSES.STANCES[guard], true)
+	base[&"near_item"] = near
+	base[&"far_item"] = far
+	base[&"near_weapon_deg"] = base.weapon_deg
+	base[&"far_weapon_deg"] = base.get(&"far_weapon_deg", base.weapon_deg)
+	return base
+
+
+func apply_motion_pose(pose: Dictionary) -> void:
+	# The runtime uses the same fitted Bone2D hierarchy and paint as the static review.
+	_variant_index = 1
+	_set_pose(pose, POLISH.FITTINGS[1])
 
 
 func set_grip_depth(side: StringName, depth: int) -> bool:
@@ -678,7 +746,9 @@ func _sort_paint() -> void:
 		return _depths[a] < _depths[b]
 	)
 	for index: int in ids.size():
-		_paint.move_child(_sprites[ids[index]], index)
+		var sprite := _sprites[ids[index]]
+		if sprite.get_index() != index:
+			_paint.move_child(sprite, index)
 
 
 func diagnostics() -> Dictionary:
