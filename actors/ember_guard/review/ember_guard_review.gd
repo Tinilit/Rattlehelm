@@ -222,6 +222,9 @@ func _update_measurements(snapshot: Dictionary) -> void:
 			lines.append("%s hand  %s" % [title, GRIPS.hand_label(hand)])
 		if hand.get("item", &"") == &"" or not hand.get("grip") is Vector2:
 			continue
+		var thumb_order := GRIPS.thumb_label(hand)
+		if _family == &"grip" and not thumb_order.is_empty():
+			lines.append(thumb_order)
 		for layer: Dictionary in snapshot.get("layers", []):
 			if layer["id"] == hand["item_layer"] and layer.get("position") is Vector2:
 				var grip: Vector2 = hand["grip"]

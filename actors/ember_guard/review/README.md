@@ -14,7 +14,7 @@ Choose a grip check, Balanced Guard refinement, knee study, diagnostic pose, or 
 godot --path . res://actors/ember_guard/review/EmberGuardReview.tscn -- --capture /absolute/output/directory
 ```
 
-With a grip check selected, **Save review PNGs** writes the default one-handed stance, seven-check contact sheet, and close-ups under `user://ember-guard-review/grips`. Close-ups show each hand's native paint order and wrist and GripPoint registration.
+With a grip check selected, **Save review PNGs** writes the default one-handed stance, seven-check contact sheet, and close-ups under `user://ember-guard-review/grips`. Close-ups show each hand's native paint order and wrist and GripPoint registration. The thumb board and the grip checks' **Render order** view color the palm, thumb, item, and fingers separately.
 
 ```sh
 godot --path . res://actors/ember_guard/review/EmberGuardReview.tscn -- --capture-grips /absolute/output/directory

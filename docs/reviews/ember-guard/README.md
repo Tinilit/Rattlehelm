@@ -2,6 +2,8 @@
 
 The current Training Yard pose uses B · Compact with the falchion held in the near right hand and the far left hand raised in a closed guard. The grip review shows the stance and silhouette, zoomed wrist and thumb details, and seven checks for swords, torches and empty hands. [Grip review](grips/README.md) · [Design specification](DESIGN.md)
 
+The thumb layer study shows the near right thumb passing behind the handle and the far left thumb wrapping over it. [Thumb layer study](grips/ember-guard-thumb-order.png)
+
 ![Compact one-handed guard at game scale and enlarged, with its silhouette](grips/ember-guard-one-hand-stance.png)
 
 ## Anatomical polish

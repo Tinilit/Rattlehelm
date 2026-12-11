@@ -3,6 +3,9 @@ extends RefCounted
 const POSITION_TOLERANCE := 0.03
 const ANGLE_TOLERANCE := 0.01
 const HANDS := [&"near", &"far"]
+const GRIP_LAYERS := ["hand", "item", "thumb", "fingers"]
+const BEHIND_ITEM := &"behind_item"
+const IN_FRONT_OF_ITEM := &"in_front_of_item"
 const ANATOMY := {
 	&"near": [&"right", &"upper_far"],
 	&"far": [&"left", &"upper_near"],
@@ -28,6 +31,7 @@ func run(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 	_check_presets(rig, bones, check)
 	_check_swaps(rig, bones, check)
 	_check_registered_item(rig, bones, check)
+	_check_thumb_registration(rig, bones, check)
 	await _check_wrist_motion(rig, bones, check)
 	_check_depth(rig, bones, check)
 	rig.call(&"set_grip_pose", 0)
@@ -74,7 +78,7 @@ func _check_presets(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 		if near_paint == null or far_paint == null or near_paint.texture == far_paint.texture:
 			drawing_errors.append([index, "near and far hand art are not independent"])
 	check.call(state_errors.is_empty(), "The seven review poses equip the intended hands and show open support and closed guard", state_errors)
-	check.call(drawing_errors.is_empty(), "Both hands use their own unflipped art and align the wrist, grip and fingers with the actual painted layers", drawing_errors)
+	check.call(drawing_errors.is_empty(), "Both hands use their own unflipped art and align the wrist, grip, thumb and fingers with the actual painted layers", drawing_errors)
 
 
 func _hand_errors(rig: Node2D, side: StringName, wrist: Bone2D, state: Dictionary) -> Array[String]:
@@ -119,6 +123,8 @@ func _hand_errors(rig: Node2D, side: StringName, wrist: Bone2D, state: Dictionar
 			errors.append("empty hand hides item and fingers overlay")
 	elif not _wrapped_item(rig, back, item, fingers, grip, spec, _spec(rig, item_id), _spec(rig, fingers_id), state):
 		errors.append("item or fingers registration")
+	if not _thumb_fits(rig, side, state, back, item, fingers):
+		errors.append("thumb visibility, registration or layer order")
 	return errors
 
 
@@ -152,6 +158,33 @@ func _wrapped_item(rig: Node2D, back: Sprite2D, item: Sprite2D, fingers: Sprite2
 		and absf(angle_difference(axis_angle, expected_angle)) <= ANGLE_TOLERANCE
 		and absf(angle_difference(visible_turn, grip_turn)) <= ANGLE_TOLERANCE
 	)
+
+
+func _thumb_fits(rig: Node2D, side: StringName, state: Dictionary, back: Sprite2D,
+		item: Sprite2D, fingers: Sprite2D) -> bool:
+	var thumb_id := _id(side, "thumb")
+	var thumb := _part(rig, thumb_id)
+	if thumb == null or state.get("thumb_layer") != thumb_id:
+		return false
+	var spec := _spec(rig, thumb_id)
+	if state.get("item", &"") == &"" or spec.is_empty():
+		return not thumb.is_visible_in_tree()
+	if not _painted_without_flip(thumb) or thumb.texture != spec.get("texture"):
+		return false
+	var order: StringName = state.get("thumb_order", &"")
+	if order not in [BEHIND_ITEM, IN_FRONT_OF_ITEM] or thumb.get_parent() != item.get_parent():
+		return false
+	var layered := (
+		back.get_index() < thumb.get_index() and item.get_index() < fingers.get_index()
+		and (thumb.get_index() > item.get_index()) == (order == IN_FRONT_OF_ITEM)
+	)
+	var wrist := _painted_pixel(rig, thumb, spec.get("pivot_px", Vector2.INF))
+	var grip := _painted_pixel(rig, thumb, spec.get("grip_px", Vector2.INF))
+	var tip_matches := true
+	if spec.has("thumb_tip_px"):
+		var tip := _painted_pixel(rig, thumb, spec.get("thumb_tip_px"))
+		tip_matches = _matches(tip, state.get("thumb", Vector2.INF))
+	return layered and tip_matches and _matches(wrist, state.get("wrist", Vector2.INF)) and _matches(grip, state.get("grip", Vector2.INF))
 
 
 func _check_swaps(rig: Node2D, bones: Dictionary, check: Callable) -> void:
@@ -231,10 +264,62 @@ func _check_registered_hand(rig: Node2D, bones: Dictionary, item: StringName, ch
 	var defects := _hand_errors(rig, &"near", _wrist(bones, &"near"), active)
 	var near_paint := _part(rig, &"near_hand")
 	var fingers := _part(rig, &"near_fingers")
+	var thumb := _part(rig, &"near_thumb")
 	var fitted: bool = active.get("pose") == style and near_paint.texture == palm.texture and fingers.texture == overlay.texture
 	check.call(not wrong_hand and registered and equipped and fitted and defects.is_empty()
+		and thumb != null and not thumb.is_visible_in_tree()
 		and _capture_hand(rig, &"far") == untouched and _bone_transforms(bones) == before,
 		"An alternate palm and overlay register only for their anatomical hand and fit the same item contract", defects)
+
+
+func _check_thumb_registration(rig: Node2D, bones: Dictionary, check: Callable) -> void:
+	rig.call(&"set_grip_pose", 4)
+	var near_thumb := _part(rig, &"near_thumb")
+	var far_thumb := _part(rig, &"far_thumb")
+	var states := _hands(rig)
+	var separate: bool = (
+		near_thumb != null and far_thumb != null and _painted_without_flip(near_thumb)
+		and _painted_without_flip(far_thumb) and near_thumb.texture != far_thumb.texture
+		and states.get(&"near", {}).get("thumb_order") == BEHIND_ITEM
+		and states.get(&"far", {}).get("thumb_order") == IN_FRONT_OF_ITEM
+	)
+	check.call(separate, "The native pair uses independently painted thumbs behind the near grip and over the far grip")
+	if not separate:
+		return
+	var failures := []
+	for side: StringName in HANDS:
+		var palm := _spec(rig, _id(side, "hand"))
+		var fingers := _spec(rig, _id(side, "fingers"))
+		var thumb := _spec(rig, _id(side, "thumb")).duplicate(true)
+		var thumb_paint: Texture2D = thumb.texture
+		thumb.texture = ImageTexture.create_from_image(thumb_paint.get_image())
+		var misaligned := thumb.duplicate(true)
+		misaligned.pivot_px += Vector2.RIGHT
+		var invalid: bool = rig.call(&"register_hand_pose", side, &"misaligned_thumb", palm, fingers, misaligned, BEHIND_ITEM)
+		var unspecified: bool = rig.call(&"register_hand_pose", side, &"unspecified_thumb", palm, fingers, thumb)
+		var before := _bone_transforms(bones)
+		var other := _other_side(side)
+		var untouched := _capture_hand(rig, other)
+		for order: StringName in [BEHIND_ITEM, IN_FRONT_OF_ITEM]:
+			var style := StringName("alternate_thumb_" + str(order))
+			var added: bool = rig.call(&"register_hand_pose", side, style, palm, fingers, thumb, order)
+			var equipped: bool = rig.call(&"equip_hand", side, &"torch", style)
+			var state: Dictionary = _hands(rig).get(side, {})
+			var defects := _hand_errors(rig, side, _wrist(bones, side), state)
+			if invalid or unspecified or not added or not equipped or state.get("thumb_order") != order or not defects.is_empty():
+				failures.append([side, order, invalid, unspecified, added, equipped, defects])
+			if _bone_transforms(bones) != before or _capture_hand(rig, other) != untouched:
+				failures.append([side, order, "changed the skeleton or other hand"])
+		var visible_thumb := _part(rig, _id(side, "thumb"))
+		var emptied: bool = rig.call(&"equip_hand", side, &"")
+		var hidden := not visible_thumb.is_visible_in_tree()
+		var restored: bool = rig.call(&"equip_hand", side, &"torch", &"alternate_thumb_in_front_of_item")
+		var restored_hand: Dictionary = _hands(rig).get(side, {})
+		if not emptied or not hidden or not restored or visible_thumb.texture != thumb.texture:
+			failures.append([side, "custom thumb visibility after switching to an empty hand"])
+		elif not _hand_errors(rig, side, _wrist(bones, side), restored_hand).is_empty():
+			failures.append([side, "custom thumb placement after re-equipping"])
+	check.call(failures.is_empty(), "Either hand can register both thumb depth choices without moving the grip or the other hand", failures)
 
 
 func _check_wrist_motion(rig: Node2D, bones: Dictionary, check: Callable) -> void:
@@ -270,12 +355,29 @@ func _check_depth(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 		var item := _part(rig, _id(side, "item"))
 		var foreground := item.get_index() > torso.get_index()
 		var torso_depth := _depth(rig, &"torso")
-		rig.call(&"set_grip_depth", side, torso_depth + (-10 if foreground else 10))
+		var grip_depth_changed: bool = rig.call(&"set_grip_depth", side, torso_depth + (-10 if foreground else 10))
 		var active: Dictionary = _hands(rig).get(side, {})
-		var moved := (item.get_index() > torso.get_index()) != foreground
-		if not moved or _bone_transforms(bones) != before or not _hand_errors(rig, side, _wrist(bones, side), active).is_empty():
-			failures.append(side)
-	check.call(failures.is_empty(), "Each grip stack can cross the torso layer without reparenting or breaking its grip", failures)
+		if not grip_depth_changed or not _grip_paint_crossed(rig, side, torso, not foreground):
+			failures.append([side, "grip depth"])
+		if _bone_transforms(bones) != before or not _hand_errors(rig, side, _wrist(bones, side), active).is_empty():
+			failures.append([side, "grip depth changed grip alignment or bones"])
+		var thumb_id := _id(side, "thumb")
+		var requested_depth := torso_depth + (10 if foreground else -10)
+		var thumb_depth_changed: bool = rig.call(&"set_layer", thumb_id, requested_depth)
+		active = _hands(rig).get(side, {})
+		if not thumb_depth_changed or _depth(rig, thumb_id) != requested_depth or not _grip_paint_crossed(rig, side, torso, foreground):
+			failures.append([side, "thumb layer"])
+		if _bone_transforms(bones) != before or not _hand_errors(rig, side, _wrist(bones, side), active).is_empty():
+			failures.append([side, "thumb layer changed grip alignment or bones"])
+	check.call(failures.is_empty(), "Both grip depth and explicit thumb depth move the whole grip stack without reparenting or breaking alignment", failures)
+
+
+func _grip_paint_crossed(rig: Node2D, side: StringName, torso: Sprite2D, in_front: bool) -> bool:
+	for suffix: String in GRIP_LAYERS:
+		var layer := _part(rig, _id(side, suffix))
+		if layer == null or (layer.get_index() > torso.get_index()) != in_front:
+			return false
+	return true
 
 
 func _hands(rig: Node2D) -> Dictionary:
@@ -286,9 +388,10 @@ func _hands(rig: Node2D) -> Dictionary:
 func _capture_hand(rig: Node2D, side: StringName) -> Array:
 	var state: Dictionary = _hands(rig).get(side, {})
 	var snapshot: Array = [state.duplicate(true)]
-	for suffix: String in ["hand", "item", "fingers"]:
+	for suffix: String in GRIP_LAYERS:
 		var part := _part(rig, _id(side, suffix))
-		snapshot.append([part.texture, part.global_transform, part.visible])
+		if part != null:
+			snapshot.append([part.texture, part.global_transform if part.visible else null, part.visible])
 	return snapshot
 
 

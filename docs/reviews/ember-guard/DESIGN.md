@@ -28,19 +28,19 @@ The head, neck scarf, chest and pelvis are separate. Both arms and legs keep ind
 
 In the authored right-facing view, the camera-near arm grows from the brass-pauldron shoulder on screen left and carries the anatomical right hand. The camera-far arm grows from the receding shoulder on screen right and carries the anatomical left hand. The right glove shows the back of the hand in three-quarter view, with the thumb toward the upper far edge. The left glove shows the palm in three-quarter view, with the thumb toward the upper near edge. Each uses independently drawn hand art. [Hand registration](../../../actors/ember_guard/art/hands/parts.json)
 
-Each hand bone has a `WeaponSocket/GripPoint` eight game units from its wrist along the wrist-to-palm axis. The grip axis is −81.8° relative to that line for the included hand styles. Each hand registration specifies the texture, wrist pivot, distal grip point, palm center, anatomical side, thumb side, grip axis and reference scale. The grip overlay shares the canvas, wrist pivot, grip point and axis with its palm art. Palm and front fingers follow the hand bone. The held item follows its own hand's `GripPoint`. [Rig scene](../../../actors/ember_guard/EmberGuard.tscn) · [Runtime grip registrations](../../../actors/ember_guard/guard_grip_art.gd)
+Each hand bone has a `WeaponSocket/GripPoint` eight game units from its wrist along the wrist-to-palm axis. The grip axis is −81.8° relative to that line for the included hand styles. Each hand registration specifies the texture, wrist pivot, distal grip point, palm center, anatomical side, thumb side, grip axis and reference scale. The palm, front fingers and separate thumb share the canvas and anatomical registration and follow the hand bone. The held item follows its own hand's `GripPoint`. An optional `thumb_tip_px` landmark supports checking the painted tip. [Rig scene](../../../actors/ember_guard/EmberGuard.tscn) · [Runtime grip registrations](../../../actors/ember_guard/guard_grip_art.gd)
 
-Both hands include a `closed` fist, a relaxed `support` hand and a `weapon_grip` with a separate fingers overlay. The item registration specifies its grip and tip pixels plus reference scale. The falchion and torch can occupy either side. [Falchion registration](../../../actors/ember_guard/art/arms/parts.json) · [Torch registration](../../../actors/ember_guard/art/props/parts.json)
+Both hands include a `closed` fist, a relaxed `support` hand and a `weapon_grip` with separate fingers and thumb sprites. A separate thumb displays only while the hand holds an item. A grip style may also include the thumb in its fingers art. The item registration specifies its grip and tip pixels plus reference scale. The falchion and torch can occupy either side. [Falchion registration](../../../actors/ember_guard/art/arms/parts.json) · [Torch registration](../../../actors/ember_guard/art/props/parts.json)
 
 | Rig method | Purpose |
 | --- | --- |
-| `register_hand_pose(side, id, palm, fingers)` | Register an open, neutral or alternate hand style. Supply aligned palm and fingers for any style that carries an item. |
+| `register_hand_pose(side, id, palm, fingers = {}, thumb = {}, thumb_order = &"")` | Register an open, neutral or alternate hand style. Supply aligned palm and fingers for a style that carries an item. A separate thumb also requires an explicit `thumb_order`. |
 | `register_held_item(id, texture, grip, tip, reference_scale)` | Register an item once for either hand. |
 | `equip_hand(side, item_id, grip_style)` | Equip either hand with a registered item and selected grip style. An empty item ID restores that hand's selected unarmed style. |
 | `set_hand_pose(side, style)` | Choose a hand's unarmed style. |
-| `set_grip_depth(side, depth)` | Place the whole palm, item and fingers group at a different drawing depth. |
+| `set_grip_depth(side, depth)` | Move the entire grip group, including its separate thumb, to a different drawing depth. |
 
-Future Idle and Walk clips can drive the same arm chains while equipment and hand styles are resolved independently. One armed hand, an off-hand item or two equipped hands can share this rig and the same socket contract. Changing the loadout updates the selected hand at its current wrist transform. The current iteration provides static poses. [Rig implementation](../../../actors/ember_guard/ember_guard.gd)
+A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to set the thumb's depth. A static pose can select styles independently with `near_grip_style` and `far_grip_style`. `equip_hand` can select a style at the active pose's current wrist transform. Future Idle and Walk clips can drive the same arm chains while the loadout resolves the styles for one or both hands. The current iteration provides static poses. [Rig implementation](../../../actors/ember_guard/ember_guard.gd) · [Grip poses](../../../actors/ember_guard/guard_grip_poses.gd)
 
 ## Skeleton, floor and drawing
 
@@ -48,10 +48,17 @@ Future Idle and Walk clips can drive the same arm chains while equipment and han
 
 The static studies author the body, head, hand targets and blade direction in actor space. The rig uses fixed two-link lengths for each fitting, gives the knee and elbow explicit bend directions, and caps flexion at 135° and 150° respectively. The planted near and far rails are at 0 and −2.2 game units, and the outlined outsole is brought to its rail without rescaling the boot. Heel, toe, lowest painted support point and rail remain separate diagnostic values. The floor pose uses an opaque silhouette outline to set the body down. The skeleton can drive the paint through FK while a later motion pass locks the foot targets during the support phases.
 
-Paint remains in sibling order at one room canvas depth. The far shoulder is behind the torso, the hips cover the tops of the thighs, the belt passes above the jacket hem, and the scarf tail is behind the collar. The far forearm can come forward independently. The near shoulder cap and bracers draw above their base sprites. Each hand draws its back palm, held item and front fingers in that order. The default far depths are 82, 83 and 84, and the near depths are 110, 111 and 112. Move a full grip group forward or behind the torso with `set_grip_depth` to preserve the wrap around the handle. Bone orientations have no effect on draw order. [Draw order and overrides](../../../actors/ember_guard/ember_guard.gd)
+Paint remains in sibling order at one room canvas depth. The far shoulder is behind the torso, the hips cover the tops of the thighs, the belt passes above the jacket hem, and the scarf tail is behind the collar. The far forearm can come forward independently. The near shoulder cap and bracers draw above their base sprites. Grip depth follows the authored view of the hand. [Draw order and overrides](../../../actors/ember_guard/ember_guard.gd)
+
+| Default grip | Back-to-front paint order | Depths |
+| --- | --- | --- |
+| Near right, dorsal view | Back palm → thumb → item → front fingers | 110–113 |
+| Far left, palmar view | Back palm → item → front fingers → thumb | 82–85 |
+
+In the near grip, the thumb root stays attached to the palm and the item occludes the thumb where it crosses the handle. In the far grip, the palmar thumb wraps across the front of the handle. A style with the thumb painted into the fingers uses the three-layer palm, item and fingers order. Move the whole stack with `set_grip_depth` to preserve each overlap as the hand passes in front of or behind the torso. Bone orientations have no effect on draw order. [Thumb layer study](grips/ember-guard-thumb-order.png)
 
 ## Static review
 
 The review scene shows the three fittings, the knee study and ten diagnostic poses with art, flat silhouettes, skeleton, pivots, contacts and color-coded layers. The static range covers both heel contacts, the passing leg, sword raise, windup, forward reach, lean back, airborne tuck and a pose on the back. The Training Yard displays the Compact one-handed guard. [Ember Guard review scene](../../../actors/ember_guard/review/EmberGuardReview.tscn)
 
-The seven grip checks show a falchion in each hand, a torch in each hand, dual falchions, an empty support hand and a closed-fist guard. The close-ups show thumb placement, wrist alignment and the three grip layers. The test suite checks separate grip markers, item swaps, overlay alignment and draw order. [Grip review](grips/README.md) · [Grip tests](../../../tests/ember_guard_grip_checks.gd)
+The seven grip checks show a falchion in each hand, a torch in each hand, dual falchions, an empty support hand and a closed-fist guard. The close-ups show thumb placement, wrist alignment and the grip layers. The test suite checks separate grip markers, item swaps, overlay alignment and draw order. [Grip review](grips/README.md) · [Grip tests](../../../tests/ember_guard_grip_checks.gd)

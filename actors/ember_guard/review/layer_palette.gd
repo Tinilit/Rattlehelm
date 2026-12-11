@@ -11,6 +11,15 @@ const LABELS := {
 	&"near_arm": "Near arm and grip", &"far_arm": "Far arm",
 	&"near_leg": "Near leg", &"far_leg": "Far leg", &"weapon": "Weapon",
 }
+const GRIP_COLORS := {
+	&"back_layer": Color("e49352"), &"thumb_layer": Color("c876a3"),
+	&"item_layer": Color("739ad0"), &"front_layer": Color("72b799"),
+	&"surroundings": Color("898079"),
+}
+const GRIP_LABELS := {
+	&"back_layer": "Back palm", &"thumb_layer": "Thumb",
+	&"item_layer": "Held item", &"front_layer": "Front fingers",
+}
 const SHADER_SOURCE := """
 shader_type canvas_item;
 
@@ -34,15 +43,24 @@ var _materials: Dictionary[StringName, ShaderMaterial] = {}
 func _init() -> void:
 	var shader := Shader.new()
 	shader.code = SHADER_SOURCE
-	for group: StringName in COLORS:
+	var colors := COLORS.merged(GRIP_COLORS)
+	for group: StringName in colors:
 		var material := ShaderMaterial.new()
 		material.shader = shader
-		material.set_shader_parameter(&"group_color", COLORS[group])
+		material.set_shader_parameter(&"group_color", colors[group])
 		_materials[group] = material
 
 
 func material_for(id: StringName) -> ShaderMaterial:
 	return _materials[_group(id)]
+
+
+func grip_material_for(id: StringName, hands: Dictionary) -> ShaderMaterial:
+	for hand: Dictionary in hands.values():
+		for role: StringName in GRIP_LABELS:
+			if hand.get(role, &"") == id:
+				return _materials[role]
+	return _materials[&"surroundings"]
 
 
 func _group(id: StringName) -> StringName:

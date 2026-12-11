@@ -59,7 +59,12 @@ func show_pose(selected: int, mode: StringName, selected_layer: StringName = &""
 				continue
 			if not _original_materials.has(id):
 				_original_materials[id] = sprite.material
-			sprite.material = _palette.material_for(id) if mode == &"layers" else _original_materials[id]
+			if mode != &"layers":
+				sprite.material = _original_materials[id]
+			elif family == &"grip":
+				sprite.material = _palette.grip_material_for(id, snapshot.get("hands", {}))
+			else:
+				sprite.material = _palette.material_for(id)
 			if mode == &"silhouette":
 				continue
 			sprite.self_modulate.a = 0.23 if mode == &"layers" and highlighted != &"" and id != highlighted else 1.0

@@ -17,7 +17,10 @@ const SIDES: Array[StringName] = [&"near", &"far"]
 const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
 const CLOSED_STYLE := &"closed"
-const HAND_PAINT: Array[StringName] = [&"hand", &"item", &"fingers"]
+const THUMB_BEHIND := &"behind_item"
+const THUMB_IN_FRONT := &"in_front_of_item"
+const GRIP_THUMB_BEHIND: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
+const GRIP_THUMB_IN_FRONT: Array[StringName] = [&"hand", &"item", &"fingers", &"thumb"]
 const LINKS := [
 	[&"root", &"body"], [&"body", &"pelvis"], [&"pelvis", &"torso"],
 	[&"torso", &"neck"], [&"neck", &"head"], [&"neck", &"scarf_tail"],
@@ -31,10 +34,10 @@ const DRAW_DEPTHS := {
 	&"far_thigh": 20, &"far_shin": 21, &"far_foot": 22,
 	&"near_thigh": 30, &"near_shin": 31, &"near_foot": 32,
 	&"pelvis": 40, &"torso": 50, &"belt": 55, &"neck": 60, &"head": 65, &"helmet": 66,
-	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84,
+	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84, &"far_thumb": 85,
 	&"near_upper_arm": 90, &"near_pauldron": 91,
 	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
-	&"near_item": 111, &"near_fingers": 112, &"front_gear": 140,
+	&"near_thumb": 111, &"near_item": 112, &"near_fingers": 113, &"front_gear": 140,
 }
 const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail"]
 
@@ -85,6 +88,7 @@ func _ready() -> void:
 		_hand_sockets[side] = socket
 		_grip_points[side] = socket.get_node(^"GripPoint") as Marker2D
 		_add_paint(_side_id(side, "hand"), hand)
+		_add_paint(_side_id(side, "thumb"), hand)
 		_add_paint(_side_id(side, "item"), _grip_points[side])
 		_add_paint(_side_id(side, "fingers"), hand)
 	if starting_stance == 0:
@@ -126,7 +130,7 @@ func set_grip_pose(index: int) -> void:
 	for side: StringName in SIDES:
 		_held_items[side] = choice.get(_side_id(side, "item"), &"")
 		_empty_styles[side] = choice.get(_side_id(side, "hand_pose"), CLOSED_STYLE)
-		_held_styles[side] = GRIP_STYLE
+		_held_styles[side] = choice.get(_side_id(side, "grip_style"), GRIP_STYLE)
 	_set_pose(fitting.merged(choice, true), fitting)
 
 
@@ -140,19 +144,33 @@ func register_held_item(id: StringName, texture: Texture2D, grip: Vector2, tip: 
 	return true
 
 
-func register_hand_pose(side: StringName, id: StringName, palm: Dictionary, fingers: Dictionary = {}) -> bool:
+func register_hand_pose(side: StringName, id: StringName, palm: Dictionary, fingers: Dictionary = {},
+		thumb: Dictionary = {}, thumb_order: StringName = &"") -> bool:
 	if side not in SIDES or id.is_empty() or _hand_styles[side].has(id):
 		return false
 	if not _valid_hand_art(side, palm):
 		return false
-	if not fingers.is_empty() and (not _valid_hand_art(side, fingers)
-		or palm.texture.get_size() != fingers.texture.get_size()
-		or palm.pivot_px != fingers.pivot_px or palm.grip_px != fingers.grip_px
-		or palm.palm_center_px != fingers.palm_center_px or palm.thumb_side != fingers.thumb_side
-		or palm.grip_axis_offset_deg != fingers.grip_axis_offset_deg):
+	if not fingers.is_empty() and not _registered_hand_layer(side, palm, fingers):
 		return false
-	_hand_styles[side][id] = {&"palm": palm.duplicate(true), &"fingers": fingers.duplicate(true)}
+	if not thumb.is_empty():
+		if fingers.is_empty() or thumb_order not in [THUMB_BEHIND, THUMB_IN_FRONT] or not _registered_hand_layer(side, palm, thumb):
+			return false
+		if thumb.has(&"thumb_tip_px"):
+			var tip: Variant = thumb.thumb_tip_px
+			if not tip is Vector2 or not Rect2(Vector2.ZERO, thumb.texture.get_size()).has_point(tip):
+				return false
+	_hand_styles[side][id] = {
+		&"palm": palm.duplicate(true), &"fingers": fingers.duplicate(true),
+		&"thumb": thumb.duplicate(true), &"thumb_order": thumb_order,
+	}
 	return true
+
+
+func _registered_hand_layer(side: StringName, palm: Dictionary, layer: Dictionary) -> bool:
+	return _valid_hand_art(side, layer) and palm.texture.get_size() == layer.texture.get_size() \
+		and palm.pivot_px == layer.pivot_px and palm.grip_px == layer.grip_px \
+		and palm.palm_center_px == layer.palm_center_px and palm.thumb_side == layer.thumb_side \
+		and palm.grip_axis_offset_deg == layer.grip_axis_offset_deg
 
 
 func _valid_hand_art(side: StringName, spec: Dictionary) -> bool:
@@ -217,6 +235,8 @@ func _refresh_hand(side: StringName) -> void:
 	var axis := _axis(hand)
 	_fit_art(hand, -axis.angle(), HAND / axis.length())
 	_fit_held_paint(side)
+	_order_grip(side, _depths[hand])
+	_sort_paint()
 
 
 func set_stance(index: int) -> void:
@@ -310,8 +330,9 @@ func set_layer(id: StringName, depth: int) -> bool:
 	if not _sprites.has(id):
 		return false
 	for side: StringName in SIDES:
-		for index: int in HAND_PAINT.size():
-			if id == _side_id(side, HAND_PAINT[index]):
+		var order := _grip_paint_order(side)
+		for index: int in order.size():
+			if id == _side_id(side, order[index]):
 				return set_grip_depth(side, depth - index)
 	_depths[id] = depth
 	_sort_paint()
@@ -359,6 +380,7 @@ func _register_hand_paint(side: StringName) -> void:
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	_register_grip_part(_side_id(side, "item"), _item_specs.get(item, {}))
 	_register_grip_part(_side_id(side, "fingers"), pose.get(&"fingers", {}) if not item.is_empty() else {})
+	_register_grip_part(_side_id(side, "thumb"), pose.get(&"thumb", {}) if not item.is_empty() else {})
 
 
 func _hand_style(side: StringName) -> StringName:
@@ -382,8 +404,19 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 
 
 func _order_grip(side: StringName, depth: int) -> void:
-	for index: int in HAND_PAINT.size():
-		_depths[_side_id(side, HAND_PAINT[index])] = depth + index
+	var order := _grip_paint_order(side)
+	for index: int in order.size():
+		_depths[_side_id(side, order[index])] = depth + index
+
+
+func _grip_paint_order(side: StringName) -> Array[StringName]:
+	return GRIP_THUMB_BEHIND if _thumb_order(side) == THUMB_BEHIND else GRIP_THUMB_IN_FRONT
+
+
+func _thumb_order(side: StringName) -> StringName:
+	if not _active_grip_specs.has(_side_id(side, "thumb")):
+		return &""
+	return _hand_styles[side][_hand_style(side)].thumb_order
 
 
 func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
@@ -543,9 +576,12 @@ func _fit_held_paint(side: StringName) -> void:
 	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
 	var item := _side_id(side, "item")
 	if _active_grip_specs.has(item):
-		var fingers := _side_id(side, "fingers")
 		_fit_art(item, -_axis(item).angle(), _scale(item))
-		_fit_art(fingers, -_axis(fingers).angle(), HAND / _axis(fingers).length())
+		for suffix: String in ["fingers", "thumb"]:
+			var layer := _side_id(side, suffix)
+			if _active_grip_specs.has(layer):
+				var axis := _axis(layer)
+				_fit_art(layer, -axis.angle(), HAND / axis.length())
 
 
 func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
@@ -661,8 +697,10 @@ func diagnostics() -> Dictionary:
 	var hands: Dictionary[StringName, Dictionary] = {}
 	for side: StringName in SIDES:
 		var hand := _side_id(side, "hand")
+		var thumb := _side_id(side, "thumb")
 		var point := _grip_points[side]
 		var spec: Dictionary = _active_grip_specs[hand]
+		var thumb_spec := _part_spec(thumb)
 		hands[side] = {
 			&"item": _held_items[side], &"pose": _hand_style(side),
 			&"anatomical_hand": spec.anatomical_hand, &"thumb_side": spec.thumb_side,
@@ -670,6 +708,8 @@ func diagnostics() -> Dictionary:
 			&"grip": to_local(point.global_position),
 			&"angle": (global_transform.affine_inverse() * point.global_transform).get_rotation(),
 			&"back_layer": hand, &"item_layer": _side_id(side, "item"), &"front_layer": _side_id(side, "fingers"),
+			&"thumb_layer": thumb, &"thumb_order": _thumb_order(side),
+			&"thumb": _painted_point(thumb, thumb_spec.thumb_tip_px) if thumb_spec.has(&"thumb_tip_px") else Vector2.INF,
 		}
 	var near_grip: Vector2 = hands[&"near"].grip
 	return {

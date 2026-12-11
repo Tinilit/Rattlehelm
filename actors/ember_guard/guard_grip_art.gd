@@ -33,6 +33,20 @@ const HANDS := {
 			},
 		},
 		&"weapon_grip": {
+			&"thumb_order": &"behind_item",
+			&"thumb": {
+				"texture": preload("res://actors/ember_guard/art/hands/near-grip-thumb.png"),
+				"units_per_px": 0.021698238,
+				"pivot_px": Vector2(214.1, 357.719),
+				"end_px": Vector2(580.196759, 401.400584),
+				"palm_center_px": Vector2(580.196759, 401.400584),
+				"grip_px": Vector2(580.196759, 401.400584),
+				"anatomical_hand": &"right",
+				"view": &"dorsal_three_quarter",
+				"thumb_side": &"upper_far",
+				"grip_axis_offset_deg": -81.8,
+				"thumb_tip_px": Vector2(609, 86),
+			},
 			&"palm": {
 				"texture": preload("res://actors/ember_guard/art/hands/near-grip-palm.png"),
 				"units_per_px": 0.021698238,
@@ -89,6 +103,20 @@ const HANDS := {
 			},
 		},
 		&"weapon_grip": {
+			&"thumb_order": &"in_front_of_item",
+			&"thumb": {
+				"texture": preload("res://actors/ember_guard/art/hands/far-grip-thumb.png"),
+				"units_per_px": 0.022707613,
+				"pivot_px": Vector2(188.675, 342.719),
+				"end_px": Vector2(537.710726, 390.601194),
+				"palm_center_px": Vector2(537.710726, 390.601194),
+				"grip_px": Vector2(537.710726, 390.601194),
+				"anatomical_hand": &"left",
+				"view": &"palmar_three_quarter",
+				"thumb_side": &"upper_near",
+				"grip_axis_offset_deg": -81.8,
+				"thumb_tip_px": Vector2(630, 174),
+			},
 			&"palm": {
 				"texture": preload("res://actors/ember_guard/art/hands/far-grip-palm.png"),
 				"units_per_px": 0.022707613,
