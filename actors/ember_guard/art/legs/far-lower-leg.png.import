@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ghtfxig4qncy"
-path="res://.godot/imported/far-boot.png-229e09a67625b077c5a31bc1f27d180d.ctex"
+uid="uid://dko5j5j6abdqc"
+path="res://.godot/imported/far-lower-leg.png-3fd999e346067b39c18e5c897e3b1f24.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/far-boot.png"
-dest_files=["res://.godot/imported/far-boot.png-229e09a67625b077c5a31bc1f27d180d.ctex"]
+source_file="res://actors/ember_guard/art/legs/far-lower-leg.png"
+dest_files=["res://.godot/imported/far-lower-leg.png-3fd999e346067b39c18e5c897e3b1f24.ctex"]
 
 [params]
 

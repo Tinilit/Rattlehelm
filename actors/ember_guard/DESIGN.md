@@ -1,28 +1,36 @@
 # Ember Guard design
 
-The anatomical polish starts from the approved Ember Guard art and Balanced Guard pose. The face, hair, falchion and original boot textures use the approved source files. The movement reference informs the compact stance, forward gaze and relationship between the weapon hand and the free hand. The archived first-phase render comes directly from the native scene at `bd272af`.
+The anatomical polish starts from the approved Ember Guard art and Balanced Guard pose. The movement reference informs the compact stance, forward gaze and relationship between the weapon hand and the free hand. The lower-leg repaint follows the approved Compact proportions, cloth folds and heavy leather boot shape. The archived first-phase render comes directly from the native scene at `bd272af`.
 
 ## Proportions and stance
 
-The original measures 73.35 game units from the waist to the near floor rail. All comparisons use the same room or review camera, scale, light and floor projection. The blade and boots keep their calibrated dimensions. Variant C uses a side-view near boot with the same projected width and ankle-to-sole depth, and a slightly foreshortened cuff.
+The original measures 73.35 game units from the waist to the near floor rail. All comparisons use the same room or review camera, scale, light and floor projection. Variant C uses a separately painted side-view near lower leg with a foreshortened cuff and comparable sole proportions.
 
 | Variant | Waist to floor | Adjustment |
 | --- | ---: | --- |
 | A · Conservative | 75.19 | Original leg link lengths. Straightening the rear knee brings the waist slightly higher. |
 | B · Compact | 69.68 | Five percent shorter than the original. Both boots remain readable, the knees bend about 20° and 28°, and the chest maintains its slight forward lean. |
-| C · Closer to profile | 66.01 | Ten percent shorter than the original. Redrawn chest, pelvis, belt and near boot show a more side-turned orientation. The head keeps its original proportions. |
+| C · Closer to profile | 66.01 | Ten percent shorter than the original. Redrawn chest, pelvis, belt and near lower leg show a more side-turned orientation. The head keeps its original proportions. |
 
-B · Compact is the default fitting. The knee study compares 10°, 20° and 30° in the same stance. The final standing knees are kept between those ends of the study. The new trousers use broad folds, softer inner overlaps and aligned taper into the two original boots. The shorter pelvis overlaps the top of the thigh, and the low belt covers the jacket seam. The head socket is 1.35 units closer to the collar and the scarf remains just under the jaw.
+B · Compact is the default fitting. The knee study compares 10°, 20° and 30° in the same stance. The final standing knees are kept between those ends of the study. The lower trousers use broad folds that taper into the integrated cuffs. The shorter pelvis overlaps the top of the thigh, and the low belt covers the jacket seam. The head socket is 1.35 units closer to the collar and the scarf remains just under the jaw.
 
 The default Compact guard holds the falchion in the near right hand, with a bent elbow and the blade rising clear of the face. The empty far left hand keeps a higher closed guard, with room between the fist and blade. The seven grip checks reuse the Compact lower body and vary the hand targets and equipment. [Grip poses](guard_grip_poses.gd)
 
 ## Module registration
 
-A module defines its proximal pivot, distal point, reference scale and default texture axis in source pixels. The chest and pelvis define structural sockets. The two boot registrations also include their heel and toe landmarks and sampled outsole contour. A compatible texture can be swapped at the same registration. Compare variations against the same palm, shoulder or heel pivot before fitting them to the rig.
+A module defines its proximal pivot, distal point, reference scale and default texture axis in source pixels. The chest and pelvis define structural sockets. A compatible texture can be swapped at the same registration. Compare variations against the same palm, shoulder or sole landmark before fitting them to the rig.
 
-The head, neck scarf, chest and pelvis are separate. Both arms and legs keep independent upper and lower segments, hands and boots. The belt, scarf tail, near pauldron and bracers are detachable layers. The scarf tail owns a separate bone for small rotations. Helmet, front and back sockets accept textures registered with a pivot and scale.
+The head, neck scarf, chest and pelvis are separate. Each arm has upper arm, forearm and hand paint, and each leg has thigh and integrated lower-leg paint. The belt, scarf tail, near pauldron and bracers are detachable layers. The scarf tail owns a separate bone for small rotations. Helmet, front and back sockets accept textures registered with a pivot and scale.
 
-[Center modules](art/center/parts.json) · [Side-view modules](art/center/side/parts.json) · [Arms and falchion](art/arms/parts.json) · [Boot and leg contacts](art/legs/parts.json)
+[Center modules](art/center/parts.json) · [Side-view modules](art/center/side/parts.json) · [Arms and falchion](art/arms/parts.json) · [Leg paint and contact registration](art/legs/parts.json)
+
+## Integrated lower legs
+
+The `near_lower_leg` and `far_lower_leg` paint slots each draw one `Polygon2D` with its own knee-to-outsole texture. The painted taper, cuff, ankle, instep and sole share a mesh. The thigh meets the upper edge at the knee. The rig uses the Shin and Foot bones as knee and ankle references, fits the calf to them and eases the deformation toward the rigid sole. The near profile texture for Variant C uses the same slot and has its own source landmarks. [Art registration](art/legs/parts.json) · [Lower-leg mesh](guard_lower_leg.gd)
+
+Each registration carries the knee pivot (`pivot_px`), ankle (`end_px`), heel, toe, sole reference and sampled outsole in source pixels. The scale is `units_per_px`, and the floor pose uses `contact_outline_px` to sample the outer silhouette. The ankle solver places the lowest painted part of a planted sole on its floor rail. Diagnostics project heel, toe and the lowest support point through the same triangles as the paint. The gait controller holds each planted sole in world space and releases it at liftoff. A planted pose can rock up to 18° in either direction, while the travelling gaits use flat contact and articulate the boot during swing. [Rig and contact solver](ember_guard.gd) · [Gait controller](guard_motion.gd)
+
+Future boot designs can use a complete replacement lower-leg texture from knee to outsole. A compatible paint can reuse the mesh registration. A different profile or an extreme pose can supply matching source landmarks and a complete integrated redraw when the regular deformation needs additional clearance. [Integrated lower legs review](../../docs/reviews/ember-guard/integrated-lower-legs/README.md)
 
 ## Handedness and grip registration
 
@@ -84,6 +92,6 @@ The motion review includes run previews, all four attacks, both hand paths, dual
 
 ## Static review
 
-The review scene shows the three fittings, the knee study and ten diagnostic poses with art, flat silhouettes, skeleton, pivots, contacts and color-coded layers. The static range covers both heel contacts, the passing leg, sword raise, windup, forward reach, lean back, airborne tuck and a pose on the back. The Training Yard displays the Compact one-handed guard. [Ember Guard review scene](review/EmberGuardReview.tscn)
+The review scene shows the three fittings, the knee study and ten diagnostic poses with art, flat silhouettes, skeleton, pivots, contacts and color-coded layers. The static range covers both heel contacts, the passing leg, sword raise, windup, forward reach, lean back, airborne tuck and a pose on the back. The Training Yard displays the Compact one-handed guard. The leg checks validate the actual mesh triangles, knee and ankle registration, and heel, toe and outsole projection across static poses, gait and thrust. [Ember Guard review scene](review/EmberGuardReview.tscn) · [Lower-leg checks](../../tests/ember_guard_lower_leg_checks.gd)
 
 The seven grip checks show a falchion in each hand, a torch in each hand, dual falchions, an empty support hand and a closed-fist guard. The close-ups show thumb placement, wrist alignment and the grip layers. The test suite checks separate grip markers, item swaps, overlay alignment and draw order. [Grip review](../../docs/reviews/ember-guard/grips/README.md) · [Grip tests](../../tests/ember_guard_grip_checks.gd)

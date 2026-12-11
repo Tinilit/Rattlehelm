@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://o867sdp4uni3"
-path="res://.godot/imported/near-shin.png-943647ab54acf928fd24260039f54b93.ctex"
+uid="uid://dcjft4vn2vwts"
+path="res://.godot/imported/near-lower-leg-profile.png-a07610ff21522cb293c4781c928eab55.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/near-shin.png"
-dest_files=["res://.godot/imported/near-shin.png-943647ab54acf928fd24260039f54b93.ctex"]
+source_file="res://actors/ember_guard/art/legs/near-lower-leg-profile.png"
+dest_files=["res://.godot/imported/near-lower-leg-profile.png-a07610ff21522cb293c4781c928eab55.ctex"]
 
 [params]
 

@@ -70,7 +70,7 @@ func _group(id: StringName) -> StringName:
 	if key.contains("scarf") or id in [&"head", &"neck", &"hair", &"helmet"]:
 		return &"head"
 	if key.begins_with("near_") or key.begins_with("far_"):
-		var leg := key.ends_with("thigh") or key.ends_with("shin") or key.ends_with("foot") or key.ends_with("boot")
+		var leg := key.contains("lower_leg") or key.ends_with("thigh") or key.ends_with("shin") or key.ends_with("foot") or key.ends_with("boot")
 		var side := "near" if key.begins_with("near_") else "far"
 		return StringName(side + ("_leg" if leg else "_arm"))
 	return &"body"

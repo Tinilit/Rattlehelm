@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbcq8asmtq7vf"
-path="res://.godot/imported/near-boot.png-0dbca1a1d9d538d37d3848a6a4f40c7d.ctex"
+uid="uid://cybpo7a65j6w3"
+path="res://.godot/imported/near-lower-leg.png-7c1fe731cd4ca3355def223a0f1b9f2b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/near-boot.png"
-dest_files=["res://.godot/imported/near-boot.png-0dbca1a1d9d538d37d3848a6a4f40c7d.ctex"]
+source_file="res://actors/ember_guard/art/legs/near-lower-leg.png"
+dest_files=["res://.godot/imported/near-lower-leg.png-7c1fe731cd4ca3355def223a0f1b9f2b.ctex"]
 
 [params]
 

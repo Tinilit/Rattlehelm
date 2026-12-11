@@ -25,3 +25,13 @@ The polish comparison takes a native `before.png` and `before.json` from the arc
 ```sh
 godot --path . res://actors/ember_guard/review/EmberGuardReview.tscn -- --capture-polish /absolute/output/directory /absolute/baseline/directory 1
 ```
+
+## Integrated lower-leg review
+
+Copy `capture_integrated_legs.gd` to the same path in an isolated checkout of `ee7a2d0` and import that project. Run the same sampler in both projects with a graphical display. Add `yard` to the current capture to include the Training Yard at 1280 × 720.
+
+```sh
+godot --path /absolute/ee7a2d0-checkout --script res://actors/ember_guard/review/capture_integrated_legs.gd -- sample /absolute/before
+godot --path . --script res://actors/ember_guard/review/capture_integrated_legs.gd -- sample /absolute/after yard
+godot --path . --script res://actors/ember_guard/review/capture_integrated_legs.gd -- compose /absolute/before /absolute/after /absolute/output
+```

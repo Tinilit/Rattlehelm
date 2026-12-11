@@ -2,6 +2,7 @@ extends SceneTree
 
 const RIG := preload("res://actors/ember_guard/EmberGuard.tscn")
 const GAIT := preload("res://actors/ember_guard/guard_locomotion.gd")
+const LOWER_LEGS := preload("res://tests/ember_guard_lower_leg_checks.gd")
 const MOTION_PATH := "res://actors/ember_guard/guard_motion.gd"
 const ATTACKS_PATH := "res://actors/ember_guard/guard_attack_poses.gd"
 const YARD_PATH := "res://game/Main.tscn"
@@ -33,6 +34,8 @@ func _run() -> void:
 		var rig := RIG.instantiate() as EmberGuard
 		root.add_child(rig)
 		await process_frame
+		_check_idle_leg_poses(rig)
+		_check_limited_foot_rock(rig)
 		var motion: RefCounted = motion_script.new(rig)
 		_check_locomotion(rig, motion)
 		_check_attacks(rig, motion, attack_script)
@@ -43,6 +46,56 @@ func _run() -> void:
 		await _check_training_yard(attack_script)
 	print("Ember Guard motion checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _check_idle_leg_poses(rig: EmberGuard) -> void:
+	var base := rig.motion_base_pose()
+	var spans := _limb_spans(rig.diagnostics())
+	var errors: Array = []
+	for offset: float in [-3.0, 0.0, 3.0]:
+		var pose := base.duplicate()
+		pose.pelvis = (base.pelvis as Vector2) + Vector2(offset, minf(absf(offset), 1.5))
+		pose.pelvis_deg = float(base.pelvis_deg) + offset
+		rig.apply_motion_pose(pose)
+		var view := rig.diagnostics()
+		var issues := LOWER_LEGS.pose_issues(rig, view)
+		if not issues.is_empty() or _span_error(spans, _limb_spans(view)) > EPSILON:
+			errors.append([offset, issues])
+	rig.apply_motion_pose(base)
+	_expect(errors.is_empty(), "The integrated legs hold their paint and sole contacts across idle weight shifts", errors)
+
+
+func _check_limited_foot_rock(rig: EmberGuard) -> void:
+	var base := rig.motion_base_pose()
+	var baseline := _sole_axes(rig.diagnostics())
+	var errors: Array = []
+	for direction: float in [-1.0, 1.0]:
+		var angles := []
+		for request: float in [90.0, 170.0]:
+			var pose := base.duplicate()
+			pose.near_foot_deg = direction * request
+			pose.far_foot_deg = -direction * request
+			rig.apply_motion_pose(pose)
+			var view := rig.diagnostics()
+			var issues := LOWER_LEGS.pose_issues(rig, view)
+			if not issues.is_empty():
+				errors.append([direction, request, issues])
+			angles.append(_sole_axes(view))
+		for side: StringName in SIDES:
+			var rest: Vector2 = baseline[side]
+			var applied: Vector2 = angles[0][side]
+			var rock := absf(rad_to_deg(rest.angle_to(applied)))
+			if rock <= 0.1 or rock > 18.1 or applied.distance_to(angles[1][side]) > EPSILON:
+				errors.append([side, rock, "rock does not reach a consistent bounded pose"])
+	rig.apply_motion_pose(base)
+	_expect(errors.is_empty(), "Extreme ankle inputs produce bounded continuous foot rock on the floor", errors)
+
+
+func _sole_axes(view: Dictionary) -> Dictionary:
+	var axes := {}
+	for contact: Dictionary in view.contacts:
+		axes[contact.side] = (contact.toe as Vector2) - (contact.heel as Vector2)
+	return axes
 
 
 func _check_locomotion(rig: EmberGuard, motion: RefCounted) -> void:
@@ -68,6 +121,9 @@ func _check_locomotion(rig: EmberGuard, motion: RefCounted) -> void:
 		"Walk and run advance their phase in proportion to actual travel", [walk.phase_error, run.phase_error])
 	_expect(walk.span_error <= EPSILON and run.span_error <= EPSILON and walk.grips and run.grips,
 		"Both gaits keep the limb lengths and mounted grip registration", [walk.span_error, run.span_error])
+	_expect(walk.paint_errors.is_empty() and run.paint_errors.is_empty(),
+		"Walk contacts, passing poses, run contacts and flight keep continuous lower leg meshes",
+		[walk.paint_errors.slice(0, 4), run.paint_errors.slice(0, 4)])
 
 	_advance(motion, 60, 1.0)
 	var slowed: bool = _snapshot(motion).state == &"walk"
@@ -95,7 +151,7 @@ func _check_locomotion(rig: EmberGuard, motion: RefCounted) -> void:
 
 func _measure_gait(rig: EmberGuard, motion: RefCounted, running: bool, ticks: int, spans: PackedFloat32Array) -> Dictionary:
 	var result := {"airborne": 0, "clear_airborne": 0, "seen": {}, "contact_error": 0.0,
-		"slide": 0.0, "span_error": 0.0, "distance": 0.0, "phase_error": 0.0, "grips": true}
+		"slide": 0.0, "span_error": 0.0, "distance": 0.0, "phase_error": 0.0, "grips": true, "paint_errors": []}
 	var anchors := {}
 	var start := rig.position.x
 	var last_x := start
@@ -109,6 +165,10 @@ func _measure_gait(rig: EmberGuard, motion: RefCounted, running: bool, ticks: in
 		last_x = rig.position.x
 		previous_phase = phase
 		var view := rig.diagnostics()
+		if index % 4 == 0:
+			var issues := LOWER_LEGS.pose_issues(rig, view)
+			if not issues.is_empty():
+				result.paint_errors.append([phase, issues])
 		result.grips = result.grips and _grip_stays_registered(rig, view, &"near") and _grip_stays_registered(rig, view, &"far")
 		var planted := 0
 		var lifted := 0
@@ -179,6 +239,7 @@ func _check_attack(rig: EmberGuard, motion: RefCounted, attack: StringName, side
 		and active.y <= chain and active.y <= release and release <= duration
 	var timing_errors: Array = []
 	var pose_errors: Array = []
+	var lower_leg_errors: Array = []
 	var observed_active := false
 	var observed_trail := false
 	var previous_end := Vector2.INF
@@ -201,6 +262,10 @@ func _check_attack(rig: EmberGuard, motion: RefCounted, attack: StringName, side
 		behind_head = behind_head or (time < active.x and palm.get_index() < head.get_index())
 		strikes_in_front = strikes_in_front or (bool(state.active) and palm.get_index() > head.get_index())
 		var view := rig.diagnostics()
+		if attack == &"thrust":
+			var issues := LOWER_LEGS.pose_issues(rig, view)
+			if not issues.is_empty():
+				lower_leg_errors.append([time, issues])
 		if _span_error(spans, _limb_spans(view)) > EPSILON \
 				or not _grip_stays_registered(rig, view, &"near") \
 				or not _grip_stays_registered(rig, view, &"far"):
@@ -227,6 +292,9 @@ func _check_attack(rig: EmberGuard, motion: RefCounted, attack: StringName, side
 		[tip_travel, pose_errors.slice(0, 5)])
 	if attack == &"overhead":
 		_expect(behind_head and strikes_in_front, "%s changes grip depth from windup to hit" % label)
+	if attack == &"thrust":
+		_expect(lower_leg_errors.is_empty(), "%s keeps paint and sole registration across anticipation, strike and follow-through" % label,
+			lower_leg_errors.slice(0, 4))
 
 
 func _matches_window(time: float, enabled: bool, window: Vector2) -> bool:

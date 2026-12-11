@@ -6,7 +6,7 @@ Walk with **A/D** or the arrow keys and hold **Shift** to run. Use **J** or **Sp
 
 Open `actors/ember_guard/review/EmberGuardReview.tscn` and run the scene with **F6** to inspect seven grip checks, three anatomical fittings, three knee studies, ten diagnostic poses and the five original stances. [Design and art registration](actors/ember_guard/DESIGN.md)
 
-The animation review includes run loops, all four strikes, the combo, hand alternation and motion transitions. It also includes the skeleton, grip and active blade during each attack. [Run and combat review](docs/reviews/ember-guard/animation-pass-02/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
+The lower-leg review compares the integrated artwork and outlines with the original rig in guard, walk, run and attack poses. The animation review shows the run loops, four strikes and combo. [Integrated lower-leg review](docs/reviews/ember-guard/integrated-lower-legs/README.md) · [Run and combat review](docs/reviews/ember-guard/animation-pass-02/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
 
 ## Verification
 

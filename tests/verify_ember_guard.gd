@@ -3,18 +3,11 @@ extends SceneTree
 const SCENE_PATH := "res://actors/ember_guard/EmberGuard.tscn"
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GRIP_CHECKS := preload("res://tests/ember_guard_grip_checks.gd")
+const LOWER_LEGS := preload("res://tests/ember_guard_lower_leg_checks.gd")
 const CONTACT_TOLERANCE := 0.02
 const MAX_FAR_DEPTH := 2.4
 const ANGLE_TOLERANCE := 0.25
 const APPROVED_WAIST_HEIGHT := 73.348709
-const BOOT_ART := {
-	&"near_foot": preload("res://actors/ember_guard/art/legs/near-boot.png"),
-	&"far_foot": preload("res://actors/ember_guard/art/legs/far-boot.png"),
-}
-const BOOT_SIZES := {
-	&"near_foot": Vector2(30.0, 31.213),
-	&"far_foot": Vector2(30.7, 26.355),
-}
 const BONE_PARENTS := {
 	&"Root": &"Skeleton",
 	&"Body": &"Root",
@@ -43,7 +36,7 @@ const LIMB_ENDS := [
 const PART_IDS := [
 	&"pelvis", &"torso", &"neck", &"head",
 	&"near_upper_arm", &"near_forearm", &"near_hand", &"far_upper_arm", &"far_forearm", &"far_hand",
-	&"near_thigh", &"near_shin", &"near_foot", &"far_thigh", &"far_shin", &"far_foot",
+	&"near_thigh", &"far_thigh",
 	&"weapon", &"near_fingers", &"belt", &"near_pauldron", &"scarf_tail", &"near_bracer", &"far_bracer",
 ]
 
@@ -73,6 +66,10 @@ func _run() -> void:
 		return
 	var bones := _check_bones(skeleton)
 	var parts := _check_parts(rig, painted)
+	var lower_issues := LOWER_LEGS.source_issues(rig)
+	_expect(lower_issues.is_empty(), "Each default lower leg paints one continuous texture and mesh from knee to outsole", lower_issues)
+	var guard_issues := LOWER_LEGS.pose_issues(rig, rig.call(&"diagnostics"))
+	_expect(guard_issues.is_empty(), "The default guard registers the painted knees, ankles and sole landmarks", guard_issues)
 	if bones.has_all(BONE_PARENTS.keys()) and parts.size() == PART_IDS.size():
 		await GRIP_CHECKS.new().run(rig, bones, _expect)
 		_expect(_moves_independently(bones[&"FarUpperArm"], bones[&"FarHand"], bones[&"NearHand"]),
@@ -83,6 +80,7 @@ func _run() -> void:
 		await _check_driven_paint(rig, bones[&"NearHand"], parts)
 		_check_layer_override(rig, bones[&"FarForearm"], parts)
 		_check_texture_swap(rig, parts)
+		_check_lower_leg_module(rig)
 		_check_detachable_bracers(rig, bones, parts)
 		_check_polish(rig, bones)
 	_expect(rig.find_children("*", "AnimationPlayer", true, false).is_empty()
@@ -158,7 +156,7 @@ func _check_poses(rig: Node2D, bones: Dictionary, parts: Dictionary) -> void:
 		var joints: Dictionary = view.get("joints", {})
 		if not joints.is_empty() and not poses.has(joints):
 			poses.append(joints.duplicate())
-		if not _supports(rig, parts, view):
+		if not _supports(rig, view):
 			support_errors.append(index)
 		if not _links_match(baseline, _limb_spans(rig, bones)):
 			link_errors.append(index)
@@ -197,7 +195,7 @@ func _links_match(expected: PackedFloat32Array, actual: PackedFloat32Array) -> b
 	return true
 
 
-func _supports(rig: Node2D, parts: Dictionary, view: Dictionary) -> bool:
+func _supports(rig: Node2D, view: Dictionary) -> bool:
 	var floor: float = view.get("floor_y", 0.0)
 	var contacts := {}
 	for item: Dictionary in view.get("contacts", []):
@@ -205,22 +203,12 @@ func _supports(rig: Node2D, parts: Dictionary, view: Dictionary) -> bool:
 			contacts[item.get("side", &"")] = item.get("point", Vector2.INF)
 	var near: Vector2 = contacts.get(&"near", Vector2.INF)
 	var far: Vector2 = contacts.get(&"far", Vector2.INF)
-	var near_bottom := _painted_sole_y(rig, parts[&"near_foot"], &"near_foot")
-	var far_bottom := _painted_sole_y(rig, parts[&"far_foot"], &"far_foot")
 	return (
 		near.is_finite() and far.is_finite() and absf(near.x - far.x) > CONTACT_TOLERANCE
 		and absf(near.y - floor) <= CONTACT_TOLERANCE
 		and far.y <= floor + CONTACT_TOLERANCE and far.y >= floor - MAX_FAR_DEPTH - CONTACT_TOLERANCE
-		and absf(near_bottom - near.y) <= CONTACT_TOLERANCE and absf(far_bottom - far.y) <= CONTACT_TOLERANCE
+		and LOWER_LEGS.pose_issues(rig, view).is_empty()
 	)
-
-
-func _painted_sole_y(rig: Node2D, boot: Sprite2D, id: StringName) -> float:
-	var bottom := -INF
-	var spec := _module_spec(rig, id)
-	for pixel: Vector2 in spec.get("sole_outline_px", []):
-		bottom = maxf(bottom, rig.to_local(boot.to_global(boot.offset + pixel)).y)
-	return bottom
 
 
 func _grip_matches(rig: Node2D, socket: Marker2D, weapon: Sprite2D, hand: Sprite2D, view: Dictionary) -> bool:
@@ -322,6 +310,37 @@ func _check_texture_swap(rig: Node2D, parts: Dictionary) -> void:
 	_expect(accepted and fitted, "A registered module can be replaced without moving or replacing its neighbors")
 
 
+func _check_lower_leg_module(rig: Node2D) -> void:
+	var near := rig.call(&"get_lower_leg", &"near") as Polygon2D
+	var far := rig.call(&"get_lower_leg", &"far") as Polygon2D
+	if near == null or far == null:
+		_expect(false, "Integrated lower leg modules can be replaced independently")
+		return
+	var id := LOWER_LEGS.part_id(&"near")
+	var paint := near.texture
+	var far_paint := far.texture
+	var shape := near.polygon
+	var replacement := ImageTexture.create_from_image(paint.get_image())
+	var replaced: bool = rig.call(&"set_part_texture", id, replacement)
+	var aligned := near.texture == replacement and near.polygon == shape and far.texture == far_paint \
+		and LOWER_LEGS.pose_issues(rig, rig.call(&"diagnostics")).is_empty()
+	rig.call(&"set_part_texture", id, paint)
+	_expect(replaced and aligned and near.texture == paint,
+		"Replacing one integrated texture preserves the mesh fit, sole registration and opposite leg")
+
+	var before: Dictionary = rig.call(&"diagnostics")
+	var old_depth := _depth(before, id)
+	var thigh := rig.call(&"get_part", &"near_thigh") as Sprite2D
+	var moved: bool = rig.call(&"set_layer", id, _depth(before, &"near_thigh") - 1)
+	var ordered := near.get_index() < thigh.get_index()
+	rig.call(&"set_silhouette", true)
+	var tinted := near.self_modulate == Color.BLACK and far.self_modulate == Color.BLACK
+	rig.call(&"set_silhouette", false)
+	rig.call(&"set_layer", id, old_depth)
+	_expect(moved and ordered and tinted and near.polygon == shape,
+		"Integrated leg meshes participate in layer selection and silhouette review")
+
+
 func _check_detachable_bracers(rig: Node2D, bones: Dictionary, parts: Dictionary) -> void:
 	var near: Sprite2D = parts[&"near_bracer"]
 	var far: Sprite2D = parts[&"far_bracer"]
@@ -362,6 +381,9 @@ func _check_polish(rig: Node2D, bones: Dictionary) -> void:
 		var far := _knee_flexion(bones, "Far")
 		if not _in_guard_range(near) or not _in_guard_range(far):
 			knee_errors.append([name, near, far])
+		var source_errors := LOWER_LEGS.source_issues(rig)
+		if not source_errors.is_empty():
+			pose_errors.append([name, "source paint", source_errors])
 		if not _diagnostic_contacts(rig, guard, 0):
 			pose_errors.append([name, "guard", "projected supports"])
 		var reference := _limb_spans(rig, bones)
@@ -372,7 +394,7 @@ func _check_polish(rig: Node2D, bones: Dictionary) -> void:
 			var joints: Dictionary = view.get("joints", {})
 			if not joints.is_empty() and not unique_poses.has(joints):
 				unique_poses.append(joints.duplicate())
-			var issues := _diagnostic_issues(rig, bones, reference, view, variant, index)
+			var issues := _diagnostic_issues(rig, bones, reference, view, index)
 			if view.get("variant") != name:
 				issues.append("variant changed")
 			if not issues.is_empty():
@@ -381,7 +403,7 @@ func _check_polish(rig: Node2D, bones: Dictionary) -> void:
 			pose_errors.append([name, "distinct poses", unique_poses.size()])
 
 	_expect(variant_names.size() == 3 and pose_errors.is_empty(),
-		"Every polish variant keeps its own rigid skeleton, calibrated boots, supports, layers and sword grip across the diagnostic poses",
+		"All polish variants keep fixed limb lengths, continuous lower legs, supports, layers and sword grip across the diagnostic poses",
 		[variant_names, pose_errors])
 	_expect(knee_errors.is_empty(), "Each grounded Balanced Guard variant bends both knees between 10 and 30 degrees",
 		knee_errors)
@@ -393,19 +415,16 @@ func _check_polish(rig: Node2D, bones: Dictionary) -> void:
 
 
 func _diagnostic_issues(rig: Node2D, bones: Dictionary, reference: PackedFloat32Array,
-		view: Dictionary, variant: int, index: int) -> Array[String]:
+		view: Dictionary, index: int) -> Array[String]:
 	var issues: Array[String] = []
 	var links := _limb_spans(rig, bones)
 	var reported_leg: Vector2 = view.get("legs", Vector2.INF)
 	var actual_leg := Vector2(links[4], links[5]) if links.size() == LIMB_ENDS.size() else Vector2.ZERO
 	if not _links_match(reference, links) or reported_leg.distance_to(actual_leg) > CONTACT_TOLERANCE:
 		issues.append("limb spans")
-	var near_boot := rig.call(&"get_part", &"near_foot") as Sprite2D
-	var far_boot := rig.call(&"get_part", &"far_foot") as Sprite2D
-	if not _same_boot_size(rig, near_boot, &"near_foot", variant) or not _same_boot_size(rig, far_boot, &"far_foot", variant):
-		issues.append("boot texture or dimensions")
-	if not _diagnostic_contacts(rig, view, index):
-		issues.append("heel, toe or floor projection")
+	issues.append_array(LOWER_LEGS.pose_issues(rig, view))
+	if not _contact_schedule(view, index):
+		issues.append("declared floor supports")
 	var wrist: Bone2D = bones[&"NearHand"]
 	var socket := wrist.get_node_or_null(^"WeaponSocket") as Marker2D
 	var hand := rig.call(&"get_part", &"near_hand") as Sprite2D
@@ -420,50 +439,16 @@ func _diagnostic_issues(rig: Node2D, bones: Dictionary, reference: PackedFloat32
 	return issues
 
 
-func _same_boot_size(rig: Node2D, boot: Sprite2D, id: StringName, variant: int) -> bool:
-	if boot == null or boot.texture == null:
-		return false
-	var transform := rig.global_transform.affine_inverse() * boot.global_transform
-	var size := boot.get_rect().size * Vector2(transform.x.length(), transform.y.length())
-	if boot.texture == BOOT_ART[id]:
-		return size.distance_to(BOOT_SIZES[id]) <= CONTACT_TOLERANCE
-	if variant != 2:
-		return false
-	# A side-on boot may expose less of the cuff. Its width and ankle depth still match.
-	var original: Dictionary = ART.PARTS[id]
-	var active := _module_spec(rig, id)
-	var original_depth := _ankle_depth(original, original.units_per_px)
-	var active_depth := _ankle_depth(active, transform.y.length())
-	return absf(size.x - BOOT_SIZES[id].x) <= CONTACT_TOLERANCE and absf(active_depth - original_depth) <= CONTACT_TOLERANCE
-
-
-func _ankle_depth(spec: Dictionary, scale_factor: float) -> float:
-	var pivot: Vector2 = spec.get("pivot_px", Vector2.INF)
-	var bottom := -INF
-	for pixel: Vector2 in spec.get("sole_outline_px", []):
-		bottom = maxf(bottom, pixel.y)
-	return (bottom - pivot.y) * scale_factor
-
-
 func _diagnostic_contacts(rig: Node2D, view: Dictionary, index: int) -> bool:
+	return LOWER_LEGS.pose_issues(rig, view).is_empty() and _contact_schedule(view, index)
+
+
+func _contact_schedule(view: Dictionary, index: int) -> bool:
 	var contacts := {}
 	for item: Dictionary in view.get("contacts", []):
 		var side: StringName = item.get("side", &"")
 		if side not in [&"near", &"far"] or contacts.has(side):
 			return false
-		var id := StringName(str(side) + "_foot")
-		var boot := rig.call(&"get_part", id) as Sprite2D
-		var spec := _module_spec(rig, id)
-		if boot == null or not _contact_registration(rig, boot, spec, item):
-			return false
-		var point: Vector2 = item.get("point", Vector2.INF)
-		var plane: float = item.get("floor_y", INF)
-		var bottom := _painted_sole_y(rig, boot, id)
-		if not point.is_finite() or not is_finite(plane):
-			return false
-		if item.get("planted", false):
-			if absf(point.y - plane) > CONTACT_TOLERANCE or absf(bottom - point.y) > CONTACT_TOLERANCE:
-				return false
 		contacts[side] = item
 	if contacts.size() != 2:
 		return false
@@ -478,27 +463,9 @@ func _diagnostic_contacts(rig: Node2D, view: Dictionary, index: int) -> bool:
 			return near.planted and not far.planted
 		3:
 			return far.planted
-		8:
+		8, 9:
 			return not near.planted and not far.planted
 	return true
-
-
-func _contact_registration(rig: Node2D, boot: Sprite2D, spec: Dictionary, item: Dictionary) -> bool:
-	var heel: Vector2 = item.get("heel", Vector2.INF)
-	var toe: Vector2 = item.get("toe", Vector2.INF)
-	var outline: Array = spec.get("sole_outline_px", [])
-	if outline.is_empty():
-		return false
-	var heel_px: Vector2 = spec.get("heel_px", outline.front())
-	var toe_px: Vector2 = spec.get("toe_px", outline.back())
-	if not heel.is_finite() or not toe.is_finite() or not heel_px.is_finite() or not toe_px.is_finite():
-		return false
-	var painted_heel := rig.to_local(boot.to_global(boot.offset + heel_px))
-	var painted_toe := rig.to_local(boot.to_global(boot.offset + toe_px))
-	return (
-		heel_px.x < toe_px.x and heel.distance_to(toe) > CONTACT_TOLERANCE
-		and heel.distance_to(painted_heel) <= CONTACT_TOLERANCE and toe.distance_to(painted_toe) <= CONTACT_TOLERANCE
-	)
 
 
 func _diagnostic_layers(rig: Node2D, view: Dictionary) -> bool:
@@ -507,13 +474,13 @@ func _diagnostic_layers(rig: Node2D, view: Dictionary) -> bool:
 	var previous_index := -1
 	for entry: Dictionary in entries:
 		var id: StringName = entry.get("id", &"")
-		var part := rig.call(&"get_part", id) as Sprite2D
+		var part := rig.call(&"get_painted_part", id) as Node2D
 		if id.is_empty() or ids.has(id) or part == null or part.get_index() <= previous_index:
 			return false
 		ids.append(id)
 		previous_index = part.get_index()
-	return PART_IDS.all(func(id: StringName) -> bool:
-		var part := rig.call(&"get_part", id) as Sprite2D
+	return (PART_IDS + [LOWER_LEGS.part_id(&"near"), LOWER_LEGS.part_id(&"far")]).all(func(id: StringName) -> bool:
+		var part := rig.call(&"get_painted_part", id) as Node2D
 		return part != null and ids.has(part.name)
 	)
 

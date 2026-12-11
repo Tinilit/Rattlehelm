@@ -1,8 +1,12 @@
 # Ember Guard visual review
 
+## Integrated lower legs
+
+The near and far lower legs use continuous paint from the knee to the outsole. The new review compares the same poses before and after and includes 4× details, skeleton and ground contacts in motion, and the Training Yard view. [Integrated lower legs review](integrated-lower-legs/README.md)
+
 ## Run and combat
 
-The current animation pass covers the run in place and in the Training Yard, four attacks, a three-hit chain, near and far hand strikes, alternating dual wield and the return to movement after an attack. The contact sheets show the skeleton, grip and active weapon path. [Run and combat previews](animation-pass-02/README.md)
+The earlier run and combat pass covers the run in place and in the Training Yard, four attacks, a three-hit chain, near and far hand strikes, alternating dual wield and the return to movement after an attack. The contact sheets show the skeleton, grip and active weapon path. [Run and combat previews](animation-pass-02/README.md)
 
 ## Grip and starting stance
 

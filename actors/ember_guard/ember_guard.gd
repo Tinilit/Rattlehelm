@@ -7,12 +7,14 @@ const POSES := preload("res://actors/ember_guard/guard_stances.gd")
 const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
+const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const UPPER_ARM := 23.0
 const FOREARM := 22.0
 const HAND := 8.0
 const LEG := Vector2(26.0, 25.0)
 const KNEE_FLEXION_LIMIT := 135.0
 const ELBOW_FLEXION_LIMIT := 150.0
+const SUPPORT_ROCK_LIMIT := 18.0
 const SIDES: Array[StringName] = [&"near", &"far"]
 const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
@@ -32,8 +34,8 @@ const LINKS := [
 ]
 const DRAW_DEPTHS := {
 	&"back_gear": 0, &"scarf_tail": 5, &"far_upper_arm": 10,
-	&"far_thigh": 20, &"far_shin": 21, &"far_foot": 22,
-	&"near_thigh": 30, &"near_shin": 31, &"near_foot": 32,
+	&"far_thigh": 20, &"far_lower_leg": 21,
+	&"near_thigh": 30, &"near_lower_leg": 31,
 	&"pelvis": 40, &"torso": 50, &"belt": 55, &"neck": 60, &"head": 65, &"helmet": 66,
 	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84, &"far_thumb": 85,
 	&"near_upper_arm": 90, &"near_pauldron": 91,
@@ -55,6 +57,7 @@ const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer"
 
 var _bones: Dictionary[StringName, Bone2D] = {}
 var _sprites: Dictionary[StringName, Sprite2D] = {}
+var _lower_legs: Dictionary[StringName, LOWER_LEG_PAINT] = {}
 var _attachments: Dictionary[StringName, RemoteTransform2D] = {}
 var _swapped: Dictionary[StringName, Dictionary] = {}
 var _depths: Dictionary = DRAW_DEPTHS.duplicate()
@@ -83,7 +86,13 @@ func _ready() -> void:
 	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
 		_bones[StringName(str(node.name).to_snake_case())] = node as Bone2D
 	for id: StringName in ART.PARTS:
-		_add_paint(id, _paint_driver(id))
+		if id in [&"near_lower_leg", &"far_lower_leg"]:
+			var paint := LOWER_LEG_PAINT.new()
+			paint.name = id
+			_paint.add_child(paint)
+			_lower_legs[id] = paint
+		else:
+			_add_paint(id, _paint_driver(id))
 	for side: StringName in SIDES:
 		var hand := _bones[_side_id(side, "hand")]
 		var socket := hand.get_node(^"WeaponSocket") as Marker2D
@@ -345,6 +354,20 @@ func get_part(id: StringName) -> Sprite2D:
 	return _sprites.get(_paint_id(id))
 
 
+func get_painted_part(id: StringName) -> Node2D:
+	id = _paint_id(id)
+	return _lower_legs[id] if _lower_legs.has(id) else _sprites.get(id)
+
+
+func get_lower_leg(side: StringName) -> Polygon2D:
+	return _lower_legs.get(_side_id(side, "lower_leg"))
+
+
+func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
+	var leg := _lower_legs.get(_side_id(side, "lower_leg")) as LOWER_LEG_PAINT
+	return leg.painted_point(pixel) if leg != null else Vector2.INF
+
+
 func module_spec(id: StringName) -> Dictionary:
 	return _part_spec(_paint_id(id)).duplicate(true)
 
@@ -352,14 +375,14 @@ func module_spec(id: StringName) -> Dictionary:
 func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 	# A replacement shares the chosen module's pixel-space registration.
 	id = _paint_id(id)
-	var part := get_part(id)
+	var part := get_painted_part(id)
 	var spec := _part_spec(id)
 	if part == null or spec.is_empty() or texture == null or texture.get_size() != spec.texture.get_size():
 		return false
 	if not _swapped.has(id):
 		_swapped[id] = {}
 	_swapped[id][spec.texture] = texture
-	part.texture = texture
+	_register_texture(id, spec)
 	return true
 
 
@@ -395,7 +418,7 @@ func mount_equipment(slot: StringName, texture: Texture2D, pivot: Vector2, refer
 
 func set_layer(id: StringName, depth: int) -> bool:
 	id = _paint_id(id)
-	if not _sprites.has(id):
+	if get_painted_part(id) == null:
 		return false
 	for side: StringName in SIDES:
 		var order := _grip_paint_order(side)
@@ -408,8 +431,8 @@ func set_layer(id: StringName, depth: int) -> bool:
 
 
 func set_silhouette(enabled: bool) -> void:
-	for sprite: Sprite2D in _sprites.values():
-		sprite.self_modulate = Color.BLACK if enabled else Color.WHITE
+	for part: Node2D in _paint.get_children():
+		part.self_modulate = Color.BLACK if enabled else Color.WHITE
 
 
 func _add_paint(id: StringName, driver: Node2D) -> void:
@@ -436,6 +459,8 @@ func _paint_driver(id: StringName) -> Node2D:
 
 func _register_view(profile: bool) -> void:
 	_parts = _profile_parts if profile else ART.PARTS
+	for leg: LOWER_LEG_PAINT in _lower_legs.values():
+		leg.transform = Transform2D.IDENTITY
 	for id: StringName in _parts:
 		_register_texture(id, _parts[id])
 	for side: StringName in SIDES:
@@ -466,8 +491,12 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
+	var texture: Texture2D = _swapped.get(id, {}).get(spec.texture, spec.texture)
+	if _lower_legs.has(id):
+		_lower_legs[id].register_art(spec, texture)
+		return
 	var sprite := _sprites[id]
-	sprite.texture = _swapped.get(id, {}).get(spec.texture, spec.texture)
+	sprite.texture = texture
 	sprite.offset = -spec.pivot_px
 
 
@@ -504,10 +533,14 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	var neck_turn := deg_to_rad(pose.neck_deg)
 	var head_turn := deg_to_rad(pose.head_deg)
 	var ankles: Dictionary[StringName, Vector2] = {}
+	var pitches: Dictionary[StringName, float] = {}
 	var hip_offsets: Dictionary[StringName, Vector2] = {}
 	for side: StringName in SIDES:
-		ankles[side] = _boot_target(_side_id(side, "foot"), pose[_side_id(side, "sole")],
-			deg_to_rad(pose.get(_side_id(side, "foot_deg"), 0.0)))
+		var foot_deg: float = pose.get(_side_id(side, "foot_deg"), 0.0)
+		if pose.get(_side_id(side, "planted"), true):
+			foot_deg = clampf(foot_deg, -SUPPORT_ROCK_LIMIT, SUPPORT_ROCK_LIMIT)
+		pitches[side] = deg_to_rad(foot_deg)
+		ankles[side] = _ankle_target(_side_id(side, "lower_leg"), pose[_side_id(side, "sole")], pitches[side])
 		hip_offsets[side] = _socket_offset(&"pelvis", _side_id(side, "hip")).rotated(pelvis_turn)
 	var pelvis: Vector2 = pose.pelvis
 	if not pose.get(&"ground_on_art", false):
@@ -527,7 +560,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		var knot := collar + _socket_offset(&"neck", &"scarf_tail").rotated(neck_turn)
 		_set_module(&"scarf_tail", knot, neck_turn + deg_to_rad(pose.get(&"scarf_tail_deg", 0.0)))
 	for side: StringName in SIDES:
-		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pose)
+		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pitches[side], pose)
 		_place_arm(side, waist, torso_turn, pose)
 
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
@@ -578,40 +611,48 @@ func _fit_chain(origin: Vector2, target: Vector2, lengths: Vector2, bend: float,
 	return PackedVector2Array([origin + direction * along + normal * across, origin + direction * span])
 
 
-func _boot_target(id: StringName, sole: Vector2, pitch: float) -> Vector2:
+func _ankle_target(id: StringName, sole: Vector2, pitch: float) -> Vector2:
 	var spec: Dictionary = _parts[id]
 	var scale_factor := _scale(id)
 	var bottom := -INF
 	for pixel: Vector2 in spec.sole_outline_px:
-		bottom = maxf(bottom, (pixel - (spec.pivot_px as Vector2)).rotated(pitch).y * scale_factor)
-	var center := ((spec.sole_px as Vector2) - (spec.pivot_px as Vector2)).rotated(pitch) * scale_factor
+		bottom = maxf(bottom, (pixel - (spec.end_px as Vector2)).rotated(pitch).y * scale_factor)
+	var center := ((spec.sole_px as Vector2) - (spec.end_px as Vector2)).rotated(pitch) * scale_factor
 	return sole - Vector2(center.x, bottom)
 
 
-func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pose: Dictionary) -> void:
+func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pitch: float, pose: Dictionary) -> void:
 	var thigh := _side_id(side, "thigh")
 	var shin := _side_id(side, "shin")
 	var foot := _side_id(side, "foot")
+	var art := _side_id(side, "lower_leg")
 	var chain := _fit_chain(hip, ankle, _leg, pose.get(_side_id(side, "leg_bend"), -1.0), KNEE_FLEXION_LIMIT)
 	_place_link(thigh, hip, chain[0], _leg.x)
-	_place_link(shin, chain[0], chain[1], _leg.y)
-	var pitch := deg_to_rad(pose.get(_side_id(side, "foot_deg"), 0.0))
-	_set_module(foot, chain[1], pitch)
+	_place_bone_link(shin, chain[0], chain[1], _leg.y)
+	var spec: Dictionary = _parts[art]
+	_set_bone(foot, chain[1], pitch)
+	_bones[foot].set_length(absf(spec.sole_px.y - spec.end_px.y) * _scale(art))
+	_bones[foot].set_bone_angle(PI * 0.5)
+	_lower_legs[art].fit(chain[0], chain[1], pitch)
 	_knees[side] = absf(rad_to_deg((chain[0] - hip).angle_to(chain[1] - chain[0])))
 	var sole: Vector2 = pose[_side_id(side, "sole")]
-	var spec: Dictionary = _parts[foot]
 	var heel: Vector2 = spec.get(&"heel_px", spec.sole_outline_px.front())
 	var toe: Vector2 = spec.get(&"toe_px", spec.sole_outline_px.back())
-	var support := _painted_point(foot, spec.sole_px)
-	for sample: Vector2 in spec.sole_outline_px:
-		var edge := _painted_point(foot, sample)
-		if edge.y > support.y + 0.001:
-			support = edge
 	var floor_y := float(pose.get(_side_id(side, "floor_y"), 0.0 if side == &"near" else -2.2))
 	_contacts.append({&"side": side, &"point": sole + chain[1] - ankle, &"floor_y": floor_y,
-		&"heel": _painted_point(foot, heel), &"toe": _painted_point(foot, toe),
-		&"support_point": support,
+		&"heel": _painted_point(art, heel), &"toe": _painted_point(art, toe),
+		&"support_point": _sole_support(art), &"pitch": pitch,
 		&"planted": pose.get(_side_id(side, "planted"), true)})
+
+
+func _sole_support(art: StringName) -> Vector2:
+	var spec: Dictionary = _parts[art]
+	var support := _painted_point(art, spec.sole_px)
+	for sample: Vector2 in spec.sole_outline_px:
+		var edge := _painted_point(art, sample)
+		if edge.y > support.y + 0.001:
+			support = edge
+	return support
 
 
 func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> void:
@@ -659,7 +700,7 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 	var frame := Transform2D(roll, pivot - pivot.rotated(roll))
 	if pose.get(&"ground_on_art", false):
 		var lowest := -INF
-		for id: StringName in [&"head", &"neck", &"torso", &"pelvis", &"near_foot", &"far_foot"]:
+		for id: StringName in [&"head", &"neck", &"torso", &"pelvis", &"near_lower_leg", &"far_lower_leg"]:
 			var spec: Dictionary = _parts[id]
 			for pixel: Vector2 in spec.get(&"contact_outline_px", [spec.pivot_px]):
 				lowest = maxf(lowest, (frame * _painted_point(id, pixel)).y)
@@ -667,11 +708,14 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 	_skeleton.transform = frame
 	for id: StringName in _sprites:
 		_sprites[id].global_transform = _attachments[id].global_transform
+	for leg: LOWER_LEG_PAINT in _lower_legs.values():
+		leg.transform = frame
 	for contact: Dictionary in _contacts:
 		contact.point = frame * (contact.point as Vector2)
 		contact.heel = frame * (contact.heel as Vector2)
 		contact.toe = frame * (contact.toe as Vector2)
-		contact.support_point = frame * (contact.support_point as Vector2)
+		contact.support_point = _sole_support(_side_id(contact.side, "lower_leg"))
+		contact.pitch += roll
 		contact.floor_y = 0.0
 	_weight_center = frame * _weight_center
 
@@ -690,8 +734,12 @@ func _part_spec(id: StringName) -> Dictionary:
 
 func _place_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
 	var axis := _axis(id)
-	_set_bone(id, at, (end - at).angle())
+	_place_bone_link(id, at, end, length)
 	_fit_art(id, -axis.angle(), length / axis.length())
+
+
+func _place_bone_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
+	_set_bone(id, at, (end - at).angle())
 	_bones[id].set_length(length)
 	_bones[id].set_bone_angle(0.0)
 
@@ -715,6 +763,8 @@ func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 
 
 func _painted_point(id: StringName, pixel: Vector2) -> Vector2:
+	if _lower_legs.has(id):
+		return _lower_legs[id].painted_point(pixel)
 	var sprite := _sprites[id]
 	return sprite.transform * (sprite.offset + pixel)
 
@@ -740,15 +790,16 @@ func _scale(id: StringName) -> float:
 
 func _sort_paint() -> void:
 	var ids := _sprites.keys()
+	ids.append_array(_lower_legs.keys())
 	ids.sort_custom(func(a: StringName, b: StringName) -> bool:
 		if _depths[a] == _depths[b]:
 			return DRAW_DEPTHS[a] < DRAW_DEPTHS[b]
 		return _depths[a] < _depths[b]
 	)
 	for index: int in ids.size():
-		var sprite := _sprites[ids[index]]
-		if sprite.get_index() != index:
-			_paint.move_child(sprite, index)
+		var part := get_painted_part(ids[index])
+		if part.get_index() != index:
+			_paint.move_child(part, index)
 
 
 func diagnostics() -> Dictionary:
@@ -757,13 +808,13 @@ func diagnostics() -> Dictionary:
 	var bounds := Rect2()
 	for id: StringName in _bones:
 		joints[id] = to_local(_bones[id].global_position)
-	for child: Node in _paint.get_children():
-		var sprite := child as Sprite2D
-		if not sprite.visible:
+	for part: Node2D in _paint.get_children():
+		if not part.visible:
 			continue
-		var extent := sprite.transform * sprite.get_rect()
+		var extent: Rect2 = _lower_legs[part.name].painted_bounds() if _lower_legs.has(part.name) \
+			else part.transform * _sprites[part.name].get_rect()
 		bounds = extent if layers.is_empty() else bounds.merge(extent)
-		layers.append({&"id": sprite.name, &"z": _depths[sprite.name], &"position": sprite.position})
+		layers.append({&"id": part.name, &"z": _depths[part.name], &"position": part.position})
 	var hands: Dictionary[StringName, Dictionary] = {}
 	for side: StringName in SIDES:
 		var hand := _side_id(side, "hand")

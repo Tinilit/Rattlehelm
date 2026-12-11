@@ -54,20 +54,20 @@ func show_pose(selected: int, mode: StringName, selected_layer: StringName = &""
 		snapshot = actor.call(&"diagnostics")
 		for layer: Dictionary in snapshot.get("layers", []):
 			var id: StringName = layer.get("id", &"")
-			var sprite := actor.call(&"get_part", id) as Sprite2D
-			if sprite == null:
+			var paint := actor.call(&"get_painted_part", id) as CanvasItem
+			if paint == null:
 				continue
 			if not _original_materials.has(id):
-				_original_materials[id] = sprite.material
+				_original_materials[id] = paint.material
 			if mode != &"layers":
-				sprite.material = _original_materials[id]
+				paint.material = _original_materials[id]
 			elif family == &"grip":
-				sprite.material = _palette.grip_material_for(id, snapshot.get("hands", {}))
+				paint.material = _palette.grip_material_for(id, snapshot.get("hands", {}))
 			else:
-				sprite.material = _palette.material_for(id)
+				paint.material = _palette.material_for(id)
 			if mode == &"silhouette":
 				continue
-			sprite.self_modulate.a = 0.23 if mode == &"layers" and highlighted != &"" and id != highlighted else 1.0
+			paint.self_modulate.a = 0.23 if mode == &"layers" and highlighted != &"" and id != highlighted else 1.0
 	_fit_to_card()
 
 

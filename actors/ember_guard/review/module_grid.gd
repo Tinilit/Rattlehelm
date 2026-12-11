@@ -15,10 +15,13 @@ func display(actor: Node2D, ordered_layers: Array, tile_size: Vector2) -> void:
 	add_theme_constant_override("v_separation", 12)
 	for layer: Dictionary in ordered_layers:
 		var id: StringName = layer.get("id", &"")
-		var part := actor.call(&"get_part", id) as Sprite2D
-		if part == null or part.texture == null:
-			continue
-		_add_part(id, part.texture, tile_size)
+		var spec: Dictionary = actor.call(&"module_spec", id)
+		var texture := spec.get("texture") as Texture2D
+		var part := actor.call(&"get_painted_part", id) as CanvasItem
+		if part is Sprite2D or part is Polygon2D:
+			texture = part.get("texture") as Texture2D
+		if texture != null:
+			_add_part(id, texture, tile_size)
 
 
 func _add_part(id: StringName, texture: Texture2D, tile_size: Vector2) -> void:

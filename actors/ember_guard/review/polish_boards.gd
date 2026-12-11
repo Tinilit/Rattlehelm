@@ -112,15 +112,15 @@ func _sample_family(guard: PackedScene, family: StringName, count: int, variant:
 		if layer_colors:
 			var originals := {}
 			for layer: Dictionary in debug["layers"]:
-				var sprite := actor.call(&"get_part", layer.id) as Sprite2D
-				if sprite != null:
-					originals[sprite] = sprite.material
-					sprite.material = _layer_material(layer.id, debug)
+				var paint := actor.call(&"get_painted_part", layer.id) as CanvasItem
+				if paint != null:
+					originals[paint] = paint.material
+					paint.material = _layer_material(layer.id, debug)
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
 			pose["colored"] = ImageTexture.create_from_image(view.get_texture().get_image())
-			for sprite: Sprite2D in originals:
-				sprite.material = originals[sprite]
+			for paint: CanvasItem in originals:
+				paint.material = originals[paint]
 		samples.append(pose)
 	view.queue_free()
 	return samples

@@ -8,6 +8,8 @@ const FAR := Color("2e697d")
 const CORE := Color("534483")
 const SUPPORT := Color("40724a")
 const GHOST := Color("6f6a66")
+const NEAR_CONTACT := Color("f1a487")
+const FAR_CONTACT := Color("93d5e4")
 const ANATOMICAL_LABELS := {
 	"upper_arm": "Shoulder", "forearm": "Elbow", "hand": "Wrist",
 	"thigh": "Hip", "shin": "Knee", "foot": "Ankle",
@@ -39,6 +41,9 @@ func _draw() -> void:
 		&"skeleton":
 			_draw_skeleton(joints)
 			_draw_contacts(floor.y)
+		&"leg_support":
+			_draw_skeleton(joints)
+			_draw_leg_support()
 		&"pivots":
 			_draw_pivots(joints)
 			_draw_contacts(floor.y)
@@ -121,6 +126,31 @@ func _draw_contacts(floor_y: float) -> void:
 		draw_dashed_line(weight, Vector2(weight.x, floor_y + 5.0), CORE, 1.0, 5.0)
 		draw_circle(weight, 5.0, CORE, false, 1.4, true)
 		draw_circle(weight, 1.8, CORE, true, -1.0, true)
+
+
+func _draw_leg_support() -> void:
+	for contact: Dictionary in details.get("contacts", []):
+		var point: Vector2 = contact.get("support_point", contact.get("point", Vector2.ZERO))
+		var closest := actor_transform * point
+		var floor_y: float = contact.get("floor_y", details.get("floor_y", 0.0))
+		var projection := actor_transform * Vector2(point.x, floor_y)
+		var heel := actor_transform * (contact.get("heel", point) as Vector2)
+		var toe := actor_transform * (contact.get("toe", point) as Vector2)
+		var color := NEAR_CONTACT if contact.get("side") == &"near" else FAR_CONTACT
+		var loaded: bool = contact.get("planted", false)
+		draw_line(heel, toe, Color(color, 0.72), 1.2, true)
+		draw_circle(heel, 3.4, color, false, 1.4, true)
+		draw_colored_polygon(PackedVector2Array([toe + Vector2(0, -4), toe + Vector2(4, 3), toe + Vector2(-4, 3)]), color)
+		if not closest.is_equal_approx(projection):
+			draw_dashed_line(closest, projection, color, 1.0, 4.0, true, true)
+		var shape := PackedVector2Array([closest + Vector2(0, -4), closest + Vector2(4, 0),
+			closest + Vector2(0, 4), closest + Vector2(-4, 0)])
+		if loaded:
+			draw_colored_polygon(shape, color)
+		else:
+			shape.append(shape[0])
+			draw_polyline(shape, color, 1.3, true)
+		draw_line(projection - Vector2(4, 0), projection + Vector2(4, 0), color, 1.3, true)
 
 
 func _draw_sockets(near_marks: Array[Dictionary], far_marks: Array[Dictionary]) -> void:
