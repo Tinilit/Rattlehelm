@@ -1,6 +1,12 @@
 extends RefCounted
 
 
+const HEAD_EXPRESSIONS := {
+	&"effort": preload("res://actors/ember_guard/art/center/expressions/effort.png"),
+	&"pain": preload("res://actors/ember_guard/art/center/expressions/pain.png"),
+	&"closed": preload("res://actors/ember_guard/art/center/expressions/closed.png"),
+}
+
 const FALCHION := {
 	"texture": preload("res://actors/ember_guard/art/arms/falchion.png"),
 	"units_per_px": 0.070019473,

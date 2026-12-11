@@ -71,6 +71,54 @@ yard_torch={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":54)]
 }
+yard_target={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":84)]
+}
+yard_hit_opponent={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":70)]
+}
+yard_hit_player={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
+yard_impulse={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":81)]
+}
+yard_get_up={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}
+yard_reset_training={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
+yard_react_light={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":55)]
+}
+yard_react_stagger={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":56)]
+}
+yard_react_ground={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":57)]
+}
+yard_react_air={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":48)]
+}
+yard_react_knockdown={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":91)]
+}
+yard_react_death={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":93)]
+}
 
 [physics]
 

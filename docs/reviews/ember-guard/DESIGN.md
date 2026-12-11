@@ -82,13 +82,30 @@ Horizontal Slash, Reverse Slash, Overhead Slash and Thrust each have distinct fu
 | Overhead Slash | 203–287 ms | 540 ms |
 | Thrust | 104–163 ms | 350 ms |
 
-An attack can play on its own or buffer one input to chain Horizontal Slash → Reverse Slash → Overhead Slash from the outgoing pose. Two weapons alternate hands by default. A targeted request can select the hand independently. Attack data defines the damage, trail, input and movement release windows. The controller resumes held movement at release, after the active window. The dagger has a shorter contact segment and quicker attack timing. The axe uses a heavier arc and its painted edge, with Thrust reserved for suitable blades. The torch shares the grip system as a prop. [Motion controller](../../../actors/ember_guard/guard_motion.gd) · [Attack keys and profiles](../../../actors/ember_guard/guard_attack_poses.gd)
+An attack can play on its own or buffer one input to chain Horizontal Slash → Reverse Slash → Overhead Slash from the outgoing pose. Two weapons alternate hands by default. A targeted request can select the hand independently. Attack data defines the damage, trail, input and movement release windows. The controller resumes held movement at release, after the active window. The polished cuts use a stronger weight transfer and follow-through. Thrust compresses the elbow during anticipation, then extends the shoulder, wrist and blade within the rig's fixed limb lengths. The dagger has a shorter contact segment and quicker timing. The axe uses a heavier arc and its painted edge, with Thrust reserved for suitable blades. [Motion controller](../../../actors/ember_guard/guard_motion.gd) · [Attack keys and profiles](../../../actors/ember_guard/guard_attack_poses.gd)
 
-The active window sweeps the selected hand's painted blade or axe edge through world space. The Training Yard practice target accepts one contact per swing and applies 45 ms of hitstop on confirmation. Swing and impact sounds are separate events. The live scene draws a short trail in the authored window and uses a small impact burst and camera shake on contact. [Training Yard controller](../../../game/training_yard.gd) · [Practice target](../../../game/practice_target.gd)
+The active window sweeps the selected hand's painted blade or axe edge through world space. Each Training Yard target accepts one contact per swing. The straw stand applies 45 ms of hitstop on confirmation. Against the second guard, a confirmed blade sweep applies the selected damage profile and its hitstop. Swing, impact and ground contact have separate sound events. The scene also draws the authored trail, a short flash, an impact burst and a small camera shake. [Training Yard controller](../../../game/training_yard.gd) · [Blade sweep](../../../game/blade_sweep.gd) · [Straw target](../../../game/practice_target.gd)
+
+## Damage reactions
+
+The same motion controller handles locomotion, attacks and damage. A `GuardDamageProfile` defines reaction intensity, hitstop, stun, horizontal impulse, drag, lift, gravity, landing, ground wait and recovery. The profile can permit attack interruption or override light recoil through its priority. An accepted interrupt clears the active blade, trail and buffered combo together. Fatal damage takes priority over any live state and leaves the guard in `dead` until reset. [Damage profile](../../../actors/ember_guard/guard_damage_profile.gd) · [Motion controller](../../../actors/ember_guard/guard_motion.gd)
+
+| Preset | Sequence | Authored reaction timing after hitstop |
+| --- | --- | --- |
+| Light | Hit reaction → guard | 260 ms |
+| Stagger | Stagger → guard | 430 ms |
+| Ground knockback | Horizontal recoil → guard | 380 ms |
+| Airborne knockback | Launch → knockdown → grounded → get up | 528 ms to floor, 170 ms settle, 180 ms down, 550 ms to rise |
+| Knockdown | Launch → knockdown → grounded → get up | 569 ms to floor, 205 ms settle, 400 ms down, 670 ms to rise |
+| Fatal preset | Recoil → fall → dead | About 789 ms from standing, with a shorter settle when already down |
+
+The horizontal impulse is evaluated in world space and clamped by the room boundaries. The body keys use the local direction relative to facing. Vertical flight lowers and raises the painted skeleton relative to the ground projection, while the actor root and shadow follow the floor. A ground contact event fires at landing, and the floor pose aligns to the actual body outline. Get up gathers the legs, braces with an available hand or rocks onto the feet with both hands occupied, and returns to the selected guard. An optional command can start the rise once grounded. [Reaction keys](../../../actors/ember_guard/guard_reaction_poses.gd) · [Motion and grounding](../../../actors/ember_guard/guard_motion.gd)
+
+Neutral, effort, pain and closed-eye art share the same head canvas and registration. Poses choose the facial expression, and a custom head texture stays selected through the change. [Expression registration](../../../actors/ember_guard/guard_art.gd) · [Expression review](animation-pass-03/facial-expressions.png)
 
 ## Animation review
 
-The motion review includes run previews, all four attacks, both hand paths, dual-wield alternation, the three-hit chain and the run-to-attack transition. Attack contact sheets show the skeleton, enlarged grip, blade path and active window. The headless motion checks use the same controller and verify world-space support, bilateral grips, timing, combat contact and loadouts. [Animation review](animation-pass-02/README.md) · [Motion tests](../../../tests/verify_ember_guard_motion.gd)
+The combat review includes attack comparisons, paired hand studies, the damage cycle and the actual Training Yard scenarios at normal and slow speeds. The headless reactions suite verifies interruption, reaction selection, independent impulse direction, bounds, grounding, grip and leg continuity, recovery and terminal death. The run review and motion tests remain available for gait, attack timing and loadout checks. [Combat and damage reaction review](animation-pass-03/README.md) · [Reaction tests](../../../tests/verify_ember_guard_reactions.gd) · [Run review](animation-pass-02/README.md) · [Motion tests](../../../tests/verify_ember_guard_motion.gd)
 
 ## Static review
 

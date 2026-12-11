@@ -70,6 +70,8 @@ var _parts: Dictionary = ART.PARTS
 var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
 var _leg := LEG
 var _weight_center := Vector2.ZERO
+var _floor_anchor := Vector2.INF
+var _expression := &"neutral"
 var _hand_sockets: Dictionary[StringName, Marker2D] = {}
 var _grip_points: Dictionary[StringName, Marker2D] = {}
 var _held_items: Dictionary[StringName, StringName] = {&"near": &"falchion", &"far": &""}
@@ -295,6 +297,14 @@ func apply_motion_pose(pose: Dictionary) -> void:
 	_set_pose(pose, POLISH.FITTINGS[1])
 
 
+func ground_impact_position() -> Vector2:
+	return to_global(_ground_contact_point())
+
+
+func _ground_contact_point() -> Vector2:
+	return _floor_anchor if _floor_anchor.is_finite() else Vector2(_weight_center.x, 0.0)
+
+
 func set_grip_depth(side: StringName, depth: int) -> bool:
 	if side not in SIDES:
 		return false
@@ -314,6 +324,9 @@ func _refresh_hand(side: StringName) -> void:
 	_fit_held_paint(side)
 	_order_grip(side, _depths[hand])
 	_sort_paint()
+	# A newly visible prop should render at its fitted scale on the first frame.
+	for role: StringName in _grip_paint_order(side):
+		_sprites[_side_id(side, role)].reset_physics_interpolation()
 
 
 func set_stance(index: int) -> void:
@@ -492,6 +505,10 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var texture: Texture2D = _swapped.get(id, {}).get(spec.texture, spec.texture)
+	if id == &"head":
+		var expression: StringName = _pose.get(&"expression", &"neutral")
+		_expression = expression if texture == spec.texture and ART.HEAD_EXPRESSIONS.has(expression) else &"neutral"
+		texture = ART.HEAD_EXPRESSIONS.get(_expression, texture)
 	if _lower_legs.has(id):
 		_lower_legs[id].register_art(spec, texture)
 		return
@@ -527,6 +544,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		_order_grip(side, _grip_depths.get(side, _depths[_side_id(side, "hand")]))
 	_contacts.clear()
 	_knees.clear()
+	_floor_anchor = Vector2.INF
 
 	var pelvis_turn := deg_to_rad(pose.pelvis_deg)
 	var torso_turn := deg_to_rad(pose.torso_deg)
@@ -695,16 +713,24 @@ func _fit_held_paint(side: StringName) -> void:
 
 func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 	var roll := deg_to_rad(pose.get(&"body_roll_deg", 0.0))
-	if is_zero_approx(roll) and not pose.get(&"ground_on_art", false):
+	var grounded_shape: bool = pose.get(&"ground_on_art", false)
+	var ground_fit := clampf(pose.get(&"ground_fit", 1.0 if grounded_shape else 0.0), 0.0, 1.0)
+	var lift := maxf(pose.get(&"visual_lift", 0.0), 0.0)
+	if is_zero_approx(roll) and is_zero_approx(lift) and is_zero_approx(ground_fit):
 		return
 	var frame := Transform2D(roll, pivot - pivot.rotated(roll))
-	if pose.get(&"ground_on_art", false):
-		var lowest := -INF
+	if ground_fit > 0.0:
+		var lowest := Vector2(0.0, -INF)
 		for id: StringName in [&"head", &"neck", &"torso", &"pelvis", &"near_lower_leg", &"far_lower_leg"]:
 			var spec: Dictionary = _parts[id]
 			for pixel: Vector2 in spec.get(&"contact_outline_px", [spec.pivot_px]):
-				lowest = maxf(lowest, (frame * _painted_point(id, pixel)).y)
-		frame.origin.y -= lowest
+				var point := frame * _painted_point(id, pixel)
+				if point.y > lowest.y:
+					lowest = point
+		frame.origin.y -= lowest.y * ground_fit
+		_floor_anchor = Vector2(lowest.x, 0.0)
+	# Ground shadow and gameplay origin belong to the actor, outside the lifted rig.
+	frame.origin.y -= lift
 	_skeleton.transform = frame
 	for id: StringName in _sprites:
 		_sprites[id].global_transform = _attachments[id].global_transform
@@ -716,7 +742,8 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 		contact.toe = frame * (contact.toe as Vector2)
 		contact.support_point = _sole_support(_side_id(contact.side, "lower_leg"))
 		contact.pitch += roll
-		contact.floor_y = 0.0
+		if grounded_shape or not is_zero_approx(roll):
+			contact.floor_y = 0.0
 	_weight_center = frame * _weight_center
 
 
@@ -843,4 +870,6 @@ func diagnostics() -> Dictionary:
 			&"back": to_local(_back_mount.global_position), &"front": to_local(_front_mount.global_position),
 			&"helmet": to_local(_helmet_mount.global_position)},
 		&"weight_center": _weight_center, &"floor_y": 0.0, &"art_bounds": bounds,
+		&"visual_lift": maxf(_pose.get(&"visual_lift", 0.0), 0.0),
+		&"floor_anchor": _ground_contact_point(), &"expression": _expression,
 	}

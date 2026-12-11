@@ -3,16 +3,25 @@ extends Node2D
 
 signal strike_contact(side: StringName, attack_id: int, position: Vector2)
 signal sound_event(id: StringName, position: Vector2)
+signal damage_event(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
+signal ground_contact(target: StringName, position: Vector2, fatal: bool)
 
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
+const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const Target := preload("res://game/practice_target.gd")
+const Sweep := preload("res://game/blade_sweep.gd")
 const SWORD_SOUND := preload("res://content/audio/sword_swing.wav")
 const HEAVY_SOUND := preload("res://content/audio/club_swing.wav")
-const IMPACT_SOUND := preload("res://content/audio/straw_contact.wav")
+const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
+const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
 const BOUNDS := Vector2(108.0, 1172.0)
 const IMPACT_PAUSE := 0.045
 const IMPACT_LENGTH := 0.14
 const TRAIL_LENGTH := 0.06
+const HIT_FLASH_LENGTH := 0.085
+const GROUND_EFFECT_LENGTH := 0.19
+const MAX_HEALTH := 100
+const COMBATANTS := [&"player", &"opponent"]
 const LOADOUTS := {
 	&"near": [&"falchion", &""],
 	&"far": [&"", &"falchion"],
@@ -25,23 +34,54 @@ const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
 	&"yard_dagger": &"dagger", &"yard_axe": &"axe", &"yard_torch": &"torch",
 }
+const REACTIONS := {
+	&"hit_reaction": ["Light hit", 12],
+	&"stagger": ["Stagger", 16],
+	&"ground_knockback": ["Ground knockback", 21],
+	&"airborne_knockback": ["Airborne knockback", 26],
+	&"knockdown": ["Knockdown", 32],
+	&"death": ["Fatal hit", MAX_HEALTH],
+}
+const REACTION_KEYS := {
+	&"yard_react_light": &"hit_reaction", &"yard_react_stagger": &"stagger",
+	&"yard_react_ground": &"ground_knockback", &"yard_react_air": &"airborne_knockback",
+	&"yard_react_knockdown": &"knockdown", &"yard_react_death": &"death",
+}
 
 @export var effects_enabled := true
 @export var show_controls := true
 
 @onready var guard: EmberGuard = $EmberGuard
+@onready var opponent: EmberGuard = $TrainingOpponent
 @onready var practice_target: Target = $PracticeTarget
 @onready var _camera: Camera2D = $TrainingYard/Camera
 @onready var _effects: Node2D = $Effects
 @onready var _equipment: Label = %Equipment
 @onready var _sounds: AudioStreamPlayer2D = $SwingSound
 @onready var _impact_sound: AudioStreamPlayer2D = $ImpactSound
+@onready var _ground_sound: AudioStreamPlayer2D = $GroundSound
+@onready var _training_state: Label = %TrainingState
+@onready var _target_button: Button = %TargetButton
+@onready var _reaction_picker: OptionButton = %ReactionPicker
+@onready var _impulse_button: Button = %ImpulseButton
+@onready var _get_up_button: Button = %GetUp
 
 var motion: Motion
+var opponent_motion: Motion
 var _loadout: StringName = &"near"
 var _last_swing := -1
+var _last_opponent_attack := -1
+var _opponent_hits := 0
+var _training_target: StringName = &"straw"
+var _reaction_preset: StringName = &"hit_reaction"
+var _debug_direction := Vector2.RIGHT
+var _health: Dictionary[StringName, int] = {&"player": MAX_HEALTH, &"opponent": MAX_HEALTH}
+var _spawn: Dictionary[StringName, Vector2] = {}
+var _flash_time: Dictionary[StringName, float] = {&"player": 0.0, &"opponent": 0.0}
 var _impact_age := IMPACT_LENGTH
 var _impact_position := Vector2.ZERO
+var _ground_age := GROUND_EFFECT_LENGTH
+var _ground_position := Vector2.ZERO
 var _trail: Array[Dictionary] = []
 
 
@@ -52,7 +92,13 @@ func _ready() -> void:
 	$Controls.visible = show_controls
 	_effects.draw.connect(_draw_effects)
 	motion = Motion.new(guard)
+	opponent.set_facing(-1)
+	opponent_motion = Motion.new(opponent)
+	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
+	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
+	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
+	_setup_training_controls()
 	_refresh_controls()
 
 
@@ -62,6 +108,9 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
+		return
+	if _training_input(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"yard_attack"):
 		request_attack()
@@ -80,8 +129,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func tick(delta: float, move_axis: float, running: bool) -> void:
+	if _training_target == &"opponent":
+		opponent_motion.advance(delta, 0.0, false, BOUNDS)
 	motion.advance(delta, move_axis, running, BOUNDS)
-	_update_effects(delta, motion.snapshot())
+	var state := motion.snapshot()
+	_update_effects(delta, state)
+	if show_controls:
+		_refresh_training_state(state.state)
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"") -> bool:
@@ -89,7 +143,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"") -> bool:
 
 
 func set_loadout(id: StringName) -> bool:
-	if not LOADOUTS.has(id) or motion.snapshot().state == &"attack":
+	if not LOADOUTS.has(id) or motion.snapshot().state not in [&"idle", &"walk", &"run"]:
 		return false
 	var items: Array = LOADOUTS[id]
 	var previous_near := guard.held_item(&"near")
@@ -104,17 +158,122 @@ func set_loadout(id: StringName) -> bool:
 	return true
 
 
+func set_training_target(target: StringName) -> bool:
+	if target not in [&"straw", &"opponent"]:
+		return false
+	_training_target = target
+	opponent.visible = target == &"opponent"
+	practice_target.visible = not opponent.visible
+	_target_button.set_pressed_no_signal(opponent.visible)
+	_target_button.text = "Target: Guard" if opponent.visible else "Target: Straw"
+	_refresh_training_state(motion.snapshot().state)
+	return true
+
+
+func set_reaction_preset(kind: StringName) -> bool:
+	if not REACTIONS.has(kind):
+		return false
+	_reaction_preset = kind
+	_reaction_picker.select(REACTIONS.keys().find(kind))
+	return true
+
+
+func set_training_health(target: StringName, hit_points: int) -> bool:
+	if target not in COMBATANTS or _health[target] == 0 or hit_points < 1 or hit_points > MAX_HEALTH:
+		return false
+	_health[target] = hit_points
+	_refresh_training_state(motion.snapshot().state)
+	return true
+
+
+func apply_training_hit(target: StringName, kind: StringName = &"", impulse_direction := Vector2.ZERO) -> bool:
+	if target not in COMBATANTS:
+		return false
+	if kind.is_empty():
+		kind = _reaction_preset
+	var direction := _debug_direction if impulse_direction == Vector2.ZERO else impulse_direction
+	if _receive_training_damage(target, kind, direction) < 0.0:
+		return false
+	if target == &"opponent":
+		set_training_target(&"opponent")
+	var hit_actor := _combatant(target)
+	var torso := hit_actor.get_part(&"torso")
+	_show_impact(torso.to_global(torso.get_rect().get_center()), GUARD_SOUND)
+	return true
+
+
+func request_training_get_up(target: StringName = &"opponent") -> bool:
+	return target in COMBATANTS and _combatant_motion(target).request_get_up()
+
+
+func reset_training(target: StringName = &"both") -> bool:
+	if target != &"both" and target not in COMBATANTS:
+		return false
+	for id: StringName in COMBATANTS:
+		if target != &"both" and target != id:
+			continue
+		var actor := _combatant(id)
+		actor.position = _spawn[id]
+		actor.modulate = Color.WHITE
+		_health[id] = MAX_HEALTH
+		_flash_time[id] = 0.0
+		_combatant_motion(id).reset()
+		actor.reset_physics_interpolation()
+	if target != &"opponent":
+		_last_swing = -1
+		_last_opponent_attack = -1
+		practice_target.last_attack_id = -1
+		_trail.clear()
+	if target == &"both":
+		practice_target.hits = 0
+		_opponent_hits = 0
+	_impact_age = IMPACT_LENGTH
+	_ground_age = GROUND_EFFECT_LENGTH
+	_refresh_controls()
+	_refresh_training_state(motion.snapshot().state)
+	return true
+
+
 func snapshot() -> Dictionary:
 	var result := motion.snapshot()
+	var opponent_state := opponent_motion.snapshot()
 	result.merge({
 		&"loadout": _loadout,
 		&"position": guard.global_position,
-		&"impact_count": practice_target.hits,
-		&"last_impact_attack": practice_target.last_attack_id,
+		&"impact_count": practice_target.hits + _opponent_hits,
+		&"last_impact_attack": _last_opponent_attack if _training_target == &"opponent" else practice_target.last_attack_id,
 		&"target_center": practice_target.contact_center(),
 		&"target_radius": Target.TARGET_RADIUS,
+		&"target_mode": _training_target,
+		&"reaction_preset": _reaction_preset,
+		&"opponent_state": opponent_state.state,
+		&"opponent_health": _health[&"opponent"],
+		&"player_health": _health[&"player"],
+		&"opponent_position": opponent.global_position,
 	})
 	return result
+
+
+func _combatant(target: StringName) -> EmberGuard:
+	return guard if target == &"player" else opponent
+
+
+func _combatant_motion(target: StringName) -> Motion:
+	return motion if target == &"player" else opponent_motion
+
+
+func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2) -> float:
+	if not REACTIONS.has(kind) or _health[target] == 0 or not direction.is_finite():
+		return -1.0
+	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
+	var amount := mini(_health[target], REACTIONS[kind][1])
+	var fatal := amount == _health[target]
+	if not _combatant_motion(target).receive_hit(profile, direction, fatal):
+		return -1.0
+	_health[target] -= amount
+	_flash_time[target] = HIT_FLASH_LENGTH
+	damage_event.emit(target, kind, direction, amount, fatal)
+	return profile.hitstop_duration
 
 
 func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector2Array, current: PackedVector2Array) -> void:
@@ -127,28 +286,130 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 			_sounds.global_position = current[0]
 			_sounds.stream = HEAVY_SOUND if guard.held_profile(side) == &"heavy" else SWORD_SOUND
 			_sounds.play()
-	if not practice_target.accept_sweep(attack_id, previous, current):
-		return
-	_impact_position = practice_target.impact_point(current)
-	_impact_age = 0.0
-	motion.hitstop(IMPACT_PAUSE)
-	strike_contact.emit(side, attack_id, _impact_position)
-	sound_event.emit(&"attack_impact", _impact_position)
-	if effects_enabled:
-		_impact_sound.global_position = _impact_position
-		_impact_sound.play()
+	var point: Vector2
+	var pause := IMPACT_PAUSE
+	var sound := STRAW_SOUND
+	if _training_target == &"opponent":
+		if attack_id == _last_opponent_attack or _health[&"opponent"] == 0:
+			return
+		point = Sweep.guard_contact(opponent, previous, current)
+		if not point.is_finite():
+			return
+		var away := signf(opponent.global_position.x - guard.global_position.x)
+		if is_zero_approx(away):
+			away = 1.0 if current[1].x >= current[0].x else -1.0
+		pause = _receive_training_damage(&"opponent", _reaction_preset, Vector2(away, 0.0))
+		if pause < 0.0:
+			return
+		_last_opponent_attack = attack_id
+		_opponent_hits += 1
+		sound = GUARD_SOUND
+	else:
+		if not practice_target.accept_sweep(attack_id, previous, current):
+			return
+		point = practice_target.impact_point(current)
+	motion.hitstop(pause)
+	strike_contact.emit(side, attack_id, point)
+	_show_impact(point, sound)
 	_refresh_controls()
+
+
+func _show_impact(point: Vector2, sound: AudioStream) -> void:
+	_impact_position = point
+	_impact_age = 0.0
+	sound_event.emit(&"attack_impact", point)
+	if effects_enabled:
+		_impact_sound.global_position = point
+		_impact_sound.stream = sound
+		_impact_sound.play()
+
+
+func _on_ground_impact(position: Vector2, fatal: bool, target: StringName) -> void:
+	if target == &"opponent" and _training_target != &"opponent":
+		return
+	_ground_position = position
+	_ground_age = 0.0
+	ground_contact.emit(target, position, fatal)
+	sound_event.emit(&"ground_impact", position)
+	if effects_enabled:
+		_ground_sound.global_position = position
+		_ground_sound.pitch_scale = 0.76 if fatal else 0.87
+		_ground_sound.play()
+
+
+func _setup_training_controls() -> void:
+	for kind: StringName in REACTIONS:
+		_reaction_picker.add_item(REACTIONS[kind][0])
+	_reaction_picker.item_selected.connect(func(index: int) -> void:
+		set_reaction_preset(REACTIONS.keys()[index]))
+	_target_button.toggled.connect(func(enabled: bool) -> void:
+		set_training_target(&"opponent" if enabled else &"straw"))
+	(%OpponentHit as Button).pressed.connect(func() -> void: apply_training_hit(&"opponent"))
+	(%PlayerHit as Button).pressed.connect(func() -> void: apply_training_hit(&"player"))
+	(%ResetTraining as Button).pressed.connect(func() -> void: reset_training())
+	_get_up_button.pressed.connect(_recover_grounded)
+	_impulse_button.pressed.connect(_flip_impulse)
+	set_training_target(&"straw")
+	set_reaction_preset(&"hit_reaction")
+
+
+func _training_input(event: InputEvent) -> bool:
+	for action: StringName in REACTION_KEYS:
+		if event.is_action_pressed(action):
+			return set_reaction_preset(REACTION_KEYS[action])
+	if event.is_action_pressed(&"yard_target"):
+		set_training_target(&"straw" if _training_target == &"opponent" else &"opponent")
+	elif event.is_action_pressed(&"yard_hit_opponent"):
+		apply_training_hit(&"opponent")
+	elif event.is_action_pressed(&"yard_hit_player"):
+		apply_training_hit(&"player")
+	elif event.is_action_pressed(&"yard_impulse"):
+		_flip_impulse()
+	elif event.is_action_pressed(&"yard_get_up"):
+		_recover_grounded()
+	elif event.is_action_pressed(&"yard_reset_training"):
+		reset_training()
+	else:
+		return false
+	return true
+
+
+func _recover_grounded() -> void:
+	request_training_get_up(&"player" if motion.snapshot().state == &"grounded" else &"opponent")
+
+
+func _flip_impulse() -> void:
+	_debug_direction *= -1.0
+	_impulse_button.text = "→" if _debug_direction.x > 0.0 else "←"
 
 
 func _refresh_controls() -> void:
 	var near := str(guard.held_item(&"near")).capitalize()
 	var far := str(guard.held_item(&"far")).capitalize()
 	_equipment.text = "Near  %s     Far  %s     Hits  %d" % [
-		near if not near.is_empty() else "Empty", far if not far.is_empty() else "Empty", practice_target.hits,
+		near if not near.is_empty() else "Empty", far if not far.is_empty() else "Empty", practice_target.hits + _opponent_hits,
 	]
 
 
+func _refresh_training_state(player_state: StringName) -> void:
+	var status := "Player  %d HP · %s" % [_health[&"player"], str(player_state).replace("_", " ")]
+	var guard_grounded := false
+	if _training_target == &"opponent":
+		var opponent_state: StringName = opponent_motion.snapshot().state
+		guard_grounded = opponent_state == &"grounded"
+		status += "    Guard  %d HP · %s" % [_health[&"opponent"], str(opponent_state).replace("_", " ")]
+	_get_up_button.disabled = player_state != &"grounded" and not guard_grounded
+	if _training_state.text != status:
+		_training_state.text = status
+
+
 func _update_effects(delta: float, state: Dictionary) -> void:
+	for target: StringName in COMBATANTS:
+		if _flash_time[target] <= 0.0:
+			continue
+		_flash_time[target] = maxf(0.0, _flash_time[target] - delta)
+		var flash := _flash_time[target] / HIT_FLASH_LENGTH if effects_enabled else 0.0
+		_combatant(target).modulate = Color(1.0 + flash * 0.36, 1.0 + flash * 0.21, 1.0 + flash * 0.12)
 	if not effects_enabled:
 		_effects.visible = false
 		_camera.offset = Vector2.ZERO
@@ -156,8 +417,10 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 		return
 	_effects.visible = true
 	_impact_age += delta
-	var shake := maxf(1.0 - _impact_age / IMPACT_LENGTH, 0.0)
-	_camera.offset = Vector2(sin(_impact_age * 110.0), cos(_impact_age * 93.0) * 0.5) * 2.4 * shake
+	_ground_age += delta
+	var shake := maxf(1.0 - _impact_age / IMPACT_LENGTH, 0.72 * (1.0 - _ground_age / GROUND_EFFECT_LENGTH))
+	var age := minf(_impact_age, _ground_age)
+	_camera.offset = Vector2(sin(age * 110.0), cos(age * 93.0) * 0.5) * 2.4 * maxf(0.0, shake)
 	while not _trail.is_empty() and _trail[0].age >= TRAIL_LENGTH:
 		_trail.pop_front()
 	for sample: Dictionary in _trail:
@@ -179,12 +442,19 @@ func _draw_effects() -> void:
 		var fade := clampf(1.0 - float(earlier.age) / TRAIL_LENGTH, 0.0, 1.0)
 		_effects.draw_line(_effects.to_local(earlier.tip), _effects.to_local(later.tip),
 			Color(0.92, 0.81, 0.65, 0.30 * fade), 0.8 + 2.5 * fade, true)
-	if _impact_age >= IMPACT_LENGTH:
-		return
-	var progress := _impact_age / IMPACT_LENGTH
-	var center := _effects.to_local(_impact_position)
-	for index in range(5):
-		var direction := Vector2.from_angle(float(index) * TAU / 5.0 + 0.3)
-		var start := center + direction * (3.0 + progress * 12.0)
-		_effects.draw_line(start, start + direction * (6.5 * (1.0 - progress)),
-			Color(1.0, 0.74, 0.38, 0.93 * (1.0 - progress)), 1.5, true)
+	if _impact_age < IMPACT_LENGTH:
+		var progress := _impact_age / IMPACT_LENGTH
+		var center := _effects.to_local(_impact_position)
+		for index in range(5):
+			var direction := Vector2.from_angle(float(index) * TAU / 5.0 + 0.3)
+			var start := center + direction * (3.0 + progress * 12.0)
+			_effects.draw_line(start, start + direction * (6.5 * (1.0 - progress)),
+				Color(1.0, 0.74, 0.38, 0.93 * (1.0 - progress)), 1.5, true)
+	if _ground_age < GROUND_EFFECT_LENGTH:
+		var progress := _ground_age / GROUND_EFFECT_LENGTH
+		var center := _effects.to_local(_ground_position)
+		for index in range(4):
+			var spread := float(index) - 1.5
+			var drift := Vector2(spread * (9.0 + progress * 19.0), -2.5 - 4.0 * sin(progress * PI))
+			_effects.draw_circle(center + drift, 1.5 + 1.8 * progress,
+				Color(0.75, 0.65, 0.57, 0.46 * (1.0 - progress)), true, -1.0, true)

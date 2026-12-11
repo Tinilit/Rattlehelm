@@ -1,5 +1,9 @@
 # Ember Guard visual review
 
+## Combat and damage reactions
+
+The current animation pass compares the revised attacks and shows light hits, stagger, knockback, knockdown, getting up and death. It includes the corresponding hit and recovery scenarios in the live Training Yard. [Combat and damage reaction review](animation-pass-03/README.md)
+
 ## Integrated lower legs
 
 The near and far lower legs use continuous paint from the knee to the outsole. The new review compares the same poses before and after and includes 4× details, skeleton and ground contacts in motion, and the Training Yard view. [Integrated lower legs review](integrated-lower-legs/README.md)

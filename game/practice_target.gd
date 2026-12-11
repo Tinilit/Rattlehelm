@@ -1,6 +1,7 @@
 extends Node2D
 ## The marked straw pad is the only hittable part of the practice stand.
 
+const Sweep := preload("res://game/blade_sweep.gd")
 const TARGET_OFFSET := Vector2(0.0, -74.0)
 const TARGET_RADIUS := 24.0
 const OUTLINE := Color("262020")
@@ -16,16 +17,7 @@ func contact_center() -> Vector2:
 
 
 func accept_sweep(attack_id: int, previous: PackedVector2Array, current: PackedVector2Array) -> bool:
-	if attack_id == last_attack_id or previous.size() != 2 or current.size() != 2:
-		return false
-	# The quadrilateral covers both blade poses and the space travelled between them.
-	var center := contact_center()
-	var sweep := PackedVector2Array([previous[0], previous[1], current[1], current[0]])
-	var contacted := Geometry2D.is_point_in_polygon(center, sweep)
-	for edge in range(4):
-		var closest := Geometry2D.get_closest_point_to_segment(center, sweep[edge], sweep[(edge + 1) % 4])
-		contacted = contacted or closest.distance_squared_to(center) <= TARGET_RADIUS * TARGET_RADIUS
-	if not contacted:
+	if attack_id == last_attack_id or not Sweep.circle_intersects(contact_center(), TARGET_RADIUS, previous, current):
 		return false
 	last_attack_id = attack_id
 	hits += 1
@@ -33,9 +25,7 @@ func accept_sweep(attack_id: int, previous: PackedVector2Array, current: PackedV
 
 
 func impact_point(segment: PackedVector2Array) -> Vector2:
-	var center := contact_center()
-	var nearest := Geometry2D.get_closest_point_to_segment(center, segment[0], segment[1])
-	return center + (nearest - center).limit_length(TARGET_RADIUS)
+	return Sweep.circle_contact(contact_center(), TARGET_RADIUS, segment)
 
 
 func _draw() -> void:
