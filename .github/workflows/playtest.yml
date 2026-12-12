@@ -185,6 +185,8 @@ jobs:
         if: steps.tip.outputs.current == 'true'
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          RATTLEHELM_BUILD_SHA: ${{ github.sha }}
+          RATTLEHELM_EXERCISE_YARD: '1'
         run: |
           [[ "$PAGE_URL" == https://* ]]
           npm ci --prefix ci
