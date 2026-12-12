@@ -23,9 +23,9 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
 
-The Workshop offers three heads, the bald option and six hairstyles, hair palettes, and complete pants-and-boots sets. It also fits a leather hood, open iron helmet or heavy knight helmet with a leather, chainmail or plate armor kit. Choose a falchion, dagger or empty slot independently for each hand. The preview selector shows both idle modes, Walk, Run, Jump and either attack. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. Body Armor fits a matching helmet and trousers for Ember Guard, leather, chainmail or plate. The Helmet and Lower Body selectors can override those pieces. Choose a falchion, dagger or empty slot independently for each hand. The preview selector shows both idle modes, Walk, Run, Jump and either attack. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
+Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen in leather, chainmail and plate. Each defeated skeleton vanishes in a flash of smoke after falling. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
 
 The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 

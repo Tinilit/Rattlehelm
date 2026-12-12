@@ -26,8 +26,12 @@ func _init(slot_index: int = 0) -> void:
 	reset()
 
 
-static func skin(rig: EmberGuard) -> bool:
-	return SKIN.apply(rig)
+static func skin(rig: EmberGuard, outfit: StringName = SKIN.DEFAULT_OUTFIT) -> bool:
+	return SKIN.apply(rig, outfit)
+
+
+static func variant_for_slot(slot_index: int) -> StringName:
+	return SKIN.ROOM_OUTFITS[posmod(slot_index, SKIN.ROOM_OUTFITS.size())]
 
 
 func reset() -> void:

@@ -92,22 +92,30 @@ async function exerciseYard(page, output) {
   await hold(page, ['Shift', 'KeyA'], 840);
   const rack = await capture('yard-rack');
   assert.ok(!rack.equals(initial), 'A diagonal run reaches the equipment rack');
-  const menu = { x: 875, y: 62, width: 382, height: 620 };
+  const menu = { x: 875, y: 62, width: 382, height: 644 };
   const beforeMenu = await page.screenshot({ clip: menu });
   await page.keyboard.press('KeyI', { delay: 95 });
   await page.waitForTimeout(130);
   const openMenu = await page.screenshot({ clip: menu, path: join(output, 'yard-equipment.png') });
   assert.ok(!openMenu.equals(beforeMenu), 'I opens the equipment panel near the rack');
-  await changeEquipment(page, 132, 3, 'main-hand weapon');
-  await changeEquipment(page, 177, 2, 'off-hand weapon');
-  await changeEquipment(page, 222, 2, 'leg equipment');
-  const option = (y) => ({ x: 1024, y: y - 17, width: 213, height: 34 });
-  await changeEquipment(page, 266, 2, 'head', option(266));
-  await changeEquipment(page, 310, 2, 'hairstyle', option(310));
-  await changeEquipment(page, 354, 2, 'hair color', option(354));
-  await changeEquipment(page, 398, 2, 'helmet', option(398));
-  await changeEquipment(page, 442, 2, 'body armor', option(442));
-  await changeEquipment(page, 486, 4, 'animation preview', option(486));
+  const row = index => 129 + index * 35;
+  const option = index => ({ x: 1025, y: row(index) - 9, width: 180, height: 18 });
+  const choose = (index, item, label) => changeEquipment(page, row(index), item, label, option(index));
+  await choose(0, 2, 'main-hand weapon');
+  await choose(1, 1, 'off-hand weapon');
+  await choose(4, 1, 'leg equipment');
+  const previousHelmet = await page.screenshot({ clip: option(3) });
+  const previousLegs = await page.screenshot({ clip: option(4) });
+  await choose(2, 2, 'body armor');
+  assert.ok(!(await page.screenshot({ clip: option(3) })).equals(previousHelmet), 'Body armor fits a matching helmet');
+  assert.ok(!(await page.screenshot({ clip: option(4) })).equals(previousLegs), 'Body armor fits matching trousers');
+  await choose(3, 2, 'helmet override');
+  await choose(5, 2, 'head');
+  await choose(6, 1, 'hairstyle');
+  await choose(7, 1, 'beard');
+  await choose(8, 1, 'moustache');
+  await choose(9, 1, 'hair color');
+  await choose(10, 3, 'animation preview');
   const preview = { x: 905, y: 525, width: 324, height: 122 };
   const firstPreviewPose = await page.screenshot({ clip: preview });
   await page.waitForTimeout(165);
@@ -194,11 +202,14 @@ async function hold(page, keys, duration) {
   await page.waitForTimeout(130);
 }
 
-async function changeEquipment(page, y, steps, label, proof = { x: 24, y: 24, width: 540, height: 32 }) {
+async function changeEquipment(page, y, item, label, proof) {
+  await page.mouse.move(867, y);
+  await page.waitForTimeout(45);
   const previous = await page.screenshot({ clip: proof });
   await page.mouse.click(1117, y);
-  for (let step = 0; step < steps; step++) await page.keyboard.press('ArrowDown', { delay: 75 });
+  for (let index = 0; index <= item; index++) await page.keyboard.press('ArrowDown', { delay: 75 });
   await page.keyboard.press('Enter', { delay: 75 });
+  await page.mouse.move(867, y);
   await page.waitForTimeout(120);
   assert.ok(!(await page.screenshot({ clip: proof })).equals(previous), `The equipment panel updates the ${label}`);
 }

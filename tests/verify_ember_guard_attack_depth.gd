@@ -8,7 +8,7 @@ const SIDES: Array[StringName] = [&"near", &"far"]
 const WEAPONS: Array[StringName] = [&"falchion", &"dagger"]
 const RESERVE: Array[StringName] = [&"", &"falchion", &"dagger"]
 const ATTACKS: Array[StringName] = [&"horizontal", &"reverse", &"overhead", &"thrust"]
-const HEAD_LAYERS: Array[StringName] = [&"helmet_rear", &"head", &"hair_front", &"helmet"]
+const HEAD_LAYERS: Array[StringName] = [&"helmet_rear", &"head", &"beard", &"moustache", &"hair_front", &"helmet"]
 const STEP := 1.0 / 120.0
 const PHASE_SAMPLES := 120
 
@@ -24,6 +24,8 @@ func _run() -> void:
 	var rig: EmberGuard = RIG.instantiate()
 	root.add_child(rig)
 	rig.equip_hairstyle(&"long_hair")
+	rig.equip_beard(&"full")
+	rig.equip_moustache(&"handlebar")
 	_check_standard_attacks(rig)
 	_check_headgear(rig)
 	for facing: int in [-1, 1]:
@@ -52,36 +54,25 @@ func _check_standard_attacks(rig: EmberGuard) -> void:
 
 
 func _check_headgear(rig: EmberGuard) -> void:
-	if not rig.has_method(&"helmet_ids"):
-		_errors.append(["Missing modular helmet catalog"])
-		return
-	var helmets: Array = rig.call(&"helmet_ids")
-	var armor: Array = rig.call(&"armor_ids")
-	armor.erase(&"ember_guard")
-	if helmets.size() < 3:
-		_errors.append(["Expected the three fitted helmets", helmets])
-	if armor.size() < 3:
-		_errors.append(["Expected the three alternate armor sets", armor])
+	var helmets := rig.helmet_ids()
+	if helmets.size() != rig.armor_ids().size():
+		_errors.append(["Expected one helmet for every body armor", helmets])
 	rig.equip_hand(&"near", &"falchion")
 	rig.equip_hand(&"far", &"dagger")
-	var kit := 0
 	for helmet: StringName in helmets:
-		if helmet.is_empty():
-			continue
-		if not rig.call(&"equip_helmet", helmet):
+		if not rig.equip_helmet(helmet):
 			_errors.append(["Cannot equip helmet", helmet])
 			continue
-		var equipped_armor: StringName = armor[kit % armor.size()] if not armor.is_empty() else &"ember_guard"
-		kit += 1
-		if not rig.call(&"equip_armor", equipped_armor):
+		var equipped_armor: StringName = rig.helmet_info(helmet).armor_id
+		if not rig.equip_armor(equipped_armor):
 			_errors.append(["Cannot equip armor", equipped_armor])
 		for facing: int in [-1, 1]:
 			rig.set_facing(facing)
 			for side: StringName in SIDES:
 				for attack: StringName in ATTACKS:
 					_check_attack(rig, [helmet, equipped_armor, facing, side], side, attack)
-	rig.call(&"equip_helmet", &"")
-	rig.call(&"equip_armor", &"ember_guard")
+	rig.equip_helmet(&"")
+	rig.equip_armor(&"ember_guard")
 
 
 func _check_attack(rig: EmberGuard, context: Array, side: StringName, attack: StringName) -> void:
@@ -188,7 +179,7 @@ func _check_relaxed_depth(rig: EmberGuard, facing: int) -> void:
 
 func _check_air_strikes(rig: EmberGuard, facing: int) -> void:
 	rig.set_facing(facing)
-	rig.equip_helmet(&"heavy_knight")
+	rig.equip_helmet(&"plate_helmet")
 	rig.equip_armor(&"plate")
 	for side: StringName in SIDES:
 		var spare := &"near" if side == &"far" else &"far"

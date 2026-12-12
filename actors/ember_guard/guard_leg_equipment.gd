@@ -2,12 +2,16 @@ extends RefCounted
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const DEFAULT_ID := &"ember_guard"
+const ARMOR_MATCHES := {DEFAULT_ID: DEFAULT_ID, &"leather": &"leather",
+	&"chainmail": &"chainmail", &"plate": &"plate"}
 const IDS: Array[StringName] = [DEFAULT_ID, &"forest_scout", &"crimson_mercenary",
-	&"iron_wanderer", &"desert_raider", &"diagnostic"]
+	&"iron_wanderer", &"desert_raider", &"leather", &"chainmail", &"plate", &"diagnostic"]
 const PARTS: Array[StringName] = [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 const LABELS := {
 	DEFAULT_ID: "Ember Guard", &"forest_scout": "Forest Scout", &"crimson_mercenary": "Crimson Mercenary",
-	&"iron_wanderer": "Iron Wanderer", &"desert_raider": "Desert Raider", &"diagnostic": "Near/Far Diagnostic",
+	&"iron_wanderer": "Iron Wanderer", &"desert_raider": "Desert Raider",
+	&"leather": "Leather Legwear", &"chainmail": "Chainmail Legwear", &"plate": "Plate Legwear",
+	&"diagnostic": "Near/Far Diagnostic",
 }
 # These paintings share the original per-view pixel registration and contact landmarks.
 const PROFILE_PARTS := {&"pelvis": &"profile_pelvis", &"near_lower_leg": &"near_profile_lower_leg"}
@@ -58,6 +62,33 @@ const TEXTURES := {
 		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/desert_raider/far-lower-leg.png"),
 		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/desert_raider/near-lower-leg-profile.png"),
 	},
+	&"leather": {
+		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/leather/pelvis.png"),
+		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/leather/pelvis-profile.png"),
+		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/leather/near-thigh.png"),
+		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/leather/far-thigh.png"),
+		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/leather/near-lower-leg.png"),
+		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/leather/far-lower-leg.png"),
+		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/leather/near-lower-leg-profile.png"),
+	},
+	&"chainmail": {
+		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/chainmail/pelvis.png"),
+		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/chainmail/pelvis-profile.png"),
+		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/chainmail/near-thigh.png"),
+		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/chainmail/far-thigh.png"),
+		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/chainmail/near-lower-leg.png"),
+		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/chainmail/far-lower-leg.png"),
+		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/chainmail/near-lower-leg-profile.png"),
+	},
+	&"plate": {
+		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/plate/pelvis.png"),
+		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/plate/pelvis-profile.png"),
+		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/plate/near-thigh.png"),
+		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/plate/far-thigh.png"),
+		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/plate/near-lower-leg.png"),
+		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/plate/far-lower-leg.png"),
+		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/plate/near-lower-leg-profile.png"),
+	},
 	&"diagnostic": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/diagnostic/pelvis.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/diagnostic/pelvis-profile.png"),
@@ -68,6 +99,10 @@ const TEXTURES := {
 		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/diagnostic/near-lower-leg-profile.png"),
 	},
 }
+
+
+static func for_armor(armor_id: StringName) -> StringName:
+	return ARMOR_MATCHES.get(DEFAULT_ID if armor_id.is_empty() else armor_id, &"")
 
 
 static func info(id: StringName) -> Dictionary:

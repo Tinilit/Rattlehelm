@@ -198,7 +198,7 @@ func _measure_gait(rig: EmberGuard, motion: RefCounted, running: bool, ticks: in
 
 
 func _check_attack_pacing(attack_script: Script) -> void:
-	var target_durations := {&"horizontal": 0.550, &"reverse": 0.480, &"overhead": 0.650, &"thrust": 0.420}
+	var target_durations := {&"horizontal": 0.550, &"reverse": 0.480, &"overhead": 0.650, &"thrust": 0.500}
 	var authored: Dictionary = attack_script.get_script_constant_map().TIMING
 	var errors: Array = []
 	for attack: StringName in ATTACKS:
@@ -208,10 +208,18 @@ func _check_attack_pacing(attack_script: Script) -> void:
 		var new_active: Vector2 = main.active
 		var original_recovery := float(old[0]) - old_active.y
 		var new_recovery := float(main.duration) - new_active.y
+		var active_duration := new_active.y - new_active.x
+		var paced_contact := absf(active_duration - 0.071) < 0.001 if attack == &"thrust" \
+			else is_equal_approx(active_duration, old_active.y - old_active.x)
 		if (not is_equal_approx(main.duration, target_durations[attack])
-				or not is_equal_approx(new_active.y - new_active.x, old_active.y - old_active.x)
+				or not paced_contact
 				or new_active.x <= old_active.x or new_recovery <= original_recovery):
 			errors.append([attack, "base duration or allocation", main])
+		if attack == &"thrust":
+			var retracted: float = attack_script.call(&"time_at_phase", attack, 0.265, main.duration)
+			var extended: float = attack_script.call(&"time_at_phase", attack, 0.400, main.duration)
+			if extended - retracted < 1.18 * (0.400 - 0.265) * float(old[0]):
+				errors.append([attack, "forward extension needs its own extra time", retracted, extended])
 		for side: StringName in SIDES:
 			var sword: Dictionary = attack_script.call(&"profile", attack, side, &"sword")
 			var dagger: Dictionary = attack_script.call(&"profile", attack, side, &"dagger")
@@ -232,7 +240,7 @@ func _check_attack_pacing(attack_script: Script) -> void:
 							or not is_equal_approx(elapsed, marks[index])):
 						errors.append([attack, side, "marker drift", marks[index], phase, elapsed])
 	_expect(errors.is_empty(),
-		"Falchion attacks lengthen windup and recovery, preserve active speed, and retime all gameplay marks",
+		"The cuts preserve their strike speed while Thrust extends its reach over a longer contact window",
 		errors.slice(0, 8))
 
 

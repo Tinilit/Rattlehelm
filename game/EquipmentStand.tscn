@@ -125,7 +125,7 @@ text = "Workshop"
 
 [node name="Slots" type="GridContainer" parent="EquipmentOverlay/EquipmentPanel/Content"]
 theme_override_constants/h_separation = 14
-theme_override_constants/v_separation = 8
+theme_override_constants/v_separation = 4
 columns = 2
 
 [node name="MainLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
@@ -133,7 +133,7 @@ text = "Main Hand"
 
 [node name="MainHand" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 31)
 size_flags_horizontal = 3
 
 [node name="OffLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
@@ -141,47 +141,7 @@ text = "Off Hand"
 
 [node name="OffHand" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-size_flags_horizontal = 3
-
-[node name="LegLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-text = "Lower Body"
-
-[node name="LegEquipment" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-size_flags_horizontal = 3
-
-[node name="HeadLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-text = "Head"
-
-[node name="Head" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-size_flags_horizontal = 3
-
-[node name="HairLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-text = "Hairstyle"
-
-[node name="Hairstyle" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-size_flags_horizontal = 3
-
-[node name="ColorLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-text = "Hair Color"
-
-[node name="HairColor" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-size_flags_horizontal = 3
-
-[node name="HelmetLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-text = "Helmet"
-
-[node name="Helmet" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 31)
 size_flags_horizontal = 3
 
 [node name="ArmorLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
@@ -189,7 +149,63 @@ text = "Body Armor"
 
 [node name="Armor" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="HelmetLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Helmet"
+
+[node name="Helmet" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="LegLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Lower Body"
+
+[node name="LegEquipment" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="HeadLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Head"
+
+[node name="Head" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="HairLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Hairstyle"
+
+[node name="Hairstyle" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="BeardLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Beard"
+
+[node name="Beard" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="MoustacheLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Moustache"
+
+[node name="Moustache" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
+size_flags_horizontal = 3
+
+[node name="ColorLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+text = "Hair Color"
+
+[node name="HairColor" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 31)
 size_flags_horizontal = 3
 
 [node name="PreviewLabel" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
@@ -197,7 +213,7 @@ text = "Preview"
 
 [node name="PreviewMode" type="OptionButton" parent="EquipmentOverlay/EquipmentPanel/Content/Slots"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 31)
 size_flags_horizontal = 3
 
 [node name="PreviewBackdrop" type="PanelContainer" parent="EquipmentOverlay/EquipmentPanel/Content"]

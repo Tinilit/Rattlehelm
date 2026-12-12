@@ -10,7 +10,8 @@ const STEP := 1.0 / 120.0
 const FRAME := 1.0 / 60.0
 const SIDES := [&"near", &"far"]
 const CUTS := [&"horizontal", &"reverse", &"overhead", &"thrust"]
-const KITS := [&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer", &"desert_raider", &"diagnostic"]
+const KITS := [&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer", &"desert_raider",
+	&"leather", &"chainmail", &"plate", &"diagnostic"]
 const LOWER_MODULES := [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 
 var _passed := 0
@@ -43,6 +44,14 @@ func _check_kit_registration() -> void:
 	misregistered[&"pelvis"] = scout[&"profile_pelvis"]
 	_expect(LEG_EQUIPMENT.registration_issues(misregistered) == PackedStringArray(["wrong dimensions for pelvis"]),
 		"Registration rejects a waist texture from the wrong view")
+	for armor: StringName in [&"leather", &"chainmail", &"plate"]:
+		var matching_kit := LEG_EQUIPMENT.for_armor(armor)
+		_expect(matching_kit == armor and LEG_EQUIPMENT.resolve(matching_kit).size() == 7,
+			"%s armor resolves to its complete registered legwear" % armor)
+	_expect(LEG_EQUIPMENT.for_armor(&"") == &"ember_guard"
+		and LEG_EQUIPMENT.for_armor(&"ember_guard") == &"ember_guard"
+		and LEG_EQUIPMENT.for_armor(&"unknown_armor").is_empty(),
+		"Default armor restores original legwear and unknown armor has no match")
 
 
 func _check_kits() -> void:
@@ -59,7 +68,8 @@ func _check_kits() -> void:
 		base_sizes[id] = original.get_size()
 		seen[id] = [original]
 	_expect(guard.leg_set_ids() == KITS and guard.leg_set_info(&"diagnostic").get(&"diagnostic", false)
-		and not guard.equip_leg_set(&"unknown_kit"), "Five selectable kits and the diagnostic kit use the rig catalog")
+		and not guard.equip_leg_set(&"unknown_kit"),
+		"The original legwear, armor matches and diagnostic kit use the rig catalog")
 	for kit: StringName in KITS:
 		var problems: Array[String] = []
 		var prior := guard.diagnostics()

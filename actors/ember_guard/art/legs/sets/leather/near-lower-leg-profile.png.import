@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dfo05v7cos6u4"
-path="res://.godot/imported/leather_hood-front.png-29d6c8df9e84e28e0285a24016aecfe9.ctex"
+uid="uid://b6xjbav54bkh2"
+path="res://.godot/imported/near-lower-leg-profile.png-242fcb7d93fb30cc56efdf870447a883.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/center/helmets/leather_hood-front.png"
-dest_files=["res://.godot/imported/leather_hood-front.png-29d6c8df9e84e28e0285a24016aecfe9.ctex"]
+source_file="res://actors/ember_guard/art/legs/sets/leather/near-lower-leg-profile.png"
+dest_files=["res://.godot/imported/near-lower-leg-profile.png-242fcb7d93fb30cc56efdf870447a883.ctex"]
 
 [params]
 

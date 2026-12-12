@@ -17,13 +17,13 @@ const TIMING := {
 	&"overhead": [0.54, Vector2(0.203, 0.287), Vector2(0.275, 0.406), Vector2(0.189, 0.310), 0.421, 0.382],
 	&"thrust": [0.35, Vector2(0.104, 0.163), Vector2(0.141, 0.251), Vector2(0.101, 0.167), 0.253, 0.215],
 }
-# The interval between windup_end and the active end keeps its original
-# duration. Time is added before that interval, after it, and during recovery.
+# The cuts retain the blade speed between the windup and the active end.
+# Thrust also gives the forward extension more time.
 const PACING := {
 	&"horizontal": {"duration": 0.550, "windup_end": 0.115, "windup_extra": 0.041, "follow_extra": 0.025},
 	&"reverse": {"duration": 0.480, "windup_end": 0.092, "windup_extra": 0.033, "follow_extra": 0.024},
 	&"overhead": {"duration": 0.650, "windup_end": 0.183, "windup_extra": 0.055, "follow_extra": 0.032},
-	&"thrust": {"duration": 0.420, "windup_end": 0.064, "windup_extra": 0.030, "follow_extra": 0.015},
+	&"thrust": {"duration": 0.500, "windup_end": 0.064, "windup_extra": 0.050, "strike_extra": 0.020, "follow_extra": 0.028},
 }
 const FAR_TEMPO := {&"horizontal": 1.04, &"reverse": 1.05, &"overhead": 1.035, &"thrust": 0.98}
 const DAGGER_TEMPO := {&"horizontal": 0.82, &"reverse": 0.80, &"overhead": 0.96, &"thrust": 0.79}
@@ -177,11 +177,12 @@ static func _clock_points(attack: StringName) -> Array[Vector2]:
 	var through_strike: float = timing[1].y
 	var through_follow: float = timing[5]
 	var windup_extra: float = pace.windup_extra
+	var strike_offset := windup_extra + float(pace.get(&"strike_extra", 0.0))
 	return [
 		Vector2.ZERO,
 		Vector2(windup, windup + windup_extra),
-		Vector2(through_strike, through_strike + windup_extra),
-		Vector2(through_follow, through_follow + windup_extra + float(pace.follow_extra)),
+		Vector2(through_strike, through_strike + strike_offset),
+		Vector2(through_follow, through_follow + strike_offset + float(pace.follow_extra)),
 		Vector2(timing[0], pace.duration),
 	]
 

@@ -7,8 +7,10 @@ signal equipment_changed(slot: StringName, item: StringName)
 
 const SOLID_FOOTPRINT := Rect2(-51.0, -20.0, 102.0, 20.0)
 const REACH := Vector2(108.0, 60.0)
-const ICON_SIZE := 25
+const ICON_SIZE := 22
 const Preview := preload("res://game/workshop_preview.gd")
+const LegEquipment := preload("res://actors/ember_guard/guard_leg_equipment.gd")
+const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 
 @onready var _interaction: Button = $Interaction
 @onready var _panel: PanelContainer = %EquipmentPanel
@@ -18,6 +20,8 @@ const Preview := preload("res://game/workshop_preview.gd")
 @onready var _legs: OptionButton = %LegEquipment
 @onready var _head: OptionButton = %Head
 @onready var _hairstyle: OptionButton = %Hairstyle
+@onready var _beard: OptionButton = %Beard
+@onready var _moustache: OptionButton = %Moustache
 @onready var _hair_color: OptionButton = %HairColor
 @onready var _helmet: OptionButton = %Helmet
 @onready var _armor: OptionButton = %Armor
@@ -26,12 +30,14 @@ const Preview := preload("res://game/workshop_preview.gd")
 @onready var _pickers: Dictionary[StringName, OptionButton] = {
 	&"near": _main_hand,
 	&"far": _off_hand,
+	&"armor": _armor,
+	&"helmet": _helmet,
 	&"legs": _legs,
 	&"head": _head,
 	&"hairstyle": _hairstyle,
+	&"beard": _beard,
+	&"moustache": _moustache,
 	&"hair_color": _hair_color,
-	&"helmet": _helmet,
-	&"armor": _armor,
 }
 
 var _guard: EmberGuard
@@ -50,8 +56,9 @@ func _ready() -> void:
 		_preview_mode.add_item(label)
 	_preview_mode.item_selected.connect(func(index: int) -> void:
 		set_preview_mode(Preview.OPTIONS.keys()[index]))
-	var focus_order: Array[Control] = [_main_hand, _off_hand, _legs, _head, _hairstyle, _hair_color,
-		_helmet, _armor, _preview_mode, _close_button]
+	var focus_order: Array[Control] = []
+	focus_order.assign(_pickers.values())
+	focus_order.append_array([_preview_mode, _close_button])
 	for index in focus_order.size():
 		var control := focus_order[index]
 		var previous := control.get_path_to(focus_order[posmod(index - 1, focus_order.size())])
@@ -118,15 +125,33 @@ func select_item(slot: StringName, item: StringName) -> bool:
 		&"legs": equipped = _guard.equip_leg_set(item)
 		&"head": equipped = _guard.equip_head(item)
 		&"hairstyle": equipped = _guard.equip_hairstyle(item)
+		&"beard": equipped = _guard.equip_beard(item)
+		&"moustache": equipped = _guard.equip_moustache(item)
 		&"hair_color": equipped = _guard.equip_hair_color(item)
 		&"helmet": equipped = _guard.equip_helmet(item)
-		&"armor": equipped = _guard.equip_armor(item)
+		&"armor": equipped = _equip_armor_kit(item)
 		_: equipped = _guard.equip_hand(slot, item)
 	_update_selection(slot)
-	if equipped and item != previous:
+	if equipped and slot == &"armor":
+		_update_selection(&"helmet")
+		_update_selection(&"legs")
+	if equipped and (item != previous or slot == &"armor"):
 		_preview.sync_appearance(_guard)
 		equipment_changed.emit(slot, item)
 	return equipped
+
+
+func _equip_armor_kit(item: StringName) -> bool:
+	var previous_armor := _guard.armor_id()
+	var previous_helmet := _guard.helmet_id()
+	if not _guard.equip_armor(item):
+		return false
+	var armor := _guard.armor_id()
+	if _guard.equip_helmet(HelmetEquipment.for_armor(armor)) and _guard.equip_leg_set(LegEquipment.for_armor(armor)):
+		return true
+	_guard.equip_armor(previous_armor)
+	_guard.equip_helmet(previous_helmet)
+	return false
 
 
 func set_preview_mode(mode: StringName) -> bool:
@@ -175,6 +200,12 @@ func _populate_options() -> void:
 	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)
 	_fill(_hairstyle, _guard.hairstyle_ids(), _guard.hairstyle_info)
+	var beards: Array[StringName] = [&""]
+	beards.append_array(_guard.beard_ids())
+	_fill(_beard, beards, _guard.beard_info)
+	var moustaches: Array[StringName] = [&""]
+	moustaches.append_array(_guard.moustache_ids())
+	_fill(_moustache, moustaches, _guard.moustache_info)
 	_fill(_hair_color, _guard.hair_color_ids(), _guard.hair_color_info)
 	var helmets: Array[StringName] = [&""]
 	helmets.append_array(_guard.helmet_ids())
@@ -224,6 +255,8 @@ func _equipped(slot: StringName) -> StringName:
 		&"legs": return _guard.equipped_leg_set()
 		&"head": return _guard.equipped_head()
 		&"hairstyle": return _guard.equipped_hairstyle()
+		&"beard": return _guard.equipped_beard()
+		&"moustache": return _guard.equipped_moustache()
 		&"hair_color": return _guard.equipped_hair_color()
 		&"helmet": return _guard.helmet_id()
 		&"armor": return _guard.armor_id()

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bpu8e80af274s"
-path="res://.godot/imported/leather_hood-rear.png-b07df1a203d488244eafa558d962053b.ctex"
+uid="uid://b2xj7065fqifq"
+path="res://.godot/imported/pelvis-profile.png-6467883b6eba9af5bdb533a5c99bfe67.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/center/helmets/leather_hood-rear.png"
-dest_files=["res://.godot/imported/leather_hood-rear.png-b07df1a203d488244eafa558d962053b.ctex"]
+source_file="res://actors/ember_guard/art/legs/sets/chainmail/pelvis-profile.png"
+dest_files=["res://.godot/imported/pelvis-profile.png-6467883b6eba9af5bdb533a5c99bfe67.ctex"]
 
 [params]
 

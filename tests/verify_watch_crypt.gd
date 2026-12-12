@@ -32,10 +32,12 @@ func _run() -> void:
 	var dressed: bool = opened and workshop.select_item(&"head", yard.guard.head_ids().back()) \
 		and workshop.select_item(&"hairstyle", &"long_hair") and workshop.select_item(&"hair_color", &"silver") \
 		and workshop.select_item(&"armor", &"chainmail") \
-		and workshop.select_item(&"helmet", &"open_iron") and workshop.select_item(&"near", &"falchion") \
+		and workshop.select_item(&"helmet", &"chainmail_coif") and workshop.select_item(&"near", &"falchion") \
+		and workshop.select_item(&"beard", &"short_boxed") and workshop.select_item(&"moustache", &"trimmed") \
 		and workshop.select_item(&"far", &"dagger")
-	_check(dressed and yard.guard.armor_id() == &"chainmail" and yard.guard.helmet_id() == &"open_iron",
-		"Workshop fits chainmail, an open helmet and both blades together")
+	_check(dressed and yard.guard.armor_id() == &"chainmail" and yard.guard.helmet_id() == &"chainmail_coif" \
+		and yard.guard.equipped_beard() == &"short_boxed" and yard.guard.equipped_moustache() == &"trimmed",
+		"Workshop fits chainmail, a coif, both blades and facial hair together")
 	workshop.close()
 	var before: Array = _equipment(yard.guard)
 	var jumped: bool = yard.request_jump(Vector2(0, -1), true)
@@ -54,6 +56,8 @@ func _run() -> void:
 	_check(entered and check.room == &"watch_crypt" and check.encounter.size() == 3
 		and check.player_health == 73 and _equipment(yard.guard) == before and not check.active,
 		"The east passage moves the same equipped player and current health into the Crypt")
+	_check(check.encounter.map(func(enemy: Dictionary) -> StringName: return enemy.outfit)
+		== [&"leather", &"chainmail", &"plate"], "The three skeletons wear distinct outfits in the playable room")
 	_check(not workshop.try_open(), "The Workshop stays in the Yard")
 
 	# Let the opponents approach under their own clocks before exercising both blades.
@@ -96,8 +100,21 @@ func _run() -> void:
 	_scored.clear()
 
 	# A deterministic input driver plays the room with normal attacks and movement.
+	var dying := {}
+	var dispersed := {}
+	var staged := true
 	for frame in 2200:
 		var state: Dictionary = yard.snapshot()
+		for index in state.encounter.size():
+			var enemy: Dictionary = state.encounter[index]
+			if enemy.state == &"dying":
+				dying[index] = true
+				staged = staged and enemy.visible and not enemy.dispersed
+			elif enemy.state == &"dead":
+				staged = staged and enemy.dispersed and not enemy.visible
+				if not dispersed.has(index):
+					staged = staged and _smoke_count() > 0
+				dispersed[index] = true
 		if state.cleared or state.player_health == 0:
 			break
 		var axis := pursuit(yard, _scored)
@@ -105,6 +122,13 @@ func _run() -> void:
 	var finished: Dictionary = yard.snapshot()
 	_check(finished.cleared and finished.encounter.all(func(entry: Dictionary) -> bool: return entry.state == &"dead"),
 		"The playable encounter reaches the room-clear state after all three deaths")
+	var encounter := yard.get_node(^"CryptEncounter")
+	_check(staged and dying.size() == 3 and dispersed.size() == 3 and encounter.footprints().is_empty(),
+		"Each corpse finishes its reaction, disappears into smoke and leaves no solid footprint")
+	for frame in 40:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(_smoke_count() == 0 and yard.snapshot().cleared,
+		"Death smoke expires while the cleared room stays empty")
 	_check(_scored.has(&"near") and _scored.has(&"far"),
 		"Both blades score real sweep contacts in the Crypt")
 	var crypt_health: int = finished.player_health
@@ -117,8 +141,9 @@ func _run() -> void:
 	_check(fatal and yard.snapshot().state == &"dead" and yard.reset_training(&"player")
 		and yard.snapshot().player_health == 100 and _equipment(yard.guard) == before,
 		"Reviving in the Yard keeps the full customization")
-	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage() and yard.snapshot().cleared and yard.restart_encounter()
-		and yard.snapshot().encounter.all(func(entry: Dictionary) -> bool: return entry.health == entry.health_max),
+	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage()
+		and yard.snapshot().cleared and yard.snapshot().encounter.all(_hidden_corpse) and yard.restart_encounter()
+		and yard.snapshot().encounter.all(_living_combatant) and _smoke_count() == 0,
 		"A cleared room stays clear until an explicit reset")
 	yard.free()
 	print("Watch Crypt scenario checks: %d passed, %d failed." % [_checks - _failures, _failures])
@@ -202,7 +227,23 @@ static func pursuit(yard: Node2D, scored: Array[StringName]) -> Vector2:
 
 func _equipment(rig: EmberGuard) -> Array:
 	return [rig.armor_id(), rig.helmet_id(), rig.equipped_head(), rig.equipped_hairstyle(),
-		rig.equipped_hair_color(), rig.equipped_leg_set(), rig.held_item(&"near"), rig.held_item(&"far")]
+		rig.equipped_hair_color(), rig.equipped_beard(), rig.equipped_moustache(), rig.equipped_leg_set(),
+		rig.held_item(&"near"), rig.held_item(&"far")]
+
+
+func _hidden_corpse(entry: Dictionary) -> bool:
+	return entry.state == &"dead" and entry.dispersed and not entry.visible
+
+
+func _living_combatant(entry: Dictionary) -> bool:
+	return entry.health == entry.health_max and not entry.dispersed and entry.visible
+
+
+func _smoke_count() -> int:
+	var count := 0
+	for effect: CanvasItem in get_nodes_in_group(&"skeleton_death_smoke"):
+		count += int(effect.is_visible_in_tree())
+	return count
 
 
 func _check(ok: bool, detail: String) -> void:

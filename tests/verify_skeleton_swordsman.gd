@@ -19,6 +19,7 @@ func _initialize() -> void:
 func _verify() -> void:
 	_check_brain()
 	_check_rig()
+	_check_dressed_rigs()
 	print("Skeleton Swordsman: %d/%d passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -106,6 +107,46 @@ func _check_rig() -> void:
 	_expect(motion.snapshot().state == &"dead", "Fatal skeleton stays dead after the shared fall")
 	skeleton.queue_free()
 	target.queue_free()
+
+
+func _check_dressed_rigs() -> void:
+	var helmets := {&"leather": &"leather_cap", &"chainmail": &"chainmail_coif", &"plate": &"plate_helmet"}
+	var outfits: Array[StringName] = []
+	for slot in helmets.size():
+		var outfit := SWORDSMAN.variant_for_slot(slot)
+		outfits.append(outfit)
+		var rig := GUARD.instantiate() as EmberGuard
+		root.add_child(rig)
+		var equipped := SWORDSMAN.skin(rig, outfit)
+		_expect(equipped and rig.armor_id() == outfit and rig.equipped_leg_set() == outfit
+			and rig.helmet_id() == helmets[outfit], "%s equips matching armor, trousers and helmet" % outfit)
+		if equipped:
+			var skull := rig.get_part(&"head")
+			var helmet := rig.get_part(&"helmet")
+			_expect(skull.texture.resource_path.ends_with("skeleton_swordsman/art/head.png")
+				and skull.visible == (outfit != &"plate") and helmet.visible,
+				"%s keeps the bone skull under the helmet's face policy" % outfit)
+			_expect(rig.get_part(&"hair_rear").visible == (outfit == &"leather")
+				and not rig.get_part(&"hair_front").visible
+				and rig.get_part(&"beard").visible == (outfit == &"chainmail")
+				and rig.get_part(&"moustache").visible == (outfit == &"chainmail"),
+				"%s displays only the hair and facial hair allowed by its helmet" % outfit)
+			var idle_torso := rig.get_part(&"torso").texture
+			var idle_lower_leg := rig.get_lower_leg(&"near").texture
+			rig.set_facing(-1)
+			rig.set_polish_variant(2)
+			_expect(rig.get_part(&"torso").texture != idle_torso
+				and rig.get_lower_leg(&"near").texture != idle_lower_leg
+				and rig.armor_id() == outfit and rig.equipped_leg_set() == outfit,
+				"%s switches to its matching mirrored profile torso and lower leg" % outfit)
+			var motion := MOTION.new(rig)
+			var started := motion.request_attack(&"overhead", &"near", -1.0)
+			motion.advance(0.28, 0.0, false)
+			_expect(started and motion.snapshot().state == &"attack" and rig.get_part(&"helmet").visible
+				and rig.get_part(&"near_hand").texture.resource_path.ends_with("skeleton_swordsman/art/near-grip-palm.png"),
+				"%s keeps the helmet and bone hand through a mirrored overhead" % outfit)
+		rig.queue_free()
+	_expect(outfits == [&"leather", &"chainmail", &"plate"], "The three encounter slots receive distinct outfits")
 
 
 func _expect(value: bool, label: String) -> void:

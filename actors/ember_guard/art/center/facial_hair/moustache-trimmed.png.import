@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csbbxgy7s4wj3"
-path="res://.godot/imported/open_iron-front.png-dea3516b8a437db05286dbb234c6427d.ctex"
+uid="uid://8ipd8btvccf7"
+path="res://.godot/imported/moustache-trimmed.png-50b33777c5c60990e8d612af8c542fc1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/center/helmets/open_iron-front.png"
-dest_files=["res://.godot/imported/open_iron-front.png-dea3516b8a437db05286dbb234c6427d.ctex"]
+source_file="res://actors/ember_guard/art/center/facial_hair/moustache-trimmed.png"
+dest_files=["res://.godot/imported/moustache-trimmed.png-50b33777c5c60990e8d612af8c542fc1.ctex"]
 
 [params]
 

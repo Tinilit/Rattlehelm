@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://37uwkv4c2bsq"
-path="res://.godot/imported/heavy_knight-front.png-34958b2e86907f444cfde862eff4b689.ctex"
+uid="uid://b2fjn8vqjbdvl"
+path="res://.godot/imported/near-lower-leg.png-e403ef2f7477cb4eadb48b3aa5d2f9d8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/center/helmets/heavy_knight-front.png"
-dest_files=["res://.godot/imported/heavy_knight-front.png-34958b2e86907f444cfde862eff4b689.ctex"]
+source_file="res://actors/ember_guard/art/legs/sets/plate/near-lower-leg.png"
+dest_files=["res://.godot/imported/near-lower-leg.png-e403ef2f7477cb4eadb48b3aa5d2f9d8.ctex"]
 
 [params]
 

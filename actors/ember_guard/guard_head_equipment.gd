@@ -10,6 +10,9 @@ const DEFAULT_COLOR := &"original"
 const HEAD_PIVOT := Vector2(215.115, 384.643)
 const HAIR_CANVAS_OFFSET := Vector2(64.0, 48.0)
 const HAIR_PIVOT := HEAD_PIVOT + HAIR_CANVAS_OFFSET
+const SCALP_SCALE := 0.96
+const SCALP_ANCHOR := Vector2(200.0, 145.0)
+const SCALP_PIVOT := HAIR_CANVAS_OFFSET + SCALP_ANCHOR + (HEAD_PIVOT - SCALP_ANCHOR) / SCALP_SCALE
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const HEAD_IDS: Array[StringName] = [&"adventurer", &"veteran", &"rogue"]
 const HAIR_IDS: Array[StringName] = [
@@ -89,11 +92,11 @@ static func hair_outline(id: StringName, layer: String) -> Array:
 
 
 static func assembly_outline(head: StringName, hairstyle: StringName) -> Array:
-	# Both hair paints use the skull transform but have a padded texture canvas.
+	# Use the same crown-centered fit as the two layered hairstyle paints.
 	var outline := face_outline(head).duplicate()
 	for layer: String in ["front", "rear"]:
 		for pixel: Vector2 in hair_outline(hairstyle, layer):
-			outline.append(pixel - HAIR_CANVAS_OFFSET)
+			outline.append(SCALP_ANCHOR.lerp(pixel - HAIR_CANVAS_OFFSET, SCALP_SCALE))
 	return outline
 
 

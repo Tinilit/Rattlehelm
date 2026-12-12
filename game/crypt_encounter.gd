@@ -10,6 +10,7 @@ signal enemy_hit(target: StringName, kind: StringName, direction: Vector2, amoun
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Skeleton := preload("res://game/skeleton_swordsman.gd")
+const DeathSmoke := preload("res://game/skeleton_death_smoke.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const SPAWNS := [Vector2(534, 558), Vector2(777, 493), Vector2(986, 603)]
@@ -29,9 +30,12 @@ class Swordsman:
 	var last_dealt := -1
 	var last_swing := -1
 	var state: StringName = &"idle"
+	var outfit: StringName
+	var dispersed := false
 
 
 var _enemies: Array[Swordsman] = []
+var _smoke: Array[DeathSmoke] = []
 var _player: EmberGuard
 var _player_motion: Motion
 var _active := false
@@ -51,7 +55,8 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
 		enemy.rig.position = SPAWNS[index]
 		enemy.rig.show_ground_shadow = true
 		get_parent().add_child(enemy.rig)
-		var skinned := Skeleton.skin(enemy.rig)
+		enemy.outfit = Skeleton.variant_for_slot(index)
+		var skinned := Skeleton.skin(enemy.rig, enemy.outfit)
 		assert(skinned, "Skeleton art must fit the shared guard rig.")
 		enemy.motion = Motion.new(enemy.rig)
 		enemy.motion.strike_sampled.connect(_enemy_strike.bind(index))
@@ -62,6 +67,7 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
 
 
 func reset() -> void:
+	_clear_smoke()
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		enemy.rig.position = SPAWNS[index]
@@ -73,13 +79,17 @@ func reset() -> void:
 		enemy.last_dealt = -1
 		enemy.last_swing = -1
 		enemy.state = &"idle"
+		enemy.dispersed = false
+		enemy.rig.visible = _active
 
 
 func set_active(active: bool, player_health: int) -> void:
 	_active = active
 	_player_health = player_health
+	if not active:
+		_clear_smoke()
 	for enemy in _enemies:
-		enemy.rig.visible = active
+		enemy.rig.visible = active and not enemy.dispersed
 		enemy.last_received = -1
 		if not active and enemy.motion.snapshot().state == &"attack":
 			enemy.motion.reset(enemy.motion.snapshot().facing)
@@ -92,11 +102,15 @@ func update_player_health(health: int) -> void:
 func tick(delta: float) -> void:
 	if not _active:
 		return
+	_step_smoke(delta)
 	var attacks := 0
 	for enemy in _enemies:
-		if enemy.motion.snapshot().state == &"attack":
+		if enemy.health > 0 and enemy.motion.snapshot().state == &"attack":
 			attacks += 1
-	for enemy in _enemies:
+	for index in _enemies.size():
+		var enemy := _enemies[index]
+		if enemy.dispersed:
+			continue
 		var action := enemy.motion.snapshot()
 		var offset := _player.position - enemy.rig.position
 		var separate := _separation(enemy)
@@ -112,6 +126,39 @@ func tick(delta: float) -> void:
 			solids.append(Rect2(_player.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 		enemy.floor.set_solid_footprints(solids)
 		enemy.motion.advance_2d(delta, movement, wants.running, enemy.floor)
+		if enemy.health == 0 and enemy.motion.snapshot().state == &"dead":
+			_disperse(enemy, index)
+
+
+func _disperse(enemy: Swordsman, index: int) -> void:
+	var joints: Dictionary = enemy.rig.diagnostics().joints
+	var torso: Vector2 = joints.torso
+	var center := torso.lerp(joints.pelvis, 0.42)
+	var smoke := DeathSmoke.new(enemy.rig.transform.basis_xform(center), index)
+	# Keep the effect anchored to the actor's floor position for Y sorting.
+	smoke.position = enemy.rig.position
+	smoke.add_to_group(&"skeleton_death_smoke")
+	get_parent().add_child(smoke)
+	_smoke.append(smoke)
+	enemy.dispersed = true
+	enemy.rig.hide()
+
+
+func _step_smoke(delta: float) -> void:
+	for index in range(_smoke.size() - 1, -1, -1):
+		var smoke := _smoke[index]
+		if not smoke.advance(delta):
+			continue
+		smoke.hide()
+		smoke.queue_free()
+		_smoke.remove_at(index)
+
+
+func _clear_smoke() -> void:
+	for smoke in _smoke:
+		smoke.hide()
+		smoke.queue_free()
+	_smoke.clear()
 
 
 func footprints(exclude: Swordsman = null) -> Array[Rect2]:
@@ -132,7 +179,7 @@ func living_count() -> int:
 
 func cleared() -> bool:
 	for enemy in _enemies:
-		if enemy.motion.snapshot().state != &"dead":
+		if not enemy.dispersed:
 			return false
 	return not _enemies.is_empty()
 
@@ -142,7 +189,8 @@ func snapshot() -> Array[Dictionary]:
 	for enemy in _enemies:
 		var state := enemy.motion.snapshot()
 		state.merge({&"health": enemy.health, &"health_max": ENEMY_HEALTH,
-			&"intent": enemy.state, &"position": enemy.rig.position}, true)
+			&"intent": enemy.state, &"position": enemy.rig.position, &"outfit": enemy.outfit,
+			&"dispersed": enemy.dispersed, &"visible": enemy.rig.visible}, true)
 		result.append(state)
 	return result
 

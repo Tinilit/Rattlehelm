@@ -3,6 +3,7 @@ extends SceneTree
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const YARD := preload("res://game/Main.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
+const HEAD_ART := preload("res://actors/ember_guard/guard_head_equipment.gd")
 const HEADS := [&"adventurer", &"veteran", &"rogue"]
 const STYLES := [&"ember_guard", &"short_crop", &"swept_back", &"messy_adventurer", &"mohawk", &"long_hair", &"bald"]
 const EXPRESSIONS := [&"neutral", &"effort", &"pain", &"closed"]
@@ -75,14 +76,66 @@ func _check_appearance() -> void:
 				and current[1].is_equal_approx(layer_transforms[1])
 	_expect(follows and guard.equipped_hair_color() == &"auburn" and (rear.material != null or front.material != null),
 		"Long hair follows the running head in both directions with its own palette")
+	_check_facial_hair(guard, stance)
 	guard.free()
 
 
 func _attached(head: Sprite2D, sprite: Sprite2D, foreground: bool) -> bool:
 	if not sprite.visible:
 		return true
-	return sprite.texture != null and sprite.global_transform.is_equal_approx(head.global_transform) \
-		and (sprite.get_index() > head.get_index()) == foreground
+	var fit := head.global_transform.affine_inverse() * sprite.global_transform
+	var crown := HEAD_ART.SCALP_ANCHOR
+	var skull_crown := head.to_global(head.offset + crown)
+	var hair_crown := sprite.to_global(sprite.offset + crown + HEAD_ART.HAIR_CANVAS_OFFSET)
+	return (sprite.texture != null and fit.origin.is_zero_approx() and is_zero_approx(fit.get_rotation())
+		and fit.get_scale().is_equal_approx(Vector2.ONE * HEAD_ART.SCALP_SCALE)
+		and skull_crown.is_equal_approx(hair_crown)
+		and (sprite.get_index() > head.get_index()) == foreground)
+
+
+func _check_facial_hair(guard: EmberGuard, stance: Dictionary) -> void:
+	var head := guard.get_part(&"head")
+	var beard := guard.get_part(&"beard")
+	var moustache := guard.get_part(&"moustache")
+	var hat := guard.get_part(&"helmet")
+	_expect(not beard.visible and not moustache.visible and guard.equipped_beard().is_empty()
+		and guard.equipped_moustache().is_empty(), "Facial hair is independently optional by default")
+	guard.equip_hairstyle(&"bald")
+	var faces_fit := true
+	for id: StringName in HEADS:
+		guard.equip_head(id)
+		for beard_id: StringName in guard.beard_ids():
+			guard.equip_beard(beard_id)
+			for moustache_id: StringName in guard.moustache_ids():
+				guard.equip_moustache(moustache_id)
+				for facing: int in [-1, 1]:
+					guard.set_facing(facing)
+					for expression: StringName in EXPRESSIONS:
+						guard.apply_motion_pose(stance.merged({&"expression": expression, &"head_deg": 13.0}, true))
+						faces_fit = (faces_fit and _facial_fit(guard, head, beard, &"beard")
+							and _facial_fit(guard, head, moustache, &"moustache"))
+	_expect(faces_fit and guard.beard_ids().size() == 3 and guard.moustache_ids().size() == 3,
+		"Beards and moustaches independently fit all three heads, expressions and mirrored sockets")
+	var open := guard.equip_helmet(&"leather_cap")
+	_expect(open and beard.visible and moustache.visible and head.get_index() < beard.get_index()
+		and beard.get_index() < moustache.get_index() and moustache.get_index() < hat.get_index()
+		and beard.material != null and beard.material == moustache.material,
+		"Open headwear shows the face attachments below its rim using the same dye")
+	var closed := guard.equip_helmet(&"plate_helmet")
+	_expect(closed and not beard.visible and not moustache.visible and guard.equipped_beard() == &"full"
+		and guard.equipped_moustache() == &"imperial", "The closed helmet preserves both choices while hiding their paint")
+	var removed := guard.equip_helmet(&"")
+	_expect(removed and beard.visible and moustache.visible and guard.equip_moustache(&"")
+		and beard.visible and not moustache.visible and not guard.equip_beard(&"unknown")
+		and guard.equipped_beard() == &"full" and guard.equip_beard(&"") and not beard.visible,
+		"Removing the helmet restores facial hair and either slot can be cleared separately")
+
+
+func _facial_fit(guard: EmberGuard, head: Sprite2D, hair: Sprite2D, slot: StringName) -> bool:
+	var spec := guard.module_spec(slot)
+	var face_socket := head.to_global(head.offset + (spec.head_anchor_px as Vector2))
+	var hair_socket := hair.to_global(hair.offset + (spec.pivot_px as Vector2))
+	return hair.visible and hair.texture == spec.texture and face_socket.is_equal_approx(hair_socket)
 
 
 func _under_head(head: Sprite2D, rear: Sprite2D, front: Sprite2D) -> Array[Transform2D]:
@@ -91,6 +144,7 @@ func _under_head(head: Sprite2D, rear: Sprite2D, front: Sprite2D) -> Array[Trans
 
 
 func _check_live_workshop() -> void:
+	root.size = Vector2i(1280, 720)
 	var yard := YARD.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
@@ -111,14 +165,35 @@ func _check_live_workshop() -> void:
 		and focused == stand.get_node(^"%MainHand") and root.gui_get_focus_owner() == stand.get_node(^"%OffHand"),
 		"The gamepad opens the Workshop near its stand and navigates independent equipment rows")
 	var equipped: bool = stand.select_item(&"head", &"rogue") and stand.select_item(&"hairstyle", &"swept_back") \
+		and stand.select_item(&"beard", &"short_boxed") and stand.select_item(&"moustache", &"trimmed") \
 		and stand.select_item(&"hair_color", &"silver") and stand.select_item(&"legs", &"forest_scout") \
 		and stand.select_item(&"near", &"dagger") and stand.select_item(&"far", &"falchion")
 	var preview: bool = stand.set_preview_mode(&"run")
+	var preview_figure := stand.get_node(^"%PreviewFigure/Viewport/EmberGuard") as EmberGuard
 	_expect(equipped and preview and stand.preview_mode() == &"run" and guard.equipped_head() == &"rogue" \
 		and guard.equipped_hairstyle() == &"swept_back" and guard.equipped_hair_color() == &"silver" \
+		and guard.equipped_beard() == &"short_boxed" and guard.equipped_moustache() == &"trimmed" \
+		and preview_figure.equipped_beard() == &"short_boxed" and preview_figure.equipped_moustache() == &"trimmed" \
 		and guard.equipped_leg_set() == &"forest_scout" and guard.held_item(&"near") == &"dagger" \
 		and guard.held_item(&"far") == &"falchion" and yard.snapshot().state == &"idle",
 		"The Workshop immediately dresses the live guard and previews run without moving the player")
+	var kit_pairs := {&"ember_guard": &"ember_guard_helmet", &"leather": &"leather_cap",
+		&"chainmail": &"chainmail_coif", &"plate": &"plate_helmet"}
+	var kits_fit := true
+	for armor: StringName in kit_pairs:
+		kits_fit = stand.select_item(&"armor", armor) and kits_fit
+		kits_fit = kits_fit and guard.armor_id() == armor and guard.helmet_id() == kit_pairs[armor] \
+			and guard.equipped_leg_set() == armor and preview_figure.armor_id() == armor \
+			and preview_figure.helmet_id() == kit_pairs[armor] and preview_figure.equipped_leg_set() == armor
+	_expect(kits_fit, "Every Body Armor selection fits its matching helmet and trousers to the guard and preview")
+	_expect(stand.select_item(&"helmet", &"") and stand.select_item(&"legs", &"forest_scout") \
+		and stand.select_item(&"moustache", &"") and not stand.select_item(&"armor", &"unknown_armor") \
+		and guard.armor_id() == &"plate" and guard.helmet_id().is_empty() \
+		and guard.equipped_leg_set() == &"forest_scout" and guard.equipped_beard() == &"short_boxed" \
+		and guard.equipped_moustache().is_empty() and preview_figure.equipped_moustache().is_empty(),
+		"The Workshop keeps independent armor overrides and facial hair choices")
+	var panel := stand.get_node(^"%EquipmentPanel") as Control
+	_expect(root.get_visible_rect().encloses(panel.get_global_rect()), "The complete Workshop fits the game's viewport")
 	_press_pad(JOY_BUTTON_B)
 	_expect(not stand.is_open() and stand.try_open() and stand.preview_mode() == &"run" and guard.equipped_head() == &"rogue" \
 		and not stand.select_item(&"head", &"unknown") and guard.equipped_head() == &"rogue",

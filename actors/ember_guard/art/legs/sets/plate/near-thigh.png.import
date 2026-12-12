@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bcubrkifckkl4"
-path="res://.godot/imported/open_iron-rear.png-182c9f2be065449371aaa4d6489a87d5.ctex"
+uid="uid://dig7fj5sf0nxp"
+path="res://.godot/imported/near-thigh.png-746b601b80a638f3212f5de92d168450.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/center/helmets/open_iron-rear.png"
-dest_files=["res://.godot/imported/open_iron-rear.png-182c9f2be065449371aaa4d6489a87d5.ctex"]
+source_file="res://actors/ember_guard/art/legs/sets/plate/near-thigh.png"
+dest_files=["res://.godot/imported/near-thigh.png-746b601b80a638f3212f5de92d168450.ctex"]
 
 [params]
 

@@ -51,6 +51,8 @@ func sync_appearance(source: EmberGuard) -> void:
 	_figure.equip_leg_set(source.equipped_leg_set())
 	_figure.equip_head(source.equipped_head())
 	_figure.equip_hairstyle(source.equipped_hairstyle())
+	_figure.equip_beard(source.equipped_beard())
+	_figure.equip_moustache(source.equipped_moustache())
 	_figure.equip_hair_color(source.equipped_hair_color())
 	_figure.equip_helmet(source.helmet_id())
 	_figure.equip_armor(source.armor_id())

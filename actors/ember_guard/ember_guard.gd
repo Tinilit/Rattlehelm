@@ -10,6 +10,7 @@ const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
 const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const HEAD_EQUIPMENT := preload("res://actors/ember_guard/guard_head_equipment.gd")
+const FACIAL_HAIR := preload("res://actors/ember_guard/guard_facial_hair.gd")
 const ARMOR_EQUIPMENT := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const HELMET_EQUIPMENT := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 const UPPER_ARM := 23.0
@@ -41,7 +42,7 @@ const DRAW_DEPTHS := {
 	&"far_thigh": 20, &"far_lower_leg": 21,
 	&"near_thigh": 30, &"near_lower_leg": 31,
 	&"pelvis": 40, &"torso": 50, &"belt": 55, &"hair_rear": 59, &"neck": 60,
-	&"helmet_rear": 62, &"head": 65, &"hair_front": 66, &"helmet": 67,
+	&"helmet_rear": 62, &"head": 65, &"beard": 66, &"moustache": 67, &"hair_front": 68, &"helmet": 69,
 	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84, &"far_thumb": 85,
 	&"near_upper_arm": 90, &"near_pauldron": 91,
 	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
@@ -93,6 +94,9 @@ var _head_id := HEAD_EQUIPMENT.DEFAULT_HEAD
 var _helmet_id := &""
 var _hairstyle_id := HEAD_EQUIPMENT.DEFAULT_HAIR
 var _hair_color_id := HEAD_EQUIPMENT.DEFAULT_COLOR
+var _beard_id := &""
+var _moustache_id := &""
+var _facial_anchor_overrides: Dictionary[StringName, Vector2] = {}
 var _hand_sockets: Dictionary[StringName, Marker2D] = {}
 var _grip_points: Dictionary[StringName, Marker2D] = {}
 var _held_items: Dictionary[StringName, StringName] = {&"near": &"falchion", &"far": &""}
@@ -119,6 +123,8 @@ func _ready() -> void:
 	_add_paint(&"far_pauldron", _bones[&"far_upper_arm"])
 	_add_paint(&"hair_rear", _bones[&"head"])
 	_add_paint(&"hair_front", _bones[&"head"])
+	for layer: StringName in FACIAL_HAIR.SLOTS:
+		_add_paint(layer, _bones[&"head"])
 	for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 		_add_paint(layer, _helmet_mount)
 	_register_helmet()
@@ -450,6 +456,12 @@ func module_spec(id: StringName) -> Dictionary:
 	id = _paint_id(id)
 	if id in HELMET_EQUIPMENT.LAYERS:
 		return HELMET_EQUIPMENT.paint_spec(_helmet_id, id)
+	if id in FACIAL_HAIR.SLOTS:
+		var spec := _facial_hair_paint(id).duplicate()
+		if not spec.is_empty():
+			spec[&"head_anchor_px"] = _facial_anchor_px(id)
+			spec[&"units_per_px"] = _scale(&"head")
+		return spec
 	var spec := _part_spec(id).duplicate(true)
 	if not spec.is_empty():
 		if id == &"head":
@@ -532,6 +544,7 @@ func equip_head(id: StringName) -> bool:
 	_head_id = id
 	if is_node_ready():
 		_register_texture(&"head", _parts[&"head"])
+		_register_facial_hair()
 	return true
 
 
@@ -600,6 +613,54 @@ func equip_hair_color(id: StringName) -> bool:
 	if is_node_ready():
 		_refresh_hair_color()
 	return true
+
+
+func beard_ids() -> Array[StringName]:
+	return FACIAL_HAIR.BEARDS.duplicate()
+
+
+func beard_info(id: StringName) -> Dictionary:
+	return FACIAL_HAIR.info(&"beard", id)
+
+
+func equipped_beard() -> StringName:
+	return _beard_id
+
+
+func equip_beard(id: StringName) -> bool:
+	if not id.is_empty() and id not in FACIAL_HAIR.BEARDS:
+		return false
+	_beard_id = id
+	if is_node_ready():
+		_register_facial_hair()
+	return true
+
+
+func moustache_ids() -> Array[StringName]:
+	return FACIAL_HAIR.MOUSTACHES.duplicate()
+
+
+func moustache_info(id: StringName) -> Dictionary:
+	return FACIAL_HAIR.info(&"moustache", id)
+
+
+func equipped_moustache() -> StringName:
+	return _moustache_id
+
+
+func equip_moustache(id: StringName) -> bool:
+	if not id.is_empty() and id not in FACIAL_HAIR.MOUSTACHES:
+		return false
+	_moustache_id = id
+	if is_node_ready():
+		_register_facial_hair()
+	return true
+
+
+func set_facial_hair_anchors(beard_px: Vector2, moustache_px: Vector2) -> void:
+	_facial_anchor_overrides = {&"beard": beard_px, &"moustache": moustache_px}
+	if is_node_ready():
+		_register_facial_hair()
 
 
 func head_registration() -> Dictionary:
@@ -749,7 +810,10 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var texture: Texture2D = _swapped.get(id, {}).get(equipped, equipped)
 	if id == &"head":
 		var expression: StringName = _pose.get(&"expression", &"neutral")
-		_expression = expression if texture == equipped and expression in HEAD_EQUIPMENT.EXPRESSIONS else &"neutral"
+		var active := expression if texture == equipped and expression in HEAD_EQUIPMENT.EXPRESSIONS else &"neutral"
+		if _expression != active:
+			_expression = active
+			_register_facial_hair()
 		if texture == equipped:
 			texture = HEAD_EQUIPMENT.face(_head_id, _expression)
 	if _lower_legs.has(id):
@@ -773,6 +837,7 @@ func _register_helmet() -> void:
 			_fit_art(layer, 0.0, part.units_per_px)
 	_sprites[&"head"].visible = not HELMET_EQUIPMENT.closed(_helmet_id)
 	_register_hair()
+	_register_facial_hair()
 
 
 func _register_hair() -> void:
@@ -781,25 +846,58 @@ func _register_hair() -> void:
 		hair = {&"rear": HELMET_EQUIPMENT.NAPE} if HELMET_EQUIPMENT.shows_nape(_helmet_id, _hairstyle_id) else {}
 	_register_hair_sprite(&"hair_rear", hair.get(&"rear"))
 	_register_hair_sprite(&"hair_front", hair.get(&"front"))
+	_fit_scalp()
 
 
 func _register_hair_sprite(id: StringName, texture: Texture2D) -> void:
 	var sprite := _sprites[id]
 	sprite.texture = texture
 	sprite.visible = texture != null
-	sprite.offset = -HEAD_EQUIPMENT.HAIR_PIVOT
+	sprite.offset = -HEAD_EQUIPMENT.SCALP_PIVOT if _helmet_id.is_empty() else -HEAD_EQUIPMENT.HAIR_PIVOT
+
+
+func _fit_scalp() -> void:
+	var size_factor := HEAD_EQUIPMENT.SCALP_SCALE if _helmet_id.is_empty() else 1.0
+	var units := _scale(&"head") * size_factor
+	_fit_art(&"hair_rear", 0.0, units)
+	_fit_art(&"hair_front", 0.0, units)
+
+
+func _facial_hair_paint(layer: StringName) -> Dictionary:
+	return FACIAL_HAIR.paint(layer, _beard_id if layer == &"beard" else _moustache_id)
+
+
+func _facial_anchor_px(layer: StringName) -> Vector2:
+	var override: Vector2 = _facial_anchor_overrides.get(layer, Vector2.INF)
+	return override if override.is_finite() else FACIAL_HAIR.anchor_px(layer, _head_id, _expression)
+
+
+func _register_facial_hair() -> void:
+	var face_visible := not HELMET_EQUIPMENT.closed(_helmet_id)
+	for layer: StringName in FACIAL_HAIR.SLOTS:
+		var paint := _facial_hair_paint(layer)
+		var sprite := _sprites[layer]
+		sprite.texture = paint.get(&"texture")
+		sprite.visible = face_visible and not paint.is_empty()
+		if sprite.visible:
+			sprite.offset = _facial_anchor_px(layer) - HEAD_EQUIPMENT.HEAD_PIVOT - paint.pivot_px
+			_fit_art(layer, 0.0, _scale(&"head"))
 
 
 func _refresh_hair_color() -> void:
 	var material := HEAD_EQUIPMENT.hair_material(_hair_color_id)
 	_sprites[&"hair_rear"].material = material
 	_sprites[&"hair_front"].material = material
+	for layer: StringName in FACIAL_HAIR.SLOTS:
+		_sprites[layer].material = material
 
 
 func _order_head_layers() -> void:
 	var head_depth: int = _depths[&"head"]
 	_depths[&"hair_rear"] = mini(48 if _hairstyle_id == &"long_hair" else 59, head_depth - 3)
 	_depths[&"hair_front"] = head_depth + 1
+	_depths[&"beard"] = head_depth + 1
+	_depths[&"moustache"] = head_depth + 1
 	_depths[&"helmet_rear"] = head_depth - 3
 	_depths[&"helmet"] = head_depth + 2
 
@@ -883,8 +981,10 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_set_module(&"torso", waist, torso_turn)
 	_set_module(&"neck", collar, neck_turn)
 	_set_module(&"head", skull, head_turn)
-	_fit_art(&"hair_rear", 0.0, _scale(&"head"))
-	_fit_art(&"hair_front", 0.0, _scale(&"head"))
+	_fit_scalp()
+	for layer: StringName in FACIAL_HAIR.SLOTS:
+		if _sprites[layer].visible:
+			_fit_art(layer, 0.0, _scale(&"head"))
 	if not _helmet_id.is_empty():
 		var helmet_scale := HELMET_EQUIPMENT.paint_scale(_helmet_id)
 		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
@@ -1076,7 +1176,15 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 
 func _contact_outline(id: StringName) -> Array:
 	if id == &"head":
-		return HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id)
+		var points := HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id)
+		if not HELMET_EQUIPMENT.closed(_helmet_id):
+			for layer: StringName in FACIAL_HAIR.SLOTS:
+				var paint := _facial_hair_paint(layer)
+				if not paint.is_empty():
+					var offset_px := _facial_anchor_px(layer) - (paint.pivot_px as Vector2)
+					for point: Vector2 in paint.outline_px:
+						points.append(offset_px + point)
+		return points
 	var spec: Dictionary = _parts[id]
 	return spec.get(&"contact_outline_px", [spec.pivot_px])
 
@@ -1218,5 +1326,6 @@ func diagnostics() -> Dictionary:
 		&"visual_lift": maxf(_pose.get(&"visual_lift", 0.0), 0.0),
 		&"floor_anchor": _ground_contact_point(), &"expression": _expression, &"leg_set": _leg_set,
 		&"head": _head_id, &"hairstyle": _hairstyle_id, &"hair_color": _hair_color_id,
+		&"beard": _beard_id, &"moustache": _moustache_id,
 		&"helmet": _helmet_id, &"armor": _armor,
 	}

@@ -5,7 +5,8 @@ const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const HelmetArt := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 const HelmetTextures := preload("res://actors/ember_guard/guard_helmet_textures.gd")
-const HELMETS: Array[StringName] = [&"leather_hood", &"open_iron", &"heavy_knight"]
+const HELMETS: Array[StringName] = [&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet"]
+const ARMOR: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate"]
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const DELTA := 1.0 / 120.0
 const EPSILON := 0.001
@@ -30,7 +31,13 @@ func _run() -> void:
 	_rear = _guard.get_part(&"helmet_rear")
 	_expect(_guard.helmet_ids() == HELMETS and _guard.helmet_id().is_empty()
 		and not _front.visible and not _rear.visible,
-		"All three helmets are available and guards start with unaltered head paint")
+		"All four helmets are available and guards start with unaltered head paint")
+	var matches := true
+	for index in ARMOR.size():
+		matches = matches and HelmetArt.for_armor(ARMOR[index]) == HELMETS[index] \
+			and _guard.helmet_info(HELMETS[index]).armor_id == ARMOR[index]
+	_expect(matches and HelmetArt.for_armor(&"unknown_armor").is_empty(),
+		"Each body armor configuration names one fitted helmet")
 	_check_appearance()
 	_check_motion()
 	_guard.queue_free()
@@ -44,12 +51,13 @@ func _check_appearance() -> void:
 	var head := _guard.get_part(&"head")
 	var front_hair := _guard.get_part(&"hair_front")
 	var rear_hair := _guard.get_part(&"hair_rear")
-	var icons: Array[Texture2D] = []
+	var icons := {}
 	_guard.equip_hair_color(&"auburn")
 	for helmet: StringName in HELMETS:
 		var info := _guard.helmet_info(helmet)
-		icons.append(info.icon)
-		var closed := helmet == &"heavy_knight"
+		if info.icon != null:
+			icons[info.icon] = true
+		var closed := helmet == &"plate_helmet"
 		var stable := true
 		var fitted := true
 		var ordering := true
@@ -75,13 +83,12 @@ func _check_appearance() -> void:
 					and rear_hair.texture == original_rear and _guard.equipped_hairstyle() == hairstyle
 					and head.visible and _guard.equipped_hair_color() == &"auburn")
 		_expect(stable, "%s follows all three faces through all four expressions" % info.label)
-		_expect(fitted, "%s uses a smaller shell with a contact outline fitted to its paint" % info.label)
+		_expect(fitted, "%s uses registered paint and its matching alpha outline" % info.label)
 		_expect(ordering, "%s preserves approved depth, face and compatible hair policies" % info.label)
 		_expect(hair_restored, "%s removal restores all seven hairstyles and the dye selection" % info.label)
-	_expect(icons.all(func(icon: Texture2D) -> bool: return icon != null) and icons[0] != icons[1]
-		and icons[0] != icons[2] and icons[1] != icons[2], "Helmets use three unique painted assets")
-	_expect(not _guard.equip_helmet(&"unknown_helmet") and _guard.helmet_id().is_empty(),
-		"Unknown helmet choices preserve the current equipment")
+	_expect(icons.size() == HELMETS.size(), "Helmets use four unique painted assets")
+	_expect(not _guard.equip_helmet(&"unknown_helmet") and not _guard.equip_helmet(&"open_iron")
+		and _guard.helmet_id().is_empty(), "Unknown and removed helmet choices preserve the current equipment")
 
 
 func _check_motion() -> void:
@@ -92,7 +99,8 @@ func _check_motion() -> void:
 	for index in HELMETS.size():
 		var helmet := HELMETS[index]
 		_guard.equip_helmet(helmet)
-		_guard.equip_leg_set([&"ember_guard", &"forest_scout", &"iron_wanderer"][index])
+		_guard.equip_armor(ARMOR[index])
+		_guard.equip_leg_set([&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer"][index])
 		var registered := true
 		var visited: Dictionary[StringName, bool] = {}
 		var overhead_front := true
@@ -123,7 +131,7 @@ func _check_motion() -> void:
 			&"knockdown", &"grounded", &"get_up", &"dying", &"dead"]),
 			"%s tracks the head in both facings from movement and jumps through falling, recovery and death" % helmet)
 		_expect(overhead_front, "%s stays behind the active edge during both hands' overhead strikes" % helmet)
-	_expect(_guard.helmet_id() == &"heavy_knight" and _guard.equipped_hairstyle() == &"long_hair",
+	_expect(_guard.helmet_id() == &"plate_helmet" and _guard.equipped_hairstyle() == &"long_hair",
 		"Movement, attacks, recovery, death and reset keep cosmetic choices")
 
 
@@ -156,9 +164,11 @@ func _follows_mount() -> bool:
 
 func _shell_matches_outline(head: Sprite2D, helmet: StringName) -> bool:
 	var shell_to_head := head.global_transform.affine_inverse() * _front.global_transform
-	if shell_to_head.x.length() >= 1.0 or shell_to_head.y.length() >= 1.0:
+	if absf(shell_to_head.x.length() - 1.0) > EPSILON or absf(shell_to_head.y.length() - 1.0) > EPSILON:
 		return false
 	var raw: Array = HelmetTextures.OUTLINES[helmet]
+	if raw.size() < 8:
+		return false
 	var fitted: Array = _guard.module_spec(&"head").contact_outline_px
 	for i in raw.size():
 		var shell_pixel: Vector2 = raw[i] + HelmetArt.CANVAS_OFFSET + _front.offset

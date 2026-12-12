@@ -22,7 +22,7 @@ func _run() -> void:
 	root.add_child(guard)
 	guard.equip_hand(&"far", &"dagger")
 	guard.equip_leg_set(&"desert_raider")
-	guard.equip_helmet(&"open_iron")
+	guard.equip_helmet(&"ember_guard_helmet")
 	_expect(guard.armor_ids() == KITS, "The catalog lists the original armor and three new sets")
 	_check_registration()
 	for kit in KITS:

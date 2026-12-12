@@ -31,7 +31,7 @@ func _record() -> void:
 	yard.tick(STEP, Vector2.ZERO, false)
 	var workshop = yard.equipment_stand
 	var fitted: bool = workshop.try_open() and workshop.select_item(&"armor", &"chainmail") \
-		and workshop.select_item(&"helmet", &"open_iron") and workshop.select_item(&"far", &"dagger")
+		and workshop.select_item(&"far", &"dagger")
 	if not fitted:
 		push_error("The review outfit could not be fitted at the Workshop.")
 		quit(1)
