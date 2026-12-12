@@ -1,8 +1,12 @@
 # Ember Guard visual review
 
+## Locomotion, equipment and dual wield
+
+Animation Pass 05 records the revised run and belt-scrolling movement, the equipment stand, the six leg kits and alternating weapons during live attacks. [Run, equipment and combat review](animation-pass-05/README.md)
+
 ## Final combat polish and playable build
 
-The latest review compares the four attacks and get-up animation with Animation Pass 03. It also covers the final death pose, the full damage and recovery cycle, and the playable Training Yard with keyboard and gamepad controls. [Final combat polish](animation-pass-04/README.md)
+Animation Pass 04 compares the four attacks and get-up animation with Animation Pass 03. It also covers the final death pose, the full damage and recovery cycle, and the playable Training Yard with keyboard and gamepad controls. [Final combat polish](animation-pass-04/README.md)
 
 ## Combat and damage reactions
 

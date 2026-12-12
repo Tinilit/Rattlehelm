@@ -20,7 +20,6 @@ printf '%s  %s\n' \
 
 unzip -qo "$editor.zip" "$editor"
 install -m 0755 "$editor" godot
-unzip -jo "$templates" 'templates/version.txt' 'templates/web_nothreads_release.zip' \
-  'templates/windows_release_x86_64.exe' -d "$template_dir"
+unzip -jo "$templates" 'templates/version.txt' 'templates/web_nothreads_release.zip' -d "$template_dir"
 test "$(cat "$template_dir/version.txt")" = "${version}.stable"
 [[ "$(./godot --version)" == "${version}.stable.official."* ]]

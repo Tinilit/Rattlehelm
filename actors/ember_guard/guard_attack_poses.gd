@@ -18,8 +18,10 @@ const TIMING := {
 	&"thrust": [0.35, Vector2(0.104, 0.163), Vector2(0.141, 0.251), Vector2(0.101, 0.167), 0.253, 0.215],
 }
 const FAR_TEMPO := {&"horizontal": 1.04, &"reverse": 1.05, &"overhead": 1.035, &"thrust": 0.98}
-const DAGGER_TEMPO := {&"horizontal": 0.82, &"reverse": 0.80, &"overhead": 0.88, &"thrust": 0.79}
+const DAGGER_TEMPO := {&"horizontal": 0.82, &"reverse": 0.80, &"overhead": 0.96, &"thrust": 0.79}
 const AXE_TEMPO := {&"horizontal": 1.22, &"reverse": 1.18, &"overhead": 1.28, &"thrust": 1.18}
+const BLUNT_TEMPO := {&"horizontal": 1.07, &"reverse": 1.03, &"overhead": 1.12}
+const OVERHEAD_FOREGROUND := {&"near": 0.390, &"far": 0.376}
 
 # Each row describes phase, hip offset, body turns (pelvis, chest, neck, head),
 # striking arm (upper, forearm, wrist-to-palm), supporting arm, and scarf turn.
@@ -108,18 +110,27 @@ const FAR_KEYS := {
 }
 
 
-static func profile(attack: StringName, side: StringName, weapon_profile: StringName = &"sword") -> Dictionary:
-	if not TIMING.has(attack) or side not in [&"near", &"far"]:
+static func profile(attack: StringName, side: StringName, weapon_profile: StringName = &"sword",
+		item_tempo: float = 1.0) -> Dictionary:
+	if not TIMING.has(attack) or side not in [&"near", &"far"] \
+			or not is_finite(item_tempo) or item_tempo <= 0.0:
 		return {}
 	var timing: Array = TIMING[attack]
-	var tempo := float(FAR_TEMPO[attack]) if side == &"far" else 1.0
+	var side_tempo := float(FAR_TEMPO[attack]) if side == &"far" else 1.0
+	var tempo := item_tempo * side_tempo
 	var weapon := _weapon_kind(weapon_profile)
-	if weapon == &"axe" and attack == &"thrust":
+	if weapon in [&"axe", &"blunt"] and attack == &"thrust":
 		return {}
 	if weapon == &"dagger":
 		tempo *= float(DAGGER_TEMPO[attack])
+		# Even a short blade must clear the crest and turn the shoulder
+		# before the forward cut, particularly after a low reverse slash.
+		if attack == &"overhead":
+			tempo = maxf(tempo, 0.955 * side_tempo)
 	elif weapon == &"axe":
 		tempo *= float(AXE_TEMPO[attack])
+	elif weapon == &"blunt":
+		tempo *= float(BLUNT_TEMPO[attack])
 	var active: Vector2 = timing[1] * tempo
 	return {
 		&"duration": float(timing[0]) * tempo,
@@ -132,9 +143,10 @@ static func profile(attack: StringName, side: StringName, weapon_profile: String
 	}
 
 
-static func sample(attack: StringName, side: StringName, time: float, base: Dictionary, weapon_profile: StringName = &"sword") -> Dictionary:
+static func sample(attack: StringName, side: StringName, time: float, base: Dictionary,
+		weapon_profile: StringName = &"sword", item_tempo: float = 1.0) -> Dictionary:
 	var result := base.duplicate(true)
-	var windows := profile(attack, side, weapon_profile)
+	var windows := profile(attack, side, weapon_profile, item_tempo)
 	if windows.is_empty() or time <= 0.0 or time >= float(windows.duration):
 		return result
 
@@ -181,6 +193,10 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 			turns.w += 2.1 * power
 			strike += Vector3(2.0, 4.0, 7.0) * power
 			scarf -= 5.0 * power
+		&"blunt":
+			pelvis += Vector2(-0.8, 0.6) * winding + Vector2(0.6, 0.6) * power
+			turns.y += -2.8 * winding + 1.6 * power
+			strike += Vector3(0.0, 2.0, 4.0) * power
 
 	result[&"pelvis"] = (base.pelvis as Vector2) + pelvis
 	result[&"pelvis_deg"] = float(base.pelvis_deg) + turns.x
@@ -203,8 +219,9 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 	else:
 		var forward := phase > 0.33 if attack == &"horizontal" else phase < 0.40
 		result[&"support"] = &"far" if forward and phase < 0.78 else &"near"
-	if (attack == &"overhead" and phase > 0.17 and phase < 0.451) \
-			or (attack == &"horizontal" and phase > 0.152 and phase < 0.309):
+	if attack == &"overhead":
+		_overhead_layers(result, side, phase)
+	elif attack == &"horizontal" and phase > 0.152 and phase < 0.309:
 		_windup_layers(result, side)
 	return result
 
@@ -213,6 +230,7 @@ static func _weapon_kind(weapon_profile: StringName) -> StringName:
 	match weapon_profile:
 		&"dagger", &"short": return &"dagger"
 		&"axe", &"heavy": return &"axe"
+		&"blunt": return &"blunt"
 		_: return &"sword"
 
 
@@ -274,6 +292,19 @@ static func _place_lead_step(pose: Dictionary, attack: StringName, side: StringN
 	pose[&"far_foot_deg"] = rise * -7.0 + fall * 4.0
 	pose[&"far_planted"] = lift <= 0.0001
 	pose[&"support"] = &"far" if phase >= advance.y and phase <= recover.x else &"near"
+
+
+static func _overhead_layers(pose: Dictionary, side: StringName, phase: float) -> void:
+	var foreground := float(OVERHEAD_FOREGROUND[side])
+	if phase >= 0.17 and phase < foreground:
+		_windup_layers(pose, side)
+	elif side == &"near" and phase >= foreground and phase < 0.474:
+		# The forearm clears the crest first. Keep the shoulder seated
+		# behind the collar until the chest has turned into the cut.
+		var layers: Dictionary = pose.get(&"layers", {}).duplicate()
+		layers.merge({&"near_upper_arm": 52, &"near_pauldron": 53,
+			&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110}, true)
+		pose[&"layers"] = layers
 
 
 static func _windup_layers(pose: Dictionary, side: StringName) -> void:

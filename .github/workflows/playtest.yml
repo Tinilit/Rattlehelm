@@ -23,8 +23,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      windows_artifact: ${{ steps.windows_artifact.outputs.artifact-url }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -36,33 +34,16 @@ jobs:
           echo "$RUNNER_TEMP/rattlehelm-tools" >> "$GITHUB_PATH"
       - name: Import and launch
         run: |
-          mkdir -p build/logs build/web build/windows
+          mkdir -p build/logs build/web
           godot --headless --path . --import 2>&1 | tee build/logs/import.log
           godot --headless --path . --quit-after 120 2>&1 | tee build/logs/launch.log
           if grep -E '(^ERROR:|SCRIPT ERROR:)' build/logs/*.log; then exit 1; fi
       - name: Verify the Ember Guard and Training Yard
-        if: github.ref == 'refs/heads/work'
         run: |
-          for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish; do
+          for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish verify_guard_plane verify_ember_guard_equipment; do
             godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/logs/$suite.log"
             if grep -E '(^ERROR:|SCRIPT ERROR:)' "build/logs/$suite.log"; then exit 1; fi
           done
-      - name: Export Windows x64
-        run: |
-          godot --headless --path . --export-release 'Windows Desktop' build/windows/Rattlehelm.exe 2>&1 | tee build/logs/export-windows.log
-          if grep -E '(^ERROR:|SCRIPT ERROR:)' build/logs/export-windows.log; then exit 1; fi
-          test -s build/windows/Rattlehelm.exe
-          test -s build/windows/Rattlehelm.pck
-          cp ui/fonts/*-LICENSE.txt build/windows/
-          printf 'Rattlehelm Windows x64\n\nExtract all files to the same folder, then run Rattlehelm.exe.\nThe game includes the controls in the Training Yard.\n\nBuild: %s\n' "$GITHUB_SHA" > build/windows/README.txt
-      - name: Save the Windows download
-        id: windows_artifact
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        with:
-          name: Rattlehelm-Windows-x64
-          path: build/windows
-          if-no-files-found: error
-          retention-days: 30
       - name: Export Web
         run: |
           godot --headless --path . --export-release 'Web Playtest' build/web/index.html 2>&1 | tee build/logs/export-web.log
@@ -106,44 +87,6 @@ jobs:
         with:
           name: playtest-logs
           path: build/logs
-          if-no-files-found: ignore
-
-  windows-check:
-    needs: build
-    if: always() && needs.build.outputs.windows_artifact != ''
-    runs-on: windows-2022
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
-        with:
-          name: Rattlehelm-Windows-x64
-          path: playtest
-      - name: Launch the exported game on Windows
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path 'playtest/Rattlehelm.exe').Path
-          $null = Resolve-Path 'playtest/Rattlehelm.pck'
-          $log = Join-Path $env:RUNNER_TEMP 'rattlehelm-windows.log'
-          $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('--headless', '--quit-after', '180', '--log-file', "`"$log`"") -PassThru
-          if (!$process.WaitForExit(60000)) {
-            $process.Kill()
-            throw 'The exported Windows game did not exit after the startup smoke test.'
-          }
-          $engineLog = Get-Content -Raw $log
-          Write-Host $engineLog
-          if ($process.ExitCode -ne 0 -or $engineLog -notmatch 'Godot Engine' -or $engineLog -match '(?m)^ERROR:|SCRIPT ERROR:') {
-            throw 'The exported Windows game failed its startup smoke test.'
-          }
-          '[Download Windows x64 ZIP](${{ needs.build.outputs.windows_artifact }})' >> $env:GITHUB_STEP_SUMMARY
-      - name: Save Windows startup diagnostics
-        if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        with:
-          name: windows-playtest-logs
-          path: ${{ runner.temp }}/rattlehelm-windows.log
           if-no-files-found: ignore
 
   pages:
@@ -271,8 +214,8 @@ jobs:
           ci/node_modules/.bin/playwright install --with-deps chromium
           node ci/browser_smoke.mjs "$PAGE_URL" build/live-main
           RATTLEHELM_BUILD_SHA="$GITHUB_SHA" RATTLEHELM_EXERCISE_YARD=1 node ci/browser_smoke.mjs "$preview_url" build/live-work
-          printf '[Play the work build in the browser](%s)\n\n[Download Windows x64 ZIP](%s)\n\nVerified revision `%s`.\n' \
-            "$preview_url" '${{ needs.build.outputs.windows_artifact }}' "${GITHUB_SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Play the work build in the browser](%s)\n\nVerified revision `%s`.\n' \
+            "$preview_url" "${GITHUB_SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
       - name: Save preview diagnostics
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0

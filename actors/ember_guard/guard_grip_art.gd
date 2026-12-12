@@ -145,6 +145,9 @@ const HANDS := {
 	},
 }
 
+const SWORD_SWING := preload("res://content/audio/sword_swing.wav")
+const BLUNT_SWING := preload("res://content/audio/club_swing.wav")
+
 const ITEMS := {
 	&"dagger": {
 		"texture": preload("res://actors/ember_guard/art/props/dagger.png"),
@@ -153,6 +156,8 @@ const ITEMS := {
 		"end_px": Vector2(1373, 126),
 		"hit_from_px": Vector2(389, 132),
 		"profile": &"short",
+		"impact_scale": 0.78,
+		"strike_pause": 0.034,
 	},
 	&"axe": {
 		"texture": preload("res://actors/ember_guard/art/props/axe.png"),
@@ -162,6 +167,68 @@ const ITEMS := {
 		"hit_from_px": Vector2(996, 311),
 		"hit_to_px": Vector2(1297, 307),
 		"profile": &"heavy",
+		"impact_scale": 1.28,
+		"strike_pause": 0.066,
+	},
+	&"broken_sword": {
+		"label": "Broken sword",
+		"texture": preload("res://content/weapons/starter/broken_sword.png"),
+		"units_per_px": 0.099,
+		"pivot_px": Vector2(129.5, 380),
+		"end_px": Vector2(309, 6),
+		"hit_from_px": Vector2(181, 237),
+		"profile": &"short",
+		"tempo": 1.08,
+		"impact_scale": 0.88,
+		"strike_pause": 0.041,
+	},
+	&"slat": {
+		"label": "Fence slat",
+		"texture": preload("res://content/weapons/starter/slat.png"),
+		"units_per_px": 0.082,
+		"pivot_px": Vector2(109, 552),
+		"end_px": Vector2(374, 10),
+		"hit_from_px": Vector2(168, 429),
+		"profile": &"blunt",
+		"tempo": 0.94,
+		"impact_scale": 0.74,
+		"strike_pause": 0.033,
+	},
+	&"branch": {
+		"label": "Gnarled branch",
+		"texture": preload("res://content/weapons/starter/branch.png"),
+		"units_per_px": 0.084,
+		"pivot_px": Vector2(114, 571),
+		"end_px": Vector2(425, 12),
+		"hit_from_px": Vector2(175, 435),
+		"profile": &"blunt",
+		"tempo": 1.015,
+		"impact_scale": 0.71,
+		"strike_pause": 0.039,
+	},
+	&"club": {
+		"label": "Iron-bound club",
+		"texture": preload("res://content/weapons/starter/club.png"),
+		"units_per_px": 0.207,
+		"pivot_px": Vector2(66.8, 65.5),
+		"end_px": Vector2(326, 56),
+		"hit_from_px": Vector2(174, 57),
+		"profile": &"blunt",
+		"tempo": 1.12,
+		"impact_scale": 1.12,
+		"strike_pause": 0.056,
+	},
+	&"throwing_knife": {
+		"label": "Throwing knife",
+		"texture": preload("res://content/weapons/knife/throwing_knife.svg"),
+		"units_per_px": 1.12,
+		"pivot_px": Vector2(7, 6),
+		"end_px": Vector2(30, 5.7),
+		"hit_from_px": Vector2(13, 6),
+		"profile": &"short",
+		"tempo": 0.89,
+		"impact_scale": 0.66,
+		"strike_pause": 0.029,
 	},
 	&"torch": {
 		"texture": preload("res://actors/ember_guard/art/props/torch.png"),

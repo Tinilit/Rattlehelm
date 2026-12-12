@@ -8,16 +8,22 @@ signal reaction_started(state: StringName, direction: Vector2, fatal: bool)
 signal ground_impact(world_position: Vector2, fatal: bool)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
+const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
 const COMBO := [&"horizontal", &"reverse", &"overhead"]
 const SIDES := [&"near", &"far"]
+## Depth is foreshortened on screen, while gait speed remains in ground-plane units.
+const GROUND_PROJECTION := Vector2(1.0, 0.58)
 const STEP := 1.0 / 120.0
 const EPSILON := 0.0000001
 const MOVEMENT_BLEND := 0.10
 const ATTACK_BLEND := 0.048
 const FOOT_SETTLE := 0.100
 const GAIT_ENTRY := 0.24
+const GAIT_STEER_TIME := 0.048
+const DEPTH_SUPPORT_RAMP := 0.14
+const DEPTH_REACH_MARGIN := 2.5
 const SWING_BLEND := 0.063
 const ACCELERATION := 1550.0
 const REACTION_BLEND := 0.044
@@ -30,12 +36,14 @@ var _state := &"idle"
 var _facing := 1
 var _speed := 0.0
 var _phase := 0.0
+var _plane_velocity := Vector2.ZERO
+var _gait_direction := Vector2.ZERO
 var _pose: Dictionary
 var _blend_from: Dictionary = {}
 var _blend_time := 0.0
 var _blend_duration := 0.0
-var _foot_locks: Dictionary[StringName, float] = {}
-var _foot_releases: Dictionary[StringName, Vector2] = {}
+var _foot_locks: Dictionary[StringName, Vector2] = {}
+var _foot_releases: Dictionary[StringName, Vector3] = {}
 var _settle_from: Dictionary = {}
 var _settle_time := 0.0
 var _in_place := false
@@ -58,7 +66,7 @@ var _damage: GuardDamageProfile
 var _state_time := 0.0
 var _reaction_time := 0.0
 var _impulse_direction := Vector2.ZERO
-var _knockback_x := 0.0
+var _knockback := Vector2.ZERO
 var _visual_height := 0.0
 var _takeoff_time := 0.0
 var _flight_time := 0.0
@@ -76,11 +84,15 @@ func _init(rig: EmberGuard) -> void:
 
 
 func advance(delta: float, move_axis: float, running: bool, bounds: Vector2 = Vector2(-INF, INF)) -> void:
-	_advance(delta, move_axis, running, bounds, false)
+	_advance(delta, Vector2(move_axis, 0.0), running, bounds, null, false)
+
+
+func advance_2d(delta: float, move_axis: Vector2, running: bool, area: WALKABLE_AREA) -> void:
+	_advance(delta, move_axis, running, Vector2(-INF, INF), area, false)
 
 
 func advance_in_place(delta: float, running: bool = true) -> void:
-	_advance(delta, float(_facing), running, Vector2(-INF, INF), true)
+	_advance(delta, Vector2(float(_facing), 0.0), running, Vector2(-INF, INF), null, true)
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
@@ -135,7 +147,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var force := _damage.knockback_velocity
 	if fatal:
 		force = maxf(force, 156.0) if not down else 0.0
-	_knockback_x = force * _impulse_direction.x * absf(_rig.transform.x.x)
+	_knockback = force * _impulse_direction * _body_scale()
 	var next := _damage.reaction
 	if fatal:
 		next = &"dying"
@@ -172,6 +184,8 @@ func reset(facing: int = 0) -> void:
 	_state = &"idle"
 	_state_time = 0.0
 	_speed = 0.0
+	_plane_velocity = Vector2.ZERO
+	_gait_direction = Vector2.ZERO
 	_hitstop = 0.0
 	_tick_remaining = STEP
 	_next_hand = &"near"
@@ -197,6 +211,7 @@ func snapshot() -> Dictionary:
 	return {
 		&"state": _state, &"phase": phase,
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
+		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
 		&"trail": attacking and _inside(_profile.trail), &"profile": _profile.duplicate(true),
 		&"queued_attack": _queued_attack, &"queued_side": _queued_side,
@@ -204,39 +219,46 @@ func snapshot() -> Dictionary:
 		&"reaction": _damage.reaction if reacting else &"", &"reaction_time": _reaction_time,
 		&"state_time": _attack_time if attacking else _state_time,
 		&"state_duration": float(_profile.duration) if attacking else duration, &"visual_height": _visual_height,
-		&"knockback_velocity": _knockback_x, &"impulse_direction": _impulse_direction,
+		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
+		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
 		&"fatal": _fatal, &"can_control": not reacting,
 	}
 
 
-func _advance(delta: float, move_axis: float, running: bool, bounds: Vector2, in_place: bool) -> void:
-	if not is_finite(delta) or delta <= 0.0 or not is_finite(move_axis):
+func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
+		area: WALKABLE_AREA, in_place: bool) -> void:
+	if not is_finite(delta) or delta <= 0.0 or not move_axis.is_finite():
 		return
 	if _in_place != in_place:
 		_in_place = in_place
 		_clear_foot_locks()
-	var axis := clampf(move_axis, -1.0, 1.0)
+	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
 		if _state == &"dead":
+			_plane_velocity = Vector2.ZERO
 			return
 		if _hitstop > EPSILON:
+			_plane_velocity = Vector2.ZERO
 			var frozen := minf(remaining, _hitstop)
 			_hitstop -= frozen
 			remaining -= frozen
 			continue
 		_resolve_state(axis)
 		if _state == &"dead":
+			_plane_velocity = Vector2.ZERO
 			return
+		var previous_position := _rig.position
 		var step := minf(remaining, _tick_remaining)
 		if _damage != null:
 			step = _reaction_step(step)
-			_step_reaction(step, bounds)
+			_step_reaction(step, bounds, area)
 		elif _state == &"attack":
 			step = _attack_step(step)
 			_step_attack(step)
 		else:
-			_step_movement(step, axis, running, bounds)
+			_step_movement(step, axis, running, bounds, area)
+		_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
 		remaining -= step
 		_tick_remaining -= step
 		if _tick_remaining <= EPSILON:
@@ -245,17 +267,18 @@ func _advance(delta: float, move_axis: float, running: bool, bounds: Vector2, in
 		_resolve_state(axis)
 
 
-func _resolve_state(axis: float) -> void:
+func _resolve_state(axis: Vector2) -> void:
 	if _damage != null:
 		_resolve_reaction()
 	else:
-		_resolve_attack(axis)
+		_resolve_attack(axis.x, not axis.is_zero_approx())
 
 
 func _automatic_hand(attack: StringName) -> StringName:
-	if not _attack_profile(attack, _next_hand).is_empty():
-		return _next_hand
-	return &"far" if _next_hand == &"near" else &"near"
+	var preferred := _next_hand if _state == &"attack" else &"near"
+	if not _attack_profile(attack, preferred).is_empty():
+		return preferred
+	return &"far" if preferred == &"near" else &"near"
 
 
 func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
@@ -264,7 +287,7 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 	var weapon := _rig.held_profile(side)
 	if weapon == &"none":
 		return {}
-	var timing := ATTACKS.profile(attack, side, weapon)
+	var timing := ATTACKS.profile(attack, side, weapon, _rig.held_tempo(side))
 	return timing if attack != &"thrust" or timing.get(&"supports_thrust", true) else {}
 
 
@@ -284,12 +307,12 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 	_strike_emitted = false
 	_next_hand = &"far" if side == &"near" else &"near"
 	_speed = 0.0
-	_apply_pose(ATTACKS.sample(_attack, _attack_side, 0.0, _rig.motion_base_pose(), _weapon_profile), 0.0)
+	_apply_pose(_attack_pose(), 0.0)
 	attack_started.emit(_attack, _attack_side, _serial)
 	return true
 
 
-func _resolve_attack(axis: float) -> void:
+func _resolve_attack(axis: float, moving: bool = false) -> void:
 	if _state != &"attack":
 		return
 	if _rig.held_item(_attack_side) != _attack_item or _rig.held_profile(_attack_side) != _weapon_profile:
@@ -303,7 +326,8 @@ func _resolve_attack(axis: float) -> void:
 		_queued_side = &""
 		if _start_attack(attack, side):
 			return
-	var may_move := not is_zero_approx(axis) and _attack_time >= maxf(_profile.release, _profile.active.y) - EPSILON
+	var may_move := (moving or not is_zero_approx(axis)) \
+		and _attack_time >= maxf(_profile.release, _profile.active.y) - EPSILON
 	if _attack_time >= float(_profile.duration) - EPSILON or (_queued_attack.is_empty() and may_move):
 		_finish_attack()
 
@@ -340,8 +364,7 @@ func _step_attack(step: float) -> void:
 	var in_strike := _strike_emitted and _attack_time < active.y - EPSILON
 	var previous := _rig.weapon_segment(_attack_side) if in_strike else PackedVector2Array()
 	_attack_time += step
-	var target: Dictionary = ATTACKS.sample(_attack, _attack_side, _attack_time, _rig.motion_base_pose(), _weapon_profile)
-	_apply_pose(target, step)
+	_apply_pose(_attack_pose(), step)
 	if not _strike_emitted and _attack_time >= active.x - EPSILON:
 		var serial := _serial
 		_strike_emitted = true
@@ -355,6 +378,11 @@ func _step_attack(step: float) -> void:
 		var current := _rig.weapon_segment(_attack_side)
 		if current.size() == 2:
 			strike_sampled.emit(_attack_side, _serial, previous, current)
+
+
+func _attack_pose() -> Dictionary:
+	return ATTACKS.sample(_attack, _attack_side, _attack_time, _rig.motion_base_pose(),
+		_weapon_profile, _rig.held_tempo(_attack_side))
 
 
 func _inside(window: Vector2) -> bool:
@@ -411,12 +439,12 @@ func _resolve_reaction() -> void:
 			else:
 				_finish_reaction()
 		&"knockdown":
-			_knockback_x = 0.0
+			_knockback = Vector2.ZERO
 			_enter_reaction(&"grounded" if _damage.grounded_duration > EPSILON else &"get_up", 0.0)
 		&"grounded":
 			request_get_up()
 		&"dying":
-			_knockback_x = 0.0
+			_knockback = Vector2.ZERO
 			_enter_reaction(&"dead", 0.0)
 		&"dead":
 			pass
@@ -433,10 +461,10 @@ func _reaction_step(step: float) -> float:
 	return minf(step, boundary - _state_time)
 
 
-func _step_reaction(step: float, bounds: Vector2) -> void:
+func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_reaction_time += step
 	_state_time += step
-	_move_knockback(step, bounds)
+	_move_knockback(step, bounds, area)
 	var falling := _state in [&"airborne_knockback", &"dying"]
 	var landed := falling and _state_time >= _takeoff_time + _flight_time - EPSILON
 	_visual_height = 0.0
@@ -446,25 +474,26 @@ func _step_reaction(step: float, bounds: Vector2) -> void:
 	_apply_reaction(step)
 	if landed and not _impact_sent:
 		_impact_sent = true
-		_knockback_x *= 0.23
+		_knockback *= 0.23
 		ground_impact.emit(_rig.ground_impact_position(), _fatal)
 
 
-func _move_knockback(step: float, bounds: Vector2) -> void:
-	if absf(_knockback_x) <= EPSILON:
+func _move_knockback(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	if _knockback.is_zero_approx():
 		return
 	var drag := _damage.drag
 	if _impact_sent:
 		drag += 12.0
 	var deceleration := exp(-drag * step)
-	var travel := _knockback_x * (1.0 - deceleration) / drag if drag > EPSILON else _knockback_x * step
-	_knockback_x *= deceleration
+	var travel := _knockback * (1.0 - deceleration) / drag if drag > EPSILON else _knockback * step
+	_knockback *= deceleration
 	if not _in_place:
-		var intended := _rig.position.x + travel
-		var bounded := clampf(intended, bounds.x, bounds.y)
-		_rig.position.x = bounded
-		if bounded != intended:
-			_knockback_x = 0.0
+		var intended := _rig.position + travel
+		_move_on_plane(travel, bounds, area)
+		if not is_equal_approx(_rig.position.x, intended.x):
+			_knockback.x = 0.0
+		if not is_equal_approx(_rig.position.y, intended.y):
+			_knockback.y = 0.0
 
 
 func _set_launch(height: float, speed: float, delay: float) -> void:
@@ -530,7 +559,7 @@ func _clear_reaction() -> void:
 	_state_time = 0.0
 	_reaction_time = 0.0
 	_visual_height = 0.0
-	_knockback_x = 0.0
+	_knockback = Vector2.ZERO
 	_impulse_direction = Vector2.ZERO
 	_takeoff_time = 0.0
 	_flight_time = 0.0
@@ -541,36 +570,95 @@ func _clear_reaction() -> void:
 	_fatal = false
 
 
-func _step_movement(step: float, axis: float, running: bool, bounds: Vector2) -> void:
+func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var base := _rig.motion_base_pose()
-	if is_zero_approx(axis):
+	if axis.is_zero_approx():
 		_stop_movement(base, step)
 		return
-	_face(1 if axis > 0.0 else -1)
+	var old_facing := _facing
+	if not is_zero_approx(axis.x):
+		_face(1 if axis.x > 0.0 else -1)
 	var speed := LOCOMOTION.speed(running)
-	_speed = move_toward(_speed, speed * absf(axis), ACCELERATION * step)
-	var old_x := _rig.position.x
-	var scale_x := maxf(absf(_rig.transform.x.x), EPSILON)
-	var travel := _speed * step
+	_speed = move_toward(_speed, speed * axis.length(), ACCELERATION * step)
+	var scale_factor := _body_scale()
+	var displacement := axis.normalized() * (_speed * step * scale_factor)
 	if not _in_place:
-		_rig.position.x = clampf(old_x + travel * float(_facing) * scale_x, bounds.x, bounds.y)
-		travel = absf(_rig.position.x - old_x) / scale_x
+		var previous := _rig.position
+		_move_on_plane(displacement * GROUND_PROJECTION, bounds, area)
+		displacement = (_rig.position - previous) / GROUND_PROJECTION
+	var travel := displacement.length() / scale_factor
 	if travel <= EPSILON:
 		_stop_movement(base, step)
 		return
 	var next := &"run" if running else &"walk"
-	if _state != next:
+	if _state != next or old_facing != _facing:
 		if _state == &"idle":
 			_phase = GAIT_ENTRY
+		elif _state != next:
+			_match_gait_phase(running)
 		_change_state(next, MOVEMENT_BLEND)
 	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running)), 1.0)
 	var gait := LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
 		_rig.held_profile(&"near"), _rig.held_profile(&"far"))
+	_project_gait(gait, displacement.normalized(), running, step)
 	var pose := _mixed_pose(base.merged(gait, true), step)
 	if not _in_place:
-		_lock_gait_contacts(pose, step, scale_x)
+		_lock_gait_contacts(pose, step, scale_factor)
 	_set_pose(pose)
+
+
+func _move_on_plane(displacement: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	if area == null:
+		_rig.position.x = clampf(_rig.position.x + displacement.x, bounds.x, bounds.y)
+	else:
+		_rig.position = area.move(_rig.position, displacement)
+
+
+func _body_scale() -> float:
+	return maxf(absf(_rig.transform.x.x), EPSILON)
+
+
+func _match_gait_phase(running: bool) -> void:
+	var old_contact := LOCOMOTION.WALK_STANCE if running else LOCOMOTION.RUN_STANCE
+	var new_contact := LOCOMOTION.RUN_STANCE if running else LOCOMOTION.WALK_STANCE
+	var lead := 0.0 if _phase < 0.5 else 0.5
+	var progress := _phase - lead
+	if progress < old_contact:
+		_phase = lead + minf(progress * new_contact / old_contact, 0.5 - EPSILON)
+
+
+func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float) -> void:
+	if _gait_direction.is_zero_approx():
+		_gait_direction = direction
+	else:
+		_gait_direction = _gait_direction.lerp(direction, minf(step / GAIT_STEER_TIME, 1.0))
+	if absf(_gait_direction.y) <= EPSILON:
+		return
+	# Keep the side-facing art and project the stride on the traveled ground direction.
+	var contact_time := LOCOMOTION.RUN_STANCE if running else LOCOMOTION.WALK_STANCE
+	var hip_depth := 0.0
+	for side: StringName in SIDES:
+		var sole_key := _side_key(side, "sole")
+		var floor_key := _side_key(side, "floor_y")
+		var center := LOCOMOTION.foot_center(side, running)
+		var sole: Vector2 = gait[sole_key]
+		var stride := sole.x - center
+		var depth := stride * _gait_direction.y * GROUND_PROJECTION.y
+		sole.x = center + stride * absf(_gait_direction.x)
+		sole.y += depth
+		gait[sole_key] = sole
+		gait[floor_key] += depth
+		var foot_phase := fposmod(_phase - (0.0 if side == &"near" else 0.5), 1.0)
+		# Bring the pelvis toward the incoming foot before its solver has to extend for contact.
+		var departing := 1.0 - smoothstep(contact_time, contact_time + DEPTH_SUPPORT_RAMP, foot_phase)
+		var approaching := smoothstep(1.0 - DEPTH_SUPPORT_RAMP, 1.0, foot_phase)
+		var weight := departing + approaching
+		hip_depth = maxf(hip_depth, (depth - DEPTH_REACH_MARGIN) * weight)
+	var adjustment := Vector2(0.0, hip_depth)
+	gait.pelvis += adjustment
+	gait.near_grip += adjustment
+	gait.far_grip += adjustment
 
 
 func _face(direction: int) -> void:
@@ -579,6 +667,7 @@ func _face(direction: int) -> void:
 	_facing = direction
 	_rig.set_facing(direction)
 	_phase = GAIT_ENTRY
+	_gait_direction = Vector2.ZERO
 	_clear_foot_locks()
 
 
@@ -588,6 +677,7 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 		_clear_foot_locks()
 	_speed = 0.0
 	_phase = 0.0
+	_gait_direction = Vector2.ZERO
 	_apply_pose(base, step)
 
 
@@ -631,11 +721,17 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		return target
 	var result := _blend_from.merged(target, true)
 	for key: StringName in result:
-		var from: Variant = _blend_from.get(key, 0.0 if str(key).ends_with("_deg") else target.get(key))
-		var to: Variant = target.get(key, 0.0 if str(key).ends_with("_deg") else from)
-		if from is Vector2 and to is Vector2:
+		var field := str(key)
+		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
+		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
+		if field.ends_with("_planted"):
+			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
+		elif field.ends_with("_floor_y"):
+			var base_floor := 0.0 if field.begins_with("near_") else -2.2
+			result[key] = lerpf(_blend_from.get(key, base_floor), target.get(key, base_floor), weight)
+		elif from is Vector2 and to is Vector2:
 			result[key] = from.lerp(to, weight)
-		elif (from is float or from is int) and (to is float or to is int) and str(key).ends_with("_deg"):
+		elif (from is float or from is int) and (to is float or to is int) and field.ends_with("_deg"):
 			result[key] = rad_to_deg(lerp_angle(deg_to_rad(float(from)), deg_to_rad(float(to)), weight))
 		elif weight < 0.5:
 			result[key] = from
@@ -651,46 +747,53 @@ func _settle_feet(pose: Dictionary, target: Dictionary) -> void:
 		var sole_key := _side_key(side, "sole")
 		var planted_key := _side_key(side, "planted")
 		var foot_angle_key := _side_key(side, "foot_deg")
+		var floor_key := _side_key(side, "floor_y")
 		var source: Vector2 = _settle_from[sole_key]
 		var destination: Vector2 = target[sole_key]
 		var from_planted: bool = _settle_from.get(planted_key, true)
 		var to_planted: bool = target.get(planted_key, true)
 		if source.distance_to(destination) < 0.4 and from_planted == to_planted:
+			if from_planted:
+				pose[floor_key] = (pose[sole_key] as Vector2).y
 			continue
 		var t := smoothstep(0.0, 0.5, fraction) if side == first else smoothstep(0.5, 1.0, fraction)
 		var sole := source.lerp(destination, t)
 		if from_planted and to_planted:
-			var lift := minf(4.6, absf(destination.x - source.x) * 0.3)
+			var lift := minf(4.6, source.distance_to(destination) * 0.3)
 			sole.y -= 4.0 * t * (1.0 - t) * lift
 		pose[sole_key] = sole
 		pose[planted_key] = (t <= EPSILON and from_planted) or (t >= 1.0 - EPSILON and to_planted)
+		if pose[planted_key]:
+			pose[floor_key] = sole.y
 		pose[foot_angle_key] = lerpf(_settle_from.get(foot_angle_key, 0.0), target.get(foot_angle_key, 0.0), t)
 	pose[&"fit_standing_knees"] = false
 
 
-func _lock_gait_contacts(pose: Dictionary, step: float, scale_x: float) -> void:
-	var horizontal_scale := scale_x * float(_facing)
-	var root_x := _rig.position.x
+func _lock_gait_contacts(pose: Dictionary, step: float, scale_factor: float) -> void:
+	var axes := Vector2(scale_factor * float(_facing), scale_factor)
+	var root := _rig.position
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
+		var floor_key := _side_key(side, "floor_y")
 		var sole: Vector2 = pose[sole_key]
-		var nominal_x := root_x + sole.x * horizontal_scale
 		var planted: bool = pose.get(_side_key(side, "planted"), true)
 		if planted:
 			_foot_releases.erase(side)
+			sole.y = pose.get(floor_key, 0.0 if side == &"near" else -2.2)
 			if not _foot_locks.has(side):
-				_foot_locks[side] = nominal_x
-			sole.x = (_foot_locks[side] - root_x) / horizontal_scale
-			sole.y = pose.get(_side_key(side, "floor_y"), 0.0 if side == &"near" else -2.2)
+				_foot_locks[side] = root + sole * axes
+			sole = (_foot_locks[side] - root) / axes
+			pose[floor_key] = sole.y
 			pose[_side_key(side, "foot_deg")] = 0.0
 		elif _foot_locks.has(side):
-			_foot_releases[side] = Vector2((_foot_locks[side] - nominal_x) / horizontal_scale, SWING_BLEND)
+			var offset := (_foot_locks[side] - root) / axes - sole
+			_foot_releases[side] = Vector3(offset.x, offset.y, SWING_BLEND)
 			_foot_locks.erase(side)
 		if _foot_releases.has(side):
-			var release: Vector2 = _foot_releases[side]
-			sole.x += release.x * smoothstep(0.0, SWING_BLEND, release.y)
-			release.y -= step
-			if release.y > EPSILON:
+			var release := _foot_releases[side]
+			sole += Vector2(release.x, release.y) * smoothstep(0.0, SWING_BLEND, release.z)
+			release.z -= step
+			if release.z > EPSILON:
 				_foot_releases[side] = release
 			else:
 				_foot_releases.erase(side)

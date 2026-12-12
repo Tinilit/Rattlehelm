@@ -11,12 +11,12 @@ const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const Target := preload("res://game/practice_target.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const Diagnostics := preload("res://game/training_diagnostics.gd")
-const SWORD_SOUND := preload("res://content/audio/sword_swing.wav")
-const HEAVY_SOUND := preload("res://content/audio/club_swing.wav")
+const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
-const BOUNDS := Vector2(108.0, 1172.0)
 const IMPACT_PAUSE := 0.045
+const FOOTPRINT_HALF_EXTENT := Vector2(14.0, 7.0)
+const STRIKE_LANE_REACH := 28.0
 const IMPACT_LENGTH := 0.14
 const TRAIL_LENGTH := 0.06
 const HIT_FLASH_LENGTH := 0.085
@@ -67,6 +67,7 @@ const REACTION_KEYS := {
 @onready var guard: EmberGuard = $EmberGuard
 @onready var opponent: EmberGuard = $TrainingOpponent
 @onready var practice_target: Target = $PracticeTarget
+@onready var equipment_stand = $EquipmentStand
 @onready var _camera: Camera2D = $TrainingYard/Camera
 @onready var _effects: Node2D = $Effects
 @onready var _diagnostics: Diagnostics = $TrainingDiagnostics
@@ -92,6 +93,7 @@ const REACTION_KEYS := {
 
 var motion: Motion
 var opponent_motion: Motion
+var _floor: WalkableArea
 var _loadout: StringName = &"near"
 var _last_swing := -1
 var _last_opponent_attack := -1
@@ -123,17 +125,24 @@ func _ready() -> void:
 	motion = Motion.new(guard)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
+	_floor = WalkableArea.new(_room_floor(), [], FOOTPRINT_HALF_EXTENT)
 	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
+	equipment_stand.bind(guard)
+	equipment_stand.opened.connect(func() -> void: set_debug_panel_visible(false))
+	equipment_stand.equipment_changed.connect(_on_equipment_changed)
 	_setup_training_controls()
 	_refresh_controls()
+	_refresh_stand()
 
 
 func _physics_process(delta: float) -> void:
-	var axis := 0.0 if _menu_navigation else Input.get_axis(&"yard_left", &"yard_right")
+	var axis := Vector2.ZERO
+	if not _menu_navigation and not equipment_stand.is_open():
+		axis = Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
 	tick(delta, axis, Input.is_action_pressed(&"yard_run"))
 
 
@@ -144,14 +153,22 @@ func _input(event: InputEvent) -> void:
 		_set_controls_hint(true)
 	elif event is InputEventKey and event.pressed:
 		_set_controls_hint(false)
-	if not show_controls or event.is_echo() or not event.is_action_pressed(&"yard_debug"):
+	if not show_controls or event.is_echo():
 		return
-	set_debug_panel_visible(not _debug_panel.visible, true)
-	get_viewport().set_input_as_handled()
+	if event.is_action_pressed(&"yard_equipment"):
+		if equipment_stand.is_open():
+			equipment_stand.close()
+		else:
+			_refresh_stand()
+			equipment_stand.try_open()
+		get_viewport().set_input_as_handled()
+	elif not equipment_stand.is_open() and event.is_action_pressed(&"yard_debug"):
+		set_debug_panel_visible(not _debug_panel.visible, true)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo():
+	if event.is_echo() or equipment_stand.is_open():
 		return
 	if _training_input(event):
 		get_viewport().set_input_as_handled()
@@ -161,6 +178,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var axis := 0.0 if _menu_navigation else Input.get_axis(&"yard_left", &"yard_right")
 	if event.is_action_pressed(&"yard_attack"):
 		request_selected_attack(&"", axis)
+	elif event.is_action_pressed(&"yard_main_attack"):
+		request_selected_attack(&"near", axis)
 	elif event.is_action_pressed(&"yard_far_attack"):
 		request_selected_attack(&"far", axis)
 	elif event.is_action_pressed(&"yard_thrust"):
@@ -175,24 +194,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func tick(delta: float, move_axis: float, running: bool) -> void:
+func tick(delta: float, move_axis: Variant, running: bool) -> void:
+	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
 	if _training_target == &"opponent":
-		opponent_motion.advance(delta, 0.0, false, BOUNDS)
-	motion.advance(delta, move_axis, running, BOUNDS)
+		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
+	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
+	_refresh_stand()
 	if show_controls:
 		_refresh_training_state(state.state)
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	return motion.request_attack(attack, side, move_axis)
+	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
 
 
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0) -> bool:
-	return request_attack(_attack_selection, side, move_axis)
+	var selected_side := &"near" if side.is_empty() and not _attack_selection.is_empty() else side
+	return request_attack(_attack_selection, selected_side, move_axis)
 
 
 func set_attack_selection(id: StringName) -> bool:
@@ -204,7 +226,7 @@ func set_attack_selection(id: StringName) -> bool:
 
 
 func set_loadout(id: StringName) -> bool:
-	if not LOADOUTS.has(id) or motion.snapshot().state not in [&"idle", &"walk", &"run"]:
+	if not LOADOUTS.has(id) or not _can_equip():
 		return false
 	var items: Array = LOADOUTS[id]
 	var previous_near := guard.held_item(&"near")
@@ -213,10 +235,7 @@ func set_loadout(id: StringName) -> bool:
 	if not guard.equip_hand(&"far", items[1]):
 		guard.equip_hand(&"near", previous_near)
 		return false
-	_loadout = id
-	_loadout_picker.select(LOADOUTS.keys().find(id))
-	_trail.clear()
-	_refresh_controls()
+	_on_equipment_changed(&"near", items[0])
 	return true
 
 
@@ -226,6 +245,7 @@ func set_training_target(target: StringName) -> bool:
 	_training_target = target
 	opponent.visible = target == &"opponent"
 	practice_target.visible = not opponent.visible
+	_refresh_solids()
 	_target_button.set_pressed_no_signal(opponent.visible)
 	_target_button.text = "Sparring guard" if opponent.visible else "Straw target"
 	var state := motion.snapshot()
@@ -259,7 +279,7 @@ func heal_training(target: StringName = &"both") -> bool:
 
 
 func set_debug_panel_visible(enabled: bool, navigate: bool = false) -> void:
-	_debug_panel.visible = show_controls and enabled
+	_debug_panel.visible = show_controls and enabled and not equipment_stand.is_open()
 	_debug_toggle.set_pressed_no_signal(_debug_panel.visible)
 	_menu_navigation = _debug_panel.visible and navigate
 	for control: Control in _menu_controls:
@@ -330,6 +350,8 @@ func request_training_get_up(target: StringName = &"opponent") -> bool:
 func reset_training(target: StringName = &"both") -> bool:
 	if target != &"both" and target not in COMBATANTS:
 		return false
+	if target != &"opponent":
+		equipment_stand.close()
 	for id: StringName in COMBATANTS:
 		if target != &"both" and target != id:
 			continue
@@ -354,6 +376,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	var state := motion.snapshot()
 	_refresh_training_state(state.state)
 	_refresh_diagnostics(state)
+	_refresh_stand()
 	return true
 
 
@@ -362,6 +385,8 @@ func snapshot() -> Dictionary:
 	var opponent_state := opponent_motion.snapshot()
 	result.merge({
 		&"loadout": _loadout,
+		&"leg_set": guard.equipped_leg_set(),
+		&"equipment_open": equipment_stand.is_open(),
 		&"position": guard.global_position,
 		&"impact_count": practice_target.hits + _opponent_hits,
 		&"last_impact_attack": _last_opponent_attack if _training_target == &"opponent" else practice_target.last_attack_id,
@@ -391,11 +416,62 @@ func _combatant_motion(target: StringName) -> Motion:
 	return motion if target == &"player" else opponent_motion
 
 
-func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2) -> float:
+func _room_floor() -> Rect2:
+	var left := _wall_box(^"TrainingYard/Walls/WestWall").end.x
+	var right := _wall_box(^"TrainingYard/Walls/EastWall").position.x
+	var back := _wall_box(^"TrainingYard/Walls/BackWall").end.y
+	var front := _wall_box(^"TrainingYard/Walls/FrontEdge").position.y
+	return Rect2(left, back, right - left, front - back)
+
+
+func _wall_box(path: NodePath) -> Rect2:
+	var wall := get_node(path) as CollisionShape2D
+	var size := (wall.shape as RectangleShape2D).size
+	return (global_transform.affine_inverse() * wall.global_transform) * Rect2(-size * 0.5, size)
+
+
+func _refresh_solids() -> void:
+	var world_to_floor := global_transform.affine_inverse()
+	var solids: Array[Rect2] = [world_to_floor * equipment_stand.footprint()]
+	if practice_target.visible:
+		solids.append(world_to_floor * practice_target.footprint())
+	_floor.set_solid_footprints(solids)
+
+
+func _can_equip() -> bool:
+	return motion.snapshot().state in [&"idle", &"walk", &"run"]
+
+
+func _refresh_stand() -> void:
+	equipment_stand.update_context(guard.global_position, _can_equip(), show_controls, _last_input_was_gamepad)
+
+
+func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
+	var current_items := [guard.held_item(&"near"), guard.held_item(&"far")]
+	_loadout = &"custom"
+	for id: StringName in LOADOUTS:
+		if LOADOUTS[id] == current_items:
+			_loadout = id
+			break
+	_refresh_loadout_picker()
+	_trail.clear()
+	_refresh_controls()
+
+
+func _refresh_loadout_picker() -> void:
+	var index := LOADOUTS.keys().find(_loadout)
+	_loadout_picker.select(LOADOUTS.size() if index < 0 else index)
+
+
+func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2,
+		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> float:
 	if not REACTIONS.has(kind) or _health[target] == 0 or not direction.is_finite():
 		return -1.0
 	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
-	var amount := mini(_health[target], REACTIONS[kind][1])
+	if weapon_pause > 0.0:
+		profile.hitstop_duration = clampf(profile.hitstop_duration * weapon_pause / IMPACT_PAUSE, 0.015, 0.11)
+	var raw_amount := MAX_HEALTH if kind == &"death" else maxi(1, roundi(REACTIONS[kind][1] * impact_scale))
+	var amount := mini(_health[target], raw_amount)
 	var fatal := amount == _health[target]
 	if not _combatant_motion(target).receive_hit(profile, direction, fatal):
 		return -1.0
@@ -414,10 +490,13 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		sound_event.emit(&"attack_swing", current[0])
 		if effects_enabled:
 			_sounds.global_position = current[0]
-			_sounds.stream = HEAVY_SOUND if guard.held_profile(side) == &"heavy" else SWORD_SOUND
+			_sounds.stream = guard.held_swing_sound(side)
 			_sounds.play()
+	var target: Node2D = opponent if _training_target == &"opponent" else practice_target
+	if absf(target.global_position.y - guard.global_position.y) > STRIKE_LANE_REACH:
+		return
 	var point: Vector2
-	var pause := IMPACT_PAUSE
+	var pause := guard.held_strike_pause(side)
 	var sound := STRAW_SOUND
 	if _training_target == &"opponent":
 		if attack_id == _last_opponent_attack or _health[&"opponent"] == 0:
@@ -425,10 +504,10 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		point = Sweep.guard_contact(opponent, previous, current)
 		if not point.is_finite():
 			return
-		var away := signf(opponent.global_position.x - guard.global_position.x)
-		if is_zero_approx(away):
-			away = 1.0 if current[1].x >= current[0].x else -1.0
-		pause = _receive_training_damage(&"opponent", _reaction_preset, Vector2(away, 0.0))
+		var away := (opponent.global_position - guard.global_position).normalized()
+		if away.is_zero_approx():
+			away = Vector2.RIGHT if current[1].x >= current[0].x else Vector2.LEFT
+		pause = _receive_training_damage(&"opponent", _reaction_preset, away, guard.held_impact_scale(side), pause)
 		if pause < 0.0:
 			return
 		_last_opponent_attack = attack_id
@@ -474,6 +553,8 @@ func _setup_training_controls() -> void:
 		_attack_picker.add_item(label)
 	for label: String in LOADOUT_LABELS.values():
 		_loadout_picker.add_item(label)
+	_loadout_picker.add_item("Custom kit")
+	_loadout_picker.set_item_disabled(LOADOUTS.size(), true)
 	for kind: StringName in REACTIONS:
 		_reaction_picker.add_item(REACTIONS[kind][0])
 	for speed: float in TRAINING_SPEEDS:
@@ -482,14 +563,14 @@ func _setup_training_controls() -> void:
 	_attack_picker.item_selected.connect(func(index: int) -> void:
 		set_attack_selection(ATTACK_LABELS.keys()[index]))
 	_loadout_picker.item_selected.connect(func(index: int) -> void:
-		if not set_loadout(LOADOUTS.keys()[index]):
-			_loadout_picker.select(LOADOUTS.keys().find(_loadout)))
+		if index >= LOADOUTS.size() or not set_loadout(LOADOUTS.keys()[index]):
+			_refresh_loadout_picker())
 	_reaction_picker.item_selected.connect(func(index: int) -> void:
 		set_reaction_preset(REACTIONS.keys()[index]))
 	_speed_picker.item_selected.connect(func(index: int) -> void: set_training_speed(TRAINING_SPEEDS[index]))
 	_target_button.toggled.connect(func(enabled: bool) -> void:
 		set_training_target(&"opponent" if enabled else &"straw"))
-	(%MainAttack as Button).pressed.connect(func() -> void: request_selected_attack())
+	(%MainAttack as Button).pressed.connect(func() -> void: request_selected_attack(&"near"))
 	(%FarAttack as Button).pressed.connect(func() -> void: request_selected_attack(&"far"))
 	(%OpponentHit as Button).pressed.connect(func() -> void: apply_training_hit(&"opponent"))
 	(%PlayerHit as Button).pressed.connect(func() -> void: apply_training_hit(&"player"))
@@ -502,7 +583,7 @@ func _setup_training_controls() -> void:
 	_skeleton_toggle.toggled.connect(set_skeleton_visible)
 	set_debug_panel_visible(false)
 	set_attack_selection(&"")
-	_loadout_picker.select(LOADOUTS.keys().find(_loadout))
+	_refresh_loadout_picker()
 	set_training_target(&"straw")
 	set_reaction_preset(&"hit_reaction")
 	set_training_speed(1.0)
@@ -554,19 +635,26 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
-	_actions.text = ("Left stick / D-pad Move    RB Run    A Main    X Far    Y Thrust"
-		if gamepad else "A/D or Left/Right Move    Shift Run    J/Space Main    K Far    L Thrust")
+	_actions.text = ("Stick/D-pad Move   RB Run   A Combo   R3 Main   X Off   Y Thrust"
+		if gamepad else "WASD/Arrows Move   Shift Run   J/Space Combo   U Main   K Off   L Thrust")
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
 		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
 
 
 func _refresh_controls() -> void:
-	var near := str(guard.held_item(&"near")).capitalize()
-	var far := str(guard.held_item(&"far")).capitalize()
-	_equipment.text = "Near  %s     Far  %s     Hits  %d" % [
-		near if not near.is_empty() else "Empty", far if not far.is_empty() else "Empty", practice_target.hits + _opponent_hits,
+	var near := _item_label(guard.held_item(&"near"))
+	var far := _item_label(guard.held_item(&"far"))
+	var legs: Dictionary = guard.leg_set_info(guard.equipped_leg_set())
+	_equipment.text = "Main  %s     Off  %s     Legs  %s     Hits  %d" % [
+		near, far, legs.get(&"label", "Ember Guard"), practice_target.hits + _opponent_hits,
 	]
+
+
+func _item_label(id: StringName) -> String:
+	if id.is_empty():
+		return "Empty"
+	return str(guard.held_item_info(id).get(&"label", str(id).capitalize()))
 
 
 func _refresh_training_state(player_state: StringName) -> void:

@@ -8,6 +8,7 @@
 [ext_resource type="AudioStream" path="res://content/audio/straw_contact.wav" id="6"]
 [ext_resource type="AudioStream" path="res://content/audio/boot.wav" id="7"]
 [ext_resource type="Script" path="res://game/training_diagnostics.gd" id="8"]
+[ext_resource type="PackedScene" path="res://game/EquipmentStand.tscn" id="9"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
 content_margin_left = 8.0
@@ -82,9 +83,14 @@ corner_radius_bottom_right = 7
 corner_radius_bottom_left = 7
 
 [node name="Main" type="Node2D"]
+y_sort_enabled = true
 script = ExtResource("3")
 
 [node name="TrainingYard" parent="." instance=ExtResource("1")]
+z_index = -1
+
+[node name="EquipmentStand" parent="." instance=ExtResource("9")]
+position = Vector2(438, 507)
 
 [node name="PracticeTarget" type="Node2D" parent="."]
 position = Vector2(751, 548)
@@ -150,7 +156,7 @@ theme_override_font_sizes/font_size = 15
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.83, 0.81, 0.79, 1)
 theme_override_font_sizes/font_size = 13
-text = "A/D or Left/Right Move    Shift Run    J/Space Main    K Far    L Thrust"
+text = "WASD/Arrows Move   Shift Run   J/Space Combo   U Main   K Off   L Thrust"
 
 [node name="TrainingState" type="Label" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true

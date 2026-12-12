@@ -8,6 +8,7 @@ const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
 const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
+const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const UPPER_ARM := 23.0
 const FOREARM := 22.0
 const HAND := 8.0
@@ -19,7 +20,7 @@ const SIDES: Array[StringName] = [&"near", &"far"]
 const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
 const CLOSED_STYLE := &"closed"
-const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"none"]
+const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
 const THUMB_BEHIND := &"behind_item"
 const THUMB_IN_FRONT := &"in_front_of_item"
 const GRIP_THUMB_BEHIND: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
@@ -68,6 +69,7 @@ var _variant_index: int
 var _facing := 1
 var _parts: Dictionary = ART.PARTS
 var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
+var _leg_set := LEG_EQUIPMENT.DEFAULT_ID
 var _leg := LEG
 var _weight_center := Vector2.ZERO
 var _floor_anchor := Vector2.INF
@@ -244,8 +246,41 @@ func held_item(side: StringName) -> StringName:
 	return _held_items.get(side, &"")
 
 
+func held_item_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	ids.assign(_item_specs.keys())
+	return ids
+
+
+func held_item_info(id: StringName) -> Dictionary:
+	var spec: Dictionary = _item_specs.get(id, {})
+	if spec.is_empty():
+		return {}
+	return {
+		&"label": spec.get(&"label", str(id).capitalize()),
+		&"icon": spec.texture,
+		&"profile": spec.profile,
+	}
+
+
 func held_profile(side: StringName) -> StringName:
 	return _item_specs.get(held_item(side), {}).get(&"profile", &"none")
+
+
+func held_tempo(side: StringName) -> float:
+	return _item_specs.get(held_item(side), {}).get(&"tempo", 1.0)
+
+
+func held_impact_scale(side: StringName) -> float:
+	return _item_specs.get(held_item(side), {}).get(&"impact_scale", 1.0)
+
+
+func held_strike_pause(side: StringName) -> float:
+	return _item_specs.get(held_item(side), {}).get(&"strike_pause", 0.045)
+
+
+func held_swing_sound(side: StringName) -> AudioStream:
+	return GRIP_ART.BLUNT_SWING if held_profile(side) in [&"heavy", &"blunt"] else GRIP_ART.SWORD_SWING
 
 
 func weapon_segment(side: StringName) -> PackedVector2Array:
@@ -382,7 +417,36 @@ func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
 
 
 func module_spec(id: StringName) -> Dictionary:
-	return _part_spec(_paint_id(id)).duplicate(true)
+	id = _paint_id(id)
+	var spec := _part_spec(id).duplicate(true)
+	if not spec.is_empty():
+		spec.texture = _equipped_part_texture(id, spec.texture)
+	return spec
+
+
+func leg_set_ids() -> Array[StringName]:
+	return LEG_EQUIPMENT.IDS.duplicate()
+
+
+func leg_set_info(id: StringName) -> Dictionary:
+	return LEG_EQUIPMENT.info(id)
+
+
+func equipped_leg_set() -> StringName:
+	return _leg_set
+
+
+func equip_leg_set(id: StringName) -> bool:
+	id = LEG_EQUIPMENT.DEFAULT_ID if id.is_empty() else id
+	if id not in LEG_EQUIPMENT.IDS:
+		return false
+	if id == _leg_set:
+		return true
+	_leg_set = id
+	if is_node_ready():
+		for part: StringName in LEG_EQUIPMENT.PARTS:
+			_register_texture(part, _parts[part])
+	return true
 
 
 func set_part_texture(id: StringName, texture: Texture2D) -> bool:
@@ -394,7 +458,7 @@ func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 		return false
 	if not _swapped.has(id):
 		_swapped[id] = {}
-	_swapped[id][spec.texture] = texture
+	_swapped[id][_equipped_part_texture(id, spec.texture)] = texture
 	_register_texture(id, spec)
 	return true
 
@@ -510,7 +574,8 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
-	var texture: Texture2D = _swapped.get(id, {}).get(spec.texture, spec.texture)
+	var equipped := _equipped_part_texture(id, spec.texture)
+	var texture: Texture2D = _swapped.get(id, {}).get(equipped, equipped)
 	if id == &"head":
 		var expression: StringName = _pose.get(&"expression", &"neutral")
 		_expression = expression if texture == spec.texture and ART.HEAD_EXPRESSIONS.has(expression) else &"neutral"
@@ -521,6 +586,10 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var sprite := _sprites[id]
 	sprite.texture = texture
 	sprite.offset = -spec.pivot_px
+
+
+func _equipped_part_texture(id: StringName, registered: Texture2D) -> Texture2D:
+	return LEG_EQUIPMENT.texture_for(_leg_set, id, registered)
 
 
 func _order_grip(side: StringName, depth: int) -> void:
@@ -547,7 +616,11 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_depths = DRAW_DEPTHS.duplicate()
 	_depths.merge(pose.get(&"layers", {}), true)
 	for side: StringName in SIDES:
-		_order_grip(side, _grip_depths.get(side, _depths[_side_id(side, "hand")]))
+		var pose_depth: int = _depths[_side_id(side, "hand")]
+		# The striking grip follows the authored pose as one unit,
+		# including its side's distinct thumb and finger order.
+		var depth: int = pose_depth if pose.get(&"attack_side") == side else _grip_depths.get(side, pose_depth)
+		_order_grip(side, depth)
 	_contacts.clear()
 	_knees.clear()
 	_floor_anchor = Vector2.INF
@@ -886,5 +959,5 @@ func diagnostics() -> Dictionary:
 			&"helmet": to_local(_helmet_mount.global_position)},
 		&"weight_center": _weight_center, &"floor_y": 0.0, &"art_bounds": bounds,
 		&"visual_lift": maxf(_pose.get(&"visual_lift", 0.0), 0.0),
-		&"floor_anchor": _ground_contact_point(), &"expression": _expression,
+		&"floor_anchor": _ground_contact_point(), &"expression": _expression, &"leg_set": _leg_set,
 	}
