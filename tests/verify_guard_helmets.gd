@@ -1,0 +1,158 @@
+extends SceneTree
+
+const Guard := preload("res://actors/ember_guard/EmberGuard.tscn")
+const Motion := preload("res://actors/ember_guard/guard_motion.gd")
+const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const HELMETS: Array[StringName] = [&"leather_hood", &"open_iron", &"heavy_knight"]
+const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
+const DELTA := 1.0 / 120.0
+const EPSILON := 0.001
+
+var _guard: EmberGuard
+var _mount: Marker2D
+var _front: Sprite2D
+var _rear: Sprite2D
+var _passed := 0
+var _failed := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_guard = Guard.instantiate()
+	root.add_child(_guard)
+	_mount = _guard.get_node(^"Skeleton/Root/Body/Pelvis/Torso/Neck/Head/HelmetMount") as Marker2D
+	_front = _guard.get_part(&"helmet")
+	_rear = _guard.get_part(&"helmet_rear")
+	_expect(_guard.helmet_ids() == HELMETS and _guard.helmet_id().is_empty()
+		and not _front.visible and not _rear.visible,
+		"All three helmets are available and guards start with unaltered head paint")
+	_check_appearance()
+	_check_motion()
+	_guard.queue_free()
+	await process_frame
+	print("Ember Guard helmet checks: %d passed, %d failed." % [_passed, _failed])
+	quit(1 if _failed != 0 else 0)
+
+
+func _check_appearance() -> void:
+	var base := _guard.motion_base_pose()
+	var head := _guard.get_part(&"head")
+	var front_hair := _guard.get_part(&"hair_front")
+	var rear_hair := _guard.get_part(&"hair_rear")
+	var icons: Array[Texture2D] = []
+	_guard.equip_hair_color(&"auburn")
+	for helmet: StringName in HELMETS:
+		var info := _guard.helmet_info(helmet)
+		icons.append(info.icon)
+		var closed := helmet == &"heavy_knight"
+		var stable := true
+		var ordering := true
+		var hair_restored := true
+		for head_id: StringName in _guard.head_ids():
+			_guard.equip_head(head_id)
+			for hairstyle: StringName in _guard.hairstyle_ids():
+				_guard.equip_hairstyle(hairstyle)
+				var original_front := front_hair.texture
+				var original_rear := rear_hair.texture
+				_guard.equip_helmet(helmet)
+				var shows_nape := not closed and hairstyle == &"long_hair"
+				for expression: StringName in EXPRESSIONS:
+					_guard.apply_motion_pose(base.merged({&"expression": expression}, true))
+					stable = (stable and _follows_mount() and head.visible != closed
+						and _guard.diagnostics().expression == expression)
+					ordering = (ordering and _rear.visible != closed
+						and _rear.get_index() < head.get_index() and head.get_index() < _front.get_index()
+						and not front_hair.visible and rear_hair.visible == shows_nape)
+				_guard.equip_helmet(&"")
+				hair_restored = (hair_restored and front_hair.texture == original_front
+					and rear_hair.texture == original_rear and _guard.equipped_hairstyle() == hairstyle
+					and head.visible and _guard.equipped_hair_color() == &"auburn")
+		_expect(stable, "%s follows all three faces through all four expressions" % info.label)
+		_expect(ordering, "%s preserves approved depth, face and compatible hair policies" % info.label)
+		_expect(hair_restored, "%s removal restores all seven hairstyles and the dye selection" % info.label)
+	_expect(icons.all(func(icon: Texture2D) -> bool: return icon != null) and icons[0] != icons[1]
+		and icons[0] != icons[2] and icons[1] != icons[2], "Helmets use three unique painted assets")
+	_expect(not _guard.equip_helmet(&"unknown_helmet") and _guard.helmet_id().is_empty(),
+		"Unknown helmet choices preserve the current equipment")
+
+
+func _check_motion() -> void:
+	var motion := Motion.new(_guard)
+	_guard.equip_hairstyle(&"long_hair")
+	_guard.equip_hand(&"near", &"falchion")
+	_guard.equip_hand(&"far", &"dagger")
+	for index in HELMETS.size():
+		var helmet := HELMETS[index]
+		_guard.equip_helmet(helmet)
+		_guard.equip_leg_set([&"ember_guard", &"forest_scout", &"iron_wanderer"][index])
+		var registered := true
+		var visited: Dictionary[StringName, bool] = {}
+		var overhead_front := true
+		for facing in [-1, 1]:
+			motion.reset(facing)
+			registered = _advance(motion, 12, 0, false, visited) and registered
+			registered = _advance(motion, 20, facing, false, visited) and registered
+			registered = _advance(motion, 30, facing, true, visited) and registered
+			registered = motion.request_jump(Vector2(float(facing), 0.35), true) and registered
+			registered = _advance(motion, 112, 0, false, visited) and registered
+			for attack: StringName in [&"overhead", &"thrust"]:
+				for side: StringName in [&"near", &"far"]:
+					registered = motion.request_attack(attack, side) and registered
+					var above := false
+					for frame in 130:
+						motion.advance(DELTA, 0, false)
+						registered = _follows_mount() and registered
+						if motion.snapshot().active:
+							var held := _guard.get_part(StringName(str(side) + "_item"))
+							above = above or held.get_index() > _front.get_index()
+					if attack == &"overhead":
+						overhead_front = overhead_front and above
+			registered = motion.receive_hit(Damage.preset(&"knockdown"), Vector2(float(facing), 0.0)) and registered
+			registered = _advance(motion, 315, 0, false, visited) and registered
+			registered = motion.receive_hit(Damage.preset(&"knockdown"), Vector2.LEFT, true) and registered
+			registered = _advance(motion, 135, 0, false, visited) and registered
+		_expect(registered and visited.has_all([&"idle", &"walk", &"run", &"jump_apex", &"jump_landing",
+			&"knockdown", &"grounded", &"get_up", &"dying", &"dead"]),
+			"%s tracks the head in both facings from movement and jumps through falling, recovery and death" % helmet)
+		_expect(overhead_front, "%s stays behind the active edge during both hands' overhead strikes" % helmet)
+	_expect(_guard.helmet_id() == &"heavy_knight" and _guard.equipped_hairstyle() == &"long_hair",
+		"Movement, attacks, recovery, death and reset keep cosmetic choices")
+
+
+func _advance(motion: Motion, frames: int, axis: float, running: bool,
+		visited: Dictionary[StringName, bool]) -> bool:
+	var registered := true
+	for frame in frames:
+		motion.advance(DELTA, axis, running)
+		visited[motion.snapshot().state] = true
+		registered = _follows_mount() and registered
+	return registered
+
+
+func _follows_mount() -> bool:
+	var helmet := _guard.helmet_id()
+	var layers: Array[Sprite2D] = [_front]
+	if _rear.visible:
+		layers.append(_rear)
+	for layer: Sprite2D in layers:
+		var part := _guard.module_spec(layer.name)
+		var relative := _mount.global_transform.affine_inverse() * layer.global_transform
+		var scale: float = part.units_per_px
+		if (layer.texture == null or layer.offset != -_guard.helmet_info(helmet).pivot_px
+				or relative.origin.length() > EPSILON or absf(relative.get_rotation()) > EPSILON
+				or absf(relative.get_scale().x - scale) > EPSILON
+				or absf(relative.get_scale().y - scale) > EPSILON):
+			return false
+	return true
+
+
+func _expect(passed: bool, label: String) -> void:
+	if passed:
+		_passed += 1
+		print("PASS ", label)
+	else:
+		_failed += 1
+		push_error("FAIL " + label)

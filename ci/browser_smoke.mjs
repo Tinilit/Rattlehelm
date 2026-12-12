@@ -76,6 +76,11 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(230);
   assert.ok((await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C returns to the initial stance');
   const initial = await capture('yard-start');
+  await page.keyboard.press('Space', { delay: 60 });
+  await page.waitForTimeout(210);
+  const jumping = await capture('yard-jump');
+  assert.ok(!jumping.equals(initial), 'Space starts a visibly airborne jump');
+  await page.waitForTimeout(650);
   await hold(page, ['KeyW'], 600);
   const inland = await capture('yard-depth-inland');
   await hold(page, ['KeyS'], 840);
@@ -100,8 +105,10 @@ async function exerciseYard(page, output) {
   await changeEquipment(page, 266, 2, 'head', option(266));
   await changeEquipment(page, 310, 2, 'hairstyle', option(310));
   await changeEquipment(page, 354, 2, 'hair color', option(354));
-  await changeEquipment(page, 398, 4, 'animation preview', option(398));
-  const preview = { x: 905, y: 435, width: 324, height: 172 };
+  await changeEquipment(page, 398, 2, 'helmet', option(398));
+  await changeEquipment(page, 442, 2, 'body armor', option(442));
+  await changeEquipment(page, 486, 4, 'animation preview', option(486));
+  const preview = { x: 905, y: 525, width: 324, height: 122 };
   const firstPreviewPose = await page.screenshot({ clip: preview });
   await page.waitForTimeout(165);
   assert.ok(!(await page.screenshot({ clip: preview })).equals(firstPreviewPose), 'The workshop animates the fitted preview');
@@ -144,7 +151,20 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(120);
   const panel = await page.screenshot({ path: join(output, 'yard-debug.png') });
   assert.ok(!panel.equals(beforePanel), 'The exported game opens its debug controls');
-  console.log('Training Yard responded to browser inputs for stance, movement, workshop appearance, preview, both hands, combo input, knockdown and get-up.');
+  await page.keyboard.press('KeyV', { delay: 90 });
+  await page.keyboard.press('KeyR', { delay: 90 });
+  await hold(page, ['KeyW'], 590);
+  await hold(page, ['Shift', 'KeyD'], 2860);
+  const gate = await capture('yard-east-passage');
+  await page.keyboard.press('Enter', { delay: 90 });
+  await page.waitForTimeout(260);
+  const crypt = await capture('watch-crypt');
+  assert.ok(!crypt.equals(gate), 'The east passage opens Watch Crypt with its own arena');
+  await page.keyboard.press('Enter', { delay: 90 });
+  await page.waitForTimeout(130);
+  const returned = await capture('yard-return');
+  assert.ok(!returned.equals(crypt), 'The west passage returns to the Training Yard');
+  console.log('The Web game responded to stance, jump, the expanded Workshop, both weapons, recovery, and both passages.');
 }
 
 async function hold(page, keys, duration) {

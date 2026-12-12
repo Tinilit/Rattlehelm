@@ -19,6 +19,8 @@ const Preview := preload("res://game/workshop_preview.gd")
 @onready var _head: OptionButton = %Head
 @onready var _hairstyle: OptionButton = %Hairstyle
 @onready var _hair_color: OptionButton = %HairColor
+@onready var _helmet: OptionButton = %Helmet
+@onready var _armor: OptionButton = %Armor
 @onready var _preview_mode: OptionButton = %PreviewMode
 @onready var _preview: Preview = %PreviewFigure
 @onready var _pickers: Dictionary[StringName, OptionButton] = {
@@ -28,6 +30,8 @@ const Preview := preload("res://game/workshop_preview.gd")
 	&"head": _head,
 	&"hairstyle": _hairstyle,
 	&"hair_color": _hair_color,
+	&"helmet": _helmet,
+	&"armor": _armor,
 }
 
 var _guard: EmberGuard
@@ -46,7 +50,8 @@ func _ready() -> void:
 		_preview_mode.add_item(label)
 	_preview_mode.item_selected.connect(func(index: int) -> void:
 		set_preview_mode(Preview.OPTIONS.keys()[index]))
-	var focus_order: Array[Control] = [_main_hand, _off_hand, _legs, _head, _hairstyle, _hair_color, _preview_mode, _close_button]
+	var focus_order: Array[Control] = [_main_hand, _off_hand, _legs, _head, _hairstyle, _hair_color,
+		_helmet, _armor, _preview_mode, _close_button]
 	for index in focus_order.size():
 		var control := focus_order[index]
 		var previous := control.get_path_to(focus_order[posmod(index - 1, focus_order.size())])
@@ -114,6 +119,8 @@ func select_item(slot: StringName, item: StringName) -> bool:
 		&"head": equipped = _guard.equip_head(item)
 		&"hairstyle": equipped = _guard.equip_hairstyle(item)
 		&"hair_color": equipped = _guard.equip_hair_color(item)
+		&"helmet": equipped = _guard.equip_helmet(item)
+		&"armor": equipped = _guard.equip_armor(item)
 		_: equipped = _guard.equip_hand(slot, item)
 	_update_selection(slot)
 	if equipped and item != previous:
@@ -169,6 +176,10 @@ func _populate_options() -> void:
 	_fill(_head, _guard.head_ids(), _guard.head_info)
 	_fill(_hairstyle, _guard.hairstyle_ids(), _guard.hairstyle_info)
 	_fill(_hair_color, _guard.hair_color_ids(), _guard.hair_color_info)
+	var helmets: Array[StringName] = [&""]
+	helmets.append_array(_guard.helmet_ids())
+	_fill(_helmet, helmets, _guard.helmet_info)
+	_fill(_armor, _guard.armor_ids(), _guard.armor_info)
 	for slot: StringName in _pickers:
 		_update_selection(slot)
 	_preview_mode.select(Preview.OPTIONS.keys().find(_preview.current_mode()))
@@ -214,6 +225,8 @@ func _equipped(slot: StringName) -> StringName:
 		&"head": return _guard.equipped_head()
 		&"hairstyle": return _guard.equipped_hairstyle()
 		&"hair_color": return _guard.equipped_hair_color()
+		&"helmet": return _guard.helmet_id()
+		&"armor": return _guard.armor_id()
 		_: return _guard.held_item(slot)
 
 

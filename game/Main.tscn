@@ -9,6 +9,8 @@
 [ext_resource type="AudioStream" path="res://content/audio/boot.wav" id="7"]
 [ext_resource type="Script" path="res://game/training_diagnostics.gd" id="8"]
 [ext_resource type="PackedScene" path="res://game/EquipmentStand.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://content/rooms/watch_gate/WatchCrypt.tscn" id="10"]
+[ext_resource type="Script" path="res://game/crypt_encounter.gd" id="11"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
 content_margin_left = 8.0
@@ -89,6 +91,13 @@ script = ExtResource("3")
 [node name="TrainingYard" parent="." instance=ExtResource("1")]
 z_index = -1
 
+[node name="WatchCrypt" parent="." instance=ExtResource("10")]
+visible = false
+z_index = -1
+
+[node name="CryptEncounter" type="Node" parent="."]
+script = ExtResource("11")
+
 [node name="EquipmentStand" parent="." instance=ExtResource("9")]
 position = Vector2(438, 507)
 
@@ -156,12 +165,48 @@ theme_override_font_sizes/font_size = 15
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.83, 0.81, 0.79, 1)
 theme_override_font_sizes/font_size = 13
-text = "WASD/Arrows Move   Shift Run   J/Space Combo   U Main   K Off   L Thrust   C Stance"
+text = "WASD/Arrows Move   Shift Run   Space Jump   J Combo   U Main   K Off   L Thrust   C Stance"
 
 [node name="TrainingState" type="Label" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
 theme_override_font_sizes/font_size = 13
+
+[node name="RoomPanel" type="PanelContainer" parent="Overlay/Controls"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 60.0
+offset_right = -25.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
+
+[node name="RoomStatus" type="Label" parent="Overlay/Controls/RoomPanel"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.91, 0.8, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+text = "Training Yard · east passage"
+horizontal_alignment = 2
+
+[node name="Passage" type="Button" parent="Overlay/Controls"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -143.0
+offset_top = -60.0
+offset_right = 143.0
+offset_bottom = -25.0
+grow_horizontal = 2
+grow_vertical = 0
+focus_mode = 0
+text = "Enter   Watch Crypt"
 
 [node name="DebugToggle" type="Button" parent="Overlay/Controls"]
 unique_name_in_owner = true

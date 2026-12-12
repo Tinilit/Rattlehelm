@@ -1,5 +1,7 @@
 # Ember Guard visual review
 
+The gameplay pass covers eight-way locomotion, jump, attack depth, new equipment and the first complete encounter. [Gameplay Pass 07](gameplay-pass-07/README.md)
+
 ## Customization and relaxed stance
 
 The Relaxed motion review compares far-hand readability, weighted arm movement, and stance transitions across Idle, Walk and Run. [Relaxed motion polish](relaxed-motion-polish/README.md)

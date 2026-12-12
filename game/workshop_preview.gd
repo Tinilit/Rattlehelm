@@ -11,6 +11,7 @@ const OPTIONS := {
 	&"run": "Run",
 	&"main_attack": "Main-hand Attack",
 	&"off_attack": "Off-hand Attack",
+	&"jump": "Jump",
 }
 
 @onready var _viewport: SubViewport = $Viewport
@@ -28,7 +29,6 @@ func _ready() -> void:
 func open(source: EmberGuard) -> void:
 	if _figure == null:
 		_figure = GUARD.instantiate() as EmberGuard
-		_figure.scale = Vector2.ONE * 0.83
 		_figure.show_ground_shadow = true
 		_viewport.add_child(_figure)
 		_motion = Motion.new(_figure, &"relaxed")
@@ -52,6 +52,8 @@ func sync_appearance(source: EmberGuard) -> void:
 	_figure.equip_head(source.equipped_head())
 	_figure.equip_hairstyle(source.equipped_hairstyle())
 	_figure.equip_hair_color(source.equipped_hair_color())
+	_figure.equip_helmet(source.helmet_id())
+	_figure.equip_armor(source.armor_id())
 
 
 func set_mode(mode: StringName) -> bool:
@@ -61,6 +63,7 @@ func set_mode(mode: StringName) -> bool:
 	_repeat = 0.0
 	_motion.reset()
 	_motion.set_stance(&"combat" if mode in [&"combat_idle", &"main_attack", &"off_attack"] else &"relaxed")
+	_place_figure()
 	return true
 
 
@@ -69,6 +72,7 @@ func current_mode() -> StringName:
 
 
 func _place_figure() -> void:
+	_figure.scale = Vector2.ONE * (0.60 if _mode == &"jump" else 0.70)
 	_figure.position = Vector2(_viewport.size.x * 0.5 - 10.0, _viewport.size.y - 13.0)
 
 
@@ -76,13 +80,16 @@ func _physics_process(delta: float) -> void:
 	match _mode:
 		&"walk", &"run":
 			_motion.advance_in_place(delta, _mode == &"run")
-		&"main_attack", &"off_attack":
+		&"main_attack", &"off_attack", &"jump":
 			_motion.advance(delta, 0.0, false)
 			if _motion.snapshot().state != &"idle":
 				return
 			_repeat -= delta
 			if _repeat <= 0.0:
-				_motion.request_attack(&"overhead", &"near" if _mode == &"main_attack" else &"far")
+				if _mode == &"jump":
+					_motion.request_jump()
+				else:
+					_motion.request_attack(&"overhead", &"near" if _mode == &"main_attack" else &"far")
 				_repeat = REPEAT_PAUSE
 		_:
 			_motion.advance(delta, 0.0, false)

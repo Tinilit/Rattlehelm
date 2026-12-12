@@ -10,6 +10,8 @@ const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
 const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const HEAD_EQUIPMENT := preload("res://actors/ember_guard/guard_head_equipment.gd")
+const ARMOR_EQUIPMENT := preload("res://actors/ember_guard/guard_armor_equipment.gd")
+const HELMET_EQUIPMENT := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 const UPPER_ARM := 23.0
 const FOREARM := 22.0
 const HAND := 8.0
@@ -35,11 +37,11 @@ const LINKS := [
 	[&"pelvis", &"far_thigh"], [&"far_thigh", &"far_shin"], [&"far_shin", &"far_foot"],
 ]
 const DRAW_DEPTHS := {
-	&"back_gear": 0, &"scarf_tail": 5, &"far_upper_arm": 10,
+	&"back_gear": 0, &"scarf_tail": 5, &"far_upper_arm": 10, &"far_pauldron": 11,
 	&"far_thigh": 20, &"far_lower_leg": 21,
 	&"near_thigh": 30, &"near_lower_leg": 31,
 	&"pelvis": 40, &"torso": 50, &"belt": 55, &"hair_rear": 59, &"neck": 60,
-	&"head": 65, &"hair_front": 66, &"helmet": 67,
+	&"helmet_rear": 62, &"head": 65, &"hair_front": 66, &"helmet": 67,
 	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84, &"far_thumb": 85,
 	&"near_upper_arm": 90, &"near_pauldron": 91,
 	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
@@ -47,7 +49,9 @@ const DRAW_DEPTHS := {
 }
 const FAR_CARRY_DEPTHS := {&"far_forearm": 42, &"far_bracer": 43, &"far_hand": 45}
 const FAR_CARRY_DEPTH_ALIGNMENT := 0.02
-const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail"]
+const DETACHABLE: Array[StringName] = [
+	&"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail",
+]
 
 @export_range(0, 4) var starting_stance: int = 0
 @export_range(0, 2) var starting_variant: int = 1
@@ -75,11 +79,15 @@ var _parts: Dictionary = ART.PARTS
 var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
 var _leg_set := LEG_EQUIPMENT.DEFAULT_ID
 var _leg_textures: Dictionary = LEG_EQUIPMENT.ORIGINAL
+var _armor := ARMOR_EQUIPMENT.DEFAULT_ID
+var _armor_textures: Dictionary = ARMOR_EQUIPMENT.ORIGINAL
+var _hidden_armor: Dictionary[StringName, bool] = {}
 var _leg := LEG
 var _weight_center := Vector2.ZERO
 var _floor_anchor := Vector2.INF
 var _expression := &"neutral"
 var _head_id := HEAD_EQUIPMENT.DEFAULT_HEAD
+var _helmet_id := &""
 var _hairstyle_id := HEAD_EQUIPMENT.DEFAULT_HAIR
 var _hair_color_id := HEAD_EQUIPMENT.DEFAULT_COLOR
 var _hand_sockets: Dictionary[StringName, Marker2D] = {}
@@ -105,9 +113,12 @@ func _ready() -> void:
 			_lower_legs[id] = paint
 		else:
 			_add_paint(id, _paint_driver(id))
+	_add_paint(&"far_pauldron", _bones[&"far_upper_arm"])
 	_add_paint(&"hair_rear", _bones[&"head"])
 	_add_paint(&"hair_front", _bones[&"head"])
-	_register_hair()
+	for layer: StringName in HELMET_EQUIPMENT.LAYERS:
+		_add_paint(layer, _helmet_mount)
+	_register_helmet()
 	_refresh_hair_color()
 	for side: StringName in SIDES:
 		var hand := _bones[_side_id(side, "hand")]
@@ -434,11 +445,13 @@ func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
 
 func module_spec(id: StringName) -> Dictionary:
 	id = _paint_id(id)
+	if id in HELMET_EQUIPMENT.LAYERS:
+		return HELMET_EQUIPMENT.paint_spec(_helmet_id, id)
 	var spec := _part_spec(id).duplicate(true)
 	if not spec.is_empty():
 		if id == &"head":
 			spec.texture = HEAD_EQUIPMENT.face(_head_id, _expression)
-			spec.contact_outline_px = HEAD_EQUIPMENT.assembly_outline(_head_id, _hairstyle_id)
+			spec.contact_outline_px = _contact_outline(&"head")
 		else:
 			spec.texture = _equipped_part_texture(id, spec.texture)
 	return spec
@@ -471,6 +484,33 @@ func equip_leg_set(id: StringName) -> bool:
 	return true
 
 
+func armor_ids() -> Array[StringName]:
+	return ARMOR_EQUIPMENT.IDS.duplicate()
+
+
+func armor_info(id: StringName) -> Dictionary:
+	return ARMOR_EQUIPMENT.info(id)
+
+
+func armor_id() -> StringName:
+	return _armor
+
+
+func equip_armor(id: StringName) -> bool:
+	id = ARMOR_EQUIPMENT.DEFAULT_ID if id.is_empty() else id
+	var textures := ARMOR_EQUIPMENT.resolve(id)
+	if textures.is_empty():
+		return false
+	if id == _armor:
+		return true
+	_armor = id
+	_armor_textures = textures
+	if is_node_ready():
+		for part: StringName in ARMOR_EQUIPMENT.PARTS:
+			_register_texture(part, _part_spec(part))
+	return true
+
+
 func head_ids() -> Array[StringName]:
 	return HEAD_EQUIPMENT.HEAD_IDS.duplicate()
 
@@ -492,6 +532,29 @@ func equip_head(id: StringName) -> bool:
 	return true
 
 
+func helmet_ids() -> Array[StringName]:
+	return HELMET_EQUIPMENT.IDS.duplicate()
+
+
+func helmet_info(id: StringName) -> Dictionary:
+	return HELMET_EQUIPMENT.info(id)
+
+
+func helmet_id() -> StringName:
+	return _helmet_id
+
+
+func equip_helmet(id: StringName) -> bool:
+	if not id.is_empty() and id not in HELMET_EQUIPMENT.IDS:
+		return false
+	_helmet_id = id
+	if is_node_ready():
+		_register_helmet()
+		_order_head_layers()
+		_sort_paint()
+	return true
+
+
 func hairstyle_ids() -> Array[StringName]:
 	return HEAD_EQUIPMENT.HAIR_IDS.duplicate()
 
@@ -510,7 +573,7 @@ func equip_hairstyle(id: StringName) -> bool:
 	_hairstyle_id = id
 	if is_node_ready():
 		_register_hair()
-		_order_hair()
+		_order_head_layers()
 		_sort_paint()
 	return true
 
@@ -538,7 +601,7 @@ func equip_hair_color(id: StringName) -> bool:
 
 func head_registration() -> Dictionary:
 	var registration := HEAD_EQUIPMENT.registration(_head_id)
-	registration[&"helmet_mount"] = _helmet_mount.position if is_node_ready() else Vector2(0.0, -28.0)
+	registration[&"helmet_mount"] = _helmet_mount.position if is_node_ready() else HELMET_EQUIPMENT.MOUNT
 	return registration
 
 
@@ -553,6 +616,8 @@ func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 		_swapped[id] = {}
 	var equipped := HEAD_EQUIPMENT.face(_head_id, &"neutral") if id == &"head" \
 		else _equipped_part_texture(id, spec.texture)
+	if equipped == null:
+		return false
 	_swapped[id][equipped] = texture
 	_register_texture(id, spec)
 	return true
@@ -561,7 +626,9 @@ func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 func set_equipment_visible(id: StringName, equipped: bool) -> bool:
 	if id not in DETACHABLE or not _sprites.has(id):
 		return false
-	_sprites[id].visible = equipped
+	if id in ARMOR_EQUIPMENT.OVERLAYS:
+		_hidden_armor[id] = not equipped
+	_sprites[id].visible = equipped and _sprites[id].texture != null
 	return true
 
 
@@ -573,6 +640,8 @@ func mount_equipment(slot: StringName, texture: Texture2D, pivot: Vector2, refer
 		&"helmet": socket = _helmet_mount
 	if socket == null or reference_scale <= 0.0:
 		return false
+	if slot == &"helmet" and not _helmet_id.is_empty():
+		equip_helmet(&"")
 	if texture == null:
 		if _sprites.has(slot):
 			_sprites[slot].hide()
@@ -598,6 +667,8 @@ func set_layer(id: StringName, depth: int) -> bool:
 			if id == _side_id(side, order[index]):
 				return set_grip_depth(side, depth - index)
 	_depths[id] = depth
+	if id == &"head":
+		_order_head_layers()
 	_sort_paint()
 	return true
 
@@ -635,6 +706,7 @@ func _register_view(profile: bool) -> void:
 		leg.transform = Transform2D.IDENTITY
 	for id: StringName in _parts:
 		_register_texture(id, _parts[id])
+	_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
 	for side: StringName in SIDES:
 		_register_hand_paint(side)
 
@@ -683,10 +755,27 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var sprite := _sprites[id]
 	sprite.texture = texture
 	sprite.offset = -spec.pivot_px
+	if id in ARMOR_EQUIPMENT.OVERLAYS:
+		sprite.visible = texture != null and not _hidden_armor.get(id, false)
+
+
+func _register_helmet() -> void:
+	for layer: StringName in HELMET_EQUIPMENT.LAYERS:
+		var part := HELMET_EQUIPMENT.paint_spec(_helmet_id, layer)
+		var sprite := _sprites[layer]
+		sprite.texture = part.get(&"texture")
+		sprite.visible = not part.is_empty()
+		if sprite.visible:
+			sprite.offset = -part.pivot_px
+			_fit_art(layer, 0.0, part.units_per_px)
+	_sprites[&"head"].visible = not HELMET_EQUIPMENT.closed(_helmet_id)
+	_register_hair()
 
 
 func _register_hair() -> void:
 	var hair := HEAD_EQUIPMENT.hair_layers(_hairstyle_id)
+	if not _helmet_id.is_empty():
+		hair = {&"rear": HELMET_EQUIPMENT.NAPE} if HELMET_EQUIPMENT.shows_nape(_helmet_id, _hairstyle_id) else {}
 	_register_hair_sprite(&"hair_rear", hair.get(&"rear"))
 	_register_hair_sprite(&"hair_front", hair.get(&"front"))
 
@@ -704,13 +793,17 @@ func _refresh_hair_color() -> void:
 	_sprites[&"hair_front"].material = material
 
 
-func _order_hair() -> void:
+func _order_head_layers() -> void:
 	var head_depth: int = _depths[&"head"]
 	_depths[&"hair_rear"] = mini(48 if _hairstyle_id == &"long_hair" else 59, head_depth - 3)
 	_depths[&"hair_front"] = head_depth + 1
+	_depths[&"helmet_rear"] = head_depth - 3
+	_depths[&"helmet"] = head_depth + 2
 
 
 func _equipped_part_texture(id: StringName, registered: Texture2D) -> Texture2D:
+	if id in ARMOR_EQUIPMENT.PARTS:
+		return ARMOR_EQUIPMENT.texture_for(_armor_textures, id, registered)
 	return LEG_EQUIPMENT.texture_for(_leg_textures, id, registered)
 
 
@@ -742,14 +835,14 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	if float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT:
 		_depths.merge(FAR_CARRY_DEPTHS, true)
 	_depths.merge(pose_layers, true)
-	_order_hair()
+	_order_head_layers()
 	var attack_side: StringName = pose.get(&"attack_side", &"")
 	for side: StringName in SIDES:
 		var hand := _side_id(side, "hand")
 		var pose_depth: int = _depths[hand]
 		# A swing can author either hand's depth without splitting
 		# the individual palm, thumb, item and finger layers.
-		var authored := attack_side == side or (not attack_side.is_empty() and pose_layers.has(hand))
+		var authored := attack_side == side or pose_layers.has(hand)
 		var depth: int = pose_depth if authored else _grip_depths.get(side, pose_depth)
 		_order_grip(side, depth)
 	_contacts.clear()
@@ -784,6 +877,9 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_set_module(&"head", skull, head_turn)
 	_fit_art(&"hair_rear", 0.0, _scale(&"head"))
 	_fit_art(&"hair_front", 0.0, _scale(&"head"))
+	if not _helmet_id.is_empty():
+		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
+			_fit_art(layer, 0.0, HELMET_EQUIPMENT.REFERENCE_SCALE)
 	if _parts.has(&"belt"):
 		_fit_art(&"belt", 0.0, _scale(&"belt"))
 	if _parts.has(&"scarf_tail"):
@@ -918,8 +1014,7 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
-	if side == &"near" and _parts.has(&"near_pauldron"):
-		_fit_art(&"near_pauldron", -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
+	_fit_art(_side_id(side, "pauldron"), -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
 
 
 func _fit_held_paint(side: StringName) -> void:
@@ -972,7 +1067,7 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 
 func _contact_outline(id: StringName) -> Array:
 	if id == &"head":
-		return HEAD_EQUIPMENT.assembly_outline(_head_id, _hairstyle_id)
+		return HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id)
 	var spec: Dictionary = _parts[id]
 	return spec.get(&"contact_outline_px", [spec.pivot_px])
 
@@ -986,6 +1081,8 @@ func _paint_id(id: StringName) -> StringName:
 
 
 func _part_spec(id: StringName) -> Dictionary:
+	if id == &"far_pauldron":
+		return _parts[&"far_upper_arm"]
 	return _active_grip_specs.get(id, _parts.get(id, {}))
 
 
@@ -1112,4 +1209,5 @@ func diagnostics() -> Dictionary:
 		&"visual_lift": maxf(_pose.get(&"visual_lift", 0.0), 0.0),
 		&"floor_anchor": _ground_contact_point(), &"expression": _expression, &"leg_set": _leg_set,
 		&"head": _head_id, &"hairstyle": _hairstyle_id, &"hair_color": _hair_color_id,
+		&"helmet": _helmet_id, &"armor": _armor,
 	}

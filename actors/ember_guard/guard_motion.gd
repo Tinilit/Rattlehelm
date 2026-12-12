@@ -6,9 +6,11 @@ signal strike_started(attack: StringName, side: StringName, serial: int)
 signal strike_sampled(side: StringName, serial: int, previous: PackedVector2Array, current: PackedVector2Array)
 signal reaction_started(state: StringName, direction: Vector2, fatal: bool)
 signal ground_impact(world_position: Vector2, fatal: bool)
+signal jump_landed(world_position: Vector2)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
 const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
+const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
@@ -25,8 +27,11 @@ const READYING_ATTACK_BLEND := 0.09
 const FOOT_SETTLE := 0.100
 const GAIT_ENTRY := 0.24
 const GAIT_STEER_TIME := 0.048
+const DEPTH_STRIDE_WIDTH := 0.74
+const DEPTH_STRIDE_TRAVEL := 0.23
 const DEPTH_SUPPORT_RAMP := 0.14
-const DEPTH_REACH_MARGIN := 2.5
+const DEPTH_REACH_MARGIN := 0.4
+const MAX_CONTACT_CORRECTION := 4.0
 const SWING_BLEND := 0.063
 const ACCELERATION := 1550.0
 const REACTION_BLEND := 0.044
@@ -35,6 +40,17 @@ const TUCK_POSE_PHASE := 0.43
 const FATAL_IMPACT_PHASE := 0.70
 const COMBAT_STANCE := &"combat"
 const RELAXED_STANCE := &"relaxed"
+const JUMP_PREPARATION := 0.075
+const JUMP_TAKEOFF := 0.040
+const JUMP_APEX_HALF := 0.022
+const JUMP_LANDING := 0.113
+const JUMP_IMPULSE := 294.0
+const JUMP_GRAVITY := 960.0
+const AIR_STEERING := 124.0
+const JUMP_STATES := [&"jump_preparation", &"jump_takeoff", &"jump_rise", &"jump_apex", &"jump_fall", &"jump_landing"]
+const JUMP_PHASES := [&"preparation", &"takeoff", &"rise", &"apex", &"fall", &"landing"]
+
+enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 
 var _rig: EmberGuard
 var _state := &"idle"
@@ -51,10 +67,21 @@ var _blend_from: Dictionary = {}
 var _blend_time := 0.0
 var _blend_duration := 0.0
 var _foot_locks: Dictionary[StringName, Vector2] = {}
+var _foot_offsets: Dictionary[StringName, Vector2] = {}
 var _foot_releases: Dictionary[StringName, Vector3] = {}
 var _settle_from: Dictionary = {}
 var _settle_time := 0.0
 var _in_place := false
+
+var _jump_index := -1
+var _jump_time := 0.0
+var _jump_velocity := Vector2.ZERO
+var _jump_speed := 0.0
+var _jump_effort := 0.0
+var _jump_edges := PackedFloat64Array()
+var _jump_base: Dictionary = {}
+var _jump_source: Dictionary = {}
+var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
 var _attack_side := &""
@@ -80,6 +107,7 @@ var _takeoff_time := 0.0
 var _flight_time := 0.0
 var _launch_height := 0.0
 var _launch_speed := 0.0
+var _launch_gravity := 0.0
 var _flight_pose_start := LIFT_POSE_PHASE
 var _impact_sent := false
 var _fatal := false
@@ -141,8 +169,49 @@ func advance_in_place(delta: float, running: bool = true) -> void:
 	_advance(delta, Vector2(float(_facing), 0.0), running, Vector2(-INF, INF), null, true)
 
 
+func is_jumping() -> bool:
+	return _jump_index >= 0
+
+
+func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> bool:
+	if not move_axis.is_finite() or not _can_switch_stance():
+		return false
+	var axis := move_axis.limit_length()
+	var current_speed := _plane_velocity / (GROUND_PROJECTION * _body_scale())
+	var stride_speed := LOCOMOTION.speed(running or _state == &"run")
+	_jump_speed = stride_speed if not axis.is_zero_approx() or not current_speed.is_zero_approx() else LOCOMOTION.speed(false)
+	_jump_velocity = current_speed.limit_length(_jump_speed)
+	if not axis.is_zero_approx():
+		if not is_zero_approx(axis.x):
+			_face(1 if axis.x > 0.0 else -1)
+		var momentum := maxf(_jump_velocity.dot(axis.normalized()), 0.83 * _jump_speed) * axis.length()
+		_jump_velocity = axis.normalized() * momentum
+	_jump_effort = clampf(_jump_velocity.length() / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
+	_jump_base = _idle_pose(_rig.motion_base_pose())
+	_jump_source = _pose.duplicate()
+	var rig_pose := _rig.diagnostics()
+	_jump_source[&"pelvis"] = rig_pose.joints.pelvis
+	for contact: Dictionary in rig_pose.contacts:
+		var side: StringName = contact.side
+		_jump_source[_side_key(side, "sole")] = contact.point
+		_jump_source[_side_key(side, "floor_y")] = contact.floor_y
+		_jump_source[_side_key(side, "planted")] = contact.planted
+		_jump_source[_side_key(side, "foot_deg")] = rad_to_deg(contact.pitch)
+	_jump_takeoff_pose = JUMP_POSES.preparation(_jump_base, _jump_source, 1.0, _jump_effort)
+	_change_state(JUMP_STATES[0], 0.0)
+	_clear_foot_locks()
+	_set_launch(0.0, JUMP_IMPULSE, JUMP_PREPARATION, JUMP_GRAVITY)
+	var apex := _takeoff_time + _launch_speed / _launch_gravity
+	var touchdown := _takeoff_time + _flight_time
+	_jump_edges = PackedFloat64Array([_takeoff_time, _takeoff_time + JUMP_TAKEOFF,
+		apex - JUMP_APEX_HALF, apex + JUMP_APEX_HALF, touchdown, touchdown + JUMP_LANDING])
+	_jump_index = 0
+	_jump_time = 0.0
+	return true
+
+
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if _damage != null:
+	if _damage != null or is_jumping():
 		return false
 	if _state == &"attack" and (not _queued_attack.is_empty() or _attack_time > _profile.combo.y + EPSILON):
 		return false
@@ -177,9 +246,12 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
 	var inherited_height := _visual_height
 	var inherited_speed := _vertical_speed()
-	var inherited_phase := _airborne_phase() if inherited_height > EPSILON else LIFT_POSE_PHASE
+	var interrupted_jump := _jump_in_flight()
+	var inherited_phase := _airborne_phase() if inherited_height > EPSILON and not interrupted_jump else LIFT_POSE_PHASE
+	var inherited_momentum := _jump_velocity * GROUND_PROJECTION * _body_scale() if interrupted_jump else Vector2.ZERO
 	var readying := _stance == RELAXED_STANCE or _is_stance_transitioning()
 	_stance = COMBAT_STANCE
+	_clear_jump()
 	_clear_attack()
 	_next_hand = &"near"
 	_clear_foot_locks()
@@ -195,22 +267,25 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var force := _damage.knockback_velocity
 	if fatal:
 		force = maxf(force, 156.0) if not down else 0.0
-	_knockback = force * _impulse_direction * _body_scale()
+	_knockback = force * _impulse_direction * _body_scale() + inherited_momentum * 0.56
 	var next := _damage.reaction
 	if fatal:
 		next = &"dying"
 		if down:
-			_set_launch(0.0, 0.0, 0.0)
-		elif inherited_height > EPSILON:
-			_set_launch(inherited_height, inherited_speed, 0.0)
+			_set_launch(0.0, 0.0, 0.0, _damage.gravity)
+		elif inherited_height > EPSILON or interrupted_jump:
+			_set_launch(inherited_height, inherited_speed, 0.0, _damage.gravity)
 			_flight_pose_start = inherited_phase
 		else:
-			_set_launch(0.0, maxf(_damage.vertical_impulse, 137.0), _damage.launch_delay)
+			_set_launch(0.0, maxf(_damage.vertical_impulse, 137.0), _damage.launch_delay, _damage.gravity)
+	elif interrupted_jump:
+		next = &"airborne_knockback"
+		_set_launch(inherited_height, inherited_speed, 0.0, _damage.gravity)
 	elif next in [&"airborne_knockback", &"knockdown"]:
 		next = &"airborne_knockback"
-		_set_launch(0.0, _damage.vertical_impulse, _damage.launch_delay)
+		_set_launch(0.0, _damage.vertical_impulse, _damage.launch_delay, _damage.gravity)
 	else:
-		_set_launch(0.0, 0.0, 0.0)
+		_set_launch(0.0, 0.0, 0.0, _damage.gravity)
 	_hitstop = 0.0
 	hitstop(_damage.hitstop_duration)
 	_enter_reaction(next, REACTION_BLEND)
@@ -228,6 +303,7 @@ func request_get_up() -> bool:
 
 func reset(facing: int = 0) -> void:
 	_clear_attack()
+	_clear_jump()
 	_clear_reaction()
 	_clear_foot_locks()
 	_state = &"idle"
@@ -253,12 +329,16 @@ func reset(facing: int = 0) -> void:
 func snapshot() -> Dictionary:
 	var attacking := _state == &"attack"
 	var reacting := _damage != null
+	var jumping := is_jumping()
 	var duration := _reaction_duration() if reacting else 0.0
 	var phase := _phase
 	if attacking:
 		phase = _attack_time / float(_profile.duration)
 	elif reacting:
 		phase = clampf(_state_time / duration, 0.0, 1.0) if duration > EPSILON else 1.0
+	elif jumping:
+		duration = _jump_edges[-1]
+		phase = _jump_time / duration
 	return {
 		&"state": _state, &"phase": phase,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
@@ -270,11 +350,12 @@ func snapshot() -> Dictionary:
 		&"queued_attack": _queued_attack, &"queued_side": _queued_side,
 		&"facing": _facing, &"hitstop": _hitstop,
 		&"reaction": _damage.reaction if reacting else &"", &"reaction_time": _reaction_time,
-		&"state_time": _attack_time if attacking else _state_time,
+		&"state_time": _attack_time if attacking else (_jump_time if jumping else _state_time),
 		&"state_duration": float(_profile.duration) if attacking else duration, &"visual_height": _visual_height,
+		&"jump_phase": JUMP_PHASES[_jump_index] if jumping else &"", &"vertical_speed": _vertical_speed(),
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
-		&"fatal": _fatal, &"can_control": not reacting,
+		&"fatal": _fatal, &"can_control": not reacting and not jumping,
 	}
 
 
@@ -306,6 +387,9 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		if _damage != null:
 			step = _reaction_step(step)
 			_step_reaction(step, bounds, area)
+		elif is_jumping():
+			step = minf(step, _jump_edges[_jump_index] - _jump_time)
+			_step_jump(step, axis, bounds, area)
 		elif _state == &"attack":
 			step = _attack_step(step)
 			_step_attack(step)
@@ -327,6 +411,73 @@ func _resolve_state(axis: Vector2) -> void:
 		_resolve_reaction()
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
+
+
+func _jump_in_flight() -> bool:
+	return _jump_index >= JumpStage.TAKEOFF and _jump_index <= JumpStage.FALL
+
+
+func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	if _jump_in_flight():
+		_move_jump(step, axis, bounds, area)
+	_jump_time += step
+	var entered := _jump_time >= _jump_edges[_jump_index] - EPSILON
+	if entered and _jump_index == JumpStage.LANDING:
+		_finish_jump()
+		return
+	if entered:
+		_jump_index += 1
+		_state = JUMP_STATES[_jump_index]
+	_visual_height = _height_at(_jump_time) if _jump_in_flight() else 0.0
+	_apply_jump()
+	if entered and _jump_index == JumpStage.LANDING:
+		jump_landed.emit(_rig.global_position)
+
+
+func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	if not axis.is_zero_approx():
+		_jump_velocity = _jump_velocity.move_toward(axis * _jump_speed, AIR_STEERING * step)
+	if _in_place:
+		return
+	var destination := _rig.position + _jump_velocity * GROUND_PROJECTION * (_body_scale() * step)
+	_move_on_plane(destination - _rig.position, bounds, area)
+	if not is_equal_approx(_rig.position.x, destination.x):
+		_jump_velocity.x = 0.0
+	if not is_equal_approx(_rig.position.y, destination.y):
+		_jump_velocity.y = 0.0
+
+
+func _apply_jump() -> void:
+	var pose: Dictionary
+	match _jump_index:
+		JumpStage.PREPARATION:
+			pose = JUMP_POSES.preparation(_jump_base, _jump_source, _jump_time / _takeoff_time, _jump_effort)
+		JumpStage.LANDING:
+			var phase := clampf((_jump_time - _takeoff_time - _flight_time) / JUMP_LANDING, 0.0, 1.0)
+			pose = JUMP_POSES.landing(_jump_base, phase, _jump_effort)
+		_:
+			var phase := clampf((_jump_time - _takeoff_time) / _flight_time, 0.0, 1.0)
+			pose = JUMP_POSES.airborne(_jump_base, _jump_takeoff_pose, phase, _jump_effort)
+	pose[&"visual_lift"] = _visual_height
+	_set_pose(pose)
+
+
+func _finish_jump() -> void:
+	_speed = _jump_velocity.length() * 0.74
+	_visual_height = 0.0
+	_set_pose(_jump_base)
+	_clear_jump()
+	_change_state(&"idle", MOVEMENT_BLEND)
+
+
+func _clear_jump() -> void:
+	_jump_index = -1
+	_jump_time = 0.0
+	_jump_velocity = Vector2.ZERO
+	_jump_edges.clear()
+	_jump_base = {}
+	_jump_source = {}
+	_jump_takeoff_pose = {}
 
 
 func _automatic_hand(attack: StringName) -> StringName:
@@ -482,7 +633,7 @@ func _resolve_reaction() -> void:
 	match _state:
 		&"ground_knockback":
 			if _damage.causes_knockdown:
-				_set_launch(0.0, _damage.vertical_impulse, 0.0)
+				_set_launch(0.0, _damage.vertical_impulse, 0.0, _damage.gravity)
 				# A recoil without launch can still tip into a fall along the floor.
 				_flight_time = maxf(_flight_time, 0.22)
 				_enter_reaction(&"airborne_knockback", REACTION_BLEND)
@@ -522,10 +673,7 @@ func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_move_knockback(step, bounds, area)
 	var falling := _state in [&"airborne_knockback", &"dying"]
 	var landed := falling and _state_time >= _takeoff_time + _flight_time - EPSILON
-	_visual_height = 0.0
-	if falling and not landed:
-		var age := maxf(0.0, _state_time - _takeoff_time)
-		_visual_height = maxf(0.0, _launch_height + _launch_speed * age - 0.5 * _damage.gravity * age * age)
+	_visual_height = _height_at(_state_time) if falling and not landed else 0.0
 	_apply_reaction(step)
 	if landed and not _impact_sent:
 		_impact_sent = true
@@ -551,19 +699,27 @@ func _move_knockback(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 			_knockback.y = 0.0
 
 
-func _set_launch(height: float, speed: float, delay: float) -> void:
+func _set_launch(height: float, speed: float, delay: float, gravity: float) -> void:
 	_launch_height = height
 	_launch_speed = speed
+	_launch_gravity = gravity
 	_takeoff_time = delay
-	_flight_time = (speed + sqrt(speed * speed + 2.0 * _damage.gravity * height)) / _damage.gravity
+	_flight_time = (speed + sqrt(speed * speed + 2.0 * gravity * height)) / gravity
 	_flight_pose_start = LIFT_POSE_PHASE
 	_visual_height = height
 
 
+func _height_at(time: float) -> float:
+	var age := maxf(0.0, time - _takeoff_time)
+	return maxf(0.0, _launch_height + _launch_speed * age - 0.5 * _launch_gravity * age * age)
+
+
 func _vertical_speed() -> float:
+	if _jump_in_flight():
+		return _launch_speed - _launch_gravity * maxf(0.0, _jump_time - _takeoff_time)
 	if _damage == null or _visual_height <= EPSILON:
 		return 0.0
-	return _launch_speed - _damage.gravity * maxf(0.0, _state_time - _takeoff_time)
+	return _launch_speed - _launch_gravity * maxf(0.0, _state_time - _takeoff_time)
 
 
 func _airborne_phase() -> float:
@@ -620,6 +776,7 @@ func _clear_reaction() -> void:
 	_flight_time = 0.0
 	_launch_height = 0.0
 	_launch_speed = 0.0
+	_launch_gravity = 0.0
 	_flight_pose_start = LIFT_POSE_PHASE
 	_impact_sent = false
 	_fatal = false
@@ -630,7 +787,6 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 	if axis.is_zero_approx():
 		_stop_movement(base, step)
 		return
-	var old_facing := _facing
 	if not is_zero_approx(axis.x):
 		_face(1 if axis.x > 0.0 else -1)
 	var speed := LOCOMOTION.speed(running)
@@ -646,7 +802,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 		_stop_movement(base, step)
 		return
 	var next := &"run" if running else &"walk"
-	if _state != next or old_facing != _facing:
+	if _state != next:
 		if _state == &"idle":
 			_phase = GAIT_ENTRY
 		elif _state != next:
@@ -658,10 +814,10 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 		_rig.held_profile(&"near"), _rig.held_profile(&"far")), true)
 	if _stance == RELAXED_STANCE:
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
-	_project_gait(gait, displacement.normalized(), running, step)
+	var stride_direction := _project_gait(gait, displacement.normalized(), running, step)
 	var pose := _mixed_pose(gait, step)
 	if not _in_place:
-		_lock_gait_contacts(pose, step, scale_factor)
+		_lock_gait_contacts(pose, stride_direction * travel, step)
 	_set_pose(pose)
 
 
@@ -685,35 +841,37 @@ func _match_gait_phase(running: bool) -> void:
 		_phase = lead + minf(progress * new_contact / old_contact, 0.5 - EPSILON)
 
 
-func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float) -> void:
+func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float) -> Vector2:
+	var side_view := Vector2(absf(direction.x), direction.y)
 	if _gait_direction.is_zero_approx():
-		_gait_direction = direction
+		_gait_direction = side_view
 	else:
-		_gait_direction = _gait_direction.lerp(direction, minf(step / GAIT_STEER_TIME, 1.0))
-	if absf(_gait_direction.y) <= EPSILON:
-		return
-	# Keep the side-facing art and project the stride on the traveled ground direction.
+		_gait_direction = _gait_direction.lerp(side_view, minf(step / GAIT_STEER_TIME, 1.0))
+	# The actor always presents a side view. Give depth steps the same
+	# silhouette, with a smaller displacement along the depth of the floor.
+	var stride_direction := Vector2(lerpf(DEPTH_STRIDE_WIDTH, 1.0, _gait_direction.x),
+		_gait_direction.y * DEPTH_STRIDE_TRAVEL)
 	var contact_time := LOCOMOTION.RUN_STANCE if running else LOCOMOTION.WALK_STANCE
-	# Running toward the camera brings the receding ankle closer to the hip.
-	# Project the swing lift and pitch together so that the chain never reverses at its shortest reach.
-	var swing_scale := 1.0 - 0.38 * maxf(_gait_direction.y, 0.0) if running else 1.0
 	var hip_depth := 0.0
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
 		var floor_key := _side_key(side, "floor_y")
 		var center := LOCOMOTION.foot_center(side, running)
 		var sole: Vector2 = gait[sole_key]
-		if swing_scale < 1.0:
-			var foot_angle_key := _side_key(side, "foot_deg")
-			sole.y = lerpf(gait[floor_key], sole.y, swing_scale)
-			gait[foot_angle_key] *= swing_scale
 		var stride := sole.x - center
-		var depth := stride * _gait_direction.y * GROUND_PROJECTION.y
-		sole.x = center + stride * absf(_gait_direction.x)
+		var depth := stride * stride_direction.y
+		sole.x = center + stride * stride_direction.x
 		sole.y += depth
+		var foot_phase := fposmod(_phase - (0.0 if side == &"near" else 0.5), 1.0)
+		if running and _gait_direction.y > 0.0:
+			# When coming toward the camera, the rising heel can reach the
+			# hip's minimum IK range at the deepest point of the tuck.
+			var tuck := smoothstep(0.40, 0.485, foot_phase) * (1.0 - smoothstep(0.56, 0.72, foot_phase))
+			var depth_tuck := tuck * _gait_direction.y
+			sole.y += 4.6 * depth_tuck
+			gait[_side_key(side, "foot_deg")] -= 3.5 * depth_tuck
 		gait[sole_key] = sole
 		gait[floor_key] += depth
-		var foot_phase := fposmod(_phase - (0.0 if side == &"near" else 0.5), 1.0)
 		# Bring the pelvis toward the incoming foot before its solver has to extend for contact.
 		var departing := 1.0 - smoothstep(contact_time, contact_time + DEPTH_SUPPORT_RAMP, foot_phase)
 		var approaching := smoothstep(1.0 - DEPTH_SUPPORT_RAMP, 1.0, foot_phase)
@@ -723,6 +881,7 @@ func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: fl
 	gait.pelvis += adjustment
 	gait.near_grip += adjustment
 	gait.far_grip += adjustment
+	return stride_direction
 
 
 func _face(direction: int) -> void:
@@ -730,8 +889,6 @@ func _face(direction: int) -> void:
 		return
 	_facing = direction
 	_rig.set_facing(direction)
-	_phase = GAIT_ENTRY
-	_gait_direction = Vector2.ZERO
 	_clear_foot_locks()
 
 
@@ -801,11 +958,17 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		_blend_from = {}
 		return target
 	var result := _blend_from.merged(target, true)
+	var layer_pose := _blend_from if weight < 0.5 else target
 	for key: Variant in result.keys():
 		var field := str(key)
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
 		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
-		if field.ends_with("_planted"):
+		if field == "layers" or field == "attack_side":
+			if layer_pose.has(key):
+				result[key] = layer_pose[key]
+			else:
+				result.erase(key)
+		elif field.ends_with("_planted"):
 			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
 		elif field.ends_with("_wrist_alignment"):
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
@@ -852,9 +1015,7 @@ func _settle_feet(pose: Dictionary, target: Dictionary, duration: float) -> void
 	pose[&"fit_standing_knees"] = false
 
 
-func _lock_gait_contacts(pose: Dictionary, step: float, scale_factor: float) -> void:
-	var axes := Vector2(scale_factor * float(_facing), scale_factor)
-	var root := _rig.position
+func _lock_gait_contacts(pose: Dictionary, stride_travel: Vector2, step: float) -> void:
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
 		var floor_key := _side_key(side, "floor_y")
@@ -863,15 +1024,21 @@ func _lock_gait_contacts(pose: Dictionary, step: float, scale_factor: float) -> 
 		if planted:
 			_foot_releases.erase(side)
 			sole.y = pose.get(floor_key, 0.0 if side == &"near" else -2.2)
-			if not _foot_locks.has(side):
-				_foot_locks[side] = root + sole * axes
-			sole = (_foot_locks[side] - root) / axes
+			var anchor: Vector2 = _foot_locks.get(side, sole + stride_travel) - stride_travel
+			var offset := (anchor - sole).limit_length(MAX_CONTACT_CORRECTION)
+			sole += offset
+			_foot_locks[side] = sole
+			_foot_offsets[side] = offset
 			pose[floor_key] = sole.y
 			pose[_side_key(side, "foot_deg")] = 0.0
 		elif _foot_locks.has(side):
-			var offset := (_foot_locks[side] - root) / axes - sole
-			_foot_releases[side] = Vector3(offset.x, offset.y, SWING_BLEND)
+			# Keep only the correction from the last supported sample.
+			# Extrapolating the locked foot here would cancel the new swing's lift.
+			var offset: Vector2 = _foot_offsets[side]
+			if not offset.is_zero_approx():
+				_foot_releases[side] = Vector3(offset.x, offset.y, SWING_BLEND)
 			_foot_locks.erase(side)
+			_foot_offsets.erase(side)
 		if _foot_releases.has(side):
 			var release := _foot_releases[side]
 			sole += Vector2(release.x, release.y) * smoothstep(0.0, SWING_BLEND, release.z)
@@ -885,6 +1052,7 @@ func _lock_gait_contacts(pose: Dictionary, step: float, scale_factor: float) -> 
 
 func _clear_foot_locks() -> void:
 	_foot_locks.clear()
+	_foot_offsets.clear()
 	_foot_releases.clear()
 
 

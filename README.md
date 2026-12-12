@@ -8,7 +8,8 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | --- | --- | --- |
 | Move across the floor | WASD or arrow keys | Left stick or D-pad |
 | Run | Hold Shift | Hold RB |
-| Start or continue the combo | J or Space | A |
+| Jump | Space | L3 |
+| Start or continue the combo | J | A |
 | Attack using the main hand | U | R3 |
 | Attack using the off hand | K | X |
 | Thrust with a compatible weapon | L | Y |
@@ -16,11 +17,15 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Toggle Relaxed and Combat stance | C | Back / View |
 | Start getting up while grounded | E | B |
 | Open or close training tools | V | Menu/Start |
+| Use a nearby passage | Enter | RT |
+| Restart the Watch Crypt encounter | R | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
 
-The Workshop offers three heads, the bald option and six hairstyles, hair palettes, and complete pants-and-boots sets. Choose a falchion, dagger or empty slot independently for each hand. The preview selector shows both idle modes, Walk, Run and either attack without moving the live actor. Each weapon stays fixed in the same grip as the arm lowers or raises between stances. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, the bald option and six hairstyles, hair palettes, and complete pants-and-boots sets. It also fits a leather hood, open iron helmet or heavy knight helmet with a leather, chainmail or plate armor kit. Choose a falchion, dagger or empty slot independently for each hand. The preview selector shows both idle modes, Walk, Run, Jump and either attack. Close the panel with **I**, **Esc**, **LB** or **B**.
+
+Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
 
 The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash.
 
@@ -37,7 +42,7 @@ The guard can walk and run with weapons lowered in Relaxed. An accepted attack t
 
 Open `actors/ember_guard/review/EmberGuardReview.tscn` and run the scene with **F6** to inspect seven grip checks, three anatomical fittings, three knee studies, ten diagnostic poses and the five original stances. [Design and art registration](actors/ember_guard/DESIGN.md)
 
-The latest review covers the two stances, heads and hair, complete clothing, combat layers and the revised Run. [Customization and motion](docs/reviews/ember-guard/animation-pass-06/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
+The gameplay review shows eight-way movement, attack depth, jump, equipment and the full Watch Crypt encounter. [Gameplay Pass 07](docs/reviews/ember-guard/gameplay-pass-07/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
 
 ## Verification
 
@@ -52,4 +57,10 @@ godot --headless --path . --script tests/verify_guard_plane.gd
 godot --headless --path . --script tests/verify_ember_guard_equipment.gd
 godot --headless --path . --script tests/verify_guard_stances.gd
 godot --headless --path . --script tests/verify_ember_guard_appearance.gd
+godot --headless --path . --script tests/verify_ember_guard_attack_depth.gd
+godot --headless --path . --script tests/verify_guard_armor.gd
+godot --headless --path . --script tests/verify_guard_helmets.gd
+godot --headless --path . --script tests/verify_guard_jump.gd
+godot --headless --path . --script tests/verify_skeleton_swordsman.gd
+godot --headless --path . --script tests/verify_watch_crypt.gd
 ```

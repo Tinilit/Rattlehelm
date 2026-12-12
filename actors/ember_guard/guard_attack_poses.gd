@@ -21,7 +21,16 @@ const FAR_TEMPO := {&"horizontal": 1.04, &"reverse": 1.05, &"overhead": 1.035, &
 const DAGGER_TEMPO := {&"horizontal": 0.82, &"reverse": 0.80, &"overhead": 0.96, &"thrust": 0.79}
 const HEAVY_TEMPO := {&"horizontal": 1.22, &"reverse": 1.18, &"overhead": 1.28, &"thrust": 1.18}
 const BLUNT_TEMPO := {&"horizontal": 1.07, &"reverse": 1.03, &"overhead": 1.12}
-const OVERHEAD_FOREGROUND := {&"near": 0.390, &"far": 0.376}
+const HORIZONTAL_WINDUP := {&"near": Vector2(0.043, 0.309), &"far": Vector2(0.092, 0.286)}
+const OVERHEAD_WINDUP := {&"near": Vector2(0.040, 0.338), &"far": Vector2(0.087, 0.402)}
+const NEAR_OVERHEAD_SHOULDER_RELEASE := 0.474
+const REAR_ARM_DEPTHS := {
+	&"near": {&"near_upper_arm": 52, &"near_pauldron": 53,
+		&"near_forearm": 54, &"near_bracer": 55, &"near_hand": 56},
+	&"far": {&"far_forearm": 53, &"far_bracer": 54, &"far_hand": 56},
+}
+const NEAR_OVERHEAD_RELEASE_DEPTHS := {&"near_upper_arm": 52, &"near_pauldron": 53}
+const FAR_RESERVE_DEPTHS := {&"far_forearm": 42, &"far_bracer": 43, &"far_hand": 45}
 
 # Each row describes phase, hip offset, body turns (pelvis, chest, neck, head),
 # striking arm (upper, forearm, wrist-to-palm), supporting arm, and scarf turn.
@@ -221,10 +230,7 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 	else:
 		var forward := phase > 0.33 if attack == &"horizontal" else phase < 0.40
 		result[&"support"] = &"far" if forward and phase < 0.78 else &"near"
-	if attack == &"overhead":
-		_overhead_layers(result, side, phase)
-	elif attack == &"horizontal" and phase > 0.152 and phase < 0.309:
-		_windup_layers(result, side)
+	_attack_layers(result, attack, side, phase)
 	return result
 
 
@@ -307,34 +313,26 @@ static func _reserve_arm(pose: Dictionary, attack: StringName, reserve: StringNa
 			else Vector3(27.0, -75.0, -40.0)
 	var reach := smoothstep(0.0, 0.21, phase) * (1.0 - smoothstep(0.78, 0.99, phase))
 	if reserve == &"far" and phase >= 0.10 and phase < 0.92:
-		var layers: Dictionary = pose.get(&"layers", {}).duplicate()
-		layers.merge({&"far_forearm": 54, &"far_bracer": 56, &"far_hand": 57}, true)
-		pose[&"layers"] = layers
+		_set_layers(pose, FAR_RESERVE_DEPTHS)
 	return arm.lerp(tuck, reach * 0.92)
 
 
-static func _overhead_layers(pose: Dictionary, side: StringName, phase: float) -> void:
-	var foreground := float(OVERHEAD_FOREGROUND[side])
-	if phase >= 0.17 and phase < foreground:
-		_windup_layers(pose, side)
-	elif side == &"near" and phase >= foreground and phase < 0.474:
-		# The forearm clears the crest first. Keep the shoulder seated
-		# behind the collar until the chest has turned into the cut.
-		var layers: Dictionary = pose.get(&"layers", {}).duplicate()
-		layers.merge({&"near_upper_arm": 52, &"near_pauldron": 53,
-			&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110}, true)
-		pose[&"layers"] = layers
+static func _attack_layers(pose: Dictionary, attack: StringName, side: StringName, phase: float) -> void:
+	# Depth follows the authored arc. The arm enters the rear lane before
+	# crossing the silhouette and returns as a unit before the cut.
+	var windup := Vector2.ZERO
+	match attack:
+		&"horizontal": windup = HORIZONTAL_WINDUP[side]
+		&"overhead": windup = OVERHEAD_WINDUP[side]
+	if phase >= windup.x and phase < windup.y:
+		_set_layers(pose, REAR_ARM_DEPTHS[side])
+	elif attack == &"overhead" and side == &"near" \
+			and phase >= windup.y and phase < NEAR_OVERHEAD_SHOULDER_RELEASE:
+		# The arm clears the crest before the shoulder follows the cut.
+		_set_layers(pose, NEAR_OVERHEAD_RELEASE_DEPTHS)
 
 
-static func _windup_layers(pose: Dictionary, side: StringName) -> void:
+static func _set_layers(pose: Dictionary, depths: Dictionary) -> void:
 	var layers: Dictionary = pose.get(&"layers", {}).duplicate()
-	if side == &"near":
-		layers.merge({
-			&"near_upper_arm": 52, &"near_pauldron": 53,
-			&"near_forearm": 54, &"near_bracer": 56, &"near_hand": 57,
-		}, true)
-	else:
-		layers.merge({
-			&"far_forearm": 51, &"far_bracer": 53, &"far_hand": 56,
-		}, true)
+	layers.merge(depths, true)
 	pose[&"layers"] = layers

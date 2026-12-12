@@ -7,6 +7,12 @@ const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const TICK := 1.0 / 120.0
 const TOLERANCE := 0.025
+const HEADINGS: Array[Vector2] = [
+	Vector2.RIGHT, Vector2(1, 1), Vector2.DOWN, Vector2(-1, 1),
+	Vector2.LEFT, Vector2(-1, -1), Vector2.UP, Vector2(1, -1),
+]
+const FEET: Array[StringName] = [&"near_foot", &"far_foot"]
+const KNEES: Array[StringName] = [&"near_shin", &"far_shin"]
 
 var _checks := 0
 var _failures := 0
@@ -19,9 +25,8 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_floor_geometry()
 	_check_speeds()
-	_check_gait(false, Vector2.DOWN)
-	_check_gait(true, Vector2.UP)
-	_check_gait(true, Vector2(-1.0, -1.0))
+	_check_gait_profiles()
+	_check_gait_transitions()
 	_check_contact_sliding()
 	_check_attack_exit()
 	_check_reaction_motion()
@@ -60,55 +65,127 @@ func _check_speeds() -> void:
 	_expect(result, "Vertical, horizontal and diagonal inputs converge on the same walk and run speed", speeds)
 
 
-func _check_gait(running: bool, input: Vector2) -> void:
+func _check_gait_profiles() -> void:
+	for stance: StringName in [&"combat", &"relaxed"]:
+		for running: bool in [false, true]:
+			var measurements: Array[Dictionary] = []
+			for heading: Vector2 in HEADINGS:
+				measurements.append(_measure_gait(running, heading, stance))
+			var expected := "Run" if running else "Walk"
+			var lateral: float = measurements[0].stride
+			var continuous := true
+			var supported := true
+			for row: Dictionary in measurements:
+				continuous = (continuous and row.heading and row.knee_impulse < (4.8 if running else 6.0)
+					and row.pelvis_step < 2.75 and row.flight_beats == (2 if running else 0))
+				supported = (supported and row.stride >= lateral * 0.70 and row.rail_error < TOLERANCE
+					and row.contact_error < TOLERANCE)
+			_expect(continuous, "%s %s keeps heading, phase, flight and joint velocity across all eight directions" % [stance, expected],
+				measurements)
+			_expect(supported and measurements[0].world_drift < TOLERANCE and measurements[4].world_drift < TOLERANCE,
+				"%s %s reads sideways in depth and keeps both painted contacts on their floor rails" % [stance, expected],
+				measurements)
+
+
+func _measure_gait(running: bool, input: Vector2, stance: StringName) -> Dictionary:
 	var area := _open_floor()
 	var rig := _actor(Vector2(200, 200))
-	var motion := MOTION.new(rig)
+	rig.equip_leg_set(&"diagnostic")
+	var motion := MOTION.new(rig, stance)
 	motion.reset(-1)
-	_advance(motion, 45, input, running, area)
-	var anchors: Dictionary[StringName, Vector2] = {}
-	var supported: Dictionary[StringName, bool] = {}
-	var anchor_error := 0.0
-	var rail_error := 0.0
-	var phase_error := 0.0
-	var pelvis_step := 0.0
-	var pelvis: Vector2 = rig.diagnostics().joints.pelvis
+	_advance(motion, 65, input, running, area)
+	var heading := input.normalized()
+	var stride_direction := Vector2(lerpf(MOTION.DEPTH_STRIDE_WIDTH, 1.0, absf(heading.x)),
+		heading.y * MOTION.DEPTH_STRIDE_TRAVEL)
+	var expected_facing := -1 if is_zero_approx(heading.x) else int(signf(heading.x))
 	var expected_state := &"run" if running else &"walk"
-	var steady := true
-	for index in 155:
-		var before := rig.position
-		var before_phase: float = motion.snapshot().phase
+	var last := rig.diagnostics()
+	var last_knee_velocity := [Vector2.ZERO, Vector2.ZERO]
+	var range_x := [Vector2(INF, -INF), Vector2(INF, -INF)]
+	var result := {"input": input, "heading": true, "flight_beats": 0, "rail_error": 0.0,
+		"world_drift": 0.0, "contact_error": 0.0, "knee_impulse": 0.0, "pelvis_step": 0.0, "stride": 0.0}
+	var duration := LOCOMOTION.duration(running)
+	var frames := ceili(duration / TICK)
+	for frame in frames:
+		var origin := rig.position
+		var previous_phase: float = motion.snapshot().phase
 		motion.advance_2d(TICK, input, running, area)
-		var current := motion.snapshot()
-		var distance := _ground_distance(rig.position - before)
-		var phase: float = fposmod(current.phase - before_phase, 1.0)
-		var expected := distance / (LOCOMOTION.speed(running) * LOCOMOTION.duration(running))
-		phase_error = maxf(phase_error, absf(phase - expected))
-		steady = steady and current.state == expected_state and current.facing == -1
-		var pose := rig.diagnostics()
-		var next_pelvis: Vector2 = pose.joints.pelvis
-		pelvis_step = maxf(pelvis_step, absf(next_pelvis.y - pelvis.y))
-		pelvis = next_pelvis
-		for contact: Dictionary in pose.contacts:
-			var side: StringName = contact.side
+		var current := rig.diagnostics()
+		var snapshot := motion.snapshot()
+		var world_delta := rig.position - origin
+		var distance := _ground_distance(world_delta)
+		var progress: float = fposmod(snapshot.phase - previous_phase, 1.0)
+		result.heading = (result.heading and snapshot.state == expected_state and snapshot.facing == expected_facing
+			and absf(progress - distance / (LOCOMOTION.speed(running) * duration)) < 0.0001)
+		if ((last.contacts[0].planted or last.contacts[1].planted)
+				and not current.contacts[0].planted and not current.contacts[1].planted):
+			result.flight_beats += 1
+		result.pelvis_step = maxf(result.pelvis_step,
+			(current.joints.pelvis as Vector2).distance_to(last.joints.pelvis))
+		for side in FEET.size():
+			var knee_delta: Vector2 = current.joints[KNEES[side]] - last.joints[KNEES[side]]
+			if frame > 0:
+				result.knee_impulse = maxf(result.knee_impulse, knee_delta.distance_to(last_knee_velocity[side]))
+			last_knee_velocity[side] = knee_delta
+			var contact: Dictionary = current.contacts[side]
 			if not contact.planted:
-				anchors.erase(side)
 				continue
 			var sole: Vector2 = contact.support_point
-			var world_sole := rig.to_global(sole)
-			if not anchors.has(side):
-				anchors[side] = world_sole
-			supported[side] = true
-			anchor_error = maxf(anchor_error, world_sole.distance_to(anchors[side]))
-			rail_error = maxf(rail_error, absf(sole.y - contact.floor_y))
-	_expect(steady and phase_error < 0.0001, "%s retains its facing and derives phase from actual plane travel" % expected_state,
-		[input, phase_error, motion.snapshot()])
-	_expect(supported.size() == 2 and anchor_error <= TOLERANCE and rail_error <= TOLERANCE,
-		"Both painted supports stay fixed in world X and Y while %s moves in depth" % expected_state,
-		[input, anchor_error, rail_error])
-	_expect(pelvis_step < 2.75, "%s has no pelvis snap as a depth contact begins or ends" % expected_state,
-		[input, pelvis_step])
+			var old_range: Vector2 = range_x[side]
+			range_x[side] = Vector2(minf(old_range.x, sole.x), maxf(old_range.y, sole.x))
+			result.rail_error = maxf(result.rail_error, absf(sole.y - contact.floor_y))
+			if last.contacts[side].planted:
+				var delta: Vector2 = sole - last.contacts[side].support_point
+				result.contact_error = maxf(result.contact_error, (delta + stride_direction * distance).length())
+				result.world_drift = maxf(result.world_drift,
+					(delta * Vector2(expected_facing, 1.0) + world_delta).length())
+		last = current
+	result.stride = minf(range_x[0].y - range_x[0].x, range_x[1].y - range_x[1].x)
 	rig.free()
+	return result
+
+
+func _check_gait_transitions() -> void:
+	var area := _open_floor()
+	for stance: StringName in [&"combat", &"relaxed"]:
+		var rig := _actor(Vector2(200, 200))
+		var motion := MOTION.new(rig, stance)
+		_advance(motion, 60, Vector2.RIGHT, true, area)
+		var phase_error := 0.0
+		var largest_step := 0.0
+		var facing_ok := true
+		for input: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2(-1, -1)]:
+			var facing: int = motion.snapshot().facing
+			for index in 11:
+				var pose := rig.diagnostics()
+				var origin := rig.position
+				var phase: float = motion.snapshot().phase
+				motion.advance_2d(TICK, input, true, area)
+				var result := motion.snapshot()
+				var travel := _ground_distance(rig.position - origin)
+				var progress: float = fposmod(result.phase - phase, 1.0)
+				phase_error = maxf(phase_error,
+					absf(progress - travel / (LOCOMOTION.RUN_SPEED * LOCOMOTION.RUN_DURATION)))
+				largest_step = maxf(largest_step, _greatest_joint_step(pose, rig.diagnostics()))
+				facing_ok = facing_ok and result.facing == (facing if is_zero_approx(input.x) else int(signf(input.x)))
+		_expect(facing_ok and phase_error < 0.0001 and largest_step < 9.0,
+			"%s steering and reversals retain the gait clock and keep depth-only facing" % stance, [phase_error, largest_step])
+		largest_step = 0.0
+		for stage: Array in [[Vector2.UP, false], [Vector2.ONE, true], [Vector2.ZERO, false], [Vector2.LEFT, false]]:
+			for index in 26:
+				var pose := rig.diagnostics()
+				motion.advance_2d(TICK, stage[0], stage[1], area)
+				largest_step = maxf(largest_step, _greatest_joint_step(pose, rig.diagnostics()))
+		_expect(largest_step < 10.0 and motion.snapshot().state == &"walk",
+			"%s starts, stops and changes gait without a foot or knee snap" % stance, largest_step)
+		rig.free()
+
+
+func _greatest_joint_step(previous: Dictionary, current: Dictionary) -> float:
+	var largest := (current.joints.pelvis as Vector2).distance_to(previous.joints.pelvis)
+	for joint: StringName in FEET + KNEES:
+		largest = maxf(largest, (current.joints[joint] as Vector2).distance_to(previous.joints[joint]))
+	return largest
 
 
 func _check_contact_sliding() -> void:
