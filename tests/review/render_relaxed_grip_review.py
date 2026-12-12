@@ -118,9 +118,9 @@ def movement_sheet(roots, output):
 
 
 def far_arm_sheet(old, current, output):
-    board, draw = paper((780, 978), "Far arm · torso and belt occlusion",
-                        "The same carry pose immediately before and after the arm-layer correction")
-    cases = (("falchion-empty-left-idle", "Idle · empty off hand · facing left"),
+    board, draw = paper((780, 978), "Far arm · thigh occlusion",
+                        "The same carry pose immediately before and after the thigh-layer correction")
+    cases = (("empty-falchion-left-idle", "Idle · falchion in the off hand · facing left"),
              ("falchion-dagger-right-idle", "Idle · dagger in the off hand · facing right"),
              ("falchion-dagger-left-run-1", "Run · dagger in the off hand · facing left"))
     for row, (key, label) in enumerate(cases):
