@@ -9,7 +9,7 @@ const MOUNT := Vector2(0.0, -28.0)
 const CANVAS_OFFSET := Vector2(64.0, 48.0)
 const MOUNT_ON_HEAD := HEADS.HEAD_PIVOT + MOUNT / HEAD_SCALE
 const SHELL_FITS := {
-	&"leather_hood": {&"ratio": 0.92, &"anchor_px": Vector2(210.0, 320.0)},
+	&"leather_hood": {&"ratio": 0.92, &"anchor_px": Vector2(240.0, 280.0)},
 	&"open_iron": {&"ratio": 0.91, &"anchor_px": Vector2(215.0, 165.0)},
 	&"heavy_knight": {&"ratio": 0.89, &"anchor_px": HEADS.HEAD_PIVOT},
 }
