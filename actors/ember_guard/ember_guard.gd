@@ -39,6 +39,7 @@ const LINKS := [
 ]
 const DRAW_DEPTHS := {
 	&"back_gear": 0, &"scarf_tail": 5, &"far_upper_arm": 10, &"far_pauldron": 11,
+	&"hem_rear": 19,
 	&"far_thigh": 20, &"far_lower_leg": 21,
 	&"near_thigh": 30, &"near_lower_leg": 31,
 	&"pelvis": 40, &"torso": 50, &"belt": 55, &"hair_rear": 59, &"neck": 60,
@@ -120,6 +121,8 @@ func _ready() -> void:
 			_lower_legs[id] = paint
 		else:
 			_add_paint(id, _paint_driver(id))
+	_add_paint(&"hem_rear", _bones[&"pelvis"])
+	_sprites[&"hem_rear"].offset = -ART.PARTS[&"pelvis"].pivot_px
 	_add_paint(&"far_pauldron", _bones[&"far_upper_arm"])
 	_add_paint(&"hair_rear", _bones[&"head"])
 	_add_paint(&"hair_front", _bones[&"head"])
@@ -822,6 +825,11 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var sprite := _sprites[id]
 	sprite.texture = texture
 	sprite.offset = -spec.pivot_px
+	if id == &"pelvis":
+		# A custom waist texture can supply its own silhouette without the kit's rear hem.
+		var rear := _sprites[&"hem_rear"]
+		rear.texture = _leg_textures.get(&"hem_rear") if texture == equipped else null
+		rear.visible = rear.texture != null
 	if id in ARMOR_EQUIPMENT.OVERLAYS:
 		sprite.visible = texture != null and not _hidden_armor.get(id, false)
 
@@ -978,6 +986,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 
 	_set_bone(&"body", Vector2(pelvis.x, 0.0), 0.0)
 	_set_module(&"pelvis", pelvis, pelvis_turn)
+	_fit_art(&"hem_rear", 0.0, ART.PARTS[&"pelvis"].units_per_px)
 	_set_module(&"torso", waist, torso_turn)
 	_set_module(&"neck", collar, neck_turn)
 	_set_module(&"head", skull, head_turn)

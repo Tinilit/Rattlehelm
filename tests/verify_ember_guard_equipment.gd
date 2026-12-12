@@ -12,7 +12,7 @@ const SIDES := [&"near", &"far"]
 const CUTS := [&"horizontal", &"reverse", &"overhead", &"thrust"]
 const KITS := [&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer", &"desert_raider",
 	&"leather", &"chainmail", &"plate", &"diagnostic"]
-const LOWER_MODULES := [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
+const LOWER_MODULES := [&"pelvis", &"hem_rear", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 
 var _passed := 0
 var _failed := 0
@@ -33,20 +33,22 @@ func _run() -> void:
 
 func _check_kit_registration() -> void:
 	var scout := LEG_EQUIPMENT.resolve(&"forest_scout")
-	_expect(scout.size() == 7 and scout.has_all(LOWER_MODULES),
-		"Lower-body kits have five paint modules and two dedicated profile variations")
+	_expect(scout.size() == 8 and scout.has_all(LOWER_MODULES),
+		"Lower-body kits include both hems and two dedicated profile variations")
 	var incomplete := scout.duplicate()
 	incomplete.erase(&"pelvis")
+	incomplete.erase(&"hem_rear")
 	incomplete.erase(&"profile_pelvis")
-	_expect(LEG_EQUIPMENT.registration_issues(incomplete) == PackedStringArray(["missing pelvis", "missing profile_pelvis"]),
-		"Registration rejects kits without the normal and profile waist paint")
+	_expect(LEG_EQUIPMENT.registration_issues(incomplete) == PackedStringArray([
+		"missing pelvis", "missing hem_rear", "missing profile_pelvis"]),
+		"Registration rejects kits without both hems and the profile front hem")
 	var misregistered := scout.duplicate()
 	misregistered[&"pelvis"] = scout[&"profile_pelvis"]
 	_expect(LEG_EQUIPMENT.registration_issues(misregistered) == PackedStringArray(["wrong dimensions for pelvis"]),
 		"Registration rejects a waist texture from the wrong view")
 	for armor: StringName in [&"leather", &"chainmail", &"plate"]:
 		var matching_kit := LEG_EQUIPMENT.for_armor(armor)
-		_expect(matching_kit == armor and LEG_EQUIPMENT.resolve(matching_kit).size() == 7,
+		_expect(matching_kit == armor and LEG_EQUIPMENT.resolve(matching_kit).has_all(LOWER_MODULES),
 			"%s armor resolves to its complete registered legwear" % armor)
 	_expect(LEG_EQUIPMENT.for_armor(&"") == &"ember_guard"
 		and LEG_EQUIPMENT.for_armor(&"ember_guard") == &"ember_guard"
@@ -64,7 +66,7 @@ func _check_kits() -> void:
 	var belt := guard.get_part(&"belt")
 	var belt_texture := belt.texture
 	for id: StringName in LOWER_MODULES:
-		var original: Texture2D = guard.module_spec(id).texture
+		var original: Texture2D = LEG_EQUIPMENT.ORIGINAL[id]
 		base_sizes[id] = original.get_size()
 		seen[id] = [original]
 	_expect(guard.leg_set_ids() == KITS and guard.leg_set_info(&"diagnostic").get(&"diagnostic", false)
@@ -72,6 +74,7 @@ func _check_kits() -> void:
 		"The original legwear, armor matches and diagnostic kit use the rig catalog")
 	for kit: StringName in KITS:
 		var problems: Array[String] = []
+		var textures := LEG_EQUIPMENT.resolve(kit)
 		var prior := guard.diagnostics()
 		if not guard.equip_leg_set(kit) or guard.diagnostics().joints != prior.joints \
 				or guard.diagnostics().contacts != prior.contacts:
@@ -79,17 +82,21 @@ func _check_kits() -> void:
 		if belt.texture != belt_texture or belt.get_index() <= guard.get_part(&"pelvis").get_index():
 			problems.append("equipping changed the separate belt or moved it behind waist clothing")
 		for id: StringName in LOWER_MODULES:
-			var texture: Texture2D = guard.module_spec(id).texture
+			var texture: Texture2D = textures.get(id)
 			if texture == null or texture.get_size() != base_sizes[id] or (kit != KITS[0] and texture in seen[id]):
 				problems.append("texture registration or identity: %s" % id)
 			seen[id].append(texture)
 			var painted := guard.get_painted_part(id)
-			if painted.get(&"texture") != texture:
+			if painted.get(&"texture") != texture or not painted.visible:
 				problems.append("live paint did not swap: %s" % id)
+		if not _hem_covers_hips(guard):
+			problems.append("the front hem exposes a hip attachment")
 		var stage_texture := guard.get_part(&"pelvis").texture
 		guard.set_polish_variant(2)
-		if guard.get_part(&"pelvis").texture != LEG_EQUIPMENT.resolve(kit)[&"profile_pelvis"] \
-				or guard.get_part(&"pelvis").texture == stage_texture:
+		if guard.get_part(&"pelvis").texture != textures[&"profile_pelvis"] \
+				or guard.get_part(&"pelvis").texture == stage_texture \
+				or guard.get_part(&"hem_rear").texture != textures[&"hem_rear"] \
+				or not _hem_covers_hips(guard):
 			problems.append("kit did not provide registered profile waist clothing")
 		guard.set_polish_variant(1)
 		motion.reset()
@@ -130,6 +137,21 @@ func _check_kits() -> void:
 		and guard.get_part(&"pelvis").texture == equipped_texture,
 		"A rejected equip leaves the full current kit in place")
 	guard.free()
+
+
+func _hem_covers_hips(guard: EmberGuard) -> bool:
+	var hem := guard.get_part(&"pelvis")
+	var paint := hem.texture.get_image()
+	var bounds := Rect2i(Vector2i.ZERO, paint.get_size())
+	var joints: Dictionary = guard.diagnostics().joints
+	for side: StringName in SIDES:
+		var hip: Vector2 = joints[_part(side, "thigh")]
+		var origin := Vector2i(hem.to_local(guard.to_global(hip)) - hem.offset)
+		for offset: Vector2i in [Vector2i.ZERO, Vector2i(12, 0), Vector2i(-12, 0), Vector2i(0, 12)]:
+			var pixel := origin + offset
+			if not bounds.has_point(pixel) or paint.get_pixelv(pixel).a < 0.9:
+				return false
+	return true
 
 
 func _check_pose(guard: EmberGuard, reference: PackedFloat32Array, problems: Array[String], phase: String) -> void:

@@ -17,6 +17,7 @@ const LABELS := {
 const PROFILE_PARTS := {&"pelvis": &"profile_pelvis", &"near_lower_leg": &"near_profile_lower_leg"}
 const ORIGINAL := {
 	&"pelvis": ART.PARTS[&"pelvis"].texture,
+	&"hem_rear": preload("res://actors/ember_guard/art/center/hem-rear.png"),
 	&"near_thigh": ART.PARTS[&"near_thigh"].texture,
 	&"far_thigh": ART.PARTS[&"far_thigh"].texture,
 	&"near_lower_leg": ART.PARTS[&"near_lower_leg"].texture,
@@ -28,6 +29,7 @@ const TEXTURES := {
 	DEFAULT_ID: ORIGINAL,
 	&"forest_scout": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/forest_scout/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/forest_scout/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/forest_scout/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/forest_scout/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/forest_scout/far-thigh.png"),
@@ -37,6 +39,7 @@ const TEXTURES := {
 	},
 	&"crimson_mercenary": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/crimson_mercenary/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/crimson_mercenary/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/crimson_mercenary/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/crimson_mercenary/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/crimson_mercenary/far-thigh.png"),
@@ -46,6 +49,7 @@ const TEXTURES := {
 	},
 	&"iron_wanderer": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/iron_wanderer/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/iron_wanderer/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/iron_wanderer/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/iron_wanderer/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/iron_wanderer/far-thigh.png"),
@@ -55,6 +59,7 @@ const TEXTURES := {
 	},
 	&"desert_raider": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/desert_raider/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/desert_raider/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/desert_raider/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/desert_raider/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/desert_raider/far-thigh.png"),
@@ -64,6 +69,7 @@ const TEXTURES := {
 	},
 	&"leather": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/leather/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/leather/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/leather/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/leather/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/leather/far-thigh.png"),
@@ -73,6 +79,7 @@ const TEXTURES := {
 	},
 	&"chainmail": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/chainmail/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/chainmail/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/chainmail/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/chainmail/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/chainmail/far-thigh.png"),
@@ -82,6 +89,7 @@ const TEXTURES := {
 	},
 	&"plate": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/plate/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/plate/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/plate/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/plate/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/plate/far-thigh.png"),
@@ -91,6 +99,7 @@ const TEXTURES := {
 	},
 	&"diagnostic": {
 		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/diagnostic/pelvis.png"),
+		&"hem_rear": preload("res://actors/ember_guard/art/legs/sets/diagnostic/hem-rear.png"),
 		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/diagnostic/pelvis-profile.png"),
 		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/diagnostic/near-thigh.png"),
 		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/diagnostic/far-thigh.png"),
