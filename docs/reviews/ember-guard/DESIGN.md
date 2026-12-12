@@ -75,7 +75,7 @@ In the near grip, the thumb root stays attached to the palm and the item occlude
 
 ## Relaxed and Combat
 
-The Workshop preview uses the live rig and motion controller for both idle modes, Walk, Run and either hand attack. The player starts in Relaxed, with gentle breathing and low, separately painted grips. Relaxed Walk and Run use the existing leg foundation with their own carriage for the torso and arms. Manual switching blends for 180 ms. An accepted attack starts anticipation immediately and selects Combat; an accepted hit also readies the actor into Combat. Attack, hitstop and recovery phases hold their current mode against manual switching. [Relaxed poses](../../../actors/ember_guard/guard_relaxed_poses.gd) · [Motion controller](../../../actors/ember_guard/guard_motion.gd)
+The player starts in Relaxed with gentle breathing, elbows slightly bent and wrists aligned with the lowered forearms. Both stances use the same weapon grip paint, grip points and socket transforms. The blade follows the hand as the arm moves, so each elbow and wrist pose determines the carry angle. In Relaxed, the far forearm and its equipped grip draw together behind the torso while the near arm draws in front. Relaxed Walk and Run use the existing leg foundation with their own torso and arm motion. Manual switching blends for 180 ms. An accepted attack starts anticipation immediately and selects Combat. An accepted hit also selects Combat. Attack, hitstop and recovery phases lock manual switching. The Workshop preview runs both stances on the same rig and motion controller used in play. [Relaxed poses](../../../actors/ember_guard/guard_relaxed_poses.gd) · [Motion controller](../../../actors/ember_guard/guard_motion.gd)
 
 ## Walk and run
 

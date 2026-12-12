@@ -1,10 +1,10 @@
 extends RefCounted
 ## Relaxed upper-body motion shares the combat gait's foot and pelvis tracks.
 
+const ART := preload("res://actors/ember_guard/guard_art.gd")
+const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const BREATH_PERIOD := 2.8
-# Painted shaft directions relative to each wrist-to-palm axis.
-const NEAR_GRIP_AXIS := 52.0
-const FAR_GRIP_AXIS := 24.0
+const SIDES: Array[StringName] = [&"near", &"far"]
 
 
 static func idle(base: Dictionary, clock: float, near_item: StringName, far_item: StringName) -> Dictionary:
@@ -51,41 +51,46 @@ static func locomotion(gait: Dictionary, phase: float, running: bool,
 
 static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName,
 		near_swing: float, far_swing: float, motion: float) -> void:
-	var pelvis: Vector2 = pose.pelvis
-	var forward := float(pose.torso_deg) * 0.27
-	var near := _hand(near_item, true, near_swing, motion)
-	var far := _hand(far_item, false, far_swing, motion)
-	if near_item == &"falchion" and far_item == &"falchion":
-		far.x += 2.0
-		far.y -= 1.0
-		far.z += 1.7
-	pose.merge({
-		"near_grip": pelvis + Vector2(near.x + forward, near.y),
-		"far_grip": pelvis + Vector2(far.x + forward, far.y),
-		"near_hand_deg": near.z if near_item.is_empty() else near.z - NEAR_GRIP_AXIS,
-		"far_hand_deg": far.z if far_item.is_empty() else far.z - FAR_GRIP_AXIS,
-		"near_weapon_deg": near.z if not near_item.is_empty() else 125.0,
-		"far_weapon_deg": far.z if not far_item.is_empty() else 58.0,
-		"weapon_deg": near.z if not near_item.is_empty() else 125.0,
-		"near_held_style": &"relaxed_grip",
-		"far_held_style": &"relaxed_grip",
-		"near_grip_axis_deg": NEAR_GRIP_AXIS,
-		"far_grip_axis_deg": FAR_GRIP_AXIS,
-	}, true)
+	var pelvis: Dictionary = ART.PARTS[&"pelvis"]
+	var torso: Dictionary = ART.PARTS[&"torso"]
+	var waist_offset: Vector2 = (pelvis.end_px - pelvis.pivot_px) * pelvis.units_per_px
+	var waist: Vector2 = pose.pelvis + waist_offset.rotated(deg_to_rad(pose.pelvis_deg))
+	for side in SIDES:
+		var near := side == &"near"
+		var item := near_item if near else far_item
+		var drive := (near_swing if near else far_swing) * motion
+		var angles := _arm_angles(item, near, drive)
+		if near and near_item.is_empty() and not far_item.is_empty():
+			angles.x += 16.0
+		var shoulder_px: Vector2 = torso.sockets_px[_side_key(side, "shoulder")]
+		var shoulder_offset: Vector2 = (shoulder_px - torso.pivot_px) * torso.units_per_px
+		var shoulder := waist + shoulder_offset.rotated(deg_to_rad(pose.torso_deg))
+		var elbow := shoulder + Vector2.from_angle(deg_to_rad(angles.x)) * EmberGuard.UPPER_ARM
+		var grip := elbow + Vector2.from_angle(deg_to_rad(angles.y)) * (EmberGuard.FOREARM + EmberGuard.HAND)
+		var shaft_angle := angles.y + float(GRIP_ART.HANDS[side].weapon_grip.palm.grip_axis_offset_deg)
+		pose[_side_key(side, "grip")] = grip
+		pose[_side_key(side, "hand_deg")] = angles.y
+		pose[_side_key(side, "weapon_deg")] = shaft_angle
+		pose[_side_key(side, "wrist_alignment")] = 1.0
+	pose[&"weapon_deg"] = pose[&"near_weapon_deg"]
 
 
-static func _hand(item: StringName, near: bool, swing: float, motion: float) -> Vector3:
-	var drive := swing * motion
+static func _arm_angles(item: StringName, near: bool, drive: float) -> Vector2:
+	# Upper-arm angle and forearm angle. Carrying keeps the wrist on the forearm's line.
 	match item:
 		&"falchion":
 			if near:
-				return Vector3(-25.0 + drive * 1.7, -6.8 - drive * 0.6, 129.0 + drive * 1.4)
-			return Vector3(29.1 + drive * 1.8, -5.6 - drive * 0.65, 52.0 + drive * 1.5)
+				return Vector2(127.0 - drive * 2.6, 95.2 - drive * 1.45)
+			return Vector2(141.0 - drive * 2.1, 83.4 - drive * 1.45)
 		&"dagger":
 			if near:
-				return Vector3(-28.6 + drive * 1.5, -3.1 - drive * 0.55, 129.0 + drive * 1.5)
-			return Vector3(31.2 + drive * 1.8, 1.3 - drive * 0.85, 63.0 + drive * 2.3)
+				return Vector2(126.0 - drive * 2.8, 96.0 - drive * 1.65)
+			return Vector2(140.0 - drive * 2.3, 84.8 - drive * 1.55)
 		_:
 			if near:
-				return Vector3(-19.2 + drive * 4.4, 5.2 - drive * 1.55, 95.0 - drive * 5.7)
-			return Vector3(26.8 + drive * 4.6, 3.2 - drive * 1.4, 74.0 - drive * 5.2)
+				return Vector2(113.0 - drive * 7.5, 88.0 - drive * 4.0)
+			return Vector2(125.0 - drive * 7.0, 72.0 - drive * 3.8)
+
+
+static func _side_key(side: StringName, field: String) -> StringName:
+	return StringName(str(side) + "_" + field)

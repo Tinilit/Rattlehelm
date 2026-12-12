@@ -4,46 +4,6 @@ extends RefCounted
 # Pixel registrations for right and left hand art and additional held props.
 const HANDS := {
 	&"near": {
-		&"relaxed_grip": {
-			&"thumb_order": &"behind_item",
-			&"palm": {
-				"texture": preload("res://actors/ember_guard/art/hands/near-relaxed-grip-palm.png"),
-				"pivot_px": Vector2(225.136, 310.024),
-				"end_px": Vector2(605.98918, 371.127412),
-				"palm_center_px": Vector2(605.98918, 371.127412),
-				"grip_px": Vector2(605.98918, 371.127412),
-				"units_per_px": 0.020740235,
-				"grip_axis_offset_deg": 52.0,
-				"anatomical_hand": &"right",
-				"view": &"dorsal_three_quarter",
-				"thumb_side": &"upper_far",
-			},
-			&"thumb": {
-				"texture": preload("res://actors/ember_guard/art/hands/near-relaxed-grip-thumb.png"),
-				"pivot_px": Vector2(225.136, 310.024),
-				"end_px": Vector2(605.98918, 371.127412),
-				"palm_center_px": Vector2(605.98918, 371.127412),
-				"grip_px": Vector2(605.98918, 371.127412),
-				"units_per_px": 0.020740235,
-				"grip_axis_offset_deg": 52.0,
-				"anatomical_hand": &"right",
-				"view": &"dorsal_three_quarter",
-				"thumb_side": &"upper_far",
-				"thumb_tip_px": Vector2(567.436, 79.216),
-			},
-			&"fingers": {
-				"texture": preload("res://actors/ember_guard/art/hands/near-relaxed-grip-fingers.png"),
-				"pivot_px": Vector2(225.136, 310.024),
-				"end_px": Vector2(605.98918, 371.127412),
-				"palm_center_px": Vector2(605.98918, 371.127412),
-				"grip_px": Vector2(605.98918, 371.127412),
-				"units_per_px": 0.020740235,
-				"grip_axis_offset_deg": 52.0,
-				"anatomical_hand": &"right",
-				"view": &"dorsal_three_quarter",
-				"thumb_side": &"upper_far",
-			},
-		},
 		&"closed": {
 			&"palm": {
 				"texture": preload("res://actors/ember_guard/art/hands/near-closed.png"),
@@ -114,46 +74,6 @@ const HANDS := {
 		},
 	},
 	&"far": {
-		&"relaxed_grip": {
-			&"thumb_order": &"in_front_of_item",
-			&"palm": {
-				"texture": preload("res://actors/ember_guard/art/hands/far-relaxed-grip-palm.png"),
-				"pivot_px": Vector2(259.136, 235.816),
-				"end_px": Vector2(638.807985, 182.126673),
-				"palm_center_px": Vector2(638.807985, 182.126673),
-				"grip_px": Vector2(638.807985, 182.126673),
-				"units_per_px": 0.020863254,
-				"grip_axis_offset_deg": 24.0,
-				"anatomical_hand": &"left",
-				"view": &"palmar_three_quarter",
-				"thumb_side": &"upper_near",
-			},
-			&"thumb": {
-				"texture": preload("res://actors/ember_guard/art/hands/far-relaxed-grip-thumb.png"),
-				"pivot_px": Vector2(259.136, 235.816),
-				"end_px": Vector2(638.807985, 182.126673),
-				"palm_center_px": Vector2(638.807985, 182.126673),
-				"grip_px": Vector2(638.807985, 182.126673),
-				"units_per_px": 0.020863254,
-				"grip_axis_offset_deg": 24.0,
-				"anatomical_hand": &"left",
-				"view": &"palmar_three_quarter",
-				"thumb_side": &"upper_near",
-				"thumb_tip_px": Vector2(634.688, 153.664),
-			},
-			&"fingers": {
-				"texture": preload("res://actors/ember_guard/art/hands/far-relaxed-grip-fingers.png"),
-				"pivot_px": Vector2(259.136, 235.816),
-				"end_px": Vector2(638.807985, 182.126673),
-				"palm_center_px": Vector2(638.807985, 182.126673),
-				"grip_px": Vector2(638.807985, 182.126673),
-				"units_per_px": 0.020863254,
-				"grip_axis_offset_deg": 24.0,
-				"anatomical_hand": &"left",
-				"view": &"palmar_three_quarter",
-				"thumb_side": &"upper_near",
-			},
-		},
 		&"closed": {
 			&"palm": {
 				"texture": preload("res://actors/ember_guard/art/hands/far-closed.png"),

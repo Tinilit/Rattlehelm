@@ -35,7 +35,6 @@ const TUCK_POSE_PHASE := 0.43
 const FATAL_IMPACT_PHASE := 0.70
 const COMBAT_STANCE := &"combat"
 const RELAXED_STANCE := &"relaxed"
-const DEFAULT_GRIP_AXIS := -81.8
 
 var _rig: EmberGuard
 var _state := &"idle"
@@ -654,13 +653,13 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 			_match_gait_phase(running)
 		_change_state(next, MOVEMENT_BLEND)
 	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running)), 1.0)
-	var gait := LOCOMOTION.sample(_phase, running,
+	var gait := base.merged(LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
-		_rig.held_profile(&"near"), _rig.held_profile(&"far"))
+		_rig.held_profile(&"near"), _rig.held_profile(&"far")), true)
 	if _stance == RELAXED_STANCE:
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
 	_project_gait(gait, displacement.normalized(), running, step)
-	var pose := _mixed_pose(base.merged(gait, true), step)
+	var pose := _mixed_pose(gait, step)
 	if not _in_place:
 		_lock_gait_contacts(pose, step, scale_factor)
 	_set_pose(pose)
@@ -804,13 +803,12 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 	var result := _blend_from.merged(target, true)
 	for key: Variant in result.keys():
 		var field := str(key)
-		var angle_default := DEFAULT_GRIP_AXIS if field.ends_with("_grip_axis_deg") else 0.0
-		var from: Variant = _blend_from.get(key, angle_default if field.ends_with("_deg") else target.get(key))
-		var to: Variant = target.get(key, angle_default if field.ends_with("_deg") else from)
-		if field.ends_with("_held_style"):
-			result[key] = _blend_from.get(key, &"") if weight < 0.5 else target.get(key, &"")
-		elif field.ends_with("_planted"):
+		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
+		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
+		if field.ends_with("_planted"):
 			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
+		elif field.ends_with("_wrist_alignment"):
+			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
 		elif field.ends_with("_floor_y"):
 			var base_floor := 0.0 if field.begins_with("near_") else -2.2
 			result[key] = lerpf(_blend_from.get(key, base_floor), target.get(key, base_floor), weight)
@@ -822,30 +820,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = from
 		elif not target.has(key):
 			result.erase(key)
-	_blend_grip_axes(result, target, weight)
 	return result
-
-
-func _blend_grip_axes(pose: Dictionary, target: Dictionary, weight: float) -> void:
-	for side: StringName in SIDES:
-		if _rig.held_item(side).is_empty():
-			continue
-		var grip := _side_key(side, "grip_axis_deg")
-		var initial_axis: float = _blend_from.get(grip, DEFAULT_GRIP_AXIS)
-		var target_axis: float = target.get(grip, DEFAULT_GRIP_AXIS)
-		if is_equal_approx(initial_axis, target_axis):
-			continue
-		var weapon := _side_key(side, "weapon_deg")
-		var initial_weapon: float = _blend_from.get(weapon, _blend_from.weapon_deg)
-		var target_weapon: float = target.get(weapon, target.weapon_deg)
-		var hand := rad_to_deg(lerp_angle(deg_to_rad(initial_weapon - initial_axis),
-			deg_to_rad(target_weapon - target_axis), weight))
-		if _stance_transition and _state in [&"idle", &"walk", &"run"] and side == &"near":
-			# Lift the near blade from the outside so it clears the legs.
-			var blade := rad_to_deg(lerp_angle(deg_to_rad(initial_weapon), deg_to_rad(target_weapon), weight))
-			pose[grip] = blade - hand
-		pose[_side_key(side, "hand_deg")] = hand
-		pose[weapon] = hand + float(pose[grip])
 
 
 func _settle_feet(pose: Dictionary, target: Dictionary, duration: float) -> void:

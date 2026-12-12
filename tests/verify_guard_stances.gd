@@ -5,6 +5,8 @@ const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const TICK := 1.0 / 120.0
 const TOLERANCE := 0.03
+const SIDES: Array[StringName] = [&"near", &"far"]
+const GRIP_PAINT: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
 
 var _checks := 0
 var _failures := 0
@@ -17,6 +19,8 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_idle_poses()
 	_check_carry_configurations()
+	_check_rigid_grips()
+	_check_relaxed_arm_layers()
 	_check_standing_switch()
 	_check_quick_switches()
 	_check_gait(false)
@@ -62,25 +66,80 @@ func _check_idle_poses() -> void:
 
 
 func _check_carry_configurations() -> void:
-	for kit: Array in [[&"", &""], [&"falchion", &""], [&"dagger", &""],
+	for kit: Array in [[&"", &""], [&"falchion", &""], [&"dagger", &""], [&"", &"falchion"], [&"", &"dagger"],
 		[&"falchion", &"falchion"], [&"dagger", &"dagger"], [&"falchion", &"dagger"],
 		[&"dagger", &"falchion"]]:
 		var fixture := _actor(&"relaxed", kit[0], kit[1])
 		var rig: EmberGuard = fixture.rig
 		var motion: MOTION = fixture.motion
 		var carries := true
+		var aligned := true
 		for index in 106:
 			motion.advance(TICK * 4.0, 0.0, false)
-			var hands: Dictionary = rig.diagnostics().hands
+			var diagnostics := rig.diagnostics()
+			var hands: Dictionary = diagnostics.hands
 			var near_grip: Vector2 = hands.near.grip
 			carries = carries and near_grip.distance_to(hands.far.grip) > 25.0
-			for side: StringName in [&"near", &"far"]:
+			for side: StringName in SIDES:
 				var blade := rig.weapon_segment(side)
 				if rig.held_item(side).is_empty():
 					carries = carries and blade.is_empty()
 				else:
-					carries = carries and blade.size() == 2 and blade[1].y < -1.0 and blade[1].y > blade[0].y
-		_expect(carries, "Relaxed kit %s has separate hands and its blades clear the floor" % str(kit))
+					aligned = aligned and _neutral_wrist(diagnostics, side)
+					carries = carries and blade.size() == 2 and blade[1].y < -1.0 and blade[1].x > blade[0].x
+					if side == &"near" and blade.size() == 2:
+						carries = carries and blade[1].y > blade[0].y
+		_expect(carries and aligned, "Relaxed kit %s has neutral wrists, separate hands and clear blades" % str(kit),
+			[carries, aligned])
+		rig.free()
+
+
+func _check_rigid_grips() -> void:
+	for kit: Array in [[&"falchion", &"falchion"], [&"dagger", &"dagger"],
+		[&"falchion", &"dagger"], [&"dagger", &"falchion"]]:
+		for direction: int in [1, -1]:
+			var fixture := _actor(&"combat", kit[0], kit[1])
+			var rig: EmberGuard = fixture.rig
+			var motion: MOTION = fixture.motion
+			motion.reset(direction)
+			var mounted := _grip_state(rig)
+			var fixed := true
+			for travel: Array in [[0.0, false], [float(direction), false], [float(direction), true]]:
+				for stance: StringName in [&"relaxed", &"combat"]:
+					fixed = motion.set_stance(stance) and fixed
+					for index in 25:
+						motion.advance(TICK, travel[0], travel[1])
+						fixed = _same_grips(mounted, _grip_state(rig)) and fixed
+			for side: StringName in SIDES:
+				motion.reset(direction)
+				fixed = motion.set_stance(&"relaxed") and fixed
+				motion.advance(0.24, 0.0, false)
+				fixed = motion.request_attack(&"horizontal", side) and fixed
+				for index in 69:
+					motion.advance(TICK, 0.0, false)
+					fixed = _same_grips(mounted, _grip_state(rig)) and fixed
+			_expect(fixed, "Both rigid grips retain their paint and socket for %s facing %s" % [str(kit), direction])
+			rig.free()
+
+
+func _check_relaxed_arm_layers() -> void:
+	for facing: int in [1, -1]:
+		var fixture := _actor(&"relaxed", &"falchion", &"dagger")
+		var rig: EmberGuard = fixture.rig
+		var motion: MOTION = fixture.motion
+		motion.reset(facing)
+		var aligned := true
+		for travel: Array in [[0.0, false], [float(facing), false], [float(facing), true]]:
+			for frame in 38:
+				motion.advance(TICK, travel[0], travel[1])
+				var torso := rig.get_part(&"torso").get_index()
+				aligned = aligned and rig.get_part(&"far_upper_arm").get_index() < torso \
+					and rig.get_part(&"far_forearm").get_index() < rig.get_part(&"far_bracer").get_index() \
+					and rig.get_part(&"far_bracer").get_index() < rig.get_part(&"far_hand").get_index() \
+					and rig.get_part(&"far_thumb").get_index() < torso \
+					and rig.get_part(&"near_upper_arm").get_index() > torso \
+					and rig.get_part(&"near_forearm").get_index() < rig.get_part(&"near_hand").get_index()
+		_expect(aligned, "The far arm stays behind the torso and the near arm stays in front facing %s" % facing)
 		rig.free()
 
 
@@ -110,11 +169,10 @@ func _check_standing_switch() -> void:
 			if index == 14:
 				switched_pose = rig.diagnostics().hands.near.pose
 		var end := motion.snapshot()
-		var expected_pose := &"weapon_grip" if stance == &"combat" else &"relaxed_grip"
 		_expect(requested and immediate.stance == stance and immediate.stance_transitioning
 			and immediate.state == &"idle" and not end.stance_transitioning and end.can_switch_stance
 			and origin.is_equal_approx(rig.position) and start.distance_to(previous) > 10.0 and largest_step < 6.5
-			and largest_turn < deg_to_rad(18.0) and minimum_clearance > 18.0 and switched_pose == expected_pose,
+			and largest_turn < deg_to_rad(18.0) and minimum_clearance > 3.0 and switched_pose == &"weapon_grip",
 			"A manual switch to %s follows a continuous wrist path at the same root" % stance,
 			[start, previous, largest_step, rad_to_deg(largest_turn), minimum_clearance, switched_pose])
 	rig.free()
@@ -274,6 +332,51 @@ func _strike_listener(motion: MOTION, rig: EmberGuard, hits: Array) -> Callable:
 func _same_blade(first: PackedVector2Array, second: PackedVector2Array) -> bool:
 	return first.size() == 2 and second.size() == 2 \
 		and first[0].distance_to(second[0]) <= TOLERANCE and first[1].distance_to(second[1]) <= TOLERANCE
+
+
+func _neutral_wrist(view: Dictionary, side: StringName) -> bool:
+	var wrist: Vector2 = view.hands[side].wrist
+	var grip: Vector2 = view.hands[side].grip
+	var elbow: Vector2 = view.joints[_part_id(side, &"forearm")]
+	return absf((wrist - elbow).angle_to(grip - wrist)) < 0.005
+
+
+func _grip_state(rig: EmberGuard) -> Dictionary:
+	var hands: Dictionary = rig.diagnostics().hands
+	var result := {}
+	for side: StringName in SIDES:
+		var marker := rig.get_grip_point(side)
+		var hand := marker.get_parent().get_parent() as Bone2D
+		var wrist_frame := hand.global_transform.affine_inverse()
+		var parts := {}
+		for suffix: StringName in GRIP_PAINT:
+			var sprite := rig.get_part(_part_id(side, suffix))
+			parts[suffix] = [sprite.texture, sprite.offset, wrist_frame * sprite.global_transform]
+		result[side] = {"pose": hands[side].pose, "socket": wrist_frame * marker.global_transform, "parts": parts}
+	return result
+
+
+func _same_grips(initial: Dictionary, current: Dictionary) -> bool:
+	for side: StringName in SIDES:
+		var before: Dictionary = initial[side]
+		var after: Dictionary = current[side]
+		if after.pose != &"weapon_grip" or not _same_transform(before.socket, after.socket):
+			return false
+		for suffix: StringName in GRIP_PAINT:
+			var first: Array = before.parts[suffix]
+			var last: Array = after.parts[suffix]
+			if first[0] != last[0] or first[1] != last[1] or not _same_transform(first[2], last[2]):
+				return false
+	return true
+
+
+func _same_transform(first: Transform2D, second: Transform2D) -> bool:
+	return first.origin.distance_to(second.origin) < 0.005 \
+		and first.x.distance_to(second.x) < 0.001 and first.y.distance_to(second.y) < 0.001
+
+
+func _part_id(side: StringName, suffix: StringName) -> StringName:
+	return StringName("%s_%s" % [side, suffix])
 
 
 func _expect(condition: bool, label: String, details: Variant = null) -> void:

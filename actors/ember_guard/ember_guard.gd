@@ -45,6 +45,8 @@ const DRAW_DEPTHS := {
 	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
 	&"near_thumb": 111, &"near_item": 112, &"near_fingers": 113, &"front_gear": 140,
 }
+const FAR_CARRY_DEPTHS := {&"far_forearm": 42, &"far_bracer": 43, &"far_hand": 45}
+const FAR_CARRY_DEPTH_ALIGNMENT := 0.02
 const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail"]
 
 @export_range(0, 4) var starting_stance: int = 0
@@ -648,10 +650,6 @@ func _register_hand_paint(side: StringName) -> void:
 
 func _hand_style(side: StringName) -> StringName:
 	if not _held_items[side].is_empty():
-		var held_override: StringName = _pose.get(_side_id(side, "held_style"), &"")
-		var held_style: Dictionary = _hand_styles[side].get(held_override, {})
-		if not held_style.get(&"fingers", {}).is_empty():
-			return held_override
 		return _held_styles[side]
 	var override: StringName = _pose.get(_side_id(side, "empty_style"), &"")
 	var style: Dictionary = _hand_styles[side].get(override, {})
@@ -739,6 +737,10 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
 	var pose_layers: Dictionary = pose.get(&"layers", {})
+	# Switch while the raised far arm still clears the torso. The lowered
+	# cuff and complete grip emerge together below the torso and belt.
+	if float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT:
+		_depths.merge(FAR_CARRY_DEPTHS, true)
 	_depths.merge(pose_layers, true)
 	_order_hair()
 	var attack_side: StringName = pose.get(&"attack_side", &"")
@@ -889,18 +891,30 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var hand := _side_id(side, "hand")
 	var item := _side_id(side, "item")
 	var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
-	var grip_angle := float(pose.get(_side_id(side, "grip_axis_deg"), _active_grip_specs[hand].grip_axis_offset_deg))
 	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
+	var alignment := 0.0
 	if _active_grip_specs.has(item):
-		hand_angle = deg_to_rad(float(pose.get(_side_id(side, "weapon_deg"), pose.weapon_deg)) - grip_angle)
-	var hand_offset := Vector2.from_angle(hand_angle) * HAND
+		var native_axis: float = _active_grip_specs[hand].grip_axis_offset_deg
+		var weapon_angle: float = pose.get(_side_id(side, "weapon_deg"), pose.weapon_deg)
+		hand_angle = deg_to_rad(weapon_angle - native_axis)
+		alignment = clampf(pose.get(_side_id(side, "wrist_alignment"), 0.0), 0.0, 1.0)
 	var grip: Vector2 = pose[_side_id(side, "grip")]
-	var chain := _fit_chain(shoulder, grip - hand_offset, Vector2(UPPER_ARM, FOREARM),
-		pose.get(_side_id(side, "arm_bend"), 1.0), ELBOW_FLEXION_LIMIT)
+	var bend: float = pose.get(_side_id(side, "arm_bend"), 1.0)
+	var chain := PackedVector2Array()
+	if alignment > 0.0:
+		# A neutral wrist continues the forearm to the same grip point.
+		var carry := _fit_chain(shoulder, grip, Vector2(UPPER_ARM, FOREARM + HAND), bend, ELBOW_FLEXION_LIMIT)
+		var direction := (carry[1] - carry[0]).normalized()
+		hand_angle = lerp_angle(hand_angle, direction.angle(), alignment)
+		if alignment == 1.0:
+			chain = PackedVector2Array([carry[0], carry[1] - direction * HAND])
+	var hand_offset := Vector2.from_angle(hand_angle) * HAND
+	if chain.is_empty():
+		chain = _fit_chain(shoulder, grip - hand_offset, Vector2(UPPER_ARM, FOREARM), bend, ELBOW_FLEXION_LIMIT)
 	_place_link(upper, shoulder, chain[0], UPPER_ARM)
 	_place_link(lower, chain[0], chain[1], FOREARM)
 	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
-	_fit_held_paint(side, grip_angle)
+	_fit_held_paint(side)
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
@@ -908,10 +922,9 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		_fit_art(&"near_pauldron", -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
 
 
-func _fit_held_paint(side: StringName, grip_axis: float = NAN) -> void:
+func _fit_held_paint(side: StringName) -> void:
 	var palm: Dictionary = _active_grip_specs[_side_id(side, "hand")]
-	var angle := grip_axis if is_finite(grip_axis) else float(palm.grip_axis_offset_deg)
-	_hand_sockets[side].rotation = deg_to_rad(angle)
+	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
 	var item := _side_id(side, "item")
 	if _active_grip_specs.has(item):
 		_fit_art(item, -_axis(item).angle(), _scale(item))
