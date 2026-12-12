@@ -10,6 +10,7 @@ const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const Target := preload("res://game/practice_target.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
+const Diagnostics := preload("res://game/training_diagnostics.gd")
 const SWORD_SOUND := preload("res://content/audio/sword_swing.wav")
 const HEAVY_SOUND := preload("res://content/audio/club_swing.wav")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
@@ -34,6 +35,18 @@ const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
 	&"yard_dagger": &"dagger", &"yard_axe": &"axe", &"yard_torch": &"torch",
 }
+const LOADOUT_LABELS := {
+	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
+	&"dagger": "Dagger", &"axe": "Axe", &"torch": "Falchion and torch",
+}
+const ATTACK_LABELS := {
+	&"": "Combo",
+	&"horizontal": "Horizontal Slash",
+	&"reverse": "Reverse Slash",
+	&"overhead": "Overhead Slash",
+	&"thrust": "Thrust",
+}
+const TRAINING_SPEEDS := [1.0, 0.5, 0.25]
 const REACTIONS := {
 	&"hit_reaction": ["Light hit", 12],
 	&"stagger": ["Stagger", 16],
@@ -56,15 +69,26 @@ const REACTION_KEYS := {
 @onready var practice_target: Target = $PracticeTarget
 @onready var _camera: Camera2D = $TrainingYard/Camera
 @onready var _effects: Node2D = $Effects
+@onready var _diagnostics: Diagnostics = $TrainingDiagnostics
 @onready var _equipment: Label = %Equipment
+@onready var _actions: Label = %Actions
 @onready var _sounds: AudioStreamPlayer2D = $SwingSound
 @onready var _impact_sound: AudioStreamPlayer2D = $ImpactSound
 @onready var _ground_sound: AudioStreamPlayer2D = $GroundSound
 @onready var _training_state: Label = %TrainingState
+@onready var _debug_panel: PanelContainer = %DebugPanel
+@onready var _debug_toggle: Button = %DebugToggle
+@onready var _attack_picker: OptionButton = %AttackPicker
+@onready var _loadout_picker: OptionButton = %LoadoutPicker
 @onready var _target_button: Button = %TargetButton
 @onready var _reaction_picker: OptionButton = %ReactionPicker
 @onready var _impulse_button: Button = %ImpulseButton
 @onready var _get_up_button: Button = %GetUp
+@onready var _effects_toggle: CheckBox = %EffectsToggle
+@onready var _hitboxes_toggle: CheckBox = %HitboxesToggle
+@onready var _skeleton_toggle: CheckBox = %SkeletonToggle
+@onready var _speed_picker: OptionButton = %SpeedPicker
+@onready var _shortcuts: Label = %Shortcuts
 
 var motion: Motion
 var opponent_motion: Motion
@@ -74,6 +98,11 @@ var _last_opponent_attack := -1
 var _opponent_hits := 0
 var _training_target: StringName = &"straw"
 var _reaction_preset: StringName = &"hit_reaction"
+var _attack_selection: StringName = &""
+var _training_speed := 1.0
+var _menu_navigation := false
+var _last_input_was_gamepad := false
+var _menu_controls: Array[Control] = []
 var _debug_direction := Vector2.RIGHT
 var _health: Dictionary[StringName, int] = {&"player": MAX_HEALTH, &"opponent": MAX_HEALTH}
 var _spawn: Dictionary[StringName, Vector2] = {}
@@ -89,11 +118,12 @@ func _ready() -> void:
 	if "--training-review" in OS.get_cmdline_user_args():
 		effects_enabled = false
 		show_controls = false
-	$Controls.visible = show_controls
+	$Overlay.visible = show_controls
 	_effects.draw.connect(_draw_effects)
 	motion = Motion.new(guard)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
+	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
@@ -103,7 +133,21 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	tick(delta, Input.get_axis(&"yard_left", &"yard_right"), Input.is_action_pressed(&"yard_run"))
+	var axis := 0.0 if _menu_navigation else Input.get_axis(&"yard_left", &"yard_right")
+	tick(delta, axis, Input.is_action_pressed(&"yard_run"))
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		_set_controls_hint(true)
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
+		_set_controls_hint(true)
+	elif event is InputEventKey and event.pressed:
+		_set_controls_hint(false)
+	if not show_controls or event.is_echo() or not event.is_action_pressed(&"yard_debug"):
+		return
+	set_debug_panel_visible(not _debug_panel.visible, true)
+	get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -112,12 +156,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _training_input(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _menu_navigation and (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return
+	var axis := 0.0 if _menu_navigation else Input.get_axis(&"yard_left", &"yard_right")
 	if event.is_action_pressed(&"yard_attack"):
-		request_attack()
+		request_selected_attack(&"", axis)
 	elif event.is_action_pressed(&"yard_far_attack"):
-		request_attack(&"", &"far")
+		request_selected_attack(&"far", axis)
 	elif event.is_action_pressed(&"yard_thrust"):
-		request_attack(&"thrust")
+		request_attack(&"thrust", &"", axis)
 	else:
 		for action: StringName in LOADOUT_KEYS:
 			if event.is_action_pressed(action):
@@ -129,17 +176,31 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func tick(delta: float, move_axis: float, running: bool) -> void:
+	delta *= _training_speed
 	if _training_target == &"opponent":
 		opponent_motion.advance(delta, 0.0, false, BOUNDS)
 	motion.advance(delta, move_axis, running, BOUNDS)
 	var state := motion.snapshot()
 	_update_effects(delta, state)
+	_refresh_diagnostics(state)
 	if show_controls:
 		_refresh_training_state(state.state)
 
 
-func request_attack(attack: StringName = &"", side: StringName = &"") -> bool:
-	return motion.request_attack(attack, side)
+func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
+	return motion.request_attack(attack, side, move_axis)
+
+
+func request_selected_attack(side: StringName = &"", move_axis: float = 0.0) -> bool:
+	return request_attack(_attack_selection, side, move_axis)
+
+
+func set_attack_selection(id: StringName) -> bool:
+	if not ATTACK_LABELS.has(id):
+		return false
+	_attack_selection = id
+	_attack_picker.select(ATTACK_LABELS.keys().find(id))
+	return true
 
 
 func set_loadout(id: StringName) -> bool:
@@ -153,6 +214,7 @@ func set_loadout(id: StringName) -> bool:
 		guard.equip_hand(&"near", previous_near)
 		return false
 	_loadout = id
+	_loadout_picker.select(LOADOUTS.keys().find(id))
 	_trail.clear()
 	_refresh_controls()
 	return true
@@ -165,8 +227,10 @@ func set_training_target(target: StringName) -> bool:
 	opponent.visible = target == &"opponent"
 	practice_target.visible = not opponent.visible
 	_target_button.set_pressed_no_signal(opponent.visible)
-	_target_button.text = "Target: Guard" if opponent.visible else "Target: Straw"
-	_refresh_training_state(motion.snapshot().state)
+	_target_button.text = "Sparring guard" if opponent.visible else "Straw target"
+	var state := motion.snapshot()
+	_refresh_training_state(state.state)
+	_refresh_diagnostics(state)
 	return true
 
 
@@ -183,6 +247,63 @@ func set_training_health(target: StringName, hit_points: int) -> bool:
 		return false
 	_health[target] = hit_points
 	_refresh_training_state(motion.snapshot().state)
+	return true
+
+
+func heal_training(target: StringName = &"both") -> bool:
+	if target != &"both":
+		return set_training_health(target, MAX_HEALTH)
+	var healed_player := set_training_health(&"player", MAX_HEALTH)
+	var healed_opponent := set_training_health(&"opponent", MAX_HEALTH)
+	return healed_player or healed_opponent
+
+
+func set_debug_panel_visible(enabled: bool, navigate: bool = false) -> void:
+	_debug_panel.visible = show_controls and enabled
+	_debug_toggle.set_pressed_no_signal(_debug_panel.visible)
+	_menu_navigation = _debug_panel.visible and navigate
+	for control: Control in _menu_controls:
+		control.focus_mode = Control.FOCUS_ALL if _menu_navigation else Control.FOCUS_NONE
+	if _menu_navigation:
+		_attack_picker.grab_focus()
+
+
+func set_hitboxes_visible(enabled: bool) -> void:
+	_diagnostics.show_hitboxes = enabled
+	_hitboxes_toggle.set_pressed_no_signal(enabled)
+	_refresh_diagnostics(motion.snapshot())
+
+
+func set_skeleton_visible(enabled: bool) -> void:
+	_diagnostics.show_skeleton = enabled
+	_skeleton_toggle.set_pressed_no_signal(enabled)
+	_refresh_diagnostics(motion.snapshot())
+
+
+func set_combat_effects(enabled: bool) -> void:
+	effects_enabled = enabled
+	_effects_toggle.set_pressed_no_signal(enabled)
+	_effects.visible = enabled
+	if enabled:
+		return
+	_trail.clear()
+	_impact_age = IMPACT_LENGTH
+	_ground_age = GROUND_EFFECT_LENGTH
+	_camera.offset = Vector2.ZERO
+	_sounds.stop()
+	_impact_sound.stop()
+	_ground_sound.stop()
+	for target: StringName in COMBATANTS:
+		_flash_time[target] = 0.0
+		_combatant(target).modulate = Color.WHITE
+
+
+func set_training_speed(speed: float) -> bool:
+	var index := TRAINING_SPEEDS.find(speed)
+	if index < 0:
+		return false
+	_training_speed = speed
+	_speed_picker.select(index)
 	return true
 
 
@@ -217,7 +338,7 @@ func reset_training(target: StringName = &"both") -> bool:
 		actor.modulate = Color.WHITE
 		_health[id] = MAX_HEALTH
 		_flash_time[id] = 0.0
-		_combatant_motion(id).reset()
+		_combatant_motion(id).reset(1 if id == &"player" else -1)
 		actor.reset_physics_interpolation()
 	if target != &"opponent":
 		_last_swing = -1
@@ -230,7 +351,9 @@ func reset_training(target: StringName = &"both") -> bool:
 	_impact_age = IMPACT_LENGTH
 	_ground_age = GROUND_EFFECT_LENGTH
 	_refresh_controls()
-	_refresh_training_state(motion.snapshot().state)
+	var state := motion.snapshot()
+	_refresh_training_state(state.state)
+	_refresh_diagnostics(state)
 	return true
 
 
@@ -246,6 +369,12 @@ func snapshot() -> Dictionary:
 		&"target_radius": Target.TARGET_RADIUS,
 		&"target_mode": _training_target,
 		&"reaction_preset": _reaction_preset,
+		&"attack_selection": _attack_selection,
+		&"training_speed": _training_speed,
+		&"debug_panel_open": _debug_panel.visible,
+		&"hitboxes_visible": _diagnostics.show_hitboxes,
+		&"skeleton_visible": _diagnostics.show_skeleton,
+		&"combat_effects": effects_enabled,
 		&"opponent_state": opponent_state.state,
 		&"opponent_health": _health[&"opponent"],
 		&"player_health": _health[&"player"],
@@ -279,6 +408,7 @@ func _receive_training_damage(target: StringName, kind: StringName, direction: V
 func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector2Array, current: PackedVector2Array) -> void:
 	if current.size() != 2:
 		return
+	_diagnostics.record_sweep(previous, current)
 	if attack_id != _last_swing:
 		_last_swing = attack_id
 		sound_event.emit(&"attack_swing", current[0])
@@ -338,19 +468,45 @@ func _on_ground_impact(position: Vector2, fatal: bool, target: StringName) -> vo
 
 
 func _setup_training_controls() -> void:
+	for node: Node in _debug_panel.find_children("*", "BaseButton", true, false):
+		_menu_controls.append(node as Control)
+	for label: String in ATTACK_LABELS.values():
+		_attack_picker.add_item(label)
+	for label: String in LOADOUT_LABELS.values():
+		_loadout_picker.add_item(label)
 	for kind: StringName in REACTIONS:
 		_reaction_picker.add_item(REACTIONS[kind][0])
+	for speed: float in TRAINING_SPEEDS:
+		_speed_picker.add_item("%d%%" % roundi(speed * 100.0))
+	_debug_toggle.toggled.connect(func(enabled: bool) -> void: set_debug_panel_visible(enabled))
+	_attack_picker.item_selected.connect(func(index: int) -> void:
+		set_attack_selection(ATTACK_LABELS.keys()[index]))
+	_loadout_picker.item_selected.connect(func(index: int) -> void:
+		if not set_loadout(LOADOUTS.keys()[index]):
+			_loadout_picker.select(LOADOUTS.keys().find(_loadout)))
 	_reaction_picker.item_selected.connect(func(index: int) -> void:
 		set_reaction_preset(REACTIONS.keys()[index]))
+	_speed_picker.item_selected.connect(func(index: int) -> void: set_training_speed(TRAINING_SPEEDS[index]))
 	_target_button.toggled.connect(func(enabled: bool) -> void:
 		set_training_target(&"opponent" if enabled else &"straw"))
+	(%MainAttack as Button).pressed.connect(func() -> void: request_selected_attack())
+	(%FarAttack as Button).pressed.connect(func() -> void: request_selected_attack(&"far"))
 	(%OpponentHit as Button).pressed.connect(func() -> void: apply_training_hit(&"opponent"))
 	(%PlayerHit as Button).pressed.connect(func() -> void: apply_training_hit(&"player"))
+	(%Heal as Button).pressed.connect(func() -> void: heal_training())
 	(%ResetTraining as Button).pressed.connect(func() -> void: reset_training())
 	_get_up_button.pressed.connect(_recover_grounded)
 	_impulse_button.pressed.connect(_flip_impulse)
+	_effects_toggle.toggled.connect(set_combat_effects)
+	_hitboxes_toggle.toggled.connect(set_hitboxes_visible)
+	_skeleton_toggle.toggled.connect(set_skeleton_visible)
+	set_debug_panel_visible(false)
+	set_attack_selection(&"")
+	_loadout_picker.select(LOADOUTS.keys().find(_loadout))
 	set_training_target(&"straw")
 	set_reaction_preset(&"hit_reaction")
+	set_training_speed(1.0)
+	set_combat_effects(effects_enabled)
 
 
 func _training_input(event: InputEvent) -> bool:
@@ -369,6 +525,17 @@ func _training_input(event: InputEvent) -> bool:
 		_recover_grounded()
 	elif event.is_action_pressed(&"yard_reset_training"):
 		reset_training()
+	elif event.is_action_pressed(&"yard_heal"):
+		heal_training()
+	elif event.is_action_pressed(&"yard_debug_hitboxes"):
+		set_hitboxes_visible(not _diagnostics.show_hitboxes)
+	elif event.is_action_pressed(&"yard_debug_skeleton"):
+		set_skeleton_visible(not _diagnostics.show_skeleton)
+	elif event.is_action_pressed(&"yard_debug_effects"):
+		set_combat_effects(not effects_enabled)
+	elif event.is_action_pressed(&"yard_debug_speed"):
+		var next := (TRAINING_SPEEDS.find(_training_speed) + 1) % TRAINING_SPEEDS.size()
+		set_training_speed(TRAINING_SPEEDS[next])
 	else:
 		return false
 	return true
@@ -381,6 +548,17 @@ func _recover_grounded() -> void:
 func _flip_impulse() -> void:
 	_debug_direction *= -1.0
 	_impulse_button.text = "→" if _debug_direction.x > 0.0 else "←"
+
+
+func _set_controls_hint(gamepad: bool) -> void:
+	if _last_input_was_gamepad == gamepad:
+		return
+	_last_input_was_gamepad = gamepad
+	_actions.text = ("Left stick / D-pad Move    RB Run    A Main    X Far    Y Thrust"
+		if gamepad else "A/D or ←/→ Move    Shift Run    J/Space Main    K Far    L Thrust")
+	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
+	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
+		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
 
 
 func _refresh_controls() -> void:
@@ -401,6 +579,11 @@ func _refresh_training_state(player_state: StringName) -> void:
 	_get_up_button.disabled = player_state != &"grounded" and not guard_grounded
 	if _training_state.text != status:
 		_training_state.text = status
+
+
+func _refresh_diagnostics(state: Dictionary) -> void:
+	var active_side: StringName = state.attack_side if state.active else &""
+	_diagnostics.refresh(active_side, _health[&"opponent"] > 0)
 
 
 func _update_effects(delta: float, state: Dictionary) -> void:

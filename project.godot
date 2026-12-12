@@ -23,29 +23,37 @@ locale/fallback="en"
 
 [input]
 
+ui_accept={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":4194309), Object(InputEventKey,"keycode":4194310), Object(InputEventKey,"keycode":32), Object(InputEventJoypadButton,"button_index":0)]
+}
+ui_cancel={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":4194305), Object(InputEventJoypadButton,"button_index":1)]
+}
 yard_left={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":65), Object(InputEventKey,"physical_keycode":4194319)]
+"events": [Object(InputEventKey,"physical_keycode":65), Object(InputEventKey,"physical_keycode":4194319), Object(InputEventJoypadButton,"button_index":13), Object(InputEventJoypadMotion,"axis":0,"axis_value":-1.0)]
 }
 yard_right={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":68), Object(InputEventKey,"physical_keycode":4194321)]
+"events": [Object(InputEventKey,"physical_keycode":68), Object(InputEventKey,"physical_keycode":4194321), Object(InputEventJoypadButton,"button_index":14), Object(InputEventJoypadMotion,"axis":0,"axis_value":1.0)]
 }
 yard_run={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":4194325)]
+"events": [Object(InputEventKey,"physical_keycode":4194325), Object(InputEventJoypadButton,"button_index":10)]
 }
 yard_attack={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":74), Object(InputEventKey,"physical_keycode":32)]
+"events": [Object(InputEventKey,"physical_keycode":74), Object(InputEventKey,"physical_keycode":32), Object(InputEventJoypadButton,"button_index":0)]
 }
 yard_far_attack={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":75)]
+"events": [Object(InputEventKey,"physical_keycode":75), Object(InputEventJoypadButton,"button_index":2)]
 }
 yard_thrust={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":76)]
+"events": [Object(InputEventKey,"physical_keycode":76), Object(InputEventJoypadButton,"button_index":3)]
 }
 yard_near={
 "deadzone": 0.2,
@@ -89,7 +97,7 @@ yard_impulse={
 }
 yard_get_up={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":69)]
+"events": [Object(InputEventKey,"physical_keycode":69), Object(InputEventJoypadButton,"button_index":1)]
 }
 yard_reset_training={
 "deadzone": 0.2,
@@ -118,6 +126,30 @@ yard_react_knockdown={
 yard_react_death={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":93)]
+}
+yard_debug={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":86), Object(InputEventJoypadButton,"button_index":6)]
+}
+yard_debug_hitboxes={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":66)]
+}
+yard_debug_skeleton={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":78)]
+}
+yard_debug_effects={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":77)]
+}
+yard_debug_speed={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":80)]
+}
+yard_heal={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":72)]
 }
 
 [physics]

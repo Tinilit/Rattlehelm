@@ -6,6 +6,7 @@ const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const YARD := preload("res://game/Main.tscn")
 const PROFILE_PATH := "res://actors/ember_guard/guard_damage_profile.gd"
 const BOARD_PATH := "res://actors/ember_guard/review/damage_review_boards.gd"
+const POLISH_BOARD_PATH := "res://actors/ember_guard/review/final_combat_boards.gd"
 const SIZE := Vector2i(768, 432)
 const ZOOM := 1.6
 const FLOOR := 352.0
@@ -37,6 +38,14 @@ const SCENARIOS := [
 	{"id": "yard-fatal", "condition": &"fatal", "ticks": 125},
 	{"id": "yard-interrupt", "condition": &"interrupt", "ticks": 90},
 ]
+const POLISH_RECOVERY := [
+	{"id": "knockdown", "reaction": &"knockdown", "ticks": 172},
+	{"id": "dual-knockdown", "reaction": &"knockdown", "loadout": 4, "ticks": 172},
+]
+const POLISH_SCENARIOS := [
+	{"id": "yard-cycle", "condition": &"knockdown", "ticks": 185, "native_yard": true},
+	{"id": "yard-gameplay", "condition": &"gameplay", "ticks": 330, "native_yard": true, "hud": true},
+]
 
 var _view: SubViewport
 var _world: Node2D
@@ -53,8 +62,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() == 4 and args[0] == "compose":
-		var script := load(BOARD_PATH) as Script
+	if args.size() == 4 and args[0] in ["compose", "polish-compose"]:
+		var script := load(BOARD_PATH if args[0] == "compose" else POLISH_BOARD_PATH) as Script
 		if script == null or not script.can_instantiate():
 			quit(ERR_CANT_OPEN)
 			return
@@ -62,8 +71,8 @@ func _run() -> void:
 		root.add_child(board)
 		quit(await board.call(&"save_review_set", args[1], args[2], args[3]))
 		return
-	if args.size() not in [2, 3] or args[0] not in ["baseline", "current", "attack", "reaction", "yard"]:
-		push_error("Expected baseline/current/attack/reaction/yard DIRECTORY [CASE], or compose BEFORE AFTER OUTPUT.")
+	if args.size() not in [2, 3] or args[0] not in ["baseline", "current", "attack", "reaction", "yard", "polish-before", "polish-current"]:
+		push_error("Expected a capture mode and DIRECTORY [CASE], or compose/polish-compose BEFORE AFTER OUTPUT.")
 		quit(ERR_INVALID_PARAMETER)
 		return
 	var cases: Array = ATTACKS.duplicate()
@@ -72,6 +81,8 @@ func _run() -> void:
 		"attack": cases.append_array(COMBAT)
 		"reaction": cases = REACTIONS
 		"yard": cases = SCENARIOS
+		"polish-before": cases.append_array(POLISH_RECOVERY)
+		"polish-current": cases.append_array(POLISH_RECOVERY + [REACTIONS.back()] + POLISH_SCENARIOS)
 	var found := false
 	for example: Dictionary in cases:
 		if args.size() == 3 and example.id != args[2]:
@@ -137,6 +148,8 @@ func _capture(directory: String, example: Dictionary) -> Error:
 		var row := _paint_sample(_guard, state, tick)
 		if _target != null:
 			row["target"] = _paint_sample(_target, _target_motion.call(&"snapshot"), tick)
+		if example.get("hud", false):
+			row["yard"] = _yard.call(&"snapshot")
 		rows.append(row)
 		frame += 1
 	var saved := _finish_example(folder, example, rows, starts, int(contact_count[0]))
@@ -146,7 +159,7 @@ func _capture(directory: String, example: Dictionary) -> Error:
 
 func _stage(example: Dictionary) -> Error:
 	_view = SubViewport.new()
-	_view.size = SIZE
+	_view.size = Vector2i(1280, 720) if example.get("native_yard", false) else SIZE
 	_view.disable_3d = true
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
@@ -214,7 +227,19 @@ func _finish_example(folder: String, example: Dictionary, rows: Array[Dictionary
 	if not example.has("reaction") and not example.has("condition") and starts.size() != int(example.get("count", 1)):
 		push_error("%s captured the wrong number of attacks: %s." % [example.id, starts])
 		return ERR_INVALID_DATA
-	if example.has("condition"):
+	if example.get("condition") == &"gameplay":
+		var sides: Array = starts.map(func(start: Dictionary) -> StringName: return start.side)
+		if not [&"near", &"far"].all(func(side: StringName) -> bool: return side in sides):
+			push_error("The Training Yard gameplay clip did not use both equipped hands.")
+			return ERR_INVALID_DATA
+		if not states.any(func(entry: Dictionary) -> bool: return entry.state == &"walk") or not states.any(func(entry: Dictionary) -> bool: return entry.state == &"run"):
+			push_error("The Training Yard gameplay clip did not walk and run.")
+			return ERR_INVALID_DATA
+		if not rows.any(func(row: Dictionary) -> bool:
+			return row.active and row.yard.get("hitboxes_visible", false) and row.yard.get("skeleton_visible", false)):
+			push_error("The Training Yard gameplay clip has no active diagnostic frame.")
+			return ERR_INVALID_DATA
+	elif example.has("condition"):
 		var expected: StringName = &"hit_reaction" if example.condition in [&"light", &"interrupt"] else &"grounded"
 		if example.condition == &"fatal":
 			expected = &"dead"
@@ -257,18 +282,18 @@ func _compact_states(rows: Array[Dictionary], target: bool) -> Array[Dictionary]
 
 func _stage_yard(example: Dictionary) -> Error:
 	_yard = YARD.instantiate() as Node2D
-	_yard.scale = Vector2.ONE * float(SIZE.x) / 1280.0
-	_yard.set("show_controls", false)
+	_yard.scale = Vector2.ONE * float(_view.size.x) / 1280.0
+	_yard.set("show_controls", bool(example.get("hud", false)))
 	_view.add_child(_yard)
 	_yard.set_physics_process(false)
 	_yard.set_process_unhandled_input(false)
 	if not _yard.has_method(&"set_training_target"):
 		push_error("The Training Yard sparring scene API is unavailable.")
 		return ERR_UNAVAILABLE
-	_yard.call(&"set_training_target", &"opponent")
+	_yard.call(&"set_training_target", &"straw" if example.condition == &"gameplay" else &"opponent")
 	_yard.call(&"set_loadout", &"axe" if example.condition == &"knockdown" else &"near")
 	var preset: StringName = example.condition
-	if preset in [&"light", &"interrupt"]:
+	if preset in [&"light", &"interrupt", &"gameplay"]:
 		preset = &"hit_reaction"
 	elif preset == &"fatal":
 		preset = &"death"
@@ -279,17 +304,52 @@ func _stage_yard(example: Dictionary) -> Error:
 	_target_motion = _yard.get("opponent_motion")
 	if _guard == null or _target == null or _motion == null or _target_motion == null:
 		return ERR_UNAVAILABLE
-	_guard.position.x = 560.0
-	_target.position.x = 639.0
+	_guard.position.x = 480.0 if example.condition == &"gameplay" else 560.0
+	_target.position.x = 707.0 if example.condition == &"gameplay" else 639.0
+	if example.condition == &"gameplay":
+		var practice := _yard.get_node(^"PracticeTarget") as Node2D
+		practice.position.x = 688.0
 	if example.condition == &"fatal":
 		_yard.call(&"set_training_health", &"opponent", 1)
 	return OK
 
 
 func _yard_step(example: Dictionary, tick: int) -> void:
+	if example.condition == &"gameplay":
+		_gameplay_step(tick)
+		return
 	if tick == 10:
 		_yard.call(&"request_attack", &"overhead" if example.condition == &"knockdown" else &"horizontal", &"near")
 	if example.condition == &"interrupt" and tick == 15:
 		_yard.call(&"apply_training_hit", &"player", &"hit_reaction", Vector2.LEFT)
 	if tick > 0:
 		_yard.call(&"tick", STEP, 0.0, false)
+
+
+func _gameplay_step(tick: int) -> void:
+	match tick:
+		89:
+			_yard.call(&"set_loadout", &"dual")
+			_yard.call(&"request_attack", &"horizontal", &"near")
+		101: _yard.call(&"request_attack", &"reverse", &"far")
+		184:
+			_yard.call(&"set_training_target", &"opponent")
+			_yard.call(&"set_debug_panel_visible", true)
+			_yard.call(&"set_hitboxes_visible", true)
+			_yard.call(&"set_skeleton_visible", true)
+		202: _yard.call(&"request_attack", &"thrust", &"near")
+		274:
+			_yard.call(&"reset_training", &"both")
+			_yard.call(&"set_skeleton_visible", false)
+			_yard.call(&"set_hitboxes_visible", false)
+			_yard.call(&"set_debug_panel_visible", false)
+	if tick == 0:
+		return
+	var axis := 0.0
+	if tick < 40 or (tick >= 150 and tick < 179):
+		axis = 0.75
+	if tick >= 40 and tick < 80:
+		axis = 1.0
+	if tick >= 132 and tick < 150:
+		axis = -0.8
+	_yard.call(&"tick", STEP, axis, tick >= 40 and tick < 80)

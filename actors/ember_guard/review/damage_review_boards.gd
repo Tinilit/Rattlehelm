@@ -2,7 +2,6 @@ extends "res://actors/ember_guard/review/review_boards.gd"
 
 const OVERLAY := preload("res://actors/ember_guard/review/pose_overlay.gd")
 const STAGE := Color("293340")
-const SIZE := Vector2(768, 432)
 const ATTACK_NAMES := {"horizontal": "Horizontal slash", "reverse": "Reverse slash",
 	"overhead": "Overhead slash", "thrust": "Thrust"}
 const PHASE_NAMES := ["Anticipation", "Strike", "Follow-through", "Recovery"]
@@ -66,9 +65,9 @@ func _read(folder: String) -> Dictionary:
 	return {"folder": folder, "rows": rows} if rows is Array and not rows.is_empty() else {}
 
 
-func _attack(title: String, old: Dictionary, current: Dictionary) -> SubViewport:
+func _attack(title: String, old: Dictionary, current: Dictionary, baseline := "652117e", high_windup := false) -> SubViewport:
 	var board := _page(Vector2i(1463, 1049), "%s · before and after" % title,
-		"Native 652117e and current rig · same camera, ground plane and request time · times measured from attack start")
+		"Native %s and current rig · same camera, ground plane and request time · times measured from attack start" % baseline)
 	var paper: Control = board.get_node(^"Paper")
 	var old_poses := _attack_indices(old)
 	var new_poses := _attack_indices(current)
@@ -77,7 +76,11 @@ func _attack(title: String, old: Dictionary, current: Dictionary) -> SubViewport
 	if title == "Thrust":
 		old_poses[1] = int(old_reach.y)
 		new_poses[1] = int(new_reach.y)
-	var center := Vector2(358, 200)
+	if high_windup:
+		old_poses[0] = _highest_windup(old, old_poses[0])
+		new_poses[0] = _highest_windup(current, new_poses[0])
+	var center := Vector2(358, 194 if high_windup else 200)
+	var zoom := 0.71 if high_windup else 0.76
 	for column: int in range(PHASE_NAMES.size()):
 		var x := 20 + column * 359
 		var old_index := old_poses[column]
@@ -87,9 +90,9 @@ func _attack(title: String, old: Dictionary, current: Dictionary) -> SubViewport
 		line_label(paper, PHASE_NAMES[column], Vector2(x, 97), 18)
 		line_label(paper, "Before · %d ms" % roundi(float(old_row.attack_time) * 1000), Vector2(x, 131), 14, HEADER)
 		line_label(paper, "After · %d ms" % roundi(float(new_row.attack_time) * 1000), Vector2(x, 413), 14, HEADER)
-		_tile(paper, _selection(old, old_index), Rect2(x, 156, 346, 240), center, 0.76)
-		_tile(paper, _selection(current, new_index), Rect2(x, 438, 346, 240), center, 0.76)
-		_tile(paper, _selection(current, new_index), Rect2(x, 721, 346, 240), center, 0.76, true)
+		_tile(paper, _selection(old, old_index), Rect2(x, 156, 346, 240), center, zoom)
+		_tile(paper, _selection(current, new_index), Rect2(x, 438, 346, 240), center, zoom)
+		_tile(paper, _selection(current, new_index), Rect2(x, 721, 346, 240), center, zoom, true)
 	line_label(paper, "After · skeleton and ground support", Vector2(20, 697), 15, HEADER)
 	var old_window: Vector2 = old.rows[old_poses[1]].profile.active
 	var new_window: Vector2 = current.rows[new_poses[1]].profile.active
@@ -204,7 +207,7 @@ func _selection(capture: Dictionary, index: int, label: String = "") -> Dictiona
 	return {"folder": capture.folder, "index": index, "row": capture.rows[index], "label": label}
 
 
-func _tile(paper: Control, choice: Dictionary, area: Rect2, center: Vector2, zoom: float, skeleton := false) -> void:
+func _tile(paper: Control, choice: Dictionary, area: Rect2, center: Vector2, zoom: float, skeleton := false) -> Control:
 	var frame := ColorRect.new()
 	frame.position = area.position
 	frame.size = area.size
@@ -216,12 +219,12 @@ func _tile(paper: Control, choice: Dictionary, area: Rect2, center: Vector2, zoo
 		var image := Image.load_from_file(path)
 		if image == null or image.is_empty():
 			push_error("Missing native frame %s." % path)
-			return
+			return frame
 		_textures[path] = ImageTexture.create_from_image(image)
 	var display := TextureRect.new()
 	display.texture = _textures[path]
 	display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	display.size = SIZE * zoom
+	display.size = _textures[path].get_size() * zoom
 	display.position = area.size * 0.5 - center * zoom
 	display.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	frame.add_child(display)
@@ -230,6 +233,7 @@ func _tile(paper: Control, choice: Dictionary, area: Rect2, center: Vector2, zoo
 		_draw_skeleton(frame, choice.row, projection)
 		if choice.row.has("target"):
 			_draw_skeleton(frame, choice.row.target, projection)
+	return frame
 
 
 func _draw_skeleton(frame: Control, row: Dictionary, projection: Transform2D) -> void:
@@ -290,6 +294,21 @@ func _furthest_tip(capture: Dictionary) -> Vector2:
 		var tip := frame.affine_inverse() * blade[1]
 		if tip.x > best.x:
 			best = Vector2(tip.x, index)
+	return best
+
+
+func _highest_windup(capture: Dictionary, limit: int) -> int:
+	var best := limit
+	var highest := INF
+	for index: int in range(limit + 1):
+		var row: Dictionary = capture.rows[index]
+		if row.state != &"attack":
+			continue
+		var hand: Dictionary = row.pose.hands.get(row.side, {})
+		var wrist: Vector2 = hand.get("wrist", Vector2.INF)
+		if wrist.y < highest:
+			highest = wrist.y
+			best = index
 	return best
 
 

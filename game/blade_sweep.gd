@@ -37,15 +37,12 @@ static func guard_contact(guard: EmberGuard, previous: PackedVector2Array, curre
 	var first_distance := INF
 	for id: StringName in GUARD_REGIONS:
 		var paint := guard.get_part(id)
-		var canvas := paint.get_rect()
-		var region: Vector4 = GUARD_REGIONS[id]
-		var center := canvas.position + canvas.size * Vector2(region.x, region.y)
-		var radii := canvas.size * Vector2(region.z, region.w)
-		var a := _normalized_segment(paint, center, radii, previous)
-		var b := _normalized_segment(paint, center, radii, current)
+		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		var a := _normalized_segment(paint, ellipse, previous)
+		var b := _normalized_segment(paint, ellipse, current)
 		if not circle_intersects(Vector2.ZERO, 1.0, a, b):
 			continue
-		var point := paint.to_global(center + circle_contact(Vector2.ZERO, 1.0, b) * radii)
+		var point := paint.to_global(ellipse.position + circle_contact(Vector2.ZERO, 1.0, b) * ellipse.size)
 		var distance := point.distance_squared_to(current[0])
 		if distance < first_distance:
 			first_distance = distance
@@ -53,9 +50,28 @@ static func guard_contact(guard: EmberGuard, previous: PackedVector2Array, curre
 	return contact
 
 
-static func _normalized_segment(paint: Sprite2D, center: Vector2, radii: Vector2,
+static func guard_outlines(guard: EmberGuard) -> Array[PackedVector2Array]:
+	var outlines: Array[PackedVector2Array] = []
+	for id: StringName in GUARD_REGIONS:
+		var paint := guard.get_part(id)
+		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		var points := PackedVector2Array()
+		for index in range(33):
+			var axis := Vector2.from_angle(TAU * float(index) / 32.0)
+			points.append(paint.to_global(ellipse.position + axis * ellipse.size))
+		outlines.append(points)
+	return outlines
+
+
+static func _guard_ellipse(paint: Sprite2D, region: Vector4) -> Rect2:
+	var canvas := paint.get_rect()
+	return Rect2(canvas.position + canvas.size * Vector2(region.x, region.y),
+		canvas.size * Vector2(region.z, region.w))
+
+
+static func _normalized_segment(paint: Sprite2D, ellipse: Rect2,
 		world: PackedVector2Array) -> PackedVector2Array:
 	return PackedVector2Array([
-		(paint.to_local(world[0]) - center) / radii,
-		(paint.to_local(world[1]) - center) / radii,
+		(paint.to_local(world[0]) - ellipse.position) / ellipse.size,
+		(paint.to_local(world[1]) - ellipse.position) / ellipse.size,
 	])

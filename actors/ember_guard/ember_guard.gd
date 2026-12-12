@@ -490,7 +490,13 @@ func _register_hand_paint(side: StringName) -> void:
 
 
 func _hand_style(side: StringName) -> StringName:
-	return _empty_styles[side] if _held_items[side].is_empty() else _held_styles[side]
+	if not _held_items[side].is_empty():
+		return _held_styles[side]
+	var override: StringName = _pose.get(_side_id(side, "empty_style"), &"")
+	var style: Dictionary = _hand_styles[side].get(override, {})
+	if not style.is_empty() and style.get(&"fingers", {}).is_empty():
+		return override
+	return _empty_styles[side]
 
 
 func _register_grip_part(id: StringName, spec: Dictionary) -> void:
@@ -860,11 +866,20 @@ func diagnostics() -> Dictionary:
 			&"thumb": _painted_point(thumb, thumb_spec.thumb_tip_px) if thumb_spec.has(&"thumb_tip_px") else Vector2.INF,
 		}
 	var near_grip: Vector2 = hands[&"near"].grip
+	var support_side: StringName = _pose.get(&"support_hand", &"")
+	var hand_contact := {}
+	if hands.has(support_side) and hands[support_side].pose == &"support" \
+			and _pose.has_all([&"support_hand_px", &"support_hand_anchor"]):
+		hand_contact = {
+			&"side": support_side,
+			&"point": _painted_point(_side_id(support_side, "hand"), _pose.support_hand_px),
+			&"anchor": _pose.support_hand_anchor,
+		}
 	return {
 		&"name": _pose.name, &"reason": _pose.reason, &"support": _pose.support,
 		&"variant": POLISH.FITTINGS[_variant_index].name, &"knees": _knees.duplicate(), &"legs": _leg,
 		&"joints": joints, &"bones": LINKS, &"layers": layers, &"contacts": _contacts.duplicate(true),
-		&"hands": hands,
+		&"hands": hands, &"hand_contact": hand_contact,
 		&"sockets": {&"weapon": _sprites[&"near_item"].position if not _held_items[&"near"].is_empty() else near_grip, &"grip": near_grip,
 			&"near_grip": near_grip, &"far_grip": hands[&"far"].grip,
 			&"back": to_local(_back_mount.global_position), &"front": to_local(_front_mount.global_position),

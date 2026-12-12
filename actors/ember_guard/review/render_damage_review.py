@@ -28,19 +28,28 @@ class Chapter:
     first: int
     end: int
     baseline: Path | None = None
+    baseline_first: int | None = None
+    baseline_end: int | None = None
+    baseline_label: str = "652117e"
+
+    @property
+    def count(self) -> int:
+        old_start = self.first if self.baseline_first is None else self.baseline_first
+        old_count = 0 if self.baseline_end is None else self.baseline_end - old_start
+        return max(self.end - self.first, old_count)
 
 
 def state_report(folder: Path) -> dict:
     return json.loads((folder / "summary.json").read_text(encoding="utf-8"))
 
 
-def clip(root: Path, key: str, title: str, baseline: Path | None = None) -> Chapter:
+def clip(root: Path, key: str, title: str, baseline: Path | None = None, baseline_label="652117e") -> Chapter:
     source = root / key
     count = state_report(source)["frames"]
     old = baseline / key if baseline is not None else None
     if old is not None and state_report(old)["frames"] != count:
         raise ValueError(f"Matched durations differ for {key}")
-    return Chapter(title, source, 0, count, old)
+    return Chapter(title, source, 0, count, old, baseline_label=baseline_label)
 
 
 def phase(root: Path, key: str, title: str, start: str, stop: str | None, target=False) -> Chapter:
@@ -89,13 +98,42 @@ def groups(before: Path, current: Path) -> dict[str, list[Chapter]]:
     }
 
 
+def recovery_pair(before: Path, current: Path, key: str, title: str) -> Chapter:
+    old = phase(before, key, title, "get_up", "idle")
+    new = phase(current, key, title, "get_up", "idle")
+    return Chapter(title, new.current, max(0, new.first - 6), new.end + 8,
+                   old.current, max(0, old.first - 6), old.end + 8, "e01e011")
+
+
+def polish_groups(before: Path, current: Path) -> dict[str, list[Chapter]]:
+    gameplay = clip(current, "yard-gameplay", "Movement and combat controls")
+    return {
+        "attack-comparisons": [
+            clip(current, "overhead", "Overhead slash", before, "e01e011"),
+            clip(current, "thrust", "Thrust", before, "e01e011"),
+            clip(current, "horizontal", "Horizontal slash", before, "e01e011"),
+            clip(current, "reverse", "Reverse slash", before, "e01e011"),
+        ],
+        "recovery-and-death": [
+            recovery_pair(before, current, "knockdown", "Get up · one sword"),
+            recovery_pair(before, current, "dual-knockdown", "Get up · dual wield"),
+            clip(current, "fatal", "Death · terminal pose"),
+        ],
+        "training-yard-gameplay": [
+            clip(current, "yard-cycle", "Confirmed hit · full combat cycle"),
+            Chapter(gameplay.title, gameplay.current, 0, 92),
+            Chapter("Combat diagnostics and reset", gameplay.current, 92, gameplay.end),
+        ],
+    }
+
+
 def chapter_header(chapter: Chapter, width: int) -> Image.Image:
     header = Image.new("RGB", (width, HEADER), PAPER)
     draw = ImageDraw.Draw(header)
     draw.text((17, 6), chapter.title, font=ImageFont.truetype(TITLE_FONT, 24), fill=INK)
     subtitle = ImageFont.truetype(FONT, 16)
     if chapter.baseline is not None:
-        draw.text((17, 39), "Before · 652117e", font=subtitle, fill=INK)
+        draw.text((17, 39), f"Before · {chapter.baseline_label}", font=subtitle, fill=INK)
         draw.text((FRAME_SIZE[0] + 17, 39), "After · current rig", font=subtitle, fill=INK)
     return header
 
@@ -104,7 +142,7 @@ def tags(chapters: list[Chapter], rate: int, path: Path) -> int:
     cursor = 0
     lines = [";FFMETADATA1"]
     for chapter in chapters:
-        end = cursor + (chapter.end - chapter.first) * rate
+        end = cursor + chapter.count * rate
         lines += ["[CHAPTER]", f"TIMEBASE=1/{FPS}", f"START={cursor}", f"END={end}", f"title={chapter.title}"]
         cursor = end
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -112,20 +150,29 @@ def tags(chapters: list[Chapter], rate: int, path: Path) -> int:
 
 
 def frames_for(chapter: Chapter, width: int):
-    frame = Image.new("RGB", (width, FRAME_SIZE[1] + HEADER), PAPER)
+    frame = Image.new("RGB", (width, FRAME_SIZE[1] + HEADER), "#202a36")
     frame.paste(chapter_header(chapter, width), (0, 0))
-    sources = [chapter.baseline, chapter.current] if chapter.baseline is not None else [chapter.current]
-    for index in range(chapter.first, chapter.end):
-        for column, source in enumerate(sources):
+    sources = [(chapter.current, chapter.first, chapter.end)]
+    if chapter.baseline is not None:
+        first = chapter.first if chapter.baseline_first is None else chapter.baseline_first
+        end = chapter.end if chapter.baseline_end is None else chapter.baseline_end
+        sources.insert(0, (chapter.baseline, first, end))
+    offset = (width - len(sources) * FRAME_SIZE[0]) // 2
+    for tick in range(chapter.count):
+        for column, (source, first, end) in enumerate(sources):
+            index = min(first + tick, end - 1)
             with Image.open(source / f"{index:04}.png") as image:
-                if image.size != FRAME_SIZE:
-                    raise ValueError(f"Unexpected native frame size in {source}")
-                frame.paste(image.convert("RGB"), (column * FRAME_SIZE[0], HEADER))
+                if image.width * FRAME_SIZE[1] != image.height * FRAME_SIZE[0]:
+                    raise ValueError(f"Unexpected native frame aspect in {source}")
+                rgb = image.convert("RGB")
+                if rgb.size != FRAME_SIZE:
+                    rgb = rgb.resize(FRAME_SIZE, Image.Resampling.LANCZOS)
+                frame.paste(rgb, (offset + column * FRAME_SIZE[0], HEADER))
         yield frame.tobytes()
 
 
 def render(name: str, chapters: list[Chapter], output: Path, temp: Path) -> None:
-    width = FRAME_SIZE[0] * (2 if chapters[0].baseline is not None else 1)
+    width = FRAME_SIZE[0] * (2 if any(chapter.baseline is not None for chapter in chapters) else 1)
     metadata = temp / f"{name}.ffmeta"
     length = tags(chapters, 1, metadata)
     codec = ["-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-threads", "2"]
@@ -155,10 +202,12 @@ def main() -> None:
     parser.add_argument("before", type=Path)
     parser.add_argument("current", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--pass-four", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
-        for name, chapters in groups(args.before, args.current).items():
+        collection = polish_groups(args.before, args.current) if args.pass_four else groups(args.before, args.current)
+        for name, chapters in collection.items():
             render(name, chapters, args.output, Path(directory))
 
 

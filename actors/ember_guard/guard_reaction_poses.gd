@@ -53,18 +53,44 @@ const SETTLE := [
 	[0.57, Vector2(0, -20), Vector4(-86, -89, -86, -86), Vector3(-9, 14, -72), Vector3(-24, -5, -79), Vector3(-38, 20, 49), Vector3(10, 37, 46), -6.0],
 	REST,
 ]
-const DEAD := [1.00, Vector2(0, -20), Vector4(-88, -92, -95, -99), Vector3(-8, 5, -79), Vector3(-18, -7, -82), Vector3(-37, 18, 44), Vector3(13, 30, 43), -4.0]
+const DEAD := [1.00, Vector2(0, -20), Vector4(-91, -92, -96, -97), Vector3(1, 9, -59), Vector3(8, 15, -64), Vector3(-51, 29, 62), Vector3(4, 18, 58), -4.0]
 
 # Recovery first gathers the knees and rolls onto the hips. From the brace key,
 # authored sole targets keep the body supported while the shoulder comes forward.
 const GATHER := [1.00, Vector2(-2, -17), Vector4(-64, -67, -55, -47), Vector3(-46, 39, -46), Vector3(-41, 35, -40), Vector3(-12, 8, 45), Vector3(42, 33, 50), -5.0]
-const RISE := [
-	[0.32, Vector2(-13, -13), Vector4(-50, -62, -50, -36), Vector3(-7, -12, 42), Vector3(82, 70, 53), -4.0],
-	[0.42, Vector2(-10, -21), Vector4(-29, -42, -19, -14), Vector3(28, -7, 34), Vector3(91, 55, 43), 8.0],
-	[0.52, Vector2(-6, -28), Vector4(-15, 8, 4, 2), Vector3(48, -12, 25), Vector3(101, 9, 20), 15.0],
-	[0.61, Vector2(-3, -42), Vector4(-9, 22, 10, 7), Vector3(71, -13, 19), Vector3(101, -19, -20), -15.0],
-	[0.80, Vector2(-1, -54), Vector4(-6, 13, 4, 2), Vector3(70, -6, 21), Vector3(98, -30, -28), -4.0],
+const PALM_RISE := [
+	[0.29, Vector2(-13, -22), Vector4(-53, -81, -51, -34), Vector3(-9, -17, 33), Vector3(70, 21, 42), -6.0],
+	[0.36, Vector2(-12, -22), Vector4(-45, -77, -45, -27), Vector3(-2, -15, 32), Vector3(73, 12, 43), -3.0],
+	[0.42, Vector2(-9, -22), Vector4(-28, -74, -32, -19), Vector3(13, -11, 36), Vector3(91, 34, 25), 8.0],
+	[0.50, Vector2(-6, -27), Vector4(-15, -13, -5, -2), Vector3(37, -15, 29), Vector3(97, 13, 7), 14.0],
+	[0.62, Vector2(-2.5, -44), Vector4(-8, 19, 10, 7), Vector3(69, -12, 24), Vector3(102, -17, -23), -13.0],
+	[0.81, Vector2(-1, -55), Vector4(-6, 12, 4, 2), Vector3(70, -6, 21), Vector3(98, -30, -28), -4.0],
 ]
+const ROLL_RISE := [
+	[0.25, Vector2(-12, -22), Vector4(-50, -67, -43, -27), Vector3(-12, -23, 39), Vector3(29, 19, 43), -5.0],
+	[0.32, Vector2(-9, -23.5), Vector4(-38, -53, -29, -18), Vector3(16, -16, 34), Vector3(36, 18, 32), -3.0],
+	[0.40, Vector2(-5, -28), Vector4(-20, -28, -12, -7), Vector3(35, -10, 31), Vector3(44, 13, 25), 8.0],
+	[0.51, Vector2(0, -36), Vector4(-11, 20, 8, 4), Vector3(64, -10, 25), Vector3(68, 0, 18), 11.0],
+	[0.64, Vector2(-2, -47), Vector4(-7, 18, 8, 6), Vector3(72, -12, 23), Vector3(78, -10, 14), -11.0],
+	[0.81, Vector2(-1, -55), Vector4(-6, 12, 4, 2), Vector3(70, -6, 21), Vector3(78, -9, 13), -4.0],
+]
+const PALM_OPEN := 0.23
+const PALM_PLANT := 0.30
+const PALM_RELEASE := 0.417
+const PALM_LIFTED := 0.479
+const PALM_CLOSE := 0.55
+const NEAR_BRACE_RELEASE := [
+	[0.417, Vector3(-3, 59, 28)],
+	[0.467, Vector3(11, 53, 30)],
+	[0.505, Vector3(32, 32, 28)],
+	[0.565, Vector3(62, -12, 21)],
+]
+# Lowest painted support pixel at each authored wrist pitch, with its calibrated
+# offset from GripPoint in actor units. Pin the painted hand, not the wrist joint.
+const SUPPORT_PALMS := {
+	&"near": [Vector2(613, 645), 22.0, Vector2(-2.350266, 4.529881), Vector2(-24.0, 0.0)],
+	&"far": [Vector2(760, 513), 47.0, Vector2(0.355946, 4.844220), Vector2(-40.0, 0.0)],
+}
 
 
 static func sample(state: StringName, normalized_t: float, base_pose: Dictionary,
@@ -89,8 +115,9 @@ static func sample(state: StringName, normalized_t: float, base_pose: Dictionary
 				return _air(base, t / 0.70, direction, strength)
 			var settle := (t - 0.70) / 0.30
 			var frame := _key(SETTLE, settle)
-			return _fallen(base, _mix(frame, DEAD, smoothstep(0.40, 1.0, settle)), &"closed" if settle > 0.37 else &"pain")
-		&"dead": return _fallen(base, DEAD, &"closed")
+			var body := _fallen(base, _mix(frame, DEAD, smoothstep(0.40, 1.0, settle)), &"closed" if settle > 0.37 else &"pain")
+			return _relax_empty_hands(body) if settle > 0.86 else body
+		&"dead": return _relax_empty_hands(_fallen(base, DEAD, &"closed"))
 	return base
 
 
@@ -186,38 +213,86 @@ static func _get_up(base: Dictionary, t: float) -> Dictionary:
 		return _fallen(base, _mix(REST, GATHER, _between(t, 0.0, 0.18)), &"closed" if t < 0.085 else &"effort")
 	if t >= 1.0:
 		return base
-	var frame := _key(RISE, t)
+	var brace := _support_side(base)
+	var both_armed := brace.is_empty()
+	var frame := _key(ROLL_RISE if both_armed else PALM_RISE, t)
 	var pose := base.duplicate(true)
 	_set_body(pose, frame[1], frame[2], frame[5], &"effort")
-	pose[&"ground_on_art"] = t < 0.43
-	pose[&"ground_fit"] = 1.0 - _between(t, 0.36, 0.43)
-	pose[&"support"] = "far" if t > 0.42 else "back"
+	var gather := _fallen(base, GATHER, &"effort")
 	for index: int in SIDES.size():
 		var side: StringName = SIDES[index]
-		var ready_sole: Vector2 = base[_id(side, "sole")]
-		var first_plant := 9.0 if index == 0 else 24.0
-		var step := _between(t, 0.62 if index == 0 else 0.82, 0.87 if index == 0 else 0.97)
-		var sole := Vector2(lerpf(first_plant, ready_sole.x, step), ready_sole.y - _hump(step) * (4.0 if index == 0 else 1.8))
-		_foot_target(pose, side, sole, -_hump(step) * 7.0, t >= 0.43 and (step <= 0.0 or step >= 1.0))
 		var arm: Vector3 = frame[3 + index]
-		if side == &"far" and _armed(base, &"far"):
-			arm = arm.lerp(Vector3(80.0, -14.0, 8.0), _between(t, 0.49, 0.69))
-			if _armed(base, &"near"):
-				arm.z -= 23.0 * _between(-float(pose.torso_deg), 45.0, 76.0)
+		if side == &"far" and _armed(base, &"far") and not both_armed:
+			arm = arm.lerp(Vector3(80.0, -12.0, 13.0), _between(t, 0.48, 0.68))
 		elif side == &"near" and _armed(base, &"near"):
-			arm.z += 5.0 * _between(t, 0.51, 0.61) * (1.0 - _between(t, 0.64, 0.76))
+			arm.z += 5.0 * _between(t, 0.49, 0.61) * (1.0 - _between(t, 0.66, 0.77))
+		if side == &"near" and brace == &"near" and t >= PALM_RELEASE and t < 0.59:
+			arm = (_key(NEAR_BRACE_RELEASE, t)[1] as Vector3).lerp(arm, _between(t, 0.55, 0.59))
 		_arm_from_angles(pose, side, arm)
-	var brace := &"far" if StringName(base.get(&"far_item", &"")).is_empty() else &"near"
-	var available := StringName(base.get(_id(brace, "item"), &"")).is_empty()
-	if available and t < 0.39:
-		var press := _between(t, 0.22, 0.30) * (1.0 - _between(t, 0.32, 0.39))
-		var brace_point := Vector2(-29.0 if brace == &"far" else -33.0, 3.0)
-		pose[_id(brace, "grip")] = (pose[_id(brace, "grip")] as Vector2).lerp(brace_point, press)
-		pose[_id(brace, "hand_deg")] = lerpf(float(pose[_id(brace, "hand_deg")]), 49.0, press)
-	if t < 0.32:
-		return _blend(_fallen(base, GATHER, &"effort"), pose, _between(t, 0.18, 0.32))
-	if t > 0.80:
-		return _blend(pose, base, _between(t, 0.80, 1.0))
+		if side == &"near" and brace == &"near" and t < PALM_RELEASE:
+			pose[&"near_arm_bend"] = -1.0
+	var enters_at := 0.25 if both_armed else 0.29
+	if t < enters_at:
+		pose = _blend(gather, pose, _between(t, 0.18, enters_at))
+	elif t > 0.81:
+		pose = _blend(pose, base, _between(t, 0.81, 1.0))
+	var ground_release := 0.285 if both_armed else PALM_PLANT
+	pose[&"ground_fit"] = 1.0 - _between(t, 0.20, ground_release)
+	pose[&"ground_on_art"] = pose.ground_fit > 0.0001
+	for side: StringName in SIDES:
+		_recovery_foot(pose, base, gather, side, t, both_armed)
+	if not both_armed:
+		_recovery_palm(pose, brace, t)
+	pose[&"support"] = "back" if t < 0.30 else ("near" if t > 0.88 else "far")
+	return pose
+
+
+static func _recovery_foot(pose: Dictionary, base: Dictionary, gather: Dictionary,
+		side: StringName, t: float, both_armed: bool) -> void:
+	var near := side == &"near"
+	var ready: Vector2 = base[_id(side, "sole")]
+	var catch_at := (0.355 if near else 0.29) if both_armed else (0.409 if near else 0.347)
+	var first_plant := Vector2(9.0 if near else 24.0, ready.y)
+	var step := _between(t, 0.675 if near else 0.855, 0.865 if near else 0.965)
+	var plant := _between(t, 0.18, catch_at)
+	var sole: Vector2
+	var pitch := 0.0
+	if t < catch_at:
+		sole = (gather[_id(side, "sole")] as Vector2).lerp(first_plant, plant)
+		sole.y -= 2.3 * _hump(plant)
+		pitch = lerpf(float(gather[_id(side, "foot_deg")]), 0.0, plant)
+	else:
+		sole = first_plant.lerp(ready, step)
+		sole.y -= _hump(step) * (4.3 if near else 2.5)
+		pitch = -_hump(step) * 7.0
+	_foot_target(pose, side, sole, pitch, t >= catch_at and (step <= 0.0 or step >= 1.0))
+
+
+static func _support_side(base: Dictionary) -> StringName:
+	if not _armed(base, &"far"):
+		return &"far"
+	return &"near" if not _armed(base, &"near") else &""
+
+
+static func _recovery_palm(pose: Dictionary, side: StringName, t: float) -> void:
+	if t <= PALM_OPEN or t >= PALM_CLOSE:
+		return
+	var info: Array = SUPPORT_PALMS[side]
+	var grip := (info[3] as Vector2) - (info[2] as Vector2)
+	var lift := _between(t, PALM_OPEN, PALM_PLANT) * (1.0 - _between(t, PALM_RELEASE, PALM_LIFTED))
+	pose[_id(side, "empty_style")] = &"support"
+	pose[_id(side, "grip")] = (pose[_id(side, "grip")] as Vector2).lerp(grip, lift)
+	pose[_id(side, "hand_deg")] = lerpf(float(pose[_id(side, "hand_deg")]), info[1], lift)
+	if t >= PALM_PLANT and t <= PALM_RELEASE:
+		pose[&"support_hand"] = side
+		pose[&"support_hand_px"] = info[0]
+		pose[&"support_hand_anchor"] = info[3]
+
+
+static func _relax_empty_hands(pose: Dictionary) -> Dictionary:
+	for side: StringName in SIDES:
+		if not _armed(pose, side):
+			pose[_id(side, "empty_style")] = &"support"
 	return pose
 
 

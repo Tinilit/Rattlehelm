@@ -1,8 +1,12 @@
 # Ember Guard visual review
 
+## Final combat polish and playable build
+
+The latest review compares the four attacks and get-up animation with Animation Pass 03. It also covers the final death pose, the full damage and recovery cycle, and the playable Training Yard with keyboard and gamepad controls. [Final combat polish](animation-pass-04/README.md)
+
 ## Combat and damage reactions
 
-The current animation pass compares the revised attacks and shows light hits, stagger, knockback, knockdown, getting up and death. It includes the corresponding hit and recovery scenarios in the live Training Yard. [Combat and damage reaction review](animation-pass-03/README.md)
+Animation Pass 03 introduced the shared damage cycle and compared the first revised attacks. It includes light hits, stagger, knockback, knockdown, getting up and death in the live Training Yard. [Combat and damage reaction review](animation-pass-03/README.md)
 
 ## Integrated lower legs
 

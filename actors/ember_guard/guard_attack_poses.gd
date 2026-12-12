@@ -26,78 +26,84 @@ const AXE_TEMPO := {&"horizontal": 1.22, &"reverse": 1.18, &"overhead": 1.28, &"
 # Joint angles are in actor space. Positive rotation points down on screen.
 const NEAR_KEYS := {
 	&"horizontal": [
-		[0.15, Vector2(-5.5, 1.8), Vector4(-5, -11, 1, -1), Vector3(111, 5, -18), Vector3(91, -34, -28), 8.0],
-		[0.25, Vector2(-7.1, 3.2), Vector4(-10, -17, 2, -5), Vector3(137, -10, -39), Vector3(97, -43, -37), 21.0],
-		[0.326, Vector2(-0.8, 2.0), Vector4(0, -2, 4, -2), Vector3(87, 25, 45), Vector3(105, -37, -27), 19.0],
-		[0.414, Vector2(7.5, 3.3), Vector4(10, 16, 3, 5), Vector3(65, 34, 64), Vector3(121, -24, -17), -8.0],
-		[0.500, Vector2(9.4, 5.1), Vector4(14, 21, 4, 9), Vector3(83, 49, 83), Vector3(133, -15, -13), -27.0],
-		[0.629, Vector2(8.2, 5.7), Vector4(11, 16, 1, 7), Vector3(113, 69, 106), Vector3(125, -33, -26), -18.0],
-		[0.775, Vector2(3.3, 3.0), Vector4(5, 6, -1, 2), Vector3(100, 41, 58), Vector3(108, -38, -30), 2.0],
+		[0.143, Vector2(-6.0, 2.9), Vector4(-6, -12, 1, -1), Vector3(114, 2, -25), Vector3(88, -38, -31), 11.0],
+		[0.249, Vector2(-8.8, 5.0), Vector4(-13, -21, 2, -7), Vector3(137, -10, -43), Vector3(89, -53, -46), 29.0],
+		[0.326, Vector2(-1.8, 3.4), Vector4(-1, -4, 4, -3), Vector3(91, 27, 44), Vector3(106, -41, -32), 25.0],
+		[0.408, Vector2(8.7, 3.5), Vector4(13, 20, 5, 7), Vector3(58, 32, 65), Vector3(123, -21, -14), -11.0],
+		[0.499, Vector2(11.5, 5.8), Vector4(15, 25, 5, 11), Vector3(79, 46, 85), Vector3(138, -16, -12), -34.0],
+		[0.629, Vector2(10.5, 6.8), Vector4(13, 21, 3, 9), Vector3(112, 74, 111), Vector3(128, -34, -27), -23.0],
+		[0.779, Vector2(4.0, 4.0), Vector4(5, 8, 0, 4), Vector3(100, 44, 61), Vector3(110, -39, -31), 0.0],
 	],
 	&"reverse": [
-		[0.12, Vector2(8.0, 5.5), Vector4(11, 16, 1, 7), Vector3(113, 69, 106), Vector3(125, -33, -26), -18.0],
-		[0.235, Vector2(8.3, 5.6), Vector4(12, 15, 2, 6), Vector3(108, 60, 96), Vector3(122, -28, -24), -22.0],
-		[0.329, Vector2(6.2, 3.4), Vector4(5, 7, 2, 3), Vector3(65, 26, 48), Vector3(108, -38, -28), -12.0],
-		[0.457, Vector2(0.7, 1.7), Vector4(-5, -5, -2, -4), Vector3(39, -10, 13), Vector3(90, -43, -37), 12.0],
-		[0.618, Vector2(-4.6, 0.9), Vector4(-10, -15, -4, -8), Vector3(19, -30, 3), Vector3(83, -46, -38), 28.0],
-		[0.781, Vector2(-2.2, 1.6), Vector4(-5, -6, -1, -3), Vector3(40, -15, 10), Vector3(90, -42, -33), 12.0],
+		[0.121, Vector2(10.3, 6.6), Vector4(13, 21, 3, 9), Vector3(112, 73, 111), Vector3(128, -34, -27), -22.0],
+		[0.228, Vector2(9.1, 7.2), Vector4(10, 14, 2, 7), Vector3(116, 63, 101), Vector3(119, -43, -36), -25.0],
+		[0.328, Vector2(5.9, 4.6), Vector4(4, 6, 1, 3), Vector3(69, 24, 48), Vector3(103, -44, -37), -13.0],
+		[0.457, Vector2(-0.8, 1.8), Vector4(-5, -6, -3, -6), Vector3(34, -13, 11), Vector3(91, -52, -46), 18.0],
+		[0.618, Vector2(-6.6, 1.5), Vector4(-13, -18, -5, -11), Vector3(13, -24, 5), Vector3(85, -61, -47), 35.0],
+		[0.792, Vector2(-2.9, 2.6), Vector4(-6, -8, -2, -5), Vector3(40, -11, 15), Vector3(94, -48, -37), 15.0],
 	],
 	&"overhead": [
-		[0.15, Vector2(-4.7, 2.5), Vector4(-5, -9, -1, -4), Vector3(34, -42, -17), Vector3(96, -46, -35), 10.0],
-		[0.342, Vector2(-6.8, 3.4), Vector4(-10, -17, -6, -13), Vector3(-55, -19, -13), Vector3(115, -51, -43), 24.0],
-		[0.409, Vector2(-3.0, 2.2), Vector4(-3, -11, -4, -8), Vector3(-43, -12, -3), Vector3(111, -42, -35), 19.0],
-		[0.474, Vector2(7.3, 4.5), Vector4(10, 15, 3, 5), Vector3(31, -2, 37), Vector3(120, -29, -22), -9.0],
-		[0.543, Vector2(9.8, 7.4), Vector4(15, 24, 7, 13), Vector3(77, 39, 83), Vector3(130, -14, -11), -32.0],
-		[0.708, Vector2(8.1, 8.0), Vector4(13, 20, 6, 11), Vector3(108, 68, 112), Vector3(129, -26, -21), -27.0],
-		[0.837, Vector2(4.0, 4.3), Vector4(6, 10, 3, 5), Vector3(95, 47, 68), Vector3(112, -32, -25), 0.0],
+		[0.13, Vector2(-4.5, 2.6), Vector4(-6, -11, -2, -2), Vector3(57, -46, -26), Vector3(106, -45, -35), 13.0],
+		[0.237, Vector2(-7.1, 2.0), Vector4(-10, -17, -3, -6), Vector3(-17, -98, -54), Vector3(115, -54, -43), 23.0],
+		[0.338, Vector2(-7.4, 1.1), Vector4(-10, -18, -3, 7), Vector3(-114, -124, -77), Vector3(121, -56, -47), 29.0],
+		[0.365, Vector2(-2.7, 1.3), Vector4(-4, -9, -2, 2), Vector3(-91, -116, -70), Vector3(117, -47, -40), 27.0],
+		[0.435, Vector2(5.1, 4.8), Vector4(8, 9, 0, 0), Vector3(-20, -57, -19), Vector3(119, -42, -34), 3.0],
+		[0.484, Vector2(11.0, 7.0), Vector4(14, 22, 5, 9), Vector3(36, -7, 37), Vector3(133, -26, -24), -24.0],
+		[0.548, Vector2(13.0, 9.0), Vector4(18, 30, 8, 15), Vector3(76, 40, 85), Vector3(138, -12, -9), -36.0],
+		[0.658, Vector2(11.9, 9.5), Vector4(16, 28, 8, 15), Vector3(103, 70, 114), Vector3(137, -21, -15), -30.0],
+		[0.785, Vector2(6.3, 6.5), Vector4(8, 16, 5, 9), Vector3(102, 58, 94), Vector3(124, -27, -23), -13.0],
+		[0.890, Vector2(2.8, 3.0), Vector4(3, 5, 1, 4), Vector3(93, 36, 59), Vector3(108, -39, -31), 6.0],
 	],
 	&"thrust": [
-		[0.198, Vector2(-7.1, 3.0), Vector4(-8, -16, -1, -4), Vector3(129, 27, 68), Vector3(106, -42, -34), 15.0],
-		[0.283, Vector2(-2.5, 2.7), Vector4(-3, -7, 1, -1), Vector3(95, 29, 69), Vector3(119, -36, -29), 12.0],
-		[0.334, Vector2(5.7, 3.4), Vector4(5, 10, 2, 3), Vector3(58, 29, 75), Vector3(129, -22, -19), -4.0],
-		[0.399, Vector2(11.2, 4.6), Vector4(13, 19, 3, 6), Vector3(39, 28, 74), Vector3(137, -18, -13), -22.0],
-		[0.463, Vector2(11.0, 5.2), Vector4(13, 18, 4, 8), Vector3(42, 30, 75), Vector3(134, -20, -16), -26.0],
-		[0.553, Vector2(8.8, 5.3), Vector4(9, 13, 4, 7), Vector3(61, 41, 77), Vector3(124, -25, -21), -17.0],
-		[0.682, Vector2(3.7, 2.9), Vector4(4, 5, 2, 3), Vector3(88, 35, 67), Vector3(110, -32, -27), -2.0],
-		[0.810, Vector2(1.3, 1.5), Vector4(1, 2, 0, 1), Vector3(92, 21, 43), Vector3(104, -38, -27), 5.0],
+		[0.181, Vector2(-8.5, 3.8), Vector4(-11, -18, -2, -5), Vector3(139, 22, 68), Vector3(106, -42, -34), 18.0],
+		[0.265, Vector2(-3.7, 3.2), Vector4(-5, -9, 0, -2), Vector3(112, 26, 70), Vector3(117, -35, -28), 14.0],
+		[0.326, Vector2(6.6, 3.8), Vector4(6, 12, 2, 3), Vector3(55, 29, 75), Vector3(132, -42, -34), -6.0],
+		[0.400, Vector2(14.1, 5.5), Vector4(15, 22, 3, 8), Vector3(38, 27, 73), Vector3(137, -38, -32), -27.0],
+		[0.459, Vector2(13.9, 5.7), Vector4(15, 21, 4, 9), Vector3(40, 28, 74), Vector3(135, -39, -32), -31.0],
+		[0.550, Vector2(10.8, 6.0), Vector4(10, 16, 4, 8), Vector3(63, 41, 75), Vector3(128, -41, -34), -22.0],
+		[0.681, Vector2(4.5, 3.7), Vector4(5, 6, 2, 4), Vector3(91, 35, 67), Vector3(110, -34, -26), -3.0],
+		[0.815, Vector2(1.5, 1.5), Vector4(1, 2, 0, 1), Vector3(92, 21, 43), Vector3(104, -38, -27), 6.0],
 	],
 }
 const FAR_KEYS := {
 	&"horizontal": [
-		[0.14, Vector2(-4.1, 1.3), Vector4(-4, -8, 0, -1), Vector3(101, -2, -19), Vector3(88, -38, -27), 7.0],
-		[0.242, Vector2(-6.1, 2.9), Vector4(-8, -15, 1, -4), Vector3(124, -13, -37), Vector3(95, -44, -33), 18.0],
-		[0.324, Vector2(-0.4, 1.6), Vector4(0, -2, 2, -1), Vector3(87, 20, 42), Vector3(100, -41, -30), 16.0],
-		[0.405, Vector2(6.0, 2.8), Vector4(8, 12, 4, 5), Vector3(60, 29, 59), Vector3(118, -37, -31), -7.0],
-		[0.493, Vector2(8.3, 4.3), Vector4(12, 17, 3, 8), Vector3(74, 42, 78), Vector3(123, -33, -26), -24.0],
-		[0.629, Vector2(6.9, 5.0), Vector4(10, 14, 0, 6), Vector3(103, 61, 101), Vector3(117, -41, -33), -16.0],
-		[0.779, Vector2(3.0, 2.6), Vector4(5, 6, -2, 2), Vector3(96, 31, 54), Vector3(100, -42, -31), 4.0],
+		[0.137, Vector2(-4.8, 2.3), Vector4(-5, -9, 0, -2), Vector3(105, -6, -23), Vector3(88, -40, -30), 9.0],
+		[0.244, Vector2(-7.6, 4.0), Vector4(-11, -18, 1, -6), Vector3(131, -14, -44), Vector3(92, -50, -40), 24.0],
+		[0.323, Vector2(-1.2, 2.8), Vector4(-1, -3, 3, -2), Vector3(90, 19, 39), Vector3(104, -45, -34), 20.0],
+		[0.401, Vector2(7.1, 3.0), Vector4(10, 15, 4, 7), Vector3(55, 25, 61), Vector3(120, -36, -29), -8.0],
+		[0.492, Vector2(10.4, 5.2), Vector4(14, 21, 4, 10), Vector3(72, 43, 80), Vector3(130, -34, -29), -28.0],
+		[0.629, Vector2(9.0, 6.2), Vector4(12, 18, 2, 8), Vector3(104, 63, 106), Vector3(121, -41, -35), -21.0],
+		[0.781, Vector2(3.7, 3.5), Vector4(5, 8, -1, 3), Vector3(98, 34, 57), Vector3(100, -43, -32), 1.0],
 	],
 	&"reverse": [
-		[0.13, Vector2(6.9, 5.0), Vector4(10, 14, 0, 6), Vector3(103, 61, 101), Vector3(117, -41, -33), -16.0],
-		[0.231, Vector2(7.0, 5.4), Vector4(11, 13, 1, 5), Vector3(100, 55, 91), Vector3(119, -35, -28), -20.0],
-		[0.326, Vector2(5.6, 3.0), Vector4(4, 6, 2, 3), Vector3(63, 23, 48), Vector3(111, -39, -31), -9.0],
-		[0.457, Vector2(0.5, 1.5), Vector4(-5, -6, -1, -4), Vector3(42, -15, 1), Vector3(88, -43, -35), 13.0],
-		[0.620, Vector2(-4.9, 0.6), Vector4(-11, -14, -4, -7), Vector3(28, -43, -24), Vector3(84, -48, -38), 25.0],
-		[0.775, Vector2(-2.0, 1.4), Vector4(-5, -7, -2, -3), Vector3(51, -32, -12), Vector3(96, -43, -32), 11.0],
+		[0.126, Vector2(8.9, 6.1), Vector4(12, 18, 2, 8), Vector3(104, 63, 106), Vector3(121, -41, -35), -21.0],
+		[0.229, Vector2(8.3, 6.7), Vector4(10, 13, 2, 7), Vector3(104, 57, 96), Vector3(115, -44, -35), -25.0],
+		[0.329, Vector2(4.9, 4.2), Vector4(4, 5, 1, 2), Vector3(62, 21, 47), Vector3(99, -48, -37), -13.0],
+		[0.457, Vector2(-0.6, 1.8), Vector4(-6, -7, -3, -6), Vector3(36, -18, -4), Vector3(88, -54, -43), 17.0],
+		[0.622, Vector2(-7.0, 1.1), Vector4(-12, -16, -5, -10), Vector3(22, -40, -30), Vector3(82, -60, -46), 31.0],
+		[0.788, Vector2(-2.5, 2.2), Vector4(-6, -7, -3, -4), Vector3(50, -29, -10), Vector3(91, -46, -36), 13.0],
 	],
 	&"overhead": [
-		[0.15, Vector2(-3.9, 2.2), Vector4(-4, -8, -2, -4), Vector3(24, -62, -41), Vector3(100, -44, -34), 10.0],
-		[0.347, Vector2(-6.3, 2.9), Vector4(-9, -16, -4, -11), Vector3(-75, -30, -18), Vector3(113, -49, -39), 21.0],
-		[0.408, Vector2(-3.3, 2.0), Vector4(-3, -10, -3, -7), Vector3(-42, -29, -11), Vector3(108, -44, -34), 17.0],
-		[0.475, Vector2(5.8, 3.9), Vector4(9, 13, 3, 5), Vector3(31, -6, 32), Vector3(124, -30, -25), -7.0],
-		[0.542, Vector2(9.5, 6.8), Vector4(14, 22, 6, 11), Vector3(72, 32, 76), Vector3(132, -23, -20), -27.0],
-		[0.707, Vector2(7.4, 7.7), Vector4(12, 18, 5, 10), Vector3(101, 61, 106), Vector3(126, -29, -24), -25.0],
-		[0.833, Vector2(3.5, 4.0), Vector4(6, 8, 2, 5), Vector3(95, 41, 63), Vector3(112, -38, -30), 1.0],
+		[0.142, Vector2(-3.8, 2.4), Vector4(-5, -8, -2, -2), Vector3(45, -60, -38), Vector3(104, -42, -34), 11.0],
+		[0.244, Vector2(-6.6, 1.6), Vector4(-9, -16, -4, -7), Vector3(-27, -98, -57), Vector3(117, -47, -40), 21.0],
+		[0.347, Vector2(-6.4, 0.7), Vector4(-10, -17, -4, -11), Vector3(-78, -101, -62), Vector3(121, -53, -45), 25.0],
+		[0.389, Vector2(-1.9, 1.9), Vector4(-4, -9, -3, -6), Vector3(-65, -90, -51), Vector3(116, -48, -41), 23.0],
+		[0.438, Vector2(4.5, 4.2), Vector4(7, 7, 0, 0), Vector3(-19, -52, -14), Vector3(121, -43, -34), 1.0],
+		[0.492, Vector2(9.5, 6.9), Vector4(13, 20, 5, 8), Vector3(34, -2, 38), Vector3(138, -36, -29), -21.0],
+		[0.548, Vector2(11.6, 8.7), Vector4(17, 27, 7, 13), Vector3(72, 36, 79), Vector3(142, -29, -20), -31.0],
+		[0.667, Vector2(10.8, 9.2), Vector4(14, 24, 7, 14), Vector3(104, 63, 106), Vector3(135, -38, -30), -25.0],
+		[0.795, Vector2(5.8, 6.0), Vector4(7, 12, 4, 7), Vector3(102, 52, 89), Vector3(124, -40, -30), -9.0],
+		[0.892, Vector2(2.3, 2.8), Vector4(3, 5, 1, 4), Vector3(92, 32, 55), Vector3(107, -43, -33), 4.0],
 	],
 	&"thrust": [
-		[0.198, Vector2(-6.3, 2.7), Vector4(-7, -14, -1, -4), Vector3(130, 22, 59), Vector3(102, -45, -36), 14.0],
-		[0.283, Vector2(-2.1, 2.5), Vector4(-3, -6, 0, -1), Vector3(93, 24, 63), Vector3(113, -43, -33), 10.0],
-		[0.334, Vector2(4.6, 3.1), Vector4(5, 8, 2, 2), Vector3(53, 26, 72), Vector3(128, -32, -27), -4.0],
-		[0.395, Vector2(9.9, 4.2), Vector4(11, 16, 3, 5), Vector3(36, 24, 70), Vector3(133, -29, -23), -18.0],
-		[0.464, Vector2(9.6, 4.6), Vector4(11, 16, 4, 7), Vector3(39, 26, 72), Vector3(129, -32, -26), -24.0],
-		[0.552, Vector2(7.7, 4.7), Vector4(8, 11, 3, 6), Vector3(57, 35, 73), Vector3(119, -35, -28), -15.0],
-		[0.680, Vector2(3.2, 2.8), Vector4(3, 4, 1, 3), Vector3(84, 29, 59), Vector3(111, -43, -30), -2.0],
-		[0.804, Vector2(1.2, 1.5), Vector4(1, 2, 0, 1), Vector3(91, 17, 41), Vector3(106, -44, -32), 4.0],
+		[0.179, Vector2(-7.3, 3.2), Vector4(-8, -16, -1, -5), Vector3(138, 17, 59), Vector3(105, -47, -36), 16.0],
+		[0.263, Vector2(-3.0, 3.0), Vector4(-3, -8, 0, -2), Vector3(108, 23, 66), Vector3(116, -43, -34), 12.0],
+		[0.326, Vector2(5.3, 3.5), Vector4(5, 11, 2, 3), Vector3(53, 26, 72), Vector3(129, -31, -24), -6.0],
+		[0.396, Vector2(12.5, 4.8), Vector4(12, 19, 3, 7), Vector3(35, 23, 69), Vector3(135, -29, -21), -24.0],
+		[0.465, Vector2(12.3, 5.1), Vector4(12, 19, 4, 8), Vector3(38, 25, 71), Vector3(132, -31, -25), -28.0],
+		[0.550, Vector2(9.9, 5.7), Vector4(9, 14, 3, 7), Vector3(59, 35, 72), Vector3(120, -36, -27), -19.0],
+		[0.683, Vector2(4.0, 3.5), Vector4(4, 5, 1, 4), Vector3(85, 28, 59), Vector3(109, -43, -30), -3.0],
+		[0.811, Vector2(1.5, 1.5), Vector4(1, 2, 0, 1), Vector3(90, 18, 40), Vector3(106, -43, -33), 4.0],
 	],
 }
 
@@ -192,8 +198,13 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 		support = initial_support.lerp(support, 0.40)
 	_write_arm(result, side, strike)
 	_write_arm(result, opposite, support)
-	if (attack == &"overhead" and phase > 0.16 and phase < 0.435) \
-			or (attack == &"horizontal" and phase > 0.17 and phase < 0.30):
+	if attack == &"thrust" or attack == &"overhead":
+		_place_lead_step(result, attack, side, phase)
+	else:
+		var forward := phase > 0.33 if attack == &"horizontal" else phase < 0.40
+		result[&"support"] = &"far" if forward and phase < 0.78 else &"near"
+	if (attack == &"overhead" and phase > 0.17 and phase < 0.451) \
+			or (attack == &"horizontal" and phase > 0.152 and phase < 0.309):
 		_windup_layers(result, side)
 	return result
 
@@ -241,6 +252,28 @@ static func _write_arm(pose: Dictionary, side: StringName, angles: Vector3) -> v
 	pose[_id(side, &"hand_deg")] = hand
 	pose[_id(side, &"weapon_deg")] = hand + GRIP_AXIS
 	pose[_id(side, &"arm_bend")] = 1.0 if angles.x >= angles.y else -1.0
+
+
+static func _place_lead_step(pose: Dictionary, attack: StringName, side: StringName, phase: float) -> void:
+	# The marked lead sole stays on one rail through contact. Its approach
+	# and recovery are separate small steps, with the rear sole kept down.
+	var thrust := attack == &"thrust"
+	var advance: Vector2 = Vector2(0.162, 0.296) if thrust else Vector2(0.249, 0.380)
+	var recover: Vector2 = Vector2(0.573, 0.713) if thrust else Vector2(0.600, 0.706)
+	var distance := 9.6 if thrust else 7.1
+	if side == &"far":
+		distance *= 0.88
+		advance -= Vector2(0.004, 0.006)
+	var outbound := clampf(inverse_lerp(advance.x, advance.y, phase), 0.0, 1.0)
+	var inbound := clampf(inverse_lerp(recover.x, recover.y, phase), 0.0, 1.0)
+	var shift := distance * (smoothstep(0.0, 1.0, outbound) - smoothstep(0.0, 1.0, inbound))
+	var rise := 4.0 * outbound * (1.0 - outbound)
+	var fall := 4.0 * inbound * (1.0 - inbound)
+	var lift := rise * (4.2 if thrust else 4.4) + fall * 2.5
+	pose[&"far_sole"] = (pose.far_sole as Vector2) + Vector2(shift, -lift)
+	pose[&"far_foot_deg"] = rise * -7.0 + fall * 4.0
+	pose[&"far_planted"] = lift <= 0.0001
+	pose[&"support"] = &"far" if phase >= advance.y and phase <= recover.x else &"near"
 
 
 static func _windup_layers(pose: Dictionary, side: StringName) -> void:

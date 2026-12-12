@@ -83,7 +83,7 @@ func advance_in_place(delta: float, running: bool = true) -> void:
 	_advance(delta, float(_facing), running, Vector2(-INF, INF), true)
 
 
-func request_attack(attack: StringName = &"", side: StringName = &"") -> bool:
+func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	if _damage != null:
 		return false
 	if _state == &"attack" and (not _queued_attack.is_empty() or _attack_time > _profile.combo.y + EPSILON):
@@ -99,6 +99,8 @@ func request_attack(attack: StringName = &"", side: StringName = &"") -> bool:
 		_queued_attack = attack
 		_queued_side = side
 		return true
+	if is_finite(move_axis) and not is_zero_approx(move_axis):
+		_face(1 if move_axis > 0.0 else -1)
 	return _start_attack(attack, side)
 
 
@@ -163,14 +165,13 @@ func request_get_up() -> bool:
 	return true
 
 
-func reset() -> void:
+func reset(facing: int = 0) -> void:
 	_clear_attack()
 	_clear_reaction()
 	_clear_foot_locks()
 	_state = &"idle"
 	_state_time = 0.0
 	_speed = 0.0
-	_phase = 0.0
 	_hitstop = 0.0
 	_tick_remaining = STEP
 	_next_hand = &"near"
@@ -178,6 +179,9 @@ func reset() -> void:
 	_blend_time = 0.0
 	_blend_duration = 0.0
 	_settle_from = {}
+	if facing != 0:
+		_face(signi(facing))
+	_phase = 0.0
 	_set_pose(_rig.motion_base_pose())
 
 
@@ -542,12 +546,7 @@ func _step_movement(step: float, axis: float, running: bool, bounds: Vector2) ->
 	if is_zero_approx(axis):
 		_stop_movement(base, step)
 		return
-	var facing := 1 if axis > 0.0 else -1
-	if facing != _facing:
-		_facing = facing
-		_rig.set_facing(facing)
-		_phase = GAIT_ENTRY
-		_clear_foot_locks()
+	_face(1 if axis > 0.0 else -1)
 	var speed := LOCOMOTION.speed(running)
 	_speed = move_toward(_speed, speed * absf(axis), ACCELERATION * step)
 	var old_x := _rig.position.x
@@ -572,6 +571,15 @@ func _step_movement(step: float, axis: float, running: bool, bounds: Vector2) ->
 	if not _in_place:
 		_lock_gait_contacts(pose, step, scale_x)
 	_set_pose(pose)
+
+
+func _face(direction: int) -> void:
+	if direction == _facing:
+		return
+	_facing = direction
+	_rig.set_facing(direction)
+	_phase = GAIT_ENTRY
+	_clear_foot_locks()
 
 
 func _stop_movement(base: Dictionary, step: float) -> void:
