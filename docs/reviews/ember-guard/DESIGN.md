@@ -52,7 +52,7 @@ A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to s
 
 ## Heads and hairstyles
 
-Adventurer, Veteran and Rogue share the same skull socket, paint scale, neck attachment and helmet mount. Each head supplies neutral, effort, pain and closed-eye artwork on its registered canvas. The Workshop combines those heads with Original Ember Guard, Short Crop, Swept Back, Messy Adventurer, Mohawk, Long Hair or the bald option. Hair layers follow the head bone. Front paint draws over the scalp, and rear paint draws behind the head or torso according to the hairstyle. Hair colors remap a tonal palette on the hair sprites. [Head and hair catalog](../../../actors/ember_guard/guard_head_equipment.gd)
+Adventurer, Veteran and Rogue share the same skull socket, neck pivot and helmet mount. Face, hair and helmet paint scale together around the neck pivot. Each head supplies neutral, effort, pain and closed-eye artwork on its registered canvas. The Workshop combines those heads with Original Ember Guard, Short Crop, Swept Back, Messy Adventurer, Mohawk, Long Hair or the bald option. Hair layers follow the head bone. Front paint draws over the scalp, and rear paint draws behind the head or torso according to the hairstyle. Hair colors remap a tonal palette on the hair sprites. [Head and hair catalog](../../../actors/ember_guard/guard_head_equipment.gd)
 
 ## Pants and boots
 

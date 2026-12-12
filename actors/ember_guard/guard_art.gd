@@ -21,7 +21,7 @@ const FALCHION := {
 const PARTS := {
 	&"head": {
 		"texture": preload("res://actors/ember_guard/art/center/head.png"),
-		"units_per_px": 0.13571429,
+		"units_per_px": 0.12757143,
 		"pivot_px": Vector2(215.115, 384.643),
 		"end_px": Vector2(261.514, 208.008),
 		"contact_outline_px": [

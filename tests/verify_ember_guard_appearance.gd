@@ -81,7 +81,7 @@ func _check_appearance() -> void:
 func _attached(head: Sprite2D, sprite: Sprite2D, foreground: bool) -> bool:
 	if not sprite.visible:
 		return true
-	return sprite.texture != null and sprite.global_position.is_equal_approx(head.global_position) \
+	return sprite.texture != null and sprite.global_transform.is_equal_approx(head.global_transform) \
 		and (sprite.get_index() > head.get_index()) == foreground
 
 

@@ -3,6 +3,7 @@ extends SceneTree
 const Guard := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const HelmetArt := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 const HELMETS: Array[StringName] = [&"leather_hood", &"open_iron", &"heavy_knight"]
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const DELTA := 1.0 / 120.0
@@ -46,6 +47,7 @@ func _check_appearance() -> void:
 	_guard.equip_hair_color(&"auburn")
 	for helmet: StringName in HELMETS:
 		var info := _guard.helmet_info(helmet)
+		var face_offset: Vector2 = info.pivot_px - _guard.head_registration().pivot_px - HelmetArt.CANVAS_OFFSET
 		icons.append(info.icon)
 		var closed := helmet == &"heavy_knight"
 		var stable := true
@@ -61,8 +63,11 @@ func _check_appearance() -> void:
 				var shows_nape := not closed and hairstyle == &"long_hair"
 				for expression: StringName in EXPRESSIONS:
 					_guard.apply_motion_pose(base.merged({&"expression": expression}, true))
+					var face_to_helmet := head.global_transform.affine_inverse() * _front.global_transform
 					stable = (stable and _follows_mount() and head.visible != closed
-						and _guard.diagnostics().expression == expression)
+						and _guard.diagnostics().expression == expression
+						and face_to_helmet.origin.distance_to(face_offset) < EPSILON
+						and face_to_helmet.get_scale().is_equal_approx(Vector2.ONE))
 					ordering = (ordering and _rear.visible != closed
 						and _rear.get_index() < head.get_index() and head.get_index() < _front.get_index()
 						and not front_hair.visible and rear_hair.visible == shows_nape)

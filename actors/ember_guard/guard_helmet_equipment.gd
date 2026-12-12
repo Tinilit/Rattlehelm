@@ -2,10 +2,12 @@ extends RefCounted
 ## Helmet paint shares the head rotation and the existing HelmetMount marker.
 
 const HEADS := preload("res://actors/ember_guard/guard_head_equipment.gd")
+const BODY_ART := preload("res://actors/ember_guard/guard_art.gd")
 const ART := preload("res://actors/ember_guard/guard_helmet_textures.gd")
-const REFERENCE_SCALE := 0.13571429
+const REFERENCE_SCALE: float = BODY_ART.PARTS[&"head"].units_per_px
 const MOUNT := Vector2(0.0, -28.0)
 const CANVAS_OFFSET := Vector2(64.0, 48.0)
+# Express the fixed helmet mount in head pixels so the shell scales around the neck with the face.
 const PIVOT := HEADS.HEAD_PIVOT + CANVAS_OFFSET + MOUNT / REFERENCE_SCALE
 const LAYERS: Array[StringName] = [&"helmet_rear", &"helmet"]
 const IDS: Array[StringName] = [&"leather_hood", &"open_iron", &"heavy_knight"]
