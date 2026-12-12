@@ -291,7 +291,7 @@ func _stage_yard(example: Dictionary) -> Error:
 		push_error("The Training Yard sparring scene API is unavailable.")
 		return ERR_UNAVAILABLE
 	_yard.call(&"set_training_target", &"straw" if example.condition == &"gameplay" else &"opponent")
-	_yard.call(&"set_loadout", &"axe" if example.condition == &"knockdown" else &"near")
+	_yard.call(&"set_loadout", &"near")
 	var preset: StringName = example.condition
 	if preset in [&"light", &"interrupt", &"gameplay"]:
 		preset = &"hit_reaction"

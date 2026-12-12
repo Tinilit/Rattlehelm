@@ -67,6 +67,14 @@ async function exerciseYard(page, output) {
   await page.locator('#canvas').click({ position: { x: 640, y: 485 } });
   const clip = { x: 120, y: 230, width: 1040, height: 330 };
   const capture = (file) => page.screenshot({ clip, path: join(output, `${file}.png`) });
+  const stanceStatus = { x: 24, y: 75, width: 420, height: 25 };
+  const relaxed = await page.screenshot({ clip: stanceStatus });
+  await page.keyboard.press('KeyC', { delay: 85 });
+  await page.waitForTimeout(230);
+  assert.ok(!(await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C switches the displayed stance');
+  await page.keyboard.press('KeyC', { delay: 85 });
+  await page.waitForTimeout(230);
+  assert.ok((await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C returns to the initial stance');
   const initial = await capture('yard-start');
   await hold(page, ['KeyW'], 600);
   const inland = await capture('yard-depth-inland');
@@ -79,7 +87,7 @@ async function exerciseYard(page, output) {
   await hold(page, ['Shift', 'KeyA'], 840);
   const rack = await capture('yard-rack');
   assert.ok(!rack.equals(initial), 'A diagonal run reaches the equipment rack');
-  const menu = { x: 875, y: 62, width: 382, height: 234 };
+  const menu = { x: 875, y: 62, width: 382, height: 620 };
   const beforeMenu = await page.screenshot({ clip: menu });
   await page.keyboard.press('KeyI', { delay: 95 });
   await page.waitForTimeout(130);
@@ -88,6 +96,16 @@ async function exerciseYard(page, output) {
   await changeEquipment(page, 132, 3, 'main-hand weapon');
   await changeEquipment(page, 177, 2, 'off-hand weapon');
   await changeEquipment(page, 222, 2, 'leg equipment');
+  const option = (y) => ({ x: 1024, y: y - 17, width: 213, height: 34 });
+  await changeEquipment(page, 266, 2, 'head', option(266));
+  await changeEquipment(page, 310, 2, 'hairstyle', option(310));
+  await changeEquipment(page, 354, 2, 'hair color', option(354));
+  await changeEquipment(page, 398, 4, 'animation preview', option(398));
+  const preview = { x: 905, y: 435, width: 324, height: 172 };
+  const firstPreviewPose = await page.screenshot({ clip: preview });
+  await page.waitForTimeout(165);
+  assert.ok(!(await page.screenshot({ clip: preview })).equals(firstPreviewPose), 'The workshop animates the fitted preview');
+  await page.screenshot({ clip: menu, path: join(output, 'yard-customized.png') });
   await page.keyboard.press('KeyI', { delay: 95 });
   await page.waitForTimeout(120);
   assert.ok((await page.screenshot({ clip: menu })).equals(beforeMenu), 'I closes the equipment panel');
@@ -126,7 +144,7 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(120);
   const panel = await page.screenshot({ path: join(output, 'yard-debug.png') });
   assert.ok(!panel.equals(beforePanel), 'The exported game opens its debug controls');
-  console.log('Training Yard responded to browser inputs for depth movement, diagonal running, equipment, both hands, combo input, knockdown and get-up.');
+  console.log('Training Yard responded to browser inputs for stance, movement, workshop appearance, preview, both hands, combo input, knockdown and get-up.');
 }
 
 async function hold(page, keys, duration) {
@@ -136,14 +154,13 @@ async function hold(page, keys, duration) {
   await page.waitForTimeout(130);
 }
 
-async function changeEquipment(page, y, steps, label) {
-  const hud = { x: 24, y: 24, width: 540, height: 32 };
-  const previous = await page.screenshot({ clip: hud });
+async function changeEquipment(page, y, steps, label, proof = { x: 24, y: 24, width: 540, height: 32 }) {
+  const previous = await page.screenshot({ clip: proof });
   await page.mouse.click(1117, y);
   for (let step = 0; step < steps; step++) await page.keyboard.press('ArrowDown', { delay: 75 });
   await page.keyboard.press('Enter', { delay: 75 });
   await page.waitForTimeout(120);
-  assert.ok(!(await page.screenshot({ clip: hud })).equals(previous), `The equipment panel updates the ${label}`);
+  assert.ok(!(await page.screenshot({ clip: proof })).equals(previous), `The equipment panel updates the ${label}`);
 }
 
 async function checkSwing(page, hitCounter, key, file, output) {

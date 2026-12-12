@@ -1,5 +1,9 @@
 # Ember Guard visual review
 
+## Customization and relaxed stance
+
+Animation Pass 06 records the Workshop customization, all head and hair pairings, the complete clothing sets, Relaxed and Combat motion, and the Falchion and Dagger grip audit. [Customization and motion](animation-pass-06/README.md)
+
 ## Locomotion, equipment and dual wield
 
 Animation Pass 05 records the revised run and belt-scrolling movement, the equipment stand, the six leg kits and alternating weapons during live attacks. [Run, equipment and combat review](animation-pass-05/README.md)
@@ -22,7 +26,7 @@ The earlier run and combat pass covers the run in place and in the Training Yard
 
 ## Grip and starting stance
 
-The current Training Yard pose uses B · Compact with the falchion held in the near right hand and the far left hand raised in a closed guard. The grip review shows the stance and silhouette, zoomed wrist and thumb details, and seven checks for swords, torches and empty hands. [Grip review](grips/README.md) · [Design specification](DESIGN.md)
+The archived grip review uses B · Compact with the falchion held in the near right hand and the far left hand raised in a closed guard. It shows the original stance and silhouette, and zoomed wrist and thumb details. [Grip review](grips/README.md) · [Design specification](DESIGN.md)
 
 The thumb layer study shows the near right thumb passing behind the handle and the far left thumb wrapping over it. [Thumb layer study](grips/ember-guard-thumb-order.png)
 

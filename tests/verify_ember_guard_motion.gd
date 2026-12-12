@@ -39,6 +39,7 @@ func _run() -> void:
 		var motion: RefCounted = motion_script.new(rig)
 		_check_locomotion(rig, motion)
 		_check_attacks(rig, motion, attack_script)
+		_check_dual_attack_clearance(rig, attack_script)
 		_check_combo(rig, motion, attack_script)
 		_check_motion_transitions(rig, motion, attack_script)
 		_check_armed_profiles(rig, motion, attack_script)
@@ -303,6 +304,51 @@ func _matches_window(time: float, enabled: bool, window: Vector2) -> bool:
 	return enabled == (time > window.x and time < window.y)
 
 
+func _check_dual_attack_clearance(rig: EmberGuard, attack_script: Script) -> void:
+	var previous_near := rig.held_item(&"near")
+	var previous_far := rig.held_item(&"far")
+	var errors := []
+	for near: StringName in rig.held_item_ids():
+		for far: StringName in rig.held_item_ids():
+			rig.equip_hand(&"near", near)
+			rig.equip_hand(&"far", far)
+			var base := rig.motion_base_pose()
+			for side: StringName in SIDES:
+				for attack: StringName in ATTACKS:
+					var issue := _dual_attack_issue(rig, attack_script, base, side, attack)
+					if not issue.is_empty():
+						errors.append([near, far, side, attack, issue])
+	rig.set_facing(1)
+	rig.equip_hand(&"near", previous_near)
+	rig.equip_hand(&"far", previous_far)
+	rig.apply_motion_pose(rig.motion_base_pose())
+	_expect(errors.is_empty(), "All paired blade loadouts keep both grips and clear the opposing edge during contact",
+		errors.slice(0, 4))
+
+
+func _dual_attack_issue(rig: EmberGuard, attack_script: Script, base: Dictionary,
+		side: StringName, attack: StringName) -> Array:
+	var family := rig.held_profile(side)
+	var tempo := rig.held_tempo(side)
+	var timing: Dictionary = attack_script.call(&"profile", attack, side, family, tempo)
+	var active: Vector2 = timing.active
+	for facing: int in [-1, 1]:
+		rig.set_facing(facing)
+		for frame in 25:
+			var time := lerpf(active.x, active.y, float(frame) / 24.0)
+			var pose: Dictionary = attack_script.call(&"sample", attack, side, time, base, family, tempo)
+			rig.apply_motion_pose(pose)
+			var view := rig.diagnostics()
+			if not _grip_stays_registered(rig, view, &"near") or not _grip_stays_registered(rig, view, &"far"):
+				return [facing, time, "grip registration"]
+			var near := rig.weapon_segment(&"near")
+			var far := rig.weapon_segment(&"far")
+			if near.size() != 2 or far.size() != 2 \
+					or Geometry2D.segment_intersects_segment(near[0], near[1], far[0], far[1]) != null:
+				return [facing, time, "blade intersection"]
+	return []
+
+
 func _check_combo(rig: EmberGuard, motion: RefCounted, attack_script: Script) -> void:
 	var attacks := [&"horizontal", &"reverse", &"overhead"]
 	rig.equip_hand(&"far", &"")
@@ -399,14 +445,14 @@ func _pose_snap(before: Dictionary, after: Dictionary) -> float:
 func _check_armed_profiles(rig: EmberGuard, motion: RefCounted, attack_script: Script) -> void:
 	var sword: Dictionary = attack_script.call(&"profile", &"horizontal", &"near", &"sword")
 	var dagger: Dictionary = attack_script.call(&"profile", &"horizontal", &"near", &"dagger")
-	var axe: Dictionary = attack_script.call(&"profile", &"horizontal", &"near", &"axe")
-	_expect(dagger.duration < sword.duration and axe.duration > sword.duration,
-		"Short and heavy weapons have distinct speed profiles", [dagger.duration, sword.duration, axe.duration])
-	rig.equip_hand(&"near", &"torch")
+	var heavy: Dictionary = attack_script.call(&"profile", &"horizontal", &"near", &"heavy")
+	_expect(dagger.duration < sword.duration and heavy.duration > sword.duration,
+		"Short and heavy profiles remain independently configurable", [dagger.duration, sword.duration, heavy.duration])
+	rig.equip_hand(&"near", &"")
 	rig.equip_hand(&"far", &"")
-	var torch := rig.held_item(&"near") == &"torch" and rig.weapon_segment(&"near").is_empty()
+	var empty := rig.held_item(&"near").is_empty() and rig.weapon_segment(&"near").is_empty()
 	var refused: bool = not motion.call(&"request_attack", &"thrust", &"near")
-	_expect(torch and refused, "An equipped torch remains registered without becoming a thrusting weapon")
+	_expect(empty and refused, "An empty hand cannot start an attack or generate a blade sweep")
 	rig.equip_hand(&"near", &"falchion")
 	_advance(motion, 40, -1.0, true)
 	_advance(motion, 45, 0.0)
@@ -514,18 +560,18 @@ func _check_yard_loadouts(yard: Node2D, rig: EmberGuard, attack_script: Script) 
 	var dagger_profile: Dictionary = attack_script.call(&"profile", &"thrust", &"near", &"short")
 	for index in 60:
 		yard.call(&"tick", YARD_TICK, 0.0, false)
-	var axe: bool = yard.call(&"set_loadout", &"axe")
-	var axe_thrust: bool = yard.call(&"request_attack", &"thrust", &"near")
-	var chop: bool = yard.call(&"request_attack", &"overhead", &"near")
-	var axe_state: Dictionary = yard.call(&"snapshot")
-	var axe_profile: Dictionary = attack_script.call(&"profile", &"overhead", &"near", &"heavy")
+	var single: bool = yard.call(&"set_loadout", &"far")
+	var near_empty: bool = not yard.call(&"request_attack", &"thrust", &"near")
+	var chop: bool = yard.call(&"request_attack", &"overhead", &"far")
+	var chop_state: Dictionary = yard.call(&"snapshot")
+	var chop_profile: Dictionary = attack_script.call(&"profile", &"overhead", &"far", &"sword")
 	_expect(dagger and thrust and sword.size() == 2 and short_blade.size() == 2
 		and short_blade[0].distance_to(short_blade[1]) < sword[0].distance_to(sword[1])
 		and dagger_state.profile == dagger_profile,
 		"The live dagger uses its shorter visible blade and thrust timing", [short_blade, dagger_state])
-	_expect(axe and not axe_thrust and chop and axe_state.profile == axe_profile
-		and _matches_live_segment(rig, &"near", rig.weapon_segment(&"near")),
-		"The live axe uses its registered edge and heavy overhead profile instead of a thrust", axe_state)
+	_expect(single and near_empty and chop and chop_state.profile == chop_profile
+		and _matches_live_segment(rig, &"far", rig.weapon_segment(&"far")),
+		"The far-only falchion uses its own painted edge and overhead timings", chop_state)
 
 
 func _matches_live_segment(rig: EmberGuard, side: StringName, segment: PackedVector2Array) -> bool:

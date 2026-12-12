@@ -83,13 +83,17 @@ yard_dagger={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":52)]
 }
-yard_axe={
+yard_dual_daggers={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":53)]
 }
-yard_torch={
+yard_mixed={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":54)]
+}
+yard_stance={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":67), Object(InputEventJoypadButton,"button_index":4)]
 }
 yard_target={
 "deadzone": 0.2,

@@ -12,7 +12,7 @@ const ANATOMY := {
 }
 const CASE_ITEMS := [
 	[&"falchion", &""], [&"", &"falchion"],
-	[&"torch", &""], [&"", &"torch"],
+	[&"dagger", &""], [&"", &"dagger"],
 	[], [&"falchion", &""], [&"", &""],
 ]
 
@@ -28,12 +28,35 @@ func run(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 	if not has_api:
 		return
 	_check_default(rig, check)
+	_check_weapon_matrix(rig, check)
 	_check_presets(rig, bones, check)
 	_check_swaps(rig, bones, check)
 	_check_registered_item(rig, bones, check)
 	_check_thumb_registration(rig, bones, check)
 	await _check_wrist_motion(rig, bones, check)
 	_check_depth(rig, bones, check)
+	rig.call(&"set_grip_pose", 0)
+
+
+func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
+	var catalog: Array = rig.call(&"held_item_ids")
+	check.call(catalog.size() == 2 and &"falchion" in catalog and &"dagger" in catalog,
+		"The live catalog contains Falchion and Dagger", catalog)
+	var choices := [&"", &"falchion", &"dagger"]
+	var spans := {}
+	var errors := []
+	for near: StringName in choices:
+		for far: StringName in choices:
+			var equipped: bool = rig.call(&"equip_hand", &"near", near) and rig.call(&"equip_hand", &"far", far)
+			for side: StringName in HANDS:
+				var chosen := near if side == &"near" else far
+				var edge: PackedVector2Array = rig.call(&"weapon_segment", side)
+				if not equipped or rig.call(&"held_item", side) != chosen or edge.size() != (0 if chosen.is_empty() else 2):
+					errors.append([near, far, side])
+				if edge.size() == 2:
+					spans[chosen] = edge[0].distance_to(edge[1])
+	check.call(errors.is_empty() and spans.get(&"dagger", INF) + 10.0 < spans.get(&"falchion", 0.0),
+		"All nine equipped and empty combinations use distinct registered blade spans", [errors, spans])
 	rig.call(&"set_grip_pose", 0)
 
 
@@ -62,7 +85,7 @@ func _check_presets(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 		var items := [near.get("item"), far.get("item")]
 		var correct: bool = items == CASE_ITEMS[index]
 		if index == 4:
-			correct = items[0] in [&"falchion", &"torch"] and items[1] in [&"falchion", &"torch"] and &"falchion" in items
+			correct = items[0] in [&"falchion", &"dagger"] and items[1] in [&"falchion", &"dagger"] and &"falchion" in items
 		if index == 5:
 			correct = correct and far.get("pose") == &"support"
 		elif index == 6:
@@ -196,7 +219,7 @@ func _check_swaps(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 		var before := _bone_transforms(bones)
 		var stable_body := _bone_transforms(bones, arm)
 		var untouched := _capture_hand(rig, other)
-		for item: StringName in [&"torch", &"falchion", &""]:
+		for item: StringName in [&"dagger", &"falchion", &""]:
 			var accepted: bool = rig.call(&"equip_hand", side, item)
 			var active: Dictionary = _hands(rig).get(side, {})
 			var fixed := _bone_transforms(bones, arm) == stable_body if item.is_empty() else _bone_transforms(bones) == before
@@ -215,16 +238,16 @@ func _check_swaps(rig: Node2D, bones: Dictionary, check: Callable) -> void:
 			free_art.append(_part(rig, _id(side, "hand")).texture)
 		if free_art[0] == free_art[1]:
 			failures.append([side, "support and closed pose share one texture"])
-	check.call(failures.is_empty(), "Either hand swaps sword, torch and empty poses without changing the other hand or skeleton", failures)
+	check.call(failures.is_empty(), "Either hand swaps falchion, dagger and empty poses without changing the other hand or skeleton", failures)
 
-	var near_torch: bool = rig.call(&"equip_hand", &"near", &"torch")
-	var far_torch: bool = rig.call(&"equip_hand", &"far", &"torch")
+	var near_dagger: bool = rig.call(&"equip_hand", &"near", &"dagger")
+	var far_dagger: bool = rig.call(&"equip_hand", &"far", &"dagger")
 	rig.call(&"set_stance", 2)
 	var changed := _hands(rig)
-	var retained: bool = near_torch and far_torch and changed.get(&"near", {}).get("item") == &"torch" and changed.get(&"far", {}).get("item") == &"torch"
+	var retained: bool = near_dagger and far_dagger and changed.get(&"near", {}).get("item") == &"dagger" and changed.get(&"far", {}).get("item") == &"dagger"
 	for side: StringName in HANDS:
 		retained = retained and _hand_errors(rig, side, _wrist(bones, side), changed.get(side, {})).is_empty()
-	check.call(retained, "Both hands can carry registered props through a stance change without restoring a default sword", changed)
+	check.call(retained, "Both hands keep their daggers through a stance change", changed)
 
 
 func _check_registered_item(rig: Node2D, bones: Dictionary, check: Callable) -> void:
@@ -303,7 +326,7 @@ func _check_thumb_registration(rig: Node2D, bones: Dictionary, check: Callable) 
 		for order: StringName in [BEHIND_ITEM, IN_FRONT_OF_ITEM]:
 			var style := StringName("alternate_thumb_" + str(order))
 			var added: bool = rig.call(&"register_hand_pose", side, style, palm, fingers, thumb, order)
-			var equipped: bool = rig.call(&"equip_hand", side, &"torch", style)
+			var equipped: bool = rig.call(&"equip_hand", side, &"dagger", style)
 			var state: Dictionary = _hands(rig).get(side, {})
 			var defects := _hand_errors(rig, side, _wrist(bones, side), state)
 			if invalid or unspecified or not added or not equipped or state.get("thumb_order") != order or not defects.is_empty():
@@ -313,7 +336,7 @@ func _check_thumb_registration(rig: Node2D, bones: Dictionary, check: Callable) 
 		var visible_thumb := _part(rig, _id(side, "thumb"))
 		var emptied: bool = rig.call(&"equip_hand", side, &"")
 		var hidden := not visible_thumb.is_visible_in_tree()
-		var restored: bool = rig.call(&"equip_hand", side, &"torch", &"alternate_thumb_in_front_of_item")
+		var restored: bool = rig.call(&"equip_hand", side, &"dagger", &"alternate_thumb_in_front_of_item")
 		var restored_hand: Dictionary = _hands(rig).get(side, {})
 		if not emptied or not hidden or not restored or visible_thumb.texture != thumb.texture:
 			failures.append([side, "custom thumb visibility after switching to an empty hand"])
@@ -338,7 +361,7 @@ func _check_wrist_motion(rig: Node2D, bones: Dictionary, check: Callable) -> voi
 		if held.global_position.distance_to(before) <= POSITION_TOLERANCE or _capture_hand(rig, other) != untouched or not defects.is_empty():
 			failures.append([side, defects])
 		var animated_pose := _bone_transforms(bones)
-		var swapped: bool = rig.call(&"equip_hand", side, &"torch")
+		var swapped: bool = rig.call(&"equip_hand", side, &"dagger")
 		active = _hands(rig).get(side, {})
 		defects = _hand_errors(rig, side, wrist, active)
 		if not swapped or _bone_transforms(bones) != animated_pose or _capture_hand(rig, other) != untouched or not defects.is_empty():

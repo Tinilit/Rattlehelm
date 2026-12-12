@@ -19,7 +19,7 @@ const TIMING := {
 }
 const FAR_TEMPO := {&"horizontal": 1.04, &"reverse": 1.05, &"overhead": 1.035, &"thrust": 0.98}
 const DAGGER_TEMPO := {&"horizontal": 0.82, &"reverse": 0.80, &"overhead": 0.96, &"thrust": 0.79}
-const AXE_TEMPO := {&"horizontal": 1.22, &"reverse": 1.18, &"overhead": 1.28, &"thrust": 1.18}
+const HEAVY_TEMPO := {&"horizontal": 1.22, &"reverse": 1.18, &"overhead": 1.28, &"thrust": 1.18}
 const BLUNT_TEMPO := {&"horizontal": 1.07, &"reverse": 1.03, &"overhead": 1.12}
 const OVERHEAD_FOREGROUND := {&"near": 0.390, &"far": 0.376}
 
@@ -78,7 +78,7 @@ const FAR_KEYS := {
 		[0.781, Vector2(3.7, 3.5), Vector4(5, 8, -1, 3), Vector3(98, 34, 57), Vector3(100, -43, -32), 1.0],
 	],
 	&"reverse": [
-		[0.126, Vector2(8.9, 6.1), Vector4(12, 18, 2, 8), Vector3(104, 63, 106), Vector3(121, -41, -35), -21.0],
+		[0.139, Vector2(8.4, 5.5), Vector4(11, 17, 2, 7), Vector3(100, 59, 104), Vector3(121, -41, -35), -20.0],
 		[0.229, Vector2(8.3, 6.7), Vector4(10, 13, 2, 7), Vector3(104, 57, 96), Vector3(115, -44, -35), -25.0],
 		[0.329, Vector2(4.9, 4.2), Vector4(4, 5, 1, 2), Vector3(62, 21, 47), Vector3(99, -48, -37), -13.0],
 		[0.457, Vector2(-0.6, 1.8), Vector4(-6, -7, -3, -6), Vector3(36, -18, -4), Vector3(88, -54, -43), 17.0],
@@ -119,7 +119,7 @@ static func profile(attack: StringName, side: StringName, weapon_profile: String
 	var side_tempo := float(FAR_TEMPO[attack]) if side == &"far" else 1.0
 	var tempo := item_tempo * side_tempo
 	var weapon := _weapon_kind(weapon_profile)
-	if weapon in [&"axe", &"blunt"] and attack == &"thrust":
+	if weapon in [&"heavy", &"blunt"] and attack == &"thrust":
 		return {}
 	if weapon == &"dagger":
 		tempo *= float(DAGGER_TEMPO[attack])
@@ -127,8 +127,8 @@ static func profile(attack: StringName, side: StringName, weapon_profile: String
 		# before the forward cut, particularly after a low reverse slash.
 		if attack == &"overhead":
 			tempo = maxf(tempo, 0.955 * side_tempo)
-	elif weapon == &"axe":
-		tempo *= float(AXE_TEMPO[attack])
+	elif weapon == &"heavy":
+		tempo *= float(HEAVY_TEMPO[attack])
 	elif weapon == &"blunt":
 		tempo *= float(BLUNT_TEMPO[attack])
 	var active: Vector2 = timing[1] * tempo
@@ -187,7 +187,7 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 				pelvis += Vector2(2.0, -0.8) * power
 				turns.y += 2.2 * power
 				strike += Vector3(-7.0, 1.5, -4.0) * power
-		&"axe":
+		&"heavy":
 			pelvis += Vector2(-1.7, 0.9) * winding + Vector2(1.3, 1.9) * power
 			turns.y += -4.5 * winding + 3.2 * power
 			turns.w += 2.1 * power
@@ -212,6 +212,8 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 		result[&"expression"] = &"effort"
 	if not StringName(base.get(_id(opposite, &"item"), &"")).is_empty():
 		support = initial_support.lerp(support, 0.40)
+		if side == &"near" or attack in [&"horizontal", &"thrust"]:
+			support = _reserve_arm(result, attack, opposite, support, phase)
 	_write_arm(result, side, strike)
 	_write_arm(result, opposite, support)
 	if attack == &"thrust" or attack == &"overhead":
@@ -229,7 +231,7 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 static func _weapon_kind(weapon_profile: StringName) -> StringName:
 	match weapon_profile:
 		&"dagger", &"short": return &"dagger"
-		&"axe", &"heavy": return &"axe"
+		&"heavy": return &"heavy"
 		&"blunt": return &"blunt"
 		_: return &"sword"
 
@@ -250,8 +252,9 @@ static func _shoulder(pose: Dictionary, side: StringName) -> Vector2:
 
 static func _base_arm(pose: Dictionary, side: StringName) -> Vector3:
 	var hand := float(pose[_id(side, &"hand_deg")])
+	var grip_axis := float(pose.get(_id(side, &"grip_axis_deg"), GRIP_AXIS))
 	if not StringName(pose.get(_id(side, &"item"), &"")).is_empty():
-		hand = float(pose.get(_id(side, &"weapon_deg"), pose.get(&"weapon_deg", hand + GRIP_AXIS))) - GRIP_AXIS
+		hand = float(pose.get(_id(side, &"weapon_deg"), pose.get(&"weapon_deg", hand + grip_axis))) - grip_axis
 	var wrist := (pose[_id(side, &"grip")] as Vector2) - Vector2.from_angle(deg_to_rad(hand)) * HAND
 	var aim := wrist - _shoulder(pose, side)
 	var span := clampf(aim.length(), 11.7, UPPER + LOWER - 0.025)
@@ -268,7 +271,7 @@ static func _write_arm(pose: Dictionary, side: StringName, angles: Vector3) -> v
 	var palm := Vector2.from_angle(deg_to_rad(hand)) * HAND
 	pose[_id(side, &"grip")] = _shoulder(pose, side) + upper + forearm + palm
 	pose[_id(side, &"hand_deg")] = hand
-	pose[_id(side, &"weapon_deg")] = hand + GRIP_AXIS
+	pose[_id(side, &"weapon_deg")] = hand + float(pose.get(_id(side, &"grip_axis_deg"), GRIP_AXIS))
 	pose[_id(side, &"arm_bend")] = 1.0 if angles.x >= angles.y else -1.0
 
 
@@ -292,6 +295,22 @@ static func _place_lead_step(pose: Dictionary, attack: StringName, side: StringN
 	pose[&"far_foot_deg"] = rise * -7.0 + fall * 4.0
 	pose[&"far_planted"] = lift <= 0.0001
 	pose[&"support"] = &"far" if phase >= advance.y and phase <= recover.x else &"near"
+
+
+static func _reserve_arm(pose: Dictionary, attack: StringName, reserve: StringName,
+		arm: Vector3, phase: float) -> Vector3:
+	# The supporting point stays outside the active sweep. Keep the far
+	# point high for low cuts, and carry it low for rising or overhead cuts.
+	var tuck := Vector3(156.0, 134.0, 160.0)
+	if reserve == &"far":
+		tuck = Vector3(93.0, 65.0, 108.0) if attack in [&"reverse", &"overhead"] \
+			else Vector3(27.0, -75.0, -40.0)
+	var reach := smoothstep(0.0, 0.21, phase) * (1.0 - smoothstep(0.78, 0.99, phase))
+	if reserve == &"far" and phase >= 0.10 and phase < 0.92:
+		var layers: Dictionary = pose.get(&"layers", {}).duplicate()
+		layers.merge({&"far_forearm": 54, &"far_bracer": 56, &"far_hand": 57}, true)
+		pose[&"layers"] = layers
+	return arm.lerp(tuck, reach * 0.92)
 
 
 static func _overhead_layers(pose: Dictionary, side: StringName, phase: float) -> void:

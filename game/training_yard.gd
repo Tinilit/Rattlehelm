@@ -28,16 +28,16 @@ const LOADOUTS := {
 	&"far": [&"", &"falchion"],
 	&"dual": [&"falchion", &"falchion"],
 	&"dagger": [&"dagger", &""],
-	&"axe": [&"axe", &""],
-	&"torch": [&"falchion", &"torch"],
+	&"dual_daggers": [&"dagger", &"dagger"],
+	&"mixed": [&"falchion", &"dagger"],
 }
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
-	&"yard_dagger": &"dagger", &"yard_axe": &"axe", &"yard_torch": &"torch",
+	&"yard_dagger": &"dagger", &"yard_dual_daggers": &"dual_daggers", &"yard_mixed": &"mixed",
 }
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
-	&"dagger": "Dagger", &"axe": "Axe", &"torch": "Falchion and torch",
+	&"dagger": "Main dagger", &"dual_daggers": "Dual daggers", &"mixed": "Falchion and dagger",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -122,7 +122,7 @@ func _ready() -> void:
 		show_controls = false
 	$Overlay.visible = show_controls
 	_effects.draw.connect(_draw_effects)
-	motion = Motion.new(guard)
+	motion = Motion.new(guard, &"relaxed")
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
 	_floor = WalkableArea.new(_room_floor(), [], FOOTPRINT_HALF_EXTENT)
@@ -215,6 +215,10 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0) -> bool:
 	var selected_side := &"near" if side.is_empty() and not _attack_selection.is_empty() else side
 	return request_attack(_attack_selection, selected_side, move_axis)
+
+
+func set_training_stance(mode: StringName) -> bool:
+	return not equipment_stand.is_open() and motion.set_stance(mode)
 
 
 func set_attack_selection(id: StringName) -> bool:
@@ -604,6 +608,9 @@ func _training_input(event: InputEvent) -> bool:
 		_flip_impulse()
 	elif event.is_action_pressed(&"yard_get_up"):
 		_recover_grounded()
+	elif event.is_action_pressed(&"yard_stance"):
+		if not _menu_navigation:
+			motion.toggle_stance()
 	elif event.is_action_pressed(&"yard_reset_training"):
 		reset_training()
 	elif event.is_action_pressed(&"yard_heal"):
@@ -635,8 +642,8 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
-	_actions.text = ("Stick/D-pad Move   RB Run   A Combo   R3 Main   X Off   Y Thrust"
-		if gamepad else "WASD/Arrows Move   Shift Run   J/Space Combo   U Main   K Off   L Thrust")
+	_actions.text = ("Stick/D-pad Move   RB Run   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
+		if gamepad else "WASD/Arrows Move   Shift Run   J/Space Combo   U Main   K Off   L Thrust   C Stance")
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
 		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
@@ -658,7 +665,9 @@ func _item_label(id: StringName) -> String:
 
 
 func _refresh_training_state(player_state: StringName) -> void:
-	var status := "Player  %d HP · %s" % [_health[&"player"], str(player_state).replace("_", " ")]
+	var status := "Player  %d HP · %s · %s" % [
+		_health[&"player"], str(player_state).replace("_", " "), str(motion.get_stance()).capitalize(),
+	]
 	var guard_grounded := false
 	if _training_target == &"opponent":
 		var opponent_state: StringName = opponent_motion.snapshot().state

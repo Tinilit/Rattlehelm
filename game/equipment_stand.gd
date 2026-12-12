@@ -8,6 +8,7 @@ signal equipment_changed(slot: StringName, item: StringName)
 const SOLID_FOOTPRINT := Rect2(-51.0, -20.0, 102.0, 20.0)
 const REACH := Vector2(108.0, 60.0)
 const ICON_SIZE := 25
+const Preview := preload("res://game/workshop_preview.gd")
 
 @onready var _interaction: Button = $Interaction
 @onready var _panel: PanelContainer = %EquipmentPanel
@@ -15,10 +16,18 @@ const ICON_SIZE := 25
 @onready var _main_hand: OptionButton = %MainHand
 @onready var _off_hand: OptionButton = %OffHand
 @onready var _legs: OptionButton = %LegEquipment
+@onready var _head: OptionButton = %Head
+@onready var _hairstyle: OptionButton = %Hairstyle
+@onready var _hair_color: OptionButton = %HairColor
+@onready var _preview_mode: OptionButton = %PreviewMode
+@onready var _preview: Preview = %PreviewFigure
 @onready var _pickers: Dictionary[StringName, OptionButton] = {
 	&"near": _main_hand,
 	&"far": _off_hand,
 	&"legs": _legs,
+	&"head": _head,
+	&"hairstyle": _hairstyle,
+	&"hair_color": _hair_color,
 }
 
 var _guard: EmberGuard
@@ -33,6 +42,19 @@ func _ready() -> void:
 	_close_button.pressed.connect(close)
 	for slot: StringName in _pickers:
 		_pickers[slot].item_selected.connect(_on_item_selected.bind(slot))
+	for label: String in Preview.OPTIONS.values():
+		_preview_mode.add_item(label)
+	_preview_mode.item_selected.connect(func(index: int) -> void:
+		set_preview_mode(Preview.OPTIONS.keys()[index]))
+	var focus_order: Array[Control] = [_main_hand, _off_hand, _legs, _head, _hairstyle, _hair_color, _preview_mode, _close_button]
+	for index in focus_order.size():
+		var control := focus_order[index]
+		var previous := control.get_path_to(focus_order[posmod(index - 1, focus_order.size())])
+		var next := control.get_path_to(focus_order[(index + 1) % focus_order.size()])
+		control.focus_neighbor_top = previous
+		control.focus_neighbor_bottom = next
+		control.focus_previous = previous
+		control.focus_next = next
 	_refresh_hint()
 
 
@@ -63,6 +85,7 @@ func try_open() -> bool:
 		return false
 	_populate_options()
 	_panel.visible = true
+	_preview.open(_guard)
 	_refresh_hint()
 	opened.emit()
 	_main_hand.grab_focus()
@@ -74,6 +97,8 @@ func close() -> void:
 		return
 	for picker: OptionButton in _pickers.values():
 		picker.get_popup().hide()
+	_preview_mode.get_popup().hide()
+	_preview.close()
 	_panel.visible = false
 	_refresh_hint()
 	closed.emit()
@@ -83,11 +108,29 @@ func select_item(slot: StringName, item: StringName) -> bool:
 	if not _available or not is_open() or not _pickers.has(slot):
 		return false
 	var previous := _equipped(slot)
-	var equipped := _guard.equip_leg_set(item) if slot == &"legs" else _guard.equip_hand(slot, item)
+	var equipped: bool
+	match slot:
+		&"legs": equipped = _guard.equip_leg_set(item)
+		&"head": equipped = _guard.equip_head(item)
+		&"hairstyle": equipped = _guard.equip_hairstyle(item)
+		&"hair_color": equipped = _guard.equip_hair_color(item)
+		_: equipped = _guard.equip_hand(slot, item)
 	_update_selection(slot)
 	if equipped and item != previous:
+		_preview.sync_appearance(_guard)
 		equipment_changed.emit(slot, item)
 	return equipped
+
+
+func set_preview_mode(mode: StringName) -> bool:
+	if not is_open() or not _preview.set_mode(mode):
+		return false
+	_preview_mode.select(Preview.OPTIONS.keys().find(mode))
+	return true
+
+
+func preview_mode() -> StringName:
+	return _preview.current_mode()
 
 
 func _input(event: InputEvent) -> void:
@@ -96,6 +139,8 @@ func _input(event: InputEvent) -> void:
 	for picker: OptionButton in _pickers.values():
 		if picker.get_popup().visible:
 			return
+	if _preview_mode.get_popup().visible:
+		return
 	close()
 	get_viewport().set_input_as_handled()
 
@@ -109,7 +154,7 @@ func _draw() -> void:
 func _refresh_hint() -> void:
 	_interaction.visible = _show_hint and not is_open()
 	_interaction.disabled = not _available
-	_interaction.text = ("LB  Equipment" if _gamepad else "I  Equipment") if _available else "Equipment unavailable"
+	_interaction.text = ("LB  Workshop" if _gamepad else "I  Workshop") if _available else "Workshop unavailable"
 	_close_button.text = "Close   LB" if _gamepad else "Close   I"
 
 
@@ -120,11 +165,19 @@ func _populate_options() -> void:
 		_add_option(picker, &"", {&"label": "Empty"})
 		for item: StringName in items:
 			_add_option(picker, item, _guard.held_item_info(item))
-	_legs.clear()
-	for item: StringName in _guard.leg_set_ids():
-		_add_option(_legs, item, _guard.leg_set_info(item))
+	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
+	_fill(_head, _guard.head_ids(), _guard.head_info)
+	_fill(_hairstyle, _guard.hairstyle_ids(), _guard.hairstyle_info)
+	_fill(_hair_color, _guard.hair_color_ids(), _guard.hair_color_info)
 	for slot: StringName in _pickers:
 		_update_selection(slot)
+	_preview_mode.select(Preview.OPTIONS.keys().find(_preview.current_mode()))
+
+
+func _fill(picker: OptionButton, ids: Array[StringName], describe: Callable) -> void:
+	picker.clear()
+	for item: StringName in ids:
+		_add_option(picker, item, describe.call(item))
 
 
 func _add_option(picker: OptionButton, id: StringName, info: Dictionary) -> void:
@@ -156,7 +209,12 @@ func _item_icon(source: Texture2D) -> Texture2D:
 
 
 func _equipped(slot: StringName) -> StringName:
-	return _guard.equipped_leg_set() if slot == &"legs" else _guard.held_item(slot)
+	match slot:
+		&"legs": return _guard.equipped_leg_set()
+		&"head": return _guard.equipped_head()
+		&"hairstyle": return _guard.equipped_hairstyle()
+		&"hair_color": return _guard.equipped_hair_color()
+		_: return _guard.held_item(slot)
 
 
 func _update_selection(slot: StringName) -> void:

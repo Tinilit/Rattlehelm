@@ -1,0 +1,183 @@
+extends RefCounted
+
+## Modular paints are already aligned to their shared head and hair canvases.
+
+const FACES := {
+	&"adventurer": {
+		&"neutral": preload("res://actors/ember_guard/art/center/customization/adventurer-neutral.png"),
+		&"effort": preload("res://actors/ember_guard/art/center/customization/adventurer-effort.png"),
+		&"pain": preload("res://actors/ember_guard/art/center/customization/adventurer-pain.png"),
+		&"closed": preload("res://actors/ember_guard/art/center/customization/adventurer-closed.png"),
+	},
+	&"veteran": {
+		&"neutral": preload("res://actors/ember_guard/art/center/customization/veteran-neutral.png"),
+		&"effort": preload("res://actors/ember_guard/art/center/customization/veteran-effort.png"),
+		&"pain": preload("res://actors/ember_guard/art/center/customization/veteran-pain.png"),
+		&"closed": preload("res://actors/ember_guard/art/center/customization/veteran-closed.png"),
+	},
+	&"rogue": {
+		&"neutral": preload("res://actors/ember_guard/art/center/customization/rogue-neutral.png"),
+		&"effort": preload("res://actors/ember_guard/art/center/customization/rogue-effort.png"),
+		&"pain": preload("res://actors/ember_guard/art/center/customization/rogue-pain.png"),
+		&"closed": preload("res://actors/ember_guard/art/center/customization/rogue-closed.png"),
+	},
+}
+
+const HAIR := {
+	&"ember_guard": {
+		&"front": preload("res://actors/ember_guard/art/center/customization/ember_guard-front.png"),
+	},
+	&"short_crop": {
+		&"front": preload("res://actors/ember_guard/art/center/customization/short_crop-front.png"),
+	},
+	&"swept_back": {
+		&"front": preload("res://actors/ember_guard/art/center/customization/swept_back-front.png"),
+	},
+	&"messy_adventurer": {
+		&"front": preload("res://actors/ember_guard/art/center/customization/messy_adventurer-front.png"),
+	},
+	&"mohawk": {
+		&"front": preload("res://actors/ember_guard/art/center/customization/mohawk-front.png"),
+	},
+	&"long_hair": {
+		&"rear": preload("res://actors/ember_guard/art/center/customization/long_hair-rear.png"),
+		&"front": preload("res://actors/ember_guard/art/center/customization/long_hair-front.png"),
+	},
+}
+
+# Convex alpha hulls in texture pixels for grounded and rolled poses.
+const FACE_OUTLINES := {
+	&"adventurer": [
+		Vector2(26, 250), Vector2(36, 182), Vector2(38, 172), Vector2(39, 168), Vector2(43, 156),
+		Vector2(47, 146), Vector2(53, 134), Vector2(56, 129), Vector2(64, 117), Vector2(69, 110),
+		Vector2(73, 105), Vector2(78, 99), Vector2(81, 96), Vector2(92, 86), Vector2(99, 80),
+		Vector2(103, 77), Vector2(115, 69), Vector2(126, 63), Vector2(128, 62), Vector2(137, 58),
+		Vector2(148, 54), Vector2(157, 51), Vector2(168, 48), Vector2(172, 47), Vector2(177, 46),
+		Vector2(183, 45), Vector2(190, 44), Vector2(201, 43), Vector2(236, 43), Vector2(249, 44),
+		Vector2(256, 45), Vector2(262, 46), Vector2(267, 47), Vector2(275, 49), Vector2(278, 50),
+		Vector2(289, 54), Vector2(294, 56), Vector2(307, 62), Vector2(314, 66), Vector2(329, 76),
+		Vector2(340, 85), Vector2(352, 97), Vector2(358, 104), Vector2(390, 143), Vector2(394, 148),
+		Vector2(396, 152), Vector2(398, 158), Vector2(412, 247), Vector2(413, 256), Vector2(413, 257),
+		Vector2(406, 365), Vector2(405, 372), Vector2(403, 379), Vector2(399, 387), Vector2(397, 390),
+		Vector2(395, 392), Vector2(390, 396), Vector2(383, 400), Vector2(375, 403), Vector2(369, 405),
+		Vector2(364, 406), Vector2(353, 408), Vector2(339, 410), Vector2(329, 411), Vector2(316, 412),
+		Vector2(301, 413), Vector2(285, 414), Vector2(254, 415), Vector2(237, 415), Vector2(223, 414),
+		Vector2(213, 413), Vector2(205, 412), Vector2(198, 411), Vector2(192, 410), Vector2(182, 408),
+		Vector2(166, 404), Vector2(151, 400), Vector2(138, 396), Vector2(129, 393), Vector2(118, 389),
+		Vector2(111, 386), Vector2(100, 381), Vector2(96, 379), Vector2(91, 376), Vector2(88, 374),
+		Vector2(84, 371), Vector2(78, 365), Vector2(34, 290), Vector2(30, 282), Vector2(28, 276),
+		Vector2(27, 272), Vector2(26, 265),
+	],
+	&"veteran": [
+		Vector2(26, 250), Vector2(36, 182), Vector2(37, 176), Vector2(38, 171), Vector2(39, 167),
+		Vector2(43, 155), Vector2(46, 148), Vector2(55, 130), Vector2(63, 118), Vector2(72, 106),
+		Vector2(78, 99), Vector2(81, 96), Vector2(92, 86), Vector2(98, 81), Vector2(103, 77),
+		Vector2(112, 71), Vector2(117, 68), Vector2(135, 59), Vector2(140, 57), Vector2(151, 53),
+		Vector2(172, 47), Vector2(177, 46), Vector2(183, 45), Vector2(190, 44), Vector2(201, 43),
+		Vector2(235, 43), Vector2(248, 44), Vector2(256, 45), Vector2(266, 47), Vector2(270, 48),
+		Vector2(280, 51), Vector2(292, 55), Vector2(297, 57), Vector2(308, 62), Vector2(315, 66),
+		Vector2(323, 71), Vector2(329, 75), Vector2(339, 83), Vector2(357, 101), Vector2(398, 153),
+		Vector2(400, 156), Vector2(401, 158), Vector2(402, 162), Vector2(403, 168), Vector2(413, 249),
+		Vector2(413, 252), Vector2(408, 362), Vector2(407, 376), Vector2(405, 386), Vector2(404, 389),
+		Vector2(402, 394), Vector2(399, 398), Vector2(396, 401), Vector2(390, 404), Vector2(387, 405),
+		Vector2(379, 407), Vector2(374, 408), Vector2(358, 410), Vector2(345, 411), Vector2(326, 412),
+		Vector2(306, 413), Vector2(285, 414), Vector2(250, 415), Vector2(217, 414), Vector2(208, 413),
+		Vector2(201, 412), Vector2(189, 410), Vector2(184, 409), Vector2(164, 404), Vector2(153, 401),
+		Vector2(129, 393), Vector2(118, 389), Vector2(107, 384), Vector2(93, 377), Vector2(87, 373),
+		Vector2(83, 370), Vector2(79, 366), Vector2(77, 363), Vector2(34, 290), Vector2(30, 282),
+		Vector2(28, 276), Vector2(27, 272), Vector2(26, 267),
+	],
+	&"rogue": [
+		Vector2(345, 412), Vector2(247, 415), Vector2(239, 415), Vector2(220, 414), Vector2(211, 413),
+		Vector2(197, 411), Vector2(187, 409), Vector2(178, 407), Vector2(170, 405), Vector2(156, 401),
+		Vector2(137, 395), Vector2(126, 391), Vector2(114, 386), Vector2(98, 378), Vector2(93, 375),
+		Vector2(87, 371), Vector2(81, 365), Vector2(34, 290), Vector2(30, 282), Vector2(28, 276),
+		Vector2(27, 272), Vector2(26, 266), Vector2(26, 249), Vector2(36, 182), Vector2(37, 176),
+		Vector2(40, 164), Vector2(42, 158), Vector2(44, 153), Vector2(47, 146), Vector2(52, 136),
+		Vector2(56, 129), Vector2(62, 120), Vector2(71, 108), Vector2(76, 102), Vector2(86, 92),
+		Vector2(94, 85), Vector2(100, 80), Vector2(104, 77), Vector2(113, 71), Vector2(118, 68),
+		Vector2(134, 60), Vector2(144, 56), Vector2(159, 51), Vector2(166, 49), Vector2(174, 47),
+		Vector2(179, 46), Vector2(185, 45), Vector2(192, 44), Vector2(204, 43), Vector2(237, 43),
+		Vector2(249, 44), Vector2(257, 45), Vector2(263, 46), Vector2(268, 47), Vector2(276, 49),
+		Vector2(294, 55), Vector2(299, 57), Vector2(306, 60), Vector2(314, 64), Vector2(321, 68),
+		Vector2(333, 76), Vector2(342, 83), Vector2(351, 91), Vector2(361, 102), Vector2(396, 144),
+		Vector2(400, 150), Vector2(401, 152), Vector2(403, 158), Vector2(404, 165), Vector2(412, 246),
+		Vector2(412, 262), Vector2(410, 272), Vector2(373, 394), Vector2(371, 400), Vector2(369, 403),
+		Vector2(365, 407), Vector2(361, 409), Vector2(358, 410), Vector2(354, 411),
+	],
+}
+
+const HAIR_OUTLINES := {
+	&"ember_guard-front": [
+		Vector2(462, 128), Vector2(477, 188), Vector2(477, 189), Vector2(471, 215), Vector2(215, 366),
+		Vector2(144, 405), Vector2(142, 405), Vector2(130, 399), Vector2(127, 397), Vector2(124, 394),
+		Vector2(106, 368), Vector2(88, 336), Vector2(87, 334), Vector2(85, 328), Vector2(69, 271),
+		Vector2(69, 269), Vector2(75, 206), Vector2(95, 175), Vector2(129, 140), Vector2(137, 132),
+		Vector2(142, 128), Vector2(226, 63), Vector2(344, 54), Vector2(356, 54), Vector2(361, 55),
+		Vector2(364, 56), Vector2(374, 60), Vector2(376, 61), Vector2(411, 81), Vector2(414, 83),
+		Vector2(419, 87),
+	],
+	&"short_crop-front": [
+		Vector2(201, 319), Vector2(105, 327), Vector2(103, 325), Vector2(101, 322), Vector2(96, 312),
+		Vector2(93, 304), Vector2(91, 296), Vector2(89, 286), Vector2(88, 279), Vector2(87, 268),
+		Vector2(87, 247), Vector2(89, 229), Vector2(90, 221), Vector2(91, 217), Vector2(94, 207),
+		Vector2(98, 196), Vector2(103, 184), Vector2(109, 173), Vector2(119, 158), Vector2(125, 150),
+		Vector2(133, 141), Vector2(144, 130), Vector2(155, 121), Vector2(161, 117), Vector2(166, 114),
+		Vector2(177, 108), Vector2(199, 97), Vector2(224, 90), Vector2(237, 87), Vector2(255, 85),
+		Vector2(267, 84), Vector2(297, 84), Vector2(322, 86), Vector2(330, 87), Vector2(336, 88),
+		Vector2(341, 89), Vector2(358, 94), Vector2(371, 98), Vector2(376, 100), Vector2(394, 108),
+		Vector2(413, 120), Vector2(422, 126), Vector2(427, 130), Vector2(434, 136), Vector2(443, 145),
+		Vector2(450, 153), Vector2(454, 158), Vector2(460, 167), Vector2(464, 174), Vector2(468, 182),
+		Vector2(470, 188), Vector2(471, 192), Vector2(472, 198), Vector2(472, 199), Vector2(204, 318),
+	],
+	&"swept_back-front": [
+		Vector2(472, 174), Vector2(472, 184), Vector2(224, 297), Vector2(136, 333), Vector2(135, 333),
+		Vector2(130, 331), Vector2(123, 327), Vector2(115, 319), Vector2(104, 304), Vector2(97, 290),
+		Vector2(96, 287), Vector2(87, 255), Vector2(86, 250), Vector2(84, 212), Vector2(84, 195),
+		Vector2(86, 187), Vector2(87, 184), Vector2(93, 172), Vector2(112, 136), Vector2(117, 129),
+		Vector2(130, 116), Vector2(163, 89), Vector2(178, 78), Vector2(181, 76), Vector2(183, 75),
+		Vector2(197, 69), Vector2(202, 67), Vector2(253, 53), Vector2(269, 49), Vector2(275, 48),
+		Vector2(284, 47), Vector2(323, 46), Vector2(347, 46), Vector2(353, 47), Vector2(365, 50),
+		Vector2(371, 52), Vector2(376, 54), Vector2(386, 59), Vector2(392, 63), Vector2(422, 86),
+		Vector2(427, 90), Vector2(432, 95), Vector2(436, 100), Vector2(451, 120), Vector2(455, 126),
+		Vector2(458, 132), Vector2(460, 137), Vector2(471, 168),
+	],
+	&"messy_adventurer-front": [
+		Vector2(245, 42), Vector2(317, 37), Vector2(328, 37), Vector2(336, 38), Vector2(341, 39),
+		Vector2(345, 40), Vector2(412, 61), Vector2(415, 62), Vector2(423, 66), Vector2(474, 94),
+		Vector2(475, 95), Vector2(477, 99), Vector2(478, 102), Vector2(494, 151), Vector2(494, 159),
+		Vector2(486, 192), Vector2(485, 195), Vector2(482, 201), Vector2(479, 205), Vector2(456, 222),
+		Vector2(453, 224), Vector2(449, 226), Vector2(446, 227), Vector2(210, 287), Vector2(139, 304),
+		Vector2(113, 307), Vector2(109, 307), Vector2(104, 306), Vector2(64, 239), Vector2(59, 202),
+		Vector2(59, 193), Vector2(60, 189), Vector2(61, 186), Vector2(83, 135), Vector2(85, 131),
+		Vector2(150, 64), Vector2(151, 63),
+	],
+	&"mohawk-front": [
+		Vector2(474, 147), Vector2(474, 156), Vector2(122, 270), Vector2(119, 267), Vector2(114, 261),
+		Vector2(110, 255), Vector2(109, 253), Vector2(96, 223), Vector2(95, 220), Vector2(90, 197),
+		Vector2(89, 189), Vector2(89, 188), Vector2(90, 176), Vector2(95, 150), Vector2(97, 144),
+		Vector2(100, 138), Vector2(113, 118), Vector2(115, 115), Vector2(118, 111), Vector2(119, 110),
+		Vector2(143, 87), Vector2(168, 65), Vector2(170, 64), Vector2(241, 39), Vector2(245, 38),
+		Vector2(294, 34), Vector2(298, 34), Vector2(343, 36), Vector2(364, 39), Vector2(370, 41),
+		Vector2(375, 43), Vector2(422, 64), Vector2(448, 87), Vector2(449, 88), Vector2(451, 92),
+		Vector2(471, 138), Vector2(473, 143),
+	],
+	&"long_hair-rear": [
+		Vector2(186, 289), Vector2(186, 403), Vector2(185, 408), Vector2(184, 411), Vector2(182, 415),
+		Vector2(143, 490), Vector2(141, 491), Vector2(130, 491), Vector2(126, 490), Vector2(120, 487),
+		Vector2(78, 462), Vector2(75, 460), Vector2(72, 457), Vector2(68, 451), Vector2(67, 449),
+		Vector2(43, 392), Vector2(43, 390), Vector2(49, 285), Vector2(50, 276), Vector2(52, 269),
+		Vector2(54, 263), Vector2(58, 255), Vector2(60, 252), Vector2(64, 247), Vector2(71, 241),
+		Vector2(73, 241), Vector2(165, 272), Vector2(167, 273), Vector2(170, 275), Vector2(175, 279),
+		Vector2(182, 285),
+	],
+	&"long_hair-front": [
+		Vector2(196, 68), Vector2(309, 45), Vector2(330, 45), Vector2(335, 46), Vector2(343, 48),
+		Vector2(349, 50), Vector2(404, 74), Vector2(410, 77), Vector2(413, 79), Vector2(421, 87),
+		Vector2(447, 118), Vector2(477, 173), Vector2(478, 176), Vector2(479, 180), Vector2(485, 213),
+		Vector2(485, 225), Vector2(484, 229), Vector2(483, 232), Vector2(481, 236), Vector2(479, 239),
+		Vector2(470, 251), Vector2(466, 256), Vector2(461, 261), Vector2(232, 334), Vector2(93, 252),
+		Vector2(87, 248), Vector2(77, 240), Vector2(76, 239), Vector2(74, 201), Vector2(74, 187),
+		Vector2(75, 183), Vector2(76, 180), Vector2(78, 176), Vector2(79, 175), Vector2(137, 118),
+	],
+}

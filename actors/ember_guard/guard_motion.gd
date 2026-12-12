@@ -8,6 +8,7 @@ signal reaction_started(state: StringName, direction: Vector2, fatal: bool)
 signal ground_impact(world_position: Vector2, fatal: bool)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
+const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
@@ -18,7 +19,9 @@ const GROUND_PROJECTION := Vector2(1.0, 0.58)
 const STEP := 1.0 / 120.0
 const EPSILON := 0.0000001
 const MOVEMENT_BLEND := 0.10
+const STANCE_BLEND := 0.18
 const ATTACK_BLEND := 0.048
+const READYING_ATTACK_BLEND := 0.09
 const FOOT_SETTLE := 0.100
 const GAIT_ENTRY := 0.24
 const GAIT_STEER_TIME := 0.048
@@ -30,6 +33,9 @@ const REACTION_BLEND := 0.044
 const LIFT_POSE_PHASE := 0.16
 const TUCK_POSE_PHASE := 0.43
 const FATAL_IMPACT_PHASE := 0.70
+const COMBAT_STANCE := &"combat"
+const RELAXED_STANCE := &"relaxed"
+const DEFAULT_GRIP_AXIS := -81.8
 
 var _rig: EmberGuard
 var _state := &"idle"
@@ -38,6 +44,9 @@ var _speed := 0.0
 var _phase := 0.0
 var _plane_velocity := Vector2.ZERO
 var _gait_direction := Vector2.ZERO
+var _stance := COMBAT_STANCE
+var _relaxed_clock := 0.0
+var _stance_transition := false
 var _pose: Dictionary
 var _blend_from: Dictionary = {}
 var _blend_time := 0.0
@@ -77,10 +86,48 @@ var _impact_sent := false
 var _fatal := false
 
 
-func _init(rig: EmberGuard) -> void:
+func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE) -> void:
 	_rig = rig
 	_facing = -1 if _rig.transform.x.x < 0.0 else 1
 	_pose = _rig.motion_base_pose()
+	if initial_stance == RELAXED_STANCE:
+		_stance = RELAXED_STANCE
+		_set_pose(_idle_pose(_pose))
+
+
+func get_stance() -> StringName:
+	return _stance
+
+
+func set_stance(stance: StringName) -> bool:
+	if not _can_switch_stance() or stance not in [COMBAT_STANCE, RELAXED_STANCE]:
+		return false
+	if stance == _stance:
+		return true
+	_stance = stance
+	_change_state(_state, STANCE_BLEND)
+	_stance_transition = true
+	if _state == &"idle":
+		_settle_from = _pose
+		_settle_time = 0.0
+	return true
+
+
+func toggle_stance() -> bool:
+	return set_stance(RELAXED_STANCE if _stance == COMBAT_STANCE else COMBAT_STANCE)
+
+
+func _can_switch_stance() -> bool:
+	return _state in [&"idle", &"walk", &"run"] and _damage == null and _hitstop <= EPSILON
+
+
+func _is_stance_transitioning() -> bool:
+	return _stance_transition and _blend_time < _blend_duration - EPSILON
+
+
+func _attack_entry_blend(startup: float) -> float:
+	var readying := _stance == RELAXED_STANCE or _is_stance_transitioning()
+	return minf(startup, READYING_ATTACK_BLEND if readying else ATTACK_BLEND)
 
 
 func advance(delta: float, move_axis: float, running: bool, bounds: Vector2 = Vector2(-INF, INF)) -> void:
@@ -132,6 +179,8 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var inherited_height := _visual_height
 	var inherited_speed := _vertical_speed()
 	var inherited_phase := _airborne_phase() if inherited_height > EPSILON else LIFT_POSE_PHASE
+	var readying := _stance == RELAXED_STANCE or _is_stance_transitioning()
+	_stance = COMBAT_STANCE
 	_clear_attack()
 	_next_hand = &"near"
 	_clear_foot_locks()
@@ -166,6 +215,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	_hitstop = 0.0
 	hitstop(_damage.hitstop_duration)
 	_enter_reaction(next, REACTION_BLEND)
+	_stance_transition = readying
 	reaction_started.emit(next, _impulse_direction, fatal)
 	return true
 
@@ -192,11 +242,13 @@ func reset(facing: int = 0) -> void:
 	_blend_from = {}
 	_blend_time = 0.0
 	_blend_duration = 0.0
+	_stance_transition = false
+	_relaxed_clock = 0.0
 	_settle_from = {}
 	if facing != 0:
 		_face(signi(facing))
 	_phase = 0.0
-	_set_pose(_rig.motion_base_pose())
+	_set_pose(_idle_pose(_rig.motion_base_pose()))
 
 
 func snapshot() -> Dictionary:
@@ -210,6 +262,8 @@ func snapshot() -> Dictionary:
 		phase = clampf(_state_time / duration, 0.0, 1.0) if duration > EPSILON else 1.0
 	return {
 		&"state": _state, &"phase": phase,
+		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
+		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
 		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
@@ -257,6 +311,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _attack_step(step)
 			_step_attack(step)
 		else:
+			if _stance == RELAXED_STANCE:
+				_relaxed_clock += step
 			_step_movement(step, axis, running, bounds, area)
 		_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
 		remaining -= step
@@ -295,7 +351,7 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 	var timing := _attack_profile(attack, side)
 	if timing.is_empty():
 		return false
-	_change_state(&"attack", ATTACK_BLEND)
+	_change_state(&"attack", _attack_entry_blend(timing.startup))
 	_clear_foot_locks()
 	_attack = attack
 	_attack_side = side
@@ -601,6 +657,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 	var gait := LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
 		_rig.held_profile(&"near"), _rig.held_profile(&"far"))
+	if _stance == RELAXED_STANCE:
+		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
 	_project_gait(gait, displacement.normalized(), running, step)
 	var pose := _mixed_pose(base.merged(gait, true), step)
 	if not _in_place:
@@ -637,12 +695,19 @@ func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: fl
 		return
 	# Keep the side-facing art and project the stride on the traveled ground direction.
 	var contact_time := LOCOMOTION.RUN_STANCE if running else LOCOMOTION.WALK_STANCE
+	# Running toward the camera brings the receding ankle closer to the hip.
+	# Project the swing lift and pitch together so that the chain never reverses at its shortest reach.
+	var swing_scale := 1.0 - 0.38 * maxf(_gait_direction.y, 0.0) if running else 1.0
 	var hip_depth := 0.0
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
 		var floor_key := _side_key(side, "floor_y")
 		var center := LOCOMOTION.foot_center(side, running)
 		var sole: Vector2 = gait[sole_key]
+		if swing_scale < 1.0:
+			var foot_angle_key := _side_key(side, "foot_deg")
+			sole.y = lerpf(gait[floor_key], sole.y, swing_scale)
+			gait[foot_angle_key] *= swing_scale
 		var stride := sole.x - center
 		var depth := stride * _gait_direction.y * GROUND_PROJECTION.y
 		sole.x = center + stride * absf(_gait_direction.x)
@@ -678,16 +743,32 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	_speed = 0.0
 	_phase = 0.0
 	_gait_direction = Vector2.ZERO
-	_apply_pose(base, step)
+	_apply_pose(_idle_pose(base), step)
+
+
+func _idle_pose(base: Dictionary) -> Dictionary:
+	if _stance == RELAXED_STANCE:
+		return RELAXED_POSES.idle(base, _relaxed_clock, _rig.held_item(&"near"), _rig.held_item(&"far"))
+	return base
 
 
 func _change_state(state: StringName, duration: float) -> void:
+	var stance_change := _is_stance_transitioning()
+	if state == &"attack":
+		stance_change = stance_change or _stance == RELAXED_STANCE
+		_stance = COMBAT_STANCE
+	elif state in [&"idle", &"walk", &"run"]:
+		if stance_change:
+			duration = maxf(duration, _blend_duration - _blend_time)
+	else:
+		stance_change = false
 	if _state in [&"walk", &"run"] and state in [&"idle", &"attack"]:
 		_settle_from = _pose
 		_settle_time = 0.0
 	elif state in [&"walk", &"run"]:
 		_settle_from = {}
 	_state = state
+	_stance_transition = stance_change
 	_blend_from = _pose
 	_blend_time = 0.0
 	_blend_duration = duration
@@ -696,10 +777,11 @@ func _change_state(state: StringName, duration: float) -> void:
 func _apply_pose(target: Dictionary, step: float) -> void:
 	var pose := _mixed_pose(target, step)
 	if not _settle_from.is_empty():
+		var settle_duration := maxf(FOOT_SETTLE, _blend_duration) if _stance_transition and _state == &"idle" else FOOT_SETTLE
 		_settle_time += step
-		if _settle_time < FOOT_SETTLE:
+		if _settle_time < settle_duration:
 			pose = pose.duplicate()
-			_settle_feet(pose, target)
+			_settle_feet(pose, target, settle_duration)
 		else:
 			_settle_from = {}
 	_set_pose(pose)
@@ -720,11 +802,14 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		_blend_from = {}
 		return target
 	var result := _blend_from.merged(target, true)
-	for key: StringName in result:
+	for key: Variant in result.keys():
 		var field := str(key)
-		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
-		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
-		if field.ends_with("_planted"):
+		var angle_default := DEFAULT_GRIP_AXIS if field.ends_with("_grip_axis_deg") else 0.0
+		var from: Variant = _blend_from.get(key, angle_default if field.ends_with("_deg") else target.get(key))
+		var to: Variant = target.get(key, angle_default if field.ends_with("_deg") else from)
+		if field.ends_with("_held_style"):
+			result[key] = _blend_from.get(key, &"") if weight < 0.5 else target.get(key, &"")
+		elif field.ends_with("_planted"):
 			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
 		elif field.ends_with("_floor_y"):
 			var base_floor := 0.0 if field.begins_with("near_") else -2.2
@@ -737,12 +822,35 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = from
 		elif not target.has(key):
 			result.erase(key)
+	_blend_grip_axes(result, target, weight)
 	return result
 
 
-func _settle_feet(pose: Dictionary, target: Dictionary) -> void:
+func _blend_grip_axes(pose: Dictionary, target: Dictionary, weight: float) -> void:
+	for side: StringName in SIDES:
+		if _rig.held_item(side).is_empty():
+			continue
+		var grip := _side_key(side, "grip_axis_deg")
+		var initial_axis: float = _blend_from.get(grip, DEFAULT_GRIP_AXIS)
+		var target_axis: float = target.get(grip, DEFAULT_GRIP_AXIS)
+		if is_equal_approx(initial_axis, target_axis):
+			continue
+		var weapon := _side_key(side, "weapon_deg")
+		var initial_weapon: float = _blend_from.get(weapon, _blend_from.weapon_deg)
+		var target_weapon: float = target.get(weapon, target.weapon_deg)
+		var hand := rad_to_deg(lerp_angle(deg_to_rad(initial_weapon - initial_axis),
+			deg_to_rad(target_weapon - target_axis), weight))
+		if _stance_transition and _state in [&"idle", &"walk", &"run"] and side == &"near":
+			# Lift the near blade from the outside so it clears the legs.
+			var blade := rad_to_deg(lerp_angle(deg_to_rad(initial_weapon), deg_to_rad(target_weapon), weight))
+			pose[grip] = blade - hand
+		pose[_side_key(side, "hand_deg")] = hand
+		pose[weapon] = hand + float(pose[grip])
+
+
+func _settle_feet(pose: Dictionary, target: Dictionary, duration: float) -> void:
 	var first := &"far" if _settle_from.get(&"support") == &"near" else &"near"
-	var fraction := _settle_time / FOOT_SETTLE
+	var fraction := _settle_time / duration
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
 		var planted_key := _side_key(side, "planted")

@@ -5,12 +5,13 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const STEP := 1.0 / 120.0
 const FRAME := 1.0 / 60.0
 const SIDES := [&"near", &"far"]
 const CUTS := [&"horizontal", &"reverse", &"overhead", &"thrust"]
 const KITS := [&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer", &"desert_raider", &"diagnostic"]
-const LOWER_MODULES := [&"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
+const LOWER_MODULES := [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 
 var _passed := 0
 var _failed := 0
@@ -21,11 +22,27 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_check_kit_registration()
 	_check_kits()
 	_check_review_layers()
 	await _check_live_yard()
 	print("Ember Guard equipment checks: %d passed, %d failed." % [_passed, _failed])
 	quit(1 if _failed else 0)
+
+
+func _check_kit_registration() -> void:
+	var scout := LEG_EQUIPMENT.resolve(&"forest_scout")
+	_expect(scout.size() == 7 and scout.has_all(LOWER_MODULES),
+		"Lower-body kits have five paint modules and two dedicated profile variations")
+	var incomplete := scout.duplicate()
+	incomplete.erase(&"pelvis")
+	incomplete.erase(&"profile_pelvis")
+	_expect(LEG_EQUIPMENT.registration_issues(incomplete) == PackedStringArray(["missing pelvis", "missing profile_pelvis"]),
+		"Registration rejects kits without the normal and profile waist paint")
+	var misregistered := scout.duplicate()
+	misregistered[&"pelvis"] = scout[&"profile_pelvis"]
+	_expect(LEG_EQUIPMENT.registration_issues(misregistered) == PackedStringArray(["wrong dimensions for pelvis"]),
+		"Registration rejects a waist texture from the wrong view")
 
 
 func _check_kits() -> void:
@@ -35,6 +52,8 @@ func _check_kits() -> void:
 	var base_sizes: Dictionary[StringName, Vector2] = {}
 	var seen: Dictionary[StringName, Array] = {}
 	var reference := _span_trace(guard)
+	var belt := guard.get_part(&"belt")
+	var belt_texture := belt.texture
 	for id: StringName in LOWER_MODULES:
 		var original: Texture2D = guard.module_spec(id).texture
 		base_sizes[id] = original.get_size()
@@ -44,13 +63,26 @@ func _check_kits() -> void:
 	for kit: StringName in KITS:
 		var problems: Array[String] = []
 		var prior := guard.diagnostics()
-		if not guard.equip_leg_set(kit) or guard.diagnostics().joints != prior.joints:
-			problems.append("equipping moved the live joints")
+		if not guard.equip_leg_set(kit) or guard.diagnostics().joints != prior.joints \
+				or guard.diagnostics().contacts != prior.contacts:
+			problems.append("equipping moved the live joints or contacts")
+		if belt.texture != belt_texture or belt.get_index() <= guard.get_part(&"pelvis").get_index():
+			problems.append("equipping changed the separate belt or moved it behind waist clothing")
 		for id: StringName in LOWER_MODULES:
 			var texture: Texture2D = guard.module_spec(id).texture
 			if texture == null or texture.get_size() != base_sizes[id] or (kit != KITS[0] and texture in seen[id]):
 				problems.append("texture registration or identity: %s" % id)
 			seen[id].append(texture)
+			var painted := guard.get_painted_part(id)
+			if painted.get(&"texture") != texture:
+				problems.append("live paint did not swap: %s" % id)
+		var stage_texture := guard.get_part(&"pelvis").texture
+		guard.set_polish_variant(2)
+		if guard.get_part(&"pelvis").texture != LEG_EQUIPMENT.resolve(kit)[&"profile_pelvis"] \
+				or guard.get_part(&"pelvis").texture == stage_texture:
+			problems.append("kit did not provide registered profile waist clothing")
+		guard.set_polish_variant(1)
+		motion.reset()
 		_check_pose(guard, reference, problems, "idle")
 		for running: bool in [false, true]:
 			for index in range(90):
@@ -83,6 +115,10 @@ func _check_kits() -> void:
 				problems.append("missing dead pose")
 		_expect(problems.is_empty(), "%s stays seated over gait, attacks, knockdown, get-up and death" % kit,
 			problems.slice(0, 5))
+	var equipped_texture := guard.get_part(&"pelvis").texture
+	_expect(not guard.equip_leg_set(&"unknown_kit") and guard.equipped_leg_set() == &"diagnostic" \
+		and guard.get_part(&"pelvis").texture == equipped_texture,
+		"A rejected equip leaves the full current kit in place")
 	guard.free()
 
 
@@ -162,11 +198,11 @@ func _check_live_yard() -> void:
 	var arrived := guard.position.x < start.x - 115.0 and guard.position.y < start.y - 10.0
 	_press_key(KEY_I)
 	_expect(distant and arrived and stand.is_open(), "The true yard route reaches the stand and I opens it only in range")
-	var selected: bool = stand.select_item(&"near", &"axe") and stand.select_item(&"far", &"falchion") \
+	var selected: bool = stand.select_item(&"near", &"dagger") and stand.select_item(&"far", &"falchion") \
 		and stand.select_item(&"legs", &"iron_wanderer")
 	var equipped: Dictionary = yard.snapshot()
 	_expect(selected and equipped.loadout == &"custom" and equipped.leg_set == &"iron_wanderer"
-		and guard.held_item(&"near") == &"axe" and guard.held_item(&"far") == &"falchion",
+		and guard.held_item(&"near") == &"dagger" and guard.held_item(&"far") == &"falchion",
 		"The equipment menu installs different live weapons and boots in their independent slots")
 	_press_key(KEY_ESCAPE)
 	_expect(not stand.is_open(), "Closing the equipment menu returns to the same yard state")
@@ -209,8 +245,8 @@ func _check_live_yard() -> void:
 		if chain.size() == 2:
 			_press_key(KEY_J)
 	motion.attack_started.disconnect(record_attack)
-	_expect(chain == [[&"horizontal", &"near", &"axe"], [&"reverse", &"far", &"falchion"],
-		[&"overhead", &"near", &"axe"]], "J chains all three attacks across the two equipped weapon profiles", chain)
+	_expect(chain == [[&"horizontal", &"near", &"dagger"], [&"reverse", &"far", &"falchion"],
+		[&"overhead", &"near", &"dagger"]], "J chains all three attacks across the two equipped weapon profiles", chain)
 
 	yard.reset_training()
 	_travel(yard, Vector2(-1.0, -0.18), 56, true)
