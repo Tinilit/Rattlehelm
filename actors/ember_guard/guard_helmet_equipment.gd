@@ -4,11 +4,15 @@ extends RefCounted
 const HEADS := preload("res://actors/ember_guard/guard_head_equipment.gd")
 const BODY_ART := preload("res://actors/ember_guard/guard_art.gd")
 const ART := preload("res://actors/ember_guard/guard_helmet_textures.gd")
-const REFERENCE_SCALE: float = BODY_ART.PARTS[&"head"].units_per_px
+const HEAD_SCALE: float = BODY_ART.PARTS[&"head"].units_per_px
 const MOUNT := Vector2(0.0, -28.0)
 const CANVAS_OFFSET := Vector2(64.0, 48.0)
-# Express the fixed helmet mount in head pixels so the shell scales around the neck with the face.
-const PIVOT := HEADS.HEAD_PIVOT + CANVAS_OFFSET + MOUNT / REFERENCE_SCALE
+const MOUNT_ON_HEAD := HEADS.HEAD_PIVOT + MOUNT / HEAD_SCALE
+const SHELL_FITS := {
+	&"leather_hood": {&"ratio": 0.92, &"anchor_px": Vector2(210.0, 320.0)},
+	&"open_iron": {&"ratio": 0.91, &"anchor_px": Vector2(215.0, 165.0)},
+	&"heavy_knight": {&"ratio": 0.89, &"anchor_px": HEADS.HEAD_PIVOT},
+}
 const LAYERS: Array[StringName] = [&"helmet_rear", &"helmet"]
 const IDS: Array[StringName] = [&"leather_hood", &"open_iron", &"heavy_knight"]
 const LABELS := {
@@ -29,8 +33,8 @@ static func info(id: StringName) -> Dictionary:
 		&"icon": ART.FRONT.get(id),
 		&"hair_policy": &"hidden" if closed(id) else &"nape",
 		&"face_policy": &"covered" if closed(id) else &"visible",
-		&"pivot_px": PIVOT,
-		&"reference_scale": REFERENCE_SCALE,
+		&"pivot_px": _paint_pivot(id),
+		&"reference_scale": paint_scale(id),
 		&"helmet_mount": MOUNT,
 		&"front_layer": &"helmet",
 		&"rear_layer": &"helmet_rear" if ART.REAR.has(id) else &"",
@@ -49,15 +53,33 @@ static func paint_spec(id: StringName, layer: StringName) -> Dictionary:
 	var texture: Texture2D = ART.FRONT.get(id) if layer == &"helmet" else ART.REAR.get(id)
 	if texture == null:
 		return {}
-	return {&"texture": texture, &"pivot_px": PIVOT, &"units_per_px": REFERENCE_SCALE}
+	return {&"texture": texture, &"pivot_px": _paint_pivot(id), &"units_per_px": paint_scale(id)}
+
+
+static func paint_scale(id: StringName) -> float:
+	return HEAD_SCALE * float(SHELL_FITS[id].ratio)
 
 
 static func contact_outline(id: StringName, head: StringName, hairstyle: StringName) -> Array:
 	if id.is_empty():
 		return HEADS.assembly_outline(head, hairstyle)
-	var outline: Array = ART.OUTLINES[id].duplicate()
+	var fit := _shell_fit(id)
+	var outline := []
+	for point: Vector2 in ART.OUTLINES[id]:
+		outline.append(fit * point)
 	if not closed(id):
 		outline.append_array(HEADS.face_outline(head))
 	if shows_nape(id, hairstyle):
 		outline.append_array(ART.NAPE_OUTLINE)
 	return outline
+
+
+static func _paint_pivot(id: StringName) -> Vector2:
+	# Convert the mount back to the source atlas after fitting the shell in head space.
+	return _shell_fit(id).affine_inverse() * MOUNT_ON_HEAD + CANVAS_OFFSET
+
+
+static func _shell_fit(id: StringName) -> Transform2D:
+	var fit: Dictionary = SHELL_FITS[id]
+	var ratio: float = fit.ratio
+	return Transform2D(0.0, Vector2.ONE * ratio, 0.0, (fit.anchor_px as Vector2) * (1.0 - ratio))

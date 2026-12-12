@@ -886,8 +886,9 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_fit_art(&"hair_rear", 0.0, _scale(&"head"))
 	_fit_art(&"hair_front", 0.0, _scale(&"head"))
 	if not _helmet_id.is_empty():
+		var helmet_scale := HELMET_EQUIPMENT.paint_scale(_helmet_id)
 		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
-			_fit_art(layer, 0.0, HELMET_EQUIPMENT.REFERENCE_SCALE)
+			_fit_art(layer, 0.0, helmet_scale)
 	if _parts.has(&"belt"):
 		_fit_art(&"belt", 0.0, _scale(&"belt"))
 	if _parts.has(&"scarf_tail"):

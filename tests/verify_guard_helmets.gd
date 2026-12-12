@@ -4,6 +4,7 @@ const Guard := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const HelmetArt := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
+const HelmetTextures := preload("res://actors/ember_guard/guard_helmet_textures.gd")
 const HELMETS: Array[StringName] = [&"leather_hood", &"open_iron", &"heavy_knight"]
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const DELTA := 1.0 / 120.0
@@ -47,10 +48,10 @@ func _check_appearance() -> void:
 	_guard.equip_hair_color(&"auburn")
 	for helmet: StringName in HELMETS:
 		var info := _guard.helmet_info(helmet)
-		var face_offset: Vector2 = info.pivot_px - _guard.head_registration().pivot_px - HelmetArt.CANVAS_OFFSET
 		icons.append(info.icon)
 		var closed := helmet == &"heavy_knight"
 		var stable := true
+		var fitted := true
 		var ordering := true
 		var hair_restored := true
 		for head_id: StringName in _guard.head_ids():
@@ -63,11 +64,9 @@ func _check_appearance() -> void:
 				var shows_nape := not closed and hairstyle == &"long_hair"
 				for expression: StringName in EXPRESSIONS:
 					_guard.apply_motion_pose(base.merged({&"expression": expression}, true))
-					var face_to_helmet := head.global_transform.affine_inverse() * _front.global_transform
 					stable = (stable and _follows_mount() and head.visible != closed
-						and _guard.diagnostics().expression == expression
-						and face_to_helmet.origin.distance_to(face_offset) < EPSILON
-						and face_to_helmet.get_scale().is_equal_approx(Vector2.ONE))
+						and _guard.diagnostics().expression == expression)
+					fitted = fitted and _shell_matches_outline(head, helmet)
 					ordering = (ordering and _rear.visible != closed
 						and _rear.get_index() < head.get_index() and head.get_index() < _front.get_index()
 						and not front_hair.visible and rear_hair.visible == shows_nape)
@@ -76,6 +75,7 @@ func _check_appearance() -> void:
 					and rear_hair.texture == original_rear and _guard.equipped_hairstyle() == hairstyle
 					and head.visible and _guard.equipped_hair_color() == &"auburn")
 		_expect(stable, "%s follows all three faces through all four expressions" % info.label)
+		_expect(fitted, "%s uses a smaller shell with a contact outline fitted to its paint" % info.label)
 		_expect(ordering, "%s preserves approved depth, face and compatible hair policies" % info.label)
 		_expect(hair_restored, "%s removal restores all seven hairstyles and the dye selection" % info.label)
 	_expect(icons.all(func(icon: Texture2D) -> bool: return icon != null) and icons[0] != icons[1]
@@ -150,6 +150,20 @@ func _follows_mount() -> bool:
 				or relative.origin.length() > EPSILON or absf(relative.get_rotation()) > EPSILON
 				or absf(relative.get_scale().x - scale) > EPSILON
 				or absf(relative.get_scale().y - scale) > EPSILON):
+			return false
+	return true
+
+
+func _shell_matches_outline(head: Sprite2D, helmet: StringName) -> bool:
+	var shell_to_head := head.global_transform.affine_inverse() * _front.global_transform
+	if shell_to_head.x.length() >= 1.0 or shell_to_head.y.length() >= 1.0:
+		return false
+	var raw: Array = HelmetTextures.OUTLINES[helmet]
+	var fitted: Array = _guard.module_spec(&"head").contact_outline_px
+	for i in raw.size():
+		var shell_pixel: Vector2 = raw[i] + HelmetArt.CANVAS_OFFSET + _front.offset
+		var head_pixel: Vector2 = shell_to_head * shell_pixel - head.offset
+		if head_pixel.distance_to(fitted[i]) >= EPSILON:
 			return false
 	return true
 
