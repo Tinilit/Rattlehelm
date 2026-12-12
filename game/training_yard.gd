@@ -547,7 +547,7 @@ func _recover_grounded() -> void:
 
 func _flip_impulse() -> void:
 	_debug_direction *= -1.0
-	_impulse_button.text = "→" if _debug_direction.x > 0.0 else "←"
+	_impulse_button.text = "Right" if _debug_direction.x > 0.0 else "Left"
 
 
 func _set_controls_hint(gamepad: bool) -> void:
@@ -555,7 +555,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 		return
 	_last_input_was_gamepad = gamepad
 	_actions.text = ("Left stick / D-pad Move    RB Run    A Main    X Far    Y Thrust"
-		if gamepad else "A/D or ←/→ Move    Shift Run    J/Space Main    K Far    L Thrust")
+		if gamepad else "A/D or Left/Right Move    Shift Run    J/Space Main    K Far    L Thrust")
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
 		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
