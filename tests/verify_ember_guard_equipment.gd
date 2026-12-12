@@ -171,10 +171,10 @@ func _check_hem_motion() -> void:
 		separate = separate or absf(near.y - far.y) > 0.5
 		raised = raised or (near.y < -0.7 and behind.y > near.y and behind.y < 0.0)
 	_expect(separate and raised, "Each front panel yields to its own raised thigh and the rear moves less")
-	var cloth: Vector2 = front.get_shader_parameter(&"far_bend")
+	var leather: Vector2 = front.get_shader_parameter(&"far_bend")
 	guard.equip_leg_set(&"plate")
 	var plate: Vector2 = front.get_shader_parameter(&"far_bend")
-	_expect(cloth.length() > 0.01 and plate.length() < cloth.length(),
+	_expect(leather.length() > 0.01 and plate.length() < leather.length(),
 		"Equipping plate immediately dampens movement at the current pose")
 	for index in range(84):
 		motion.advance_2d(STEP, Vector2.ZERO, false, null)

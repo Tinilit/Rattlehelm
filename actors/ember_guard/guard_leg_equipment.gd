@@ -13,7 +13,8 @@ const LABELS := {
 	&"leather": "Leather Legwear", &"chainmail": "Chainmail Legwear", &"plate": "Plate Legwear",
 	&"diagnostic": "Near/Far Diagnostic",
 }
-const HEM_FLEX := {&"leather": 0.75, &"chainmail": 0.68, &"plate": 0.5, &"iron_wanderer": 0.5}
+const HEM_FLEX := {DEFAULT_ID: 0.68, &"leather": 0.68, &"chainmail": 0.52,
+	&"plate": 0.46, &"iron_wanderer": 0.46}
 # These paintings share the original per-view pixel registration and contact landmarks.
 const PROFILE_PARTS := {&"pelvis": &"profile_pelvis", &"near_lower_leg": &"near_profile_lower_leg"}
 const ORIGINAL := {
