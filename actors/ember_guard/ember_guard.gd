@@ -1,0 +1,890 @@
+class_name EmberGuard
+extends Node2D
+## Bones own the pose and sockets. One sibling list owns paint order.
+
+const ART := preload("res://actors/ember_guard/guard_art.gd")
+const POSES := preload("res://actors/ember_guard/guard_stances.gd")
+const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
+const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
+const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
+const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
+const UPPER_ARM := 23.0
+const FOREARM := 22.0
+const HAND := 8.0
+const LEG := Vector2(26.0, 25.0)
+const KNEE_FLEXION_LIMIT := 135.0
+const ELBOW_FLEXION_LIMIT := 150.0
+const SUPPORT_ROCK_LIMIT := 18.0
+const SIDES: Array[StringName] = [&"near", &"far"]
+const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
+const GRIP_STYLE := &"weapon_grip"
+const CLOSED_STYLE := &"closed"
+const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"none"]
+const THUMB_BEHIND := &"behind_item"
+const THUMB_IN_FRONT := &"in_front_of_item"
+const GRIP_THUMB_BEHIND: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
+const GRIP_THUMB_IN_FRONT: Array[StringName] = [&"hand", &"item", &"fingers", &"thumb"]
+const LINKS := [
+	[&"root", &"body"], [&"body", &"pelvis"], [&"pelvis", &"torso"],
+	[&"torso", &"neck"], [&"neck", &"head"], [&"neck", &"scarf_tail"],
+	[&"torso", &"near_upper_arm"], [&"near_upper_arm", &"near_forearm"], [&"near_forearm", &"near_hand"],
+	[&"torso", &"far_upper_arm"], [&"far_upper_arm", &"far_forearm"], [&"far_forearm", &"far_hand"],
+	[&"pelvis", &"near_thigh"], [&"near_thigh", &"near_shin"], [&"near_shin", &"near_foot"],
+	[&"pelvis", &"far_thigh"], [&"far_thigh", &"far_shin"], [&"far_shin", &"far_foot"],
+]
+const DRAW_DEPTHS := {
+	&"back_gear": 0, &"scarf_tail": 5, &"far_upper_arm": 10,
+	&"far_thigh": 20, &"far_lower_leg": 21,
+	&"near_thigh": 30, &"near_lower_leg": 31,
+	&"pelvis": 40, &"torso": 50, &"belt": 55, &"neck": 60, &"head": 65, &"helmet": 66,
+	&"far_forearm": 80, &"far_bracer": 81, &"far_hand": 82, &"far_item": 83, &"far_fingers": 84, &"far_thumb": 85,
+	&"near_upper_arm": 90, &"near_pauldron": 91,
+	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
+	&"near_thumb": 111, &"near_item": 112, &"near_fingers": 113, &"front_gear": 140,
+}
+const DETACHABLE: Array[StringName] = [&"belt", &"near_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail"]
+
+@export_range(0, 4) var starting_stance: int = 0
+@export_range(0, 2) var starting_variant: int = 1
+@export var show_ground_shadow: bool = false
+
+@onready var _skeleton: Skeleton2D = $Skeleton
+@onready var _paint: Node2D = $PaintedParts
+@onready var _ground_shadow: Polygon2D = $GroundShadow
+@onready var _back_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/BackMount
+@onready var _front_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/FrontMount
+@onready var _helmet_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/Neck/Head/HelmetMount
+
+var _bones: Dictionary[StringName, Bone2D] = {}
+var _sprites: Dictionary[StringName, Sprite2D] = {}
+var _lower_legs: Dictionary[StringName, LOWER_LEG_PAINT] = {}
+var _attachments: Dictionary[StringName, RemoteTransform2D] = {}
+var _swapped: Dictionary[StringName, Dictionary] = {}
+var _depths: Dictionary = DRAW_DEPTHS.duplicate()
+var _contacts: Array[Dictionary] = []
+var _knees: Dictionary[StringName, float] = {}
+var _pose: Dictionary = {}
+var _variant_index: int
+var _facing := 1
+var _parts: Dictionary = ART.PARTS
+var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
+var _leg := LEG
+var _weight_center := Vector2.ZERO
+var _floor_anchor := Vector2.INF
+var _expression := &"neutral"
+var _hand_sockets: Dictionary[StringName, Marker2D] = {}
+var _grip_points: Dictionary[StringName, Marker2D] = {}
+var _held_items: Dictionary[StringName, StringName] = {&"near": &"falchion", &"far": &""}
+var _empty_styles: Dictionary[StringName, StringName] = {&"near": CLOSED_STYLE, &"far": CLOSED_STYLE}
+var _held_styles: Dictionary[StringName, StringName] = {&"near": GRIP_STYLE, &"far": GRIP_STYLE}
+var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
+var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS)
+var _active_grip_specs: Dictionary = {}
+var _grip_depths: Dictionary[StringName, int] = {}
+
+
+func _ready() -> void:
+	_ground_shadow.visible = show_ground_shadow
+	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
+		_bones[StringName(str(node.name).to_snake_case())] = node as Bone2D
+	for id: StringName in ART.PARTS:
+		if id in [&"near_lower_leg", &"far_lower_leg"]:
+			var paint := LOWER_LEG_PAINT.new()
+			paint.name = id
+			_paint.add_child(paint)
+			_lower_legs[id] = paint
+		else:
+			_add_paint(id, _paint_driver(id))
+	for side: StringName in SIDES:
+		var hand := _bones[_side_id(side, "hand")]
+		var socket := hand.get_node(^"WeaponSocket") as Marker2D
+		_hand_sockets[side] = socket
+		_grip_points[side] = socket.get_node(^"GripPoint") as Marker2D
+		_add_paint(_side_id(side, "hand"), hand)
+		_add_paint(_side_id(side, "thumb"), hand)
+		_add_paint(_side_id(side, "item"), _grip_points[side])
+		_add_paint(_side_id(side, "fingers"), hand)
+	if starting_stance == 0:
+		if starting_variant == 1:
+			_variant_index = starting_variant
+			var fitting: Dictionary = POLISH.FITTINGS[_variant_index]
+			_set_pose(fitting.merged(GRIP_POSES.STANCES[0], true), fitting)
+		else:
+			set_polish_variant(starting_variant)
+	else:
+		set_stance(starting_stance)
+
+
+func stance_count() -> int:
+	return POSES.STANCES.size()
+
+
+func polish_variant_count() -> int:
+	return POLISH.FITTINGS.size()
+
+
+func diagnostic_pose_count() -> int:
+	return POLISH.DIAGNOSTICS.size()
+
+
+func knee_study_count() -> int:
+	return POLISH.KNEE_STUDIES.size()
+
+
+func grip_pose_count() -> int:
+	return GRIP_POSES.STANCES.size()
+
+
+func set_grip_pose(index: int) -> void:
+	var fitting: Dictionary = POLISH.FITTINGS[1]
+	var choice: Dictionary = GRIP_POSES.STANCES[clampi(index, 0, grip_pose_count() - 1)]
+	_variant_index = 1
+	_grip_depths.clear()
+	for side: StringName in SIDES:
+		_held_items[side] = choice.get(_side_id(side, "item"), &"")
+		_empty_styles[side] = choice.get(_side_id(side, "hand_pose"), CLOSED_STYLE)
+		_held_styles[side] = choice.get(_side_id(side, "grip_style"), GRIP_STYLE)
+	_set_pose(fitting.merged(choice, true), fitting)
+
+
+func register_held_item(id: StringName, texture: Texture2D, grip: Vector2, tip: Vector2,
+		reference_scale: float, profile: StringName = &"sword",
+		hit_from: Vector2 = Vector2.INF, hit_to: Vector2 = Vector2.INF) -> bool:
+	if id.is_empty() or _item_specs.has(id) or texture == null or not is_finite(reference_scale) \
+		or reference_scale <= 0.0 or profile not in ITEM_PROFILES:
+		return false
+	var canvas := Rect2(Vector2.ZERO, texture.get_size())
+	if not canvas.has_point(grip) or not canvas.has_point(tip) or grip.distance_squared_to(tip) < 1.0:
+		return false
+	hit_from = grip if hit_from == Vector2.INF else hit_from
+	hit_to = tip if hit_to == Vector2.INF else hit_to
+	if profile != &"none" and (not canvas.has_point(hit_from) or not canvas.has_point(hit_to)
+		or hit_from.distance_squared_to(hit_to) < 1.0):
+		return false
+	_item_specs[id] = {&"texture": texture, &"pivot_px": grip, &"end_px": tip,
+		&"units_per_px": reference_scale, &"profile": profile, &"hit_from_px": hit_from, &"hit_to_px": hit_to}
+	return true
+
+
+func register_hand_pose(side: StringName, id: StringName, palm: Dictionary, fingers: Dictionary = {},
+		thumb: Dictionary = {}, thumb_order: StringName = &"") -> bool:
+	if side not in SIDES or id.is_empty() or _hand_styles[side].has(id):
+		return false
+	if not _valid_hand_art(side, palm):
+		return false
+	if not fingers.is_empty() and not _registered_hand_layer(side, palm, fingers):
+		return false
+	if not thumb.is_empty():
+		if fingers.is_empty() or thumb_order not in [THUMB_BEHIND, THUMB_IN_FRONT] or not _registered_hand_layer(side, palm, thumb):
+			return false
+		if thumb.has(&"thumb_tip_px"):
+			var tip: Variant = thumb.thumb_tip_px
+			if not tip is Vector2 or not Rect2(Vector2.ZERO, thumb.texture.get_size()).has_point(tip):
+				return false
+	_hand_styles[side][id] = {
+		&"palm": palm.duplicate(true), &"fingers": fingers.duplicate(true),
+		&"thumb": thumb.duplicate(true), &"thumb_order": thumb_order,
+	}
+	return true
+
+
+func _registered_hand_layer(side: StringName, palm: Dictionary, layer: Dictionary) -> bool:
+	return _valid_hand_art(side, layer) and palm.texture.get_size() == layer.texture.get_size() \
+		and palm.pivot_px == layer.pivot_px and palm.grip_px == layer.grip_px \
+		and palm.palm_center_px == layer.palm_center_px and palm.thumb_side == layer.thumb_side \
+		and palm.grip_axis_offset_deg == layer.grip_axis_offset_deg
+
+
+func _valid_hand_art(side: StringName, spec: Dictionary) -> bool:
+	if not spec.has_all([&"texture", &"pivot_px", &"end_px", &"grip_px", &"palm_center_px",
+			&"anatomical_hand", &"thumb_side", &"grip_axis_offset_deg", &"units_per_px"]):
+		return false
+	if not spec.texture is Texture2D or spec.anatomical_hand != ANATOMICAL_HANDS[side]:
+		return false
+	if typeof(spec.grip_axis_offset_deg) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(spec.grip_axis_offset_deg):
+		return false
+	if typeof(spec.units_per_px) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(spec.units_per_px) or spec.units_per_px <= 0.0:
+		return false
+	if not (spec.pivot_px is Vector2 and spec.grip_px is Vector2 and spec.palm_center_px is Vector2):
+		return false
+	var canvas := Rect2(Vector2.ZERO, spec.texture.get_size())
+	return canvas.has_point(spec.pivot_px) and canvas.has_point(spec.grip_px) and canvas.has_point(spec.palm_center_px) \
+		and spec.end_px == spec.grip_px and spec.pivot_px.distance_squared_to(spec.grip_px) >= 1.0
+
+
+func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = GRIP_STYLE) -> bool:
+	if side not in SIDES or (not item_id.is_empty() and not _item_specs.has(item_id)):
+		return false
+	if not item_id.is_empty():
+		var style: Dictionary = _hand_styles[side].get(grip_style, {})
+		if style.get(&"fingers", {}).is_empty():
+			return false
+		_held_styles[side] = grip_style
+	_held_items[side] = item_id
+	_refresh_hand(side)
+	return true
+
+
+func set_hand_pose(side: StringName, style: StringName) -> bool:
+	if side not in SIDES or not _hand_styles[side].has(style):
+		return false
+	if not _hand_styles[side][style].get(&"fingers", {}).is_empty():
+		return false
+	_empty_styles[side] = style
+	if _held_items[side].is_empty():
+		_refresh_hand(side)
+	return true
+
+
+func get_grip_point(side: StringName) -> Marker2D:
+	return _grip_points.get(side)
+
+
+func held_item(side: StringName) -> StringName:
+	return _held_items.get(side, &"")
+
+
+func held_profile(side: StringName) -> StringName:
+	return _item_specs.get(held_item(side), {}).get(&"profile", &"none")
+
+
+func weapon_segment(side: StringName) -> PackedVector2Array:
+	if held_profile(side) == &"none":
+		return PackedVector2Array()
+	var id := _side_id(side, "item")
+	var sprite: Sprite2D = _sprites.get(id)
+	if sprite == null:
+		return PackedVector2Array()
+	var spec := _part_spec(id)
+	var from: Vector2 = spec.get(&"hit_from_px", spec.pivot_px)
+	var to: Vector2 = spec.get(&"hit_to_px", spec.end_px)
+	return PackedVector2Array([sprite.to_global(sprite.offset + from), sprite.to_global(sprite.offset + to)])
+
+
+func set_facing(direction: int) -> void:
+	if direction == 0 or signi(direction) == _facing:
+		return
+	_facing = signi(direction)
+	var mirrored := transform
+	mirrored.x *= -1.0
+	transform = mirrored
+	reset_physics_interpolation()
+
+
+func motion_base_pose() -> Dictionary:
+	var near := held_item(&"near")
+	var far := held_item(&"far")
+	var guard := 6
+	if not near.is_empty() and not far.is_empty():
+		guard = 4
+	elif not near.is_empty():
+		guard = 2 if near == &"torch" else 0
+		if guard == 0 and _empty_styles[&"far"] == &"support":
+			guard = 5
+	elif not far.is_empty():
+		guard = 3 if far == &"torch" else 1
+	var base: Dictionary = POLISH.FITTINGS[1].merged(GRIP_POSES.STANCES[guard], true)
+	base[&"near_item"] = near
+	base[&"far_item"] = far
+	base[&"near_weapon_deg"] = base.weapon_deg
+	base[&"far_weapon_deg"] = base.get(&"far_weapon_deg", base.weapon_deg)
+	return base
+
+
+func apply_motion_pose(pose: Dictionary) -> void:
+	# The runtime uses the same fitted Bone2D hierarchy and paint as the static review.
+	_variant_index = 1
+	_set_pose(pose, POLISH.FITTINGS[1])
+
+
+func ground_impact_position() -> Vector2:
+	return to_global(_ground_contact_point())
+
+
+func _ground_contact_point() -> Vector2:
+	return _floor_anchor if _floor_anchor.is_finite() else Vector2(_weight_center.x, 0.0)
+
+
+func set_grip_depth(side: StringName, depth: int) -> bool:
+	if side not in SIDES:
+		return false
+	_grip_depths[side] = depth
+	_order_grip(side, depth)
+	_sort_paint()
+	return true
+
+
+func _refresh_hand(side: StringName) -> void:
+	if _pose.is_empty():
+		return
+	_register_hand_paint(side)
+	var hand := _side_id(side, "hand")
+	var axis := _axis(hand)
+	_fit_art(hand, -axis.angle(), HAND / axis.length())
+	_fit_held_paint(side)
+	_order_grip(side, _depths[hand])
+	_sort_paint()
+	# A newly visible prop should render at its fitted scale on the first frame.
+	for role: StringName in _grip_paint_order(side):
+		_sprites[_side_id(side, role)].reset_physics_interpolation()
+
+
+func set_stance(index: int) -> void:
+	_variant_index = 0
+	_set_pose(POSES.STANCES[clampi(index, 0, stance_count() - 1)], {})
+
+
+func set_polish_variant(index: int) -> void:
+	_variant_index = clampi(index, 0, polish_variant_count() - 1)
+	var variant: Dictionary = POLISH.FITTINGS[_variant_index]
+	_set_pose(variant, variant)
+
+
+func set_diagnostic_pose(index: int) -> void:
+	var variant: Dictionary = POLISH.FITTINGS[_variant_index]
+	var selected := clampi(index, 0, diagnostic_pose_count() - 1)
+	var pose := variant.merged(POLISH.DIAGNOSTICS[selected], true)
+	pose[&"fit_standing_knees"] = selected == 0
+	if selected != 0 and _variant_index != 1 and not pose.get(&"ground_on_art", false):
+		# Transfer a Compact-authored study to another fitting without moving a planted sole.
+		var rise := Vector2(0.0, (variant.pelvis as Vector2).y - (POLISH.FITTINGS[1].pelvis as Vector2).y)
+		pose.pelvis += rise
+		for side: StringName in SIDES:
+			pose[_side_id(side, "grip")] += rise
+			if not pose.get(_side_id(side, "planted"), true):
+				pose[_side_id(side, "sole")] += rise * 0.5
+	_set_pose(pose, variant)
+
+
+func set_knee_study(index: int) -> void:
+	_variant_index = 0
+	var variant: Dictionary = POLISH.FITTINGS[0]
+	var study: Dictionary = POLISH.KNEE_STUDIES[clampi(index, 0, knee_study_count() - 1)]
+	_set_pose(variant.merged(study, true), variant)
+
+
+func get_part(id: StringName) -> Sprite2D:
+	return _sprites.get(_paint_id(id))
+
+
+func get_painted_part(id: StringName) -> Node2D:
+	id = _paint_id(id)
+	return _lower_legs[id] if _lower_legs.has(id) else _sprites.get(id)
+
+
+func get_lower_leg(side: StringName) -> Polygon2D:
+	return _lower_legs.get(_side_id(side, "lower_leg"))
+
+
+func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
+	var leg := _lower_legs.get(_side_id(side, "lower_leg")) as LOWER_LEG_PAINT
+	return leg.painted_point(pixel) if leg != null else Vector2.INF
+
+
+func module_spec(id: StringName) -> Dictionary:
+	return _part_spec(_paint_id(id)).duplicate(true)
+
+
+func set_part_texture(id: StringName, texture: Texture2D) -> bool:
+	# A replacement shares the chosen module's pixel-space registration.
+	id = _paint_id(id)
+	var part := get_painted_part(id)
+	var spec := _part_spec(id)
+	if part == null or spec.is_empty() or texture == null or texture.get_size() != spec.texture.get_size():
+		return false
+	if not _swapped.has(id):
+		_swapped[id] = {}
+	_swapped[id][spec.texture] = texture
+	_register_texture(id, spec)
+	return true
+
+
+func set_equipment_visible(id: StringName, equipped: bool) -> bool:
+	if id not in DETACHABLE or not _sprites.has(id):
+		return false
+	_sprites[id].visible = equipped
+	return true
+
+
+func mount_equipment(slot: StringName, texture: Texture2D, pivot: Vector2, reference_scale: float = 1.0) -> bool:
+	var socket: Marker2D
+	match slot:
+		&"back_gear": socket = _back_mount
+		&"front_gear": socket = _front_mount
+		&"helmet": socket = _helmet_mount
+	if socket == null or reference_scale <= 0.0:
+		return false
+	if texture == null:
+		if _sprites.has(slot):
+			_sprites[slot].hide()
+		return true
+	if not _sprites.has(slot):
+		_add_paint(slot, socket)
+	var sprite := _sprites[slot]
+	sprite.texture = texture
+	sprite.offset = -pivot
+	sprite.show()
+	_fit_art(slot, 0.0, reference_scale)
+	_sort_paint()
+	return true
+
+
+func set_layer(id: StringName, depth: int) -> bool:
+	id = _paint_id(id)
+	if get_painted_part(id) == null:
+		return false
+	for side: StringName in SIDES:
+		var order := _grip_paint_order(side)
+		for index: int in order.size():
+			if id == _side_id(side, order[index]):
+				return set_grip_depth(side, depth - index)
+	_depths[id] = depth
+	_sort_paint()
+	return true
+
+
+func set_silhouette(enabled: bool) -> void:
+	for part: Node2D in _paint.get_children():
+		part.self_modulate = Color.BLACK if enabled else Color.WHITE
+
+
+func _add_paint(id: StringName, driver: Node2D) -> void:
+	var sprite := Sprite2D.new()
+	sprite.name = id
+	sprite.centered = false
+	_paint.add_child(sprite)
+	_sprites[id] = sprite
+	var mount := RemoteTransform2D.new()
+	mount.name = &"Paint_" + id
+	driver.add_child(mount)
+	mount.remote_path = mount.get_path_to(sprite)
+	_attachments[id] = mount
+
+
+func _paint_driver(id: StringName) -> Node2D:
+	match id:
+		&"near_pauldron": return _bones[&"near_upper_arm"]
+		&"near_bracer": return _bones[&"near_forearm"]
+		&"far_bracer": return _bones[&"far_forearm"]
+		&"belt": return _bones[&"pelvis"]
+	return _bones[id]
+
+
+func _register_view(profile: bool) -> void:
+	_parts = _profile_parts if profile else ART.PARTS
+	for leg: LOWER_LEG_PAINT in _lower_legs.values():
+		leg.transform = Transform2D.IDENTITY
+	for id: StringName in _parts:
+		_register_texture(id, _parts[id])
+	for side: StringName in SIDES:
+		_register_hand_paint(side)
+
+
+func _register_hand_paint(side: StringName) -> void:
+	var item := _held_items[side]
+	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
+	_register_grip_part(_side_id(side, "hand"), pose.palm)
+	_register_grip_part(_side_id(side, "item"), _item_specs.get(item, {}))
+	_register_grip_part(_side_id(side, "fingers"), pose.get(&"fingers", {}) if not item.is_empty() else {})
+	_register_grip_part(_side_id(side, "thumb"), pose.get(&"thumb", {}) if not item.is_empty() else {})
+
+
+func _hand_style(side: StringName) -> StringName:
+	if not _held_items[side].is_empty():
+		return _held_styles[side]
+	var override: StringName = _pose.get(_side_id(side, "empty_style"), &"")
+	var style: Dictionary = _hand_styles[side].get(override, {})
+	if not style.is_empty() and style.get(&"fingers", {}).is_empty():
+		return override
+	return _empty_styles[side]
+
+
+func _register_grip_part(id: StringName, spec: Dictionary) -> void:
+	_sprites[id].visible = not spec.is_empty()
+	if spec.is_empty():
+		_active_grip_specs.erase(id)
+		_sprites[id].texture = null
+		return
+	_active_grip_specs[id] = spec
+	_register_texture(id, spec)
+
+
+func _register_texture(id: StringName, spec: Dictionary) -> void:
+	var texture: Texture2D = _swapped.get(id, {}).get(spec.texture, spec.texture)
+	if id == &"head":
+		var expression: StringName = _pose.get(&"expression", &"neutral")
+		_expression = expression if texture == spec.texture and ART.HEAD_EXPRESSIONS.has(expression) else &"neutral"
+		texture = ART.HEAD_EXPRESSIONS.get(_expression, texture)
+	if _lower_legs.has(id):
+		_lower_legs[id].register_art(spec, texture)
+		return
+	var sprite := _sprites[id]
+	sprite.texture = texture
+	sprite.offset = -spec.pivot_px
+
+
+func _order_grip(side: StringName, depth: int) -> void:
+	var order := _grip_paint_order(side)
+	for index: int in order.size():
+		_depths[_side_id(side, order[index])] = depth + index
+
+
+func _grip_paint_order(side: StringName) -> Array[StringName]:
+	return GRIP_THUMB_BEHIND if _thumb_order(side) == THUMB_BEHIND else GRIP_THUMB_IN_FRONT
+
+
+func _thumb_order(side: StringName) -> StringName:
+	if not _active_grip_specs.has(_side_id(side, "thumb")):
+		return &""
+	return _hand_styles[side][_hand_style(side)].thumb_order
+
+
+func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
+	_pose = pose
+	_leg = LEG * float(variant.get(&"leg_scale", 1.0))
+	_skeleton.transform = Transform2D.IDENTITY
+	_register_view(bool(variant.get(&"profile", false)))
+	_depths = DRAW_DEPTHS.duplicate()
+	_depths.merge(pose.get(&"layers", {}), true)
+	for side: StringName in SIDES:
+		_order_grip(side, _grip_depths.get(side, _depths[_side_id(side, "hand")]))
+	_contacts.clear()
+	_knees.clear()
+	_floor_anchor = Vector2.INF
+
+	var pelvis_turn := deg_to_rad(pose.pelvis_deg)
+	var torso_turn := deg_to_rad(pose.torso_deg)
+	var neck_turn := deg_to_rad(pose.neck_deg)
+	var head_turn := deg_to_rad(pose.head_deg)
+	var ankles: Dictionary[StringName, Vector2] = {}
+	var pitches: Dictionary[StringName, float] = {}
+	var hip_offsets: Dictionary[StringName, Vector2] = {}
+	for side: StringName in SIDES:
+		var foot_deg: float = pose.get(_side_id(side, "foot_deg"), 0.0)
+		if pose.get(_side_id(side, "planted"), true):
+			foot_deg = clampf(foot_deg, -SUPPORT_ROCK_LIMIT, SUPPORT_ROCK_LIMIT)
+		pitches[side] = deg_to_rad(foot_deg)
+		ankles[side] = _ankle_target(_side_id(side, "lower_leg"), pose[_side_id(side, "sole")], pitches[side])
+		hip_offsets[side] = _socket_offset(&"pelvis", _side_id(side, "hip")).rotated(pelvis_turn)
+	var pelvis: Vector2 = pose.pelvis
+	if not pose.get(&"ground_on_art", false):
+		pelvis = _fit_pelvis(pelvis, hip_offsets, ankles, pose)
+	var waist := pelvis + _end_offset(&"pelvis").rotated(pelvis_turn)
+	var collar := waist + _socket_offset(&"torso", &"neck").rotated(torso_turn)
+	var skull := collar + _end_offset(&"neck").rotated(neck_turn)
+
+	_set_bone(&"body", Vector2(pelvis.x, 0.0), 0.0)
+	_set_module(&"pelvis", pelvis, pelvis_turn)
+	_set_module(&"torso", waist, torso_turn)
+	_set_module(&"neck", collar, neck_turn)
+	_set_module(&"head", skull, head_turn)
+	if _parts.has(&"belt"):
+		_fit_art(&"belt", 0.0, _scale(&"belt"))
+	if _parts.has(&"scarf_tail"):
+		var knot := collar + _socket_offset(&"neck", &"scarf_tail").rotated(neck_turn)
+		_set_module(&"scarf_tail", knot, neck_turn + deg_to_rad(pose.get(&"scarf_tail_deg", 0.0)))
+	for side: StringName in SIDES:
+		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pitches[side], pose)
+		_place_arm(side, waist, torso_turn, pose)
+
+	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
+	_apply_body_roll(pelvis, pose)
+	_sort_paint()
+
+
+func _fit_pelvis(pelvis: Vector2, hips: Dictionary, ankles: Dictionary, pose: Dictionary) -> Vector2:
+	var highest := -INF
+	var lowest := INF
+	var planted_stance := bool(pose.get(&"fit_standing_knees", false)) and not pose.has(&"target_near_knee_deg")
+	for side: StringName in SIDES:
+		if not pose.get(_side_id(side, "planted"), true):
+			continue
+		var hip: Vector2 = hips[side]
+		var ankle: Vector2 = ankles[side]
+		var dx := ankle.x - pelvis.x - hip.x
+		var outer := _knee_span(10.0) if planted_stance else _leg.x + _leg.y - 0.04
+		highest = maxf(highest, ankle.y - hip.y - sqrt(maxf(0.0, outer * outer - dx * dx)))
+		if planted_stance:
+			var inner := _knee_span(30.0)
+			lowest = minf(lowest, ankle.y - hip.y - sqrt(maxf(0.0, inner * inner - dx * dx)))
+	if pose.has(&"target_near_knee_deg"):
+		var reach := _knee_span(float(pose.target_near_knee_deg))
+		var hip: Vector2 = hips[&"near"]
+		var ankle: Vector2 = ankles[&"near"]
+		var dx := ankle.x - pelvis.x - hip.x
+		pelvis.y = ankle.y - hip.y - sqrt(maxf(0.0, reach * reach - dx * dx))
+	pelvis.y = clampf(pelvis.y, highest, maxf(highest, lowest))
+	return pelvis
+
+
+func _knee_span(degrees: float) -> float:
+	return _span_at_flexion(_leg, degrees)
+
+
+func _span_at_flexion(lengths: Vector2, degrees: float) -> float:
+	return sqrt(lengths.length_squared() + 2.0 * lengths.x * lengths.y * cos(deg_to_rad(degrees)))
+
+
+func _fit_chain(origin: Vector2, target: Vector2, lengths: Vector2, bend: float, limit: float) -> PackedVector2Array:
+	var line := target - origin
+	var direction := line.normalized() if line.length_squared() > 0.0001 else Vector2.DOWN
+	var span := clampf(line.length(), _span_at_flexion(lengths, limit), lengths.x + lengths.y - 0.02)
+	var along := (lengths.x * lengths.x - lengths.y * lengths.y + span * span) / (2.0 * span)
+	var across := sqrt(maxf(0.0, lengths.x * lengths.x - along * along))
+	var normal := Vector2(-direction.y, direction.x) * bend
+	return PackedVector2Array([origin + direction * along + normal * across, origin + direction * span])
+
+
+func _ankle_target(id: StringName, sole: Vector2, pitch: float) -> Vector2:
+	var spec: Dictionary = _parts[id]
+	var scale_factor := _scale(id)
+	var bottom := -INF
+	for pixel: Vector2 in spec.sole_outline_px:
+		bottom = maxf(bottom, (pixel - (spec.end_px as Vector2)).rotated(pitch).y * scale_factor)
+	var center := ((spec.sole_px as Vector2) - (spec.end_px as Vector2)).rotated(pitch) * scale_factor
+	return sole - Vector2(center.x, bottom)
+
+
+func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pitch: float, pose: Dictionary) -> void:
+	var thigh := _side_id(side, "thigh")
+	var shin := _side_id(side, "shin")
+	var foot := _side_id(side, "foot")
+	var art := _side_id(side, "lower_leg")
+	var chain := _fit_chain(hip, ankle, _leg, pose.get(_side_id(side, "leg_bend"), -1.0), KNEE_FLEXION_LIMIT)
+	_place_link(thigh, hip, chain[0], _leg.x)
+	_place_bone_link(shin, chain[0], chain[1], _leg.y)
+	var spec: Dictionary = _parts[art]
+	_set_bone(foot, chain[1], pitch)
+	_bones[foot].set_length(absf(spec.sole_px.y - spec.end_px.y) * _scale(art))
+	_bones[foot].set_bone_angle(PI * 0.5)
+	_lower_legs[art].fit(chain[0], chain[1], pitch)
+	_knees[side] = absf(rad_to_deg((chain[0] - hip).angle_to(chain[1] - chain[0])))
+	var sole: Vector2 = pose[_side_id(side, "sole")]
+	var heel: Vector2 = spec.get(&"heel_px", spec.sole_outline_px.front())
+	var toe: Vector2 = spec.get(&"toe_px", spec.sole_outline_px.back())
+	var floor_y := float(pose.get(_side_id(side, "floor_y"), 0.0 if side == &"near" else -2.2))
+	_contacts.append({&"side": side, &"point": sole + chain[1] - ankle, &"floor_y": floor_y,
+		&"heel": _painted_point(art, heel), &"toe": _painted_point(art, toe),
+		&"support_point": _sole_support(art), &"pitch": pitch,
+		&"planted": pose.get(_side_id(side, "planted"), true)})
+
+
+func _sole_support(art: StringName) -> Vector2:
+	var spec: Dictionary = _parts[art]
+	var support := _painted_point(art, spec.sole_px)
+	for sample: Vector2 in spec.sole_outline_px:
+		var edge := _painted_point(art, sample)
+		if edge.y > support.y + 0.001:
+			support = edge
+	return support
+
+
+func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> void:
+	var upper := _side_id(side, "upper_arm")
+	var lower := _side_id(side, "forearm")
+	var hand := _side_id(side, "hand")
+	var item := _side_id(side, "item")
+	var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
+	var grip_angle := float(_active_grip_specs[hand].grip_axis_offset_deg)
+	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
+	if _active_grip_specs.has(item):
+		hand_angle = deg_to_rad(float(pose.get(_side_id(side, "weapon_deg"), pose.weapon_deg)) - grip_angle)
+	var hand_offset := Vector2.from_angle(hand_angle) * HAND
+	var grip: Vector2 = pose[_side_id(side, "grip")]
+	var chain := _fit_chain(shoulder, grip - hand_offset, Vector2(UPPER_ARM, FOREARM),
+		pose.get(_side_id(side, "arm_bend"), 1.0), ELBOW_FLEXION_LIMIT)
+	_place_link(upper, shoulder, chain[0], UPPER_ARM)
+	_place_link(lower, chain[0], chain[1], FOREARM)
+	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
+	_fit_held_paint(side)
+	var bracer := _side_id(side, "bracer")
+	if _parts.has(bracer):
+		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
+	if side == &"near" and _parts.has(&"near_pauldron"):
+		_fit_art(&"near_pauldron", -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
+
+
+func _fit_held_paint(side: StringName) -> void:
+	var palm: Dictionary = _active_grip_specs[_side_id(side, "hand")]
+	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
+	var item := _side_id(side, "item")
+	if _active_grip_specs.has(item):
+		_fit_art(item, -_axis(item).angle(), _scale(item))
+		for suffix: String in ["fingers", "thumb"]:
+			var layer := _side_id(side, suffix)
+			if _active_grip_specs.has(layer):
+				var axis := _axis(layer)
+				_fit_art(layer, -axis.angle(), HAND / axis.length())
+
+
+func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
+	var roll := deg_to_rad(pose.get(&"body_roll_deg", 0.0))
+	var grounded_shape: bool = pose.get(&"ground_on_art", false)
+	var ground_fit := clampf(pose.get(&"ground_fit", 1.0 if grounded_shape else 0.0), 0.0, 1.0)
+	var lift := maxf(pose.get(&"visual_lift", 0.0), 0.0)
+	if is_zero_approx(roll) and is_zero_approx(lift) and is_zero_approx(ground_fit):
+		return
+	var frame := Transform2D(roll, pivot - pivot.rotated(roll))
+	if ground_fit > 0.0:
+		var lowest := Vector2(0.0, -INF)
+		for id: StringName in [&"head", &"neck", &"torso", &"pelvis", &"near_lower_leg", &"far_lower_leg"]:
+			var spec: Dictionary = _parts[id]
+			for pixel: Vector2 in spec.get(&"contact_outline_px", [spec.pivot_px]):
+				var point := frame * _painted_point(id, pixel)
+				if point.y > lowest.y:
+					lowest = point
+		frame.origin.y -= lowest.y * ground_fit
+		_floor_anchor = Vector2(lowest.x, 0.0)
+	# Ground shadow and gameplay origin belong to the actor, outside the lifted rig.
+	frame.origin.y -= lift
+	_skeleton.transform = frame
+	for id: StringName in _sprites:
+		_sprites[id].global_transform = _attachments[id].global_transform
+	for leg: LOWER_LEG_PAINT in _lower_legs.values():
+		leg.transform = frame
+	for contact: Dictionary in _contacts:
+		contact.point = frame * (contact.point as Vector2)
+		contact.heel = frame * (contact.heel as Vector2)
+		contact.toe = frame * (contact.toe as Vector2)
+		contact.support_point = _sole_support(_side_id(contact.side, "lower_leg"))
+		contact.pitch += roll
+		if grounded_shape or not is_zero_approx(roll):
+			contact.floor_y = 0.0
+	_weight_center = frame * _weight_center
+
+
+func _side_id(side: StringName, suffix: String) -> StringName:
+	return StringName(str(side) + "_" + suffix)
+
+
+func _paint_id(id: StringName) -> StringName:
+	return &"near_item" if id == &"weapon" else id
+
+
+func _part_spec(id: StringName) -> Dictionary:
+	return _active_grip_specs.get(id, _parts.get(id, {}))
+
+
+func _place_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
+	var axis := _axis(id)
+	_place_bone_link(id, at, end, length)
+	_fit_art(id, -axis.angle(), length / axis.length())
+
+
+func _place_bone_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
+	_set_bone(id, at, (end - at).angle())
+	_bones[id].set_length(length)
+	_bones[id].set_bone_angle(0.0)
+
+
+func _set_module(id: StringName, at: Vector2, rotation: float) -> void:
+	_set_bone(id, at, rotation)
+	_fit_art(id, 0.0, _scale(id))
+	_bones[id].set_length(_end_offset(id).length())
+	_bones[id].set_bone_angle(_axis(id).angle())
+
+
+func _set_bone(id: StringName, at: Vector2, rotation: float) -> void:
+	_bones[id].global_transform = global_transform * Transform2D(rotation, at)
+
+
+func _fit_art(id: StringName, rotation: float, amount: float) -> void:
+	var mount := _attachments[id]
+	mount.rotation = rotation
+	mount.scale = Vector2.ONE * amount
+	_sprites[id].global_transform = mount.global_transform
+
+
+func _painted_point(id: StringName, pixel: Vector2) -> Vector2:
+	if _lower_legs.has(id):
+		return _lower_legs[id].painted_point(pixel)
+	var sprite := _sprites[id]
+	return sprite.transform * (sprite.offset + pixel)
+
+
+func _axis(id: StringName) -> Vector2:
+	var spec := _part_spec(id)
+	return spec.end_px - spec.pivot_px
+
+
+func _end_offset(id: StringName) -> Vector2:
+	return _axis(id) * _scale(id)
+
+
+func _socket_offset(id: StringName, name: StringName) -> Vector2:
+	var spec: Dictionary = _parts[id]
+	var point: Vector2 = spec.sockets_px[name]
+	return (point - (spec.pivot_px as Vector2)) * _scale(id)
+
+
+func _scale(id: StringName) -> float:
+	return _part_spec(id).units_per_px
+
+
+func _sort_paint() -> void:
+	var ids := _sprites.keys()
+	ids.append_array(_lower_legs.keys())
+	ids.sort_custom(func(a: StringName, b: StringName) -> bool:
+		if _depths[a] == _depths[b]:
+			return DRAW_DEPTHS[a] < DRAW_DEPTHS[b]
+		return _depths[a] < _depths[b]
+	)
+	for index: int in ids.size():
+		var part := get_painted_part(ids[index])
+		if part.get_index() != index:
+			_paint.move_child(part, index)
+
+
+func diagnostics() -> Dictionary:
+	var joints: Dictionary[StringName, Vector2] = {}
+	var layers: Array[Dictionary] = []
+	var bounds := Rect2()
+	for id: StringName in _bones:
+		joints[id] = to_local(_bones[id].global_position)
+	for part: Node2D in _paint.get_children():
+		if not part.visible:
+			continue
+		var extent: Rect2 = _lower_legs[part.name].painted_bounds() if _lower_legs.has(part.name) \
+			else part.transform * _sprites[part.name].get_rect()
+		bounds = extent if layers.is_empty() else bounds.merge(extent)
+		layers.append({&"id": part.name, &"z": _depths[part.name], &"position": part.position})
+	var hands: Dictionary[StringName, Dictionary] = {}
+	for side: StringName in SIDES:
+		var hand := _side_id(side, "hand")
+		var thumb := _side_id(side, "thumb")
+		var point := _grip_points[side]
+		var spec: Dictionary = _active_grip_specs[hand]
+		var thumb_spec := _part_spec(thumb)
+		hands[side] = {
+			&"item": _held_items[side], &"pose": _hand_style(side),
+			&"anatomical_hand": spec.anatomical_hand, &"thumb_side": spec.thumb_side,
+			&"wrist": joints[hand], &"palm": _painted_point(hand, spec.palm_center_px),
+			&"grip": to_local(point.global_position),
+			&"angle": (global_transform.affine_inverse() * point.global_transform).get_rotation(),
+			&"back_layer": hand, &"item_layer": _side_id(side, "item"), &"front_layer": _side_id(side, "fingers"),
+			&"thumb_layer": thumb, &"thumb_order": _thumb_order(side),
+			&"thumb": _painted_point(thumb, thumb_spec.thumb_tip_px) if thumb_spec.has(&"thumb_tip_px") else Vector2.INF,
+		}
+	var near_grip: Vector2 = hands[&"near"].grip
+	var support_side: StringName = _pose.get(&"support_hand", &"")
+	var hand_contact := {}
+	if hands.has(support_side) and hands[support_side].pose == &"support" \
+			and _pose.has_all([&"support_hand_px", &"support_hand_anchor"]):
+		hand_contact = {
+			&"side": support_side,
+			&"point": _painted_point(_side_id(support_side, "hand"), _pose.support_hand_px),
+			&"anchor": _pose.support_hand_anchor,
+		}
+	return {
+		&"name": _pose.name, &"reason": _pose.reason, &"support": _pose.support,
+		&"variant": POLISH.FITTINGS[_variant_index].name, &"knees": _knees.duplicate(), &"legs": _leg,
+		&"joints": joints, &"bones": LINKS, &"layers": layers, &"contacts": _contacts.duplicate(true),
+		&"hands": hands, &"hand_contact": hand_contact,
+		&"sockets": {&"weapon": _sprites[&"near_item"].position if not _held_items[&"near"].is_empty() else near_grip, &"grip": near_grip,
+			&"near_grip": near_grip, &"far_grip": hands[&"far"].grip,
+			&"back": to_local(_back_mount.global_position), &"front": to_local(_front_mount.global_position),
+			&"helmet": to_local(_helmet_mount.global_position)},
+		&"weight_center": _weight_center, &"floor_y": 0.0, &"art_bounds": bounds,
+		&"visual_lift": maxf(_pose.get(&"visual_lift", 0.0), 0.0),
+		&"floor_anchor": _ground_contact_point(), &"expression": _expression,
+	}

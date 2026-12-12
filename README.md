@@ -1,76 +1,44 @@
 # Rattlehelm
 
-Rattlehelm is a single-player fantasy brawler. The Stage A playtest takes the Pass Warden from the training yard to the Watch Gate. Hit the straw dummy and the hanging shield, try the off-hand equipment, then cross the yard and press **E** at the gate. Goblins arrive every five seconds of active play. Defeat the first goblin to open the gate, then cross while reinforcements continue to arrive.
+Rattlehelm is a Godot 4.7.2 project. The Windows and Web playtests open directly in the Training Yard. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a falchion in the right hand and faces a practice target that registers hits from the moving blade.
 
-## Run the game
+## Controls
 
-Open `project.godot` in **Godot 4.7.2 Standard** and press **F5** to start the game at its title screen. The same entry point is available from the repository root.
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Move | A/D or Left/Right | Left stick or D-pad |
+| Run | Hold Shift | Hold RB |
+| Attack or continue the selected combo | J or Space | A |
+| Attack with the far hand | K | X |
+| Thrust with a compatible weapon | L | Y |
+| Start getting up while grounded | E | B |
+| Open or close training tools | V | Menu/Start |
+| Navigate the tools and confirm | Arrows, Enter | D-pad, A |
+
+The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
+
+| Training shortcut | Action |
+| --- | --- |
+| 1 / 2 / 3 / 4 / 5 / 6 | Near sword / far sword / two swords / dagger / axe / sword and torch |
+| 7 / 8 / 9 / 0 / [ / ] | Light hit / stagger / ground knockback / airborne knockback / knockdown / fatal hit |
+| T | Switch between straw and the sparring guard |
+| F / G | Apply the selected hit to the sparring guard / the player |
+| Q | Reverse the direction of direct hits |
+| H / R | Heal living combatants in place / reset the training session and revive |
+| B / N / M | Toggle hitboxes / skeleton / combat effects and sound |
+| P | Cycle simulation speed between 100%, 50% and 25% |
+
+Open `actors/ember_guard/review/EmberGuardReview.tscn` and run the scene with **F6** to inspect seven grip checks, three anatomical fittings, three knee studies, ten diagnostic poses and the five original stances. [Design and art registration](actors/ember_guard/DESIGN.md)
+
+The combat review compares the four attacks and the get-up sequence. The final pose, complete combat cycle and playable yard are available in normal and slow footage. [Final combat polish](docs/reviews/ember-guard/animation-pass-04/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
+
+## Verification
 
 ```sh
 godot --headless --path . --import
-godot --path .
+godot --headless --path . --quit-after 60
+godot --headless --path . --script tests/verify_ember_guard.gd
+godot --headless --path . --script tests/verify_ember_guard_motion.gd
+godot --headless --path . --script tests/verify_ember_guard_reactions.gd
+godot --headless --path . --script tests/verify_ember_guard_polish.gd
 ```
-
-| Action | Keyboard | Xbox layout |
-| --- | --- | --- |
-| Run | WASD or arrow keys | Full left-stick tilt or D-pad |
-| Walk | Hold C while moving | Partial left-stick tilt |
-| Melee attack, combo, kick and airborne slash | J | X |
-| Throw a knife | L | RB |
-| Jump | Space | A |
-| Charge | K or left Shift | B |
-| Pick up equipment, use the outfitter or pass through the gate | E | Y |
-| Drink one 30 HP flask | U | LB |
-| Pause | Esc | Menu |
-| Confirm and back | Enter or Space, Esc | A, B |
-| Simulation diagnostics | F4 | — |
-
-Tap **J** for each link of the combo. A neutral tap at very close range kicks. Hold a direction as you press **K** to aim the charge. Stand near the shield or spare sword and press **E** to hold it in your off hand. The equipped item carries over into the Watch Gate encounter. Training returns to the title through its open gate. The playtest route ends when you go through the cleared gate.
-
-The Warden starts barefoot in a loincloth with a nailed fence slat. Use the outfitter near the Training Yard entrance to switch to a gnarled branch, a broken sword or the Warden's sword, and to try armor, boots, grooming and helmets. Up and down select a row. Left and right cycle options. Press **E** again or choose **Done** to continue. The outfit and weapons carry through the gate during the same run.
-
-Successive attacks alternate hands while a spare sword or shield is equipped. Two matching swords share the same reach, and the shield delivers a close-range bash. Hold a direction and tap **L** to throw a knife in that direction. Fighters disappear in a puff of smoke after their death pose settles.
-
-## Reproduce a combat report
-
-Pause to get the build name. Use **F4** to show the combat tick, current action and floor coordinates. Record the room, position, direction and inputs around the event. The Stage A route and encounter are fixed, so the same build and fixed-tick input sequence reproduce the same combat state without a route seed. Profile preferences live in Godot's `user://play_preferences.cfg`.
-
-```sh
-godot --headless --path . --quit-after 120
-for fps in 30 60 120; do
-  godot --headless --path . --fixed-fps "$fps" --script res://tests/run_tests.gd
-done
-```
-
-## Author and check content
-
-- Create an attack `.tres` with a unique ID, fixed-tick phases, contact settings and a pose context. Assign it to a `WeaponDef` and point the weapon at a held scene with `Grip` and `Tip` markers. Blade-driven strikes also need a `BladeRoot` marker. Their reach follows the animated edge during active ticks. The sword resources show the complete path from the pack to the hand socket and attack executor. See [the animation catalog](actors/rig/ANIMATION.md).
-- Create an `EnemyDef` that references a fighter scene and a registered weapon. Add the enemy to an `EncounterDef` roster and provide one spawn marker per roster entry. The current enemy policy approaches, lines up and uses the authored opener.
-- Add the `RoomDef`, enemy and weapon definitions to [the Fortress pack](content/packs/fortress.tres). Add the room ID to the playtest route in [RunDirector](game/run_director.gd) when it should appear in a run. Run the headless check, then play into the room from the main menu and verify the exit condition. The catalog reports invalid definitions with their resource path and field.
-
-## Export and test
-
-Install the official **4.7.2.stable** export templates through the Godot editor. The build commands use the presets in the repository.
-
-```sh
-mkdir -p build/web
-godot --headless --path . --export-release "Web Playtest" build/web/index.html
-```
-
-Serve the web export over HTTP or HTTPS. Keep the files and relative paths created by Godot together. For a local Chromium check at the project URL prefix, serve `build/web` as `/Rattlehelm/`, then run the smoke test.
-
-```sh
-npm ci --prefix ci
-ci/node_modules/.bin/playwright install chromium
-node ci/browser_smoke.mjs http://127.0.0.1:8765/Rattlehelm/ local
-```
-
-[The playtest workflow](.github/workflows/playtest.yml) runs the import, headless checks and Chromium smoke test on pull requests, pushes to `main` and manual dispatches. The build stamp in Pause comes from the workflow commit. Enable the live site in **Settings → Pages → Source → GitHub Actions**. The job serializes deployments, checks the tip of `main` and exercises the returned HTTPS URL. A live URL and workflow run become available after the first confirmed deployment.
-
-## Playtest status
-
-Stage A covers the practice targets and the Watch Gate goblin encounter. Stage B adds the mace, the short fortress route, more techniques and the Gate Bellringer. Branching runs, checkpoints, the full campaign, input remapping and Ukrainian localization are later work. The interface currently uses English locale keys.
-
-The authored motion, art and audio were created for Rattlehelm. Font notices are in [the font directory](ui/fonts).
-
-The headless suite checks the shared rig and fixed-tick combat at 30, 60 and 120 render FPS. The Chromium playthrough covers both practice targets, directional charges and counters, pause and the cleared gate. The release workflow publishes the browser version. Physical controller validation remains pending.

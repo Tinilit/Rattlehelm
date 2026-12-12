@@ -1,0 +1,188 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://actors/ember_guard/ember_guard.gd" id="1"]
+
+[node name="EmberGuard" type="Node2D"]
+script = ExtResource("1")
+
+[node name="GroundShadow" type="Polygon2D" parent="."]
+visible = false
+color = Color(0.064, 0.043, 0.051, 0.34)
+polygon = PackedVector2Array(-40, 0, -35, -3.5, -23, -6.1, -7, -7, 10, -6.8, 26, -5.3, 38, -2, 41, 0.7, 34, 3.9, 20, 5.9, 2, 6.9, -14, 6.5, -29, 4.7, -38, 2.4)
+
+[node name="Skeleton" type="Skeleton2D" parent="."]
+
+[node name="Root" type="Bone2D" parent="Skeleton"]
+position = Vector2(0, 0)
+rotation = 0
+auto_calculate_length_and_angle = false
+length = 16
+bone_angle = 0
+rest = Transform2D(1, 0, 0, 1, 0, 0)
+
+[node name="Body" type="Bone2D" parent="Skeleton/Root"]
+position = Vector2(-3, 0)
+rotation = 0
+auto_calculate_length_and_angle = false
+length = 16
+bone_angle = 0
+rest = Transform2D(1, 0, 0, 1, -3, 0)
+
+[node name="Pelvis" type="Bone2D" parent="Skeleton/Root/Body"]
+position = Vector2(0, -59.707001)
+rotation = -0.085521
+auto_calculate_length_and_angle = false
+length = 10.000012
+bone_angle = -1.55672
+rest = Transform2D(0.996345, -0.085417, 0.085417, 0.996345, 0, -59.707001)
+
+[node name="Torso" type="Bone2D" parent="Skeleton/Root/Body/Pelvis"]
+position = Vector2(0.140764, -9.999016)
+rotation = 0.207694
+auto_calculate_length_and_angle = false
+length = 38.999954
+bone_angle = -1.589785
+rest = Transform2D(0.978509, 0.206204, -0.206204, 0.978509, 0.140764, -9.999016)
+
+[node name="Neck" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
+position = Vector2(-0.740499, -38.992928)
+rotation = -0.10472
+auto_calculate_length_and_angle = false
+length = 3.655632
+bone_angle = -1.463218
+rest = Transform2D(0.994522, -0.104528, 0.104528, 0.994522, -0.740499, -38.992928)
+
+[node name="Head" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/Neck"]
+position = Vector2(0.392508, -3.634483)
+rotation = -0.034907
+auto_calculate_length_and_angle = false
+length = 24.785156
+bone_angle = -1.313917
+rest = Transform2D(0.999391, -0.0349, 0.0349, 0.999391, 0.392508, -3.634483)
+
+[node name="ScarfTail" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/Neck"]
+position = Vector2(-11.787224, -3.749458)
+rotation = 0
+auto_calculate_length_and_angle = false
+length = 12.755297
+bone_angle = 2.765351
+rest = Transform2D(1, 0, 0, 1, -11.787224, -3.749458)
+
+[node name="FarUpperArm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
+position = Vector2(16.000034, -30.099876)
+rotation = 0.658619
+auto_calculate_length_and_angle = false
+length = 23
+bone_angle = 0
+rest = Transform2D(0.790838, 0.612025, -0.612025, 0.790838, 16.000034, -30.099876)
+
+[node name="FarForearm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm"]
+position = Vector2(23.000004, 0)
+rotation = -1.538851
+auto_calculate_length_and_angle = false
+length = 22
+bone_angle = 0
+rest = Transform2D(0.03194, -0.99949, 0.99949, 0.03194, 23.000004, 0)
+
+[node name="FarHand" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm/FarForearm"]
+position = Vector2(22.000008, 0.000004)
+rotation = 0.007567
+auto_calculate_length_and_angle = false
+length = 8
+bone_angle = 0
+rest = Transform2D(0.999971, 0.007567, -0.007567, 0.999971, 22.000008, 0.000004)
+
+[node name="FarThigh" type="Bone2D" parent="Skeleton/Root/Body/Pelvis"]
+position = Vector2(9.700027, 2.399986)
+rotation = 1.430833
+auto_calculate_length_and_angle = false
+length = 23.114
+bone_angle = 0
+rest = Transform2D(0.139506, 0.990221, -0.990221, 0.139506, 9.700027, 2.399986)
+
+[node name="FarShin" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/FarThigh"]
+position = Vector2(23.113995, 0)
+rotation = 0.49622
+auto_calculate_length_and_angle = false
+length = 22.225
+bone_angle = 0
+rest = Transform2D(0.879389, 0.476104, -0.476104, 0.879389, 23.113995, 0)
+
+[node name="FarFoot" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/FarThigh/FarShin"]
+position = Vector2(22.225006, 0)
+rotation = -1.841532
+auto_calculate_length_and_angle = false
+length = 11.999995
+bone_angle = 1.570796
+rest = Transform2D(-0.26744, -0.963575, 0.963575, -0.26744, 22.225006, 0)
+
+[node name="NearUpperArm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
+position = Vector2(-16.799919, -29.700005)
+rotation = 0.899894
+auto_calculate_length_and_angle = false
+length = 23
+bone_angle = 0
+rest = Transform2D(0.621693, 0.783261, -0.783261, 0.621693, -16.799919, -29.700005)
+
+[node name="NearForearm" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm"]
+position = Vector2(23.000008, -0.000004)
+rotation = -0.903001
+auto_calculate_length_and_angle = false
+length = 22
+bone_angle = 0
+rest = Transform2D(0.619256, -0.785189, 0.785189, 0.619256, 23.000008, -0.000004)
+
+[node name="NearHand" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm/NearForearm"]
+position = Vector2(21.999996, -0.000008)
+rotation = 0.261416
+auto_calculate_length_and_angle = false
+length = 8
+bone_angle = 0
+rest = Transform2D(0.966025, 0.258449, -0.258449, 0.966025, 21.999996, -0.000008)
+
+[node name="NearThigh" type="Bone2D" parent="Skeleton/Root/Body/Pelvis"]
+position = Vector2(-10.300058, 2.300026)
+rotation = 1.605143
+auto_calculate_length_and_angle = false
+length = 23.114
+bone_angle = 0
+rest = Transform2D(-0.03434, 0.99941, -0.99941, -0.03434, -10.300058, 2.300026)
+
+[node name="NearShin" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/NearThigh"]
+position = Vector2(23.113998, 0)
+rotation = 0.348189
+auto_calculate_length_and_angle = false
+length = 22.225
+bone_angle = 0
+rest = Transform2D(0.939992, 0.341196, -0.341196, 0.939992, 23.113998, 0)
+
+[node name="NearFoot" type="Bone2D" parent="Skeleton/Root/Body/Pelvis/NearThigh/NearShin"]
+position = Vector2(22.225002, 0)
+rotation = -1.867811
+auto_calculate_length_and_angle = false
+length = 12.199974
+bone_angle = 1.570796
+rest = Transform2D(-0.292667, -0.956214, 0.956214, -0.292667, 22.225002, 0)
+
+[node name="WeaponSocket" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm/NearForearm/NearHand"]
+position = Vector2(8, 0)
+rotation = -1.427679
+
+[node name="GripPoint" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/NearUpperArm/NearForearm/NearHand/WeaponSocket"]
+
+[node name="WeaponSocket" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm/FarForearm/FarHand"]
+position = Vector2(8, 0)
+rotation = -1.427679
+
+[node name="GripPoint" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/FarUpperArm/FarForearm/FarHand/WeaponSocket"]
+
+[node name="HelmetMount" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso/Neck/Head"]
+position = Vector2(0, -28)
+
+[node name="BackMount" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
+position = Vector2(-22, -27)
+
+[node name="FrontMount" type="Marker2D" parent="Skeleton/Root/Body/Pelvis/Torso"]
+position = Vector2(13, -17)
+
+[node name="PaintedParts" type="Node2D" parent="."]

@@ -1,0 +1,77 @@
+extends RefCounted
+## Swept blade contact in the same world canvas used by the painted parts.
+
+# Centers and radii in each painted torso, head and pelvis rectangle. These
+# conservative regions do not count loose cloth, hair tips or equipment.
+const GUARD_REGIONS := {
+	&"head": Vector4(0.55, 0.53, 0.36, 0.38),
+	&"torso": Vector4(0.52, 0.53, 0.41, 0.43),
+	&"pelvis": Vector4(0.51, 0.60, 0.39, 0.35),
+}
+
+
+static func circle_intersects(center: Vector2, radius: float, previous: PackedVector2Array,
+		current: PackedVector2Array) -> bool:
+	if previous.size() != 2 or current.size() != 2:
+		return false
+	# Test the two blade positions plus the quadrilateral between them.
+	var sweep := PackedVector2Array([previous[0], previous[1], current[1], current[0]])
+	if Geometry2D.is_point_in_polygon(center, sweep):
+		return true
+	for edge in range(4):
+		var point := Geometry2D.get_closest_point_to_segment(center, sweep[edge], sweep[(edge + 1) % 4])
+		if point.distance_squared_to(center) <= radius * radius:
+			return true
+	return false
+
+
+static func circle_contact(center: Vector2, radius: float, segment: PackedVector2Array) -> Vector2:
+	var nearest := Geometry2D.get_closest_point_to_segment(center, segment[0], segment[1])
+	return center + (nearest - center).limit_length(radius)
+
+
+static func guard_contact(guard: EmberGuard, previous: PackedVector2Array, current: PackedVector2Array) -> Vector2:
+	if previous.size() != 2 or current.size() != 2:
+		return Vector2.INF
+	var contact := Vector2.INF
+	var first_distance := INF
+	for id: StringName in GUARD_REGIONS:
+		var paint := guard.get_part(id)
+		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		var a := _normalized_segment(paint, ellipse, previous)
+		var b := _normalized_segment(paint, ellipse, current)
+		if not circle_intersects(Vector2.ZERO, 1.0, a, b):
+			continue
+		var point := paint.to_global(ellipse.position + circle_contact(Vector2.ZERO, 1.0, b) * ellipse.size)
+		var distance := point.distance_squared_to(current[0])
+		if distance < first_distance:
+			first_distance = distance
+			contact = point
+	return contact
+
+
+static func guard_outlines(guard: EmberGuard) -> Array[PackedVector2Array]:
+	var outlines: Array[PackedVector2Array] = []
+	for id: StringName in GUARD_REGIONS:
+		var paint := guard.get_part(id)
+		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		var points := PackedVector2Array()
+		for index in range(33):
+			var axis := Vector2.from_angle(TAU * float(index) / 32.0)
+			points.append(paint.to_global(ellipse.position + axis * ellipse.size))
+		outlines.append(points)
+	return outlines
+
+
+static func _guard_ellipse(paint: Sprite2D, region: Vector4) -> Rect2:
+	var canvas := paint.get_rect()
+	return Rect2(canvas.position + canvas.size * Vector2(region.x, region.y),
+		canvas.size * Vector2(region.z, region.w))
+
+
+static func _normalized_segment(paint: Sprite2D, ellipse: Rect2,
+		world: PackedVector2Array) -> PackedVector2Array:
+	return PackedVector2Array([
+		(paint.to_local(world[0]) - ellipse.position) / ellipse.size,
+		(paint.to_local(world[1]) - ellipse.position) / ellipse.size,
+	])

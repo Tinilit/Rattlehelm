@@ -1,0 +1,103 @@
+{
+  "near_upper_arm": {
+    "path": "near-upper-arm.png",
+    "pivot_px": [
+      186,
+      105
+    ],
+    "end_px": [
+      146,
+      416
+    ],
+    "units_per_px": 0.073350773
+  },
+  "near_pauldron": {
+    "path": "near-pauldron.png",
+    "pivot_px": [
+      186,
+      105
+    ],
+    "end_px": [
+      146,
+      416
+    ],
+    "units_per_px": 0.073350773
+  },
+  "near_forearm": {
+    "path": "near-forearm.png",
+    "pivot_px": [
+      98,
+      65
+    ],
+    "end_px": [
+      219,
+      352
+    ],
+    "units_per_px": 0.070634102
+  },
+  "near_bracer": {
+    "path": "near-bracer.png",
+    "pivot_px": [
+      98,
+      65
+    ],
+    "end_px": [
+      219,
+      352
+    ],
+    "units_per_px": 0.070634102
+  },
+  "far_upper_arm": {
+    "path": "far-upper-arm.png",
+    "pivot_px": [
+      153,
+      74
+    ],
+    "end_px": [
+      118,
+      358
+    ],
+    "units_per_px": 0.080377828
+  },
+  "far_forearm": {
+    "path": "far-forearm.png",
+    "pivot_px": [
+      82,
+      56
+    ],
+    "end_px": [
+      191,
+      317
+    ],
+    "units_per_px": 0.077780774
+  },
+  "far_bracer": {
+    "path": "far-bracer.png",
+    "pivot_px": [
+      82,
+      56
+    ],
+    "end_px": [
+      191,
+      317
+    ],
+    "units_per_px": 0.077780774
+  },
+  "weapon": {
+    "path": "falchion.png",
+    "pivot_px": [
+      144.496707,
+      96.65311
+    ],
+    "end_px": [
+      1019.183443,
+      107.712919
+    ],
+    "units_per_px": 0.070019473,
+    "hit_from_px": [
+      282,
+      97
+    ],
+    "profile": "sword"
+  }
+}

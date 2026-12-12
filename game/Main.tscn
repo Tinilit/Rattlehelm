@@ -1,32 +1,324 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://game/main.gd" id="1"]
-[ext_resource type="Script" path="res://ui/interface.gd" id="2"]
-[ext_resource type="Script" path="res://actors/input/player_command_source.gd" id="3"]
-[ext_resource type="Script" path="res://game/run_director.gd" id="4"]
-[ext_resource type="Script" path="res://game/sound_stage.gd" id="5"]
+[ext_resource type="PackedScene" path="res://content/rooms/training/TrainingYard.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://actors/ember_guard/EmberGuard.tscn" id="2"]
+[ext_resource type="Script" path="res://game/training_yard.gd" id="3"]
+[ext_resource type="Script" path="res://game/practice_target.gd" id="4"]
+[ext_resource type="FontFile" path="res://ui/fonts/InterfaceSans.ttf" id="5"]
+[ext_resource type="AudioStream" path="res://content/audio/straw_contact.wav" id="6"]
+[ext_resource type="AudioStream" path="res://content/audio/boot.wav" id="7"]
+[ext_resource type="Script" path="res://game/training_diagnostics.gd" id="8"]
 
-[node name="Main" type="Node"]
-process_mode = 3
-script = ExtResource("1")
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.105, 0.116, 0.145, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.37, 0.32, 0.31, 0.80)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
-[node name="Commands" type="Node" parent="."]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_active"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.19, 0.159, 0.153, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.64, 0.48, 0.34, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.94, 0.72, 0.49, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="Theme" id="Theme_controls"]
+default_font = ExtResource("5")
+default_font_size = 13
+Button/styles/focus = SubResource("StyleBoxFlat_button_focus")
+Button/styles/hover = SubResource("StyleBoxFlat_button_active")
+Button/styles/normal = SubResource("StyleBoxFlat_button")
+Button/styles/pressed = SubResource("StyleBoxFlat_button_active")
+OptionButton/styles/focus = SubResource("StyleBoxFlat_button_focus")
+OptionButton/styles/hover = SubResource("StyleBoxFlat_button_active")
+OptionButton/styles/normal = SubResource("StyleBoxFlat_button")
+OptionButton/styles/pressed = SubResource("StyleBoxFlat_button_active")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_controls"]
+content_margin_left = 13.0
+content_margin_top = 10.0
+content_margin_right = 13.0
+content_margin_bottom = 10.0
+bg_color = Color(0.064, 0.075, 0.102, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.45, 0.34, 0.29, 0.8)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[node name="Main" type="Node2D"]
 script = ExtResource("3")
 
-[node name="Run" type="Node2D" parent="."]
-process_mode = 1
+[node name="TrainingYard" parent="." instance=ExtResource("1")]
+
+[node name="PracticeTarget" type="Node2D" parent="."]
+position = Vector2(751, 548)
 script = ExtResource("4")
 
-[node name="Sound" type="Node" parent="."]
-script = ExtResource("5")
+[node name="EmberGuard" parent="." instance=ExtResource("2")]
+position = Vector2(640, 548)
+show_ground_shadow = true
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="TrainingOpponent" parent="." instance=ExtResource("2")]
+visible = false
+position = Vector2(751, 548)
+show_ground_shadow = true
 
-[node name="Interface" type="Control" parent="HUD"]
+[node name="Effects" type="Node2D" parent="."]
+z_index = 200
+
+[node name="TrainingDiagnostics" type="Node2D" parent="."]
+z_index = 250
+visible = false
+script = ExtResource("8")
+
+[node name="SwingSound" type="AudioStreamPlayer2D" parent="."]
+volume_db = -16.0
+
+[node name="ImpactSound" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("6")
+volume_db = -13.0
+
+[node name="GroundSound" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("7")
+volume_db = -18.0
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Controls" type="Control" parent="Overlay"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("2")
+mouse_filter = 2
+theme = SubResource("Theme_controls")
+
+[node name="Panel" type="PanelContainer" parent="Overlay/Controls"]
+offset_left = 25.0
+offset_top = 22.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
+
+[node name="Lines" type="VBoxContainer" parent="Overlay/Controls/Panel"]
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Equipment" type="Label" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.96, 0.83, 0.67, 1)
+theme_override_fonts/font = ExtResource("5")
+theme_override_font_sizes/font_size = 15
+
+[node name="Actions" type="Label" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.83, 0.81, 0.79, 1)
+theme_override_font_sizes/font_size = 13
+text = "A/D or Left/Right Move    Shift Run    J/Space Main    K Far    L Thrust"
+
+[node name="TrainingState" type="Label" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
+theme_override_font_sizes/font_size = 13
+
+[node name="DebugToggle" type="Button" parent="Overlay/Controls"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -202.0
+offset_top = 22.0
+offset_right = -25.0
+offset_bottom = 53.0
+grow_horizontal = 0
+focus_mode = 0
+toggle_mode = true
+text = "Training tools · V"
+tooltip_text = "Show or hide training tools (V or controller Menu)"
+
+[node name="DebugPanel" type="PanelContainer" parent="Overlay/Controls"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -399.0
+offset_top = 62.0
+offset_right = -25.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
+
+[node name="Content" type="VBoxContainer" parent="Overlay/Controls/DebugPanel"]
+theme_override_constants/separation = 7
+
+[node name="Setup" type="GridContainer" parent="Overlay/Controls/DebugPanel/Content"]
+columns = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 5
+
+[node name="AttackLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+text = "Attack"
+
+[node name="AttackPicker" type="OptionButton" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+tooltip_text = "Choose the attack used by the Main and Far controls"
+
+[node name="LoadoutLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+text = "Loadout"
+
+[node name="LoadoutPicker" type="OptionButton" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+
+[node name="TargetLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+text = "Target"
+
+[node name="TargetButton" type="Button" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Straw target"
+tooltip_text = "Switch between the practice stand and the sparring guard (T)"
+
+[node name="ReactionLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+text = "Damage"
+
+[node name="Damage" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+theme_override_constants/separation = 5
+
+[node name="ReactionPicker" type="OptionButton" parent="Overlay/Controls/DebugPanel/Content/Setup/Damage"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+tooltip_text = "Choose the severity for both confirmed and debug hits"
+
+[node name="ImpulseButton" type="Button" parent="Overlay/Controls/DebugPanel/Content/Setup/Damage"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 26)
+text = "Right"
+tooltip_text = "Reverse the direction of a debug hit (Q)"
+
+[node name="Attacks" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content"]
+theme_override_constants/separation = 5
+
+[node name="MainAttack" type="Button" parent="Overlay/Controls/DebugPanel/Content/Attacks"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Main attack"
+
+[node name="FarAttack" type="Button" parent="Overlay/Controls/DebugPanel/Content/Attacks"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Far attack"
+
+[node name="DamageCommands" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content"]
+theme_override_constants/separation = 5
+
+[node name="OpponentHit" type="Button" parent="Overlay/Controls/DebugPanel/Content/DamageCommands"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Hit guard · F"
+
+[node name="PlayerHit" type="Button" parent="Overlay/Controls/DebugPanel/Content/DamageCommands"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Self hit · G"
+
+[node name="GetUp" type="Button" parent="Overlay/Controls/DebugPanel/Content/DamageCommands"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Get up · E"
+
+[node name="Recovery" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content"]
+theme_override_constants/separation = 5
+
+[node name="Heal" type="Button" parent="Overlay/Controls/DebugPanel/Content/Recovery"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Heal · H"
+tooltip_text = "Restore health in place. Reset to revive a defeated guard."
+
+[node name="ResetTraining" type="Button" parent="Overlay/Controls/DebugPanel/Content/Recovery"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+text = "Reset · R"
+tooltip_text = "Restore health, motion and starting positions"
+
+[node name="Diagnostics" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content"]
+theme_override_constants/separation = 7
+
+[node name="EffectsToggle" type="CheckBox" parent="Overlay/Controls/DebugPanel/Content/Diagnostics"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+button_pressed = true
+text = "Effects"
+tooltip_text = "Show trails, flashes, particles and shake, and play combat sounds (M)"
+
+[node name="HitboxesToggle" type="CheckBox" parent="Overlay/Controls/DebugPanel/Content/Diagnostics"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Hitboxes"
+tooltip_text = "Show target regions and the live blade sweep (B)"
+
+[node name="SkeletonToggle" type="CheckBox" parent="Overlay/Controls/DebugPanel/Content/Diagnostics"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Skeleton"
+tooltip_text = "Show bones and grip points (N)"
+
+[node name="SpeedPicker" type="OptionButton" parent="Overlay/Controls/DebugPanel/Content/Diagnostics"]
+unique_name_in_owner = true
+tooltip_text = "Cycle simulation speed (P)"
+
+[node name="Shortcuts" type="Label" parent="Overlay/Controls/DebugPanel/Content"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
+theme_override_font_sizes/font_size = 12
+text = "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse"
