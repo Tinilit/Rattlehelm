@@ -4,6 +4,8 @@ extends SceneTree
 const MAIN := preload("res://game/Main.tscn")
 const STEP := 1.0 / 60.0
 const MOVEMENT := [&"idle", &"walk", &"run"]
+const YARD_APPROACH := Vector2(1099.0, 580.0)
+const CRYPT_APPROACH := Vector2(174.0, 548.0)
 
 var _failures := 0
 var _checks := 0
@@ -24,10 +26,9 @@ func _run() -> void:
 			_received.append(kind))
 	yard.strike_contact.connect(func(side: StringName, _attack_id: int, _position: Vector2) -> void:
 		_scored.append(side))
-	yard.guard.position = Vector2(510, 523)
-	yard.tick(STEP, 0.0, false)
+	var reached_workshop := _walk_to(yard, Vector2(510, 523))
 	var workshop = yard.equipment_stand
-	var opened: bool = workshop.try_open()
+	var opened: bool = reached_workshop and workshop.try_open()
 	var dressed: bool = opened and workshop.select_item(&"head", yard.guard.head_ids().back()) \
 		and workshop.select_item(&"hairstyle", &"long_hair") and workshop.select_item(&"hair_color", &"silver") \
 		and workshop.select_item(&"armor", &"chainmail") \
@@ -46,8 +47,9 @@ func _run() -> void:
 		"Jump in the Yard reaches visual height and lands into steering")
 	_check(not yard.request_passage(), "The door requires proximity")
 	yard.set_training_health(&"player", 73)
-	yard.guard.position = Vector2(1109, 548)
-	var entered: bool = yard.request_passage()
+	# The foreground lane bypasses the practice target on the way to the east passage.
+	var entered: bool = _walk_to(yard, Vector2(650, 594)) and _walk_to(yard, YARD_APPROACH) \
+		and yard.request_passage()
 	var check: Dictionary = yard.snapshot()
 	_check(entered and check.room == &"watch_crypt" and check.encounter.size() == 3
 		and check.player_health == 73 and _equipment(yard.guard) == before and not check.active,
@@ -77,8 +79,21 @@ func _run() -> void:
 		"Three independent enemies approach, spread out and obey the attack-slot cap")
 	_check(not _received.is_empty() and yard.snapshot().player_health < 73,
 		"An enemy blade sweep deals damage from actual contact")
+	var resumed := false
+	for frame in 150:
+		if yard.snapshot().state == &"grounded":
+			yard.request_training_get_up(&"player")
+		yard.tick(STEP, Vector2(-1, -0.22), false)
+		if yard.snapshot().state == &"walk":
+			resumed = true
+			break
+	_check(resumed and yard.snapshot().player_health > 0, "The player recovers control after a real enemy hit")
 	_check(yard.restart_encounter() and _equipment(yard.guard) == before,
 		"Encounter restart preserves equipped gear")
+	_check_airborne_contact(yard, &"near", &"overhead", 19)
+	_check_airborne_contact(yard, &"far", &"horizontal", 27)
+	yard.restart_encounter()
+	_scored.clear()
 
 	# A deterministic input driver plays the room with normal attacks and movement.
 	for frame in 2200:
@@ -93,8 +108,7 @@ func _run() -> void:
 	_check(_scored.has(&"near") and _scored.has(&"far"),
 		"Both blades score real sweep contacts in the Crypt")
 	var crypt_health: int = finished.player_health
-	yard.guard.position = Vector2(150, 548)
-	_check(yard.request_passage() and yard.snapshot().room == &"training_yard"
+	_check(_walk_to(yard, CRYPT_APPROACH) and yard.request_passage() and yard.snapshot().room == &"training_yard"
 		and yard.snapshot().player_health == crypt_health and _equipment(yard.guard) == before,
 		"The west passage returns to the Yard with health and equipment")
 	var fatal: bool = yard.apply_training_hit(&"player", &"death")
@@ -103,13 +117,62 @@ func _run() -> void:
 	_check(fatal and yard.snapshot().state == &"dead" and yard.reset_training(&"player")
 		and yard.snapshot().player_health == 100 and _equipment(yard.guard) == before,
 		"Reviving in the Yard keeps the full customization")
-	yard.guard.position = Vector2(1109, 548)
-	_check(yard.request_passage() and yard.snapshot().cleared and yard.restart_encounter()
+	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage() and yard.snapshot().cleared and yard.restart_encounter()
 		and yard.snapshot().encounter.all(func(entry: Dictionary) -> bool: return entry.health == entry.health_max),
 		"A cleared room stays clear until an explicit reset")
 	yard.free()
 	print("Watch Crypt scenario checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)
+
+
+func _check_airborne_contact(yard: Node2D, side: StringName, attack: StringName, preparation_frames: int) -> void:
+	yard.restart_encounter()
+	var first: Dictionary = yard.snapshot().encounter[0]
+	# Start this sweep fixture just outside the first skeleton's reach. Its own AI closes the distance.
+	yard.guard.position = first.position - Vector2(90.0, 0.0)
+	yard.set_training_stance(&"combat")
+	var contacts: Array[Dictionary] = []
+	var on_damage := func(target: StringName, _kind: StringName, _direction: Vector2, amount: int, _fatal: bool) -> void:
+		if target != &"skeleton_1":
+			return
+		var action: Dictionary = yard.snapshot()
+		contacts.append({&"amount": amount, &"side": action.attack_side, &"serial": action.attack_id,
+			&"height": action.visual_height, &"airborne": action.airborne_attack})
+	yard.damage_event.connect(on_damage)
+	var jumped: bool = yard.request_jump()
+	for frame in preparation_frames:
+		yard.tick(STEP, Vector2.ZERO, false)
+	var accepted: bool = yard.request_attack(attack, side, 1.0)
+	var serial: int = yard.snapshot().attack_id
+	var landing_active := false
+	var recovered := false
+	for frame in 100:
+		yard.tick(STEP, Vector2.ZERO, false)
+		var motion: Dictionary = yard.snapshot()
+		landing_active = landing_active or (motion.jump_phase == &"landing" and motion.active \
+			and motion.attack_id == serial and motion.attack_side == side)
+		if motion.state in MOVEMENT and not motion.attacking:
+			recovered = true
+			break
+	yard.damage_event.disconnect(on_damage)
+	var hit_once := contacts.size() == 1
+	var air_hit := false
+	if hit_once:
+		var hit: Dictionary = contacts[0]
+		air_hit = hit.height > 0.2 and hit.airborne and hit.side == side and hit.serial == serial \
+			and yard.snapshot().encounter[0].health == first.health - hit.amount
+	_check(jumped and accepted and air_hit, "The %s-hand airborne %s damages a real skeleton before landing" % [side, attack])
+	_check(landing_active and hit_once and recovered, "The %s-hand sweep retains one hit across landing and recovers control" % side)
+
+
+func _walk_to(yard: Node2D, destination: Vector2) -> bool:
+	for frame in 440:
+		var remaining: Vector2 = destination - yard.guard.position
+		if remaining.length_squared() <= 16.0:
+			yard.tick(STEP, Vector2.ZERO, false)
+			return true
+		yard.tick(STEP, remaining.normalized(), remaining.length_squared() > 2304.0)
+	return false
 
 
 # The driver reads the live encounter and submits ordinary gameplay input.

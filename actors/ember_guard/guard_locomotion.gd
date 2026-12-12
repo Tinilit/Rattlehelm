@@ -43,23 +43,6 @@ const WALK_BODY := [
 	[0.92, Vector4(-0.1, -57.9, -4.4, 6.3), Vector3(0.5, -0.9, -2.2)],
 	[1.00, Vector4(-0.7, -57.0, -4.3, 6.7), Vector3(0.4, -0.7, -1.0)],
 ]
-const RUN_BODY := [
-	[0.00, Vector4(-0.5, -54.9, -3.3, 13.0), Vector3(2.7, -2.6, 7.0)],
-	[0.068, Vector4(0.4, -53.3, -5.7, 11.0), Vector3(1.3, -0.8, 10.3)],
-	[0.167, Vector4(1.2, -55.1, -6.2, 13.5), Vector3(2.9, 0.1, -4.4)],
-	[0.269, Vector4(0.8, -56.1, -4.5, 15.0), Vector3(2.6, -2.0, -7.0)],
-	[0.339, Vector4(-0.5, -55.75, -3.0, 14.4), Vector3(1.3, -2.8, 3.0)],
-	[0.380, Vector4(-1.75, -56.10, -2.2, 13.2), Vector3(0.6, -1.8, 8.5)],
-	[0.435, Vector4(-0.75, -58.55, 0.8, 11.6), Vector3(-0.5, -0.4, 11.8)],
-	[0.50, Vector4(0.3, -55.3, -4.8, 12.7), Vector3(3.0, -2.8, 7.6)],
-	[0.568, Vector4(0.9, -53.55, -6.3, 11.0), Vector3(1.8, -0.6, 10.9)],
-	[0.669, Vector4(1.4, -55.75, -5.9, 13.6), Vector3(2.8, 0.4, -3.8)],
-	[0.768, Vector4(0.65, -56.55, -4.0, 14.8), Vector3(2.1, -1.9, -7.8)],
-	[0.843, Vector4(-1.45, -54.95, -2.8, 13.8), Vector3(1.5, -2.6, 3.9)],
-	[0.880, Vector4(-3.0, -54.55, -2.1, 12.9), Vector3(0.7, -2.0, 8.5)],
-	[0.936, Vector4(-1.7, -57.8, 1.0, 11.5), Vector3(-0.4, -0.2, 11.8)],
-	[1.00, Vector4(-0.5, -54.9, -3.3, 13.0), Vector3(2.7, -2.6, 7.0)],
-]
 
 # Arm keys contain frame time, palm position relative to pelvis, and wrist or blade angle.
 const WALK_NEAR_ARMED := [
@@ -212,21 +195,30 @@ static func _body(phase: float, track: Array) -> Dictionary:
 
 
 static func _running_body(phase: float) -> Dictionary:
-	var key := 1
-	while phase > float(RUN_BODY[key][0]):
-		key += 1
-	var start: Array = RUN_BODY[key - 1]
-	var end: Array = RUN_BODY[key]
-	var before: Array = RUN_BODY[key - 2] if key > 1 else RUN_BODY[-2]
-	var after: Array = RUN_BODY[key + 1] if key < RUN_BODY.size() - 1 else RUN_BODY[1]
-	var time := Vector4(float(before[0]) - (1.0 if key == 1 else 0.0), start[0], end[0],
-		float(after[0]) + (1.0 if key == RUN_BODY.size() - 1 else 0.0))
-	var body := _curve(before[1], start[1], end[1], after[1], time, phase)
-	var secondary := _curve(_pad(before[2]), _pad(start[2]), _pad(end[2]), _pad(after[2]), time, phase)
+	var cycle := TAU * phase
+	var step := 2.0 * cycle
+	var step_phase := fposmod(2.0 * phase, 1.0)
+	# Each step has a single compression and rise. Keep the body low until
+	# the planted leg finishes its push-off so the reach solver need not move it.
+	var elevation := 0.0
+	if step_phase >= 0.16 and step_phase < 0.87:
+		elevation = _body_ease(pow((step_phase - 0.16) / 0.71, 5.0))
+	else:
+		var landing := step_phase + 1.0 if step_phase < 0.16 else step_phase
+		elevation = 1.0 - _body_ease((landing - 0.87) / 0.29)
+	var chest_turn := 0.68 * sin(cycle - 0.33) + 0.29 * sin(step + 0.54)
 	return {
-		"pelvis": Vector2(body.x, body.y), "pelvis_deg": body.z, "torso_deg": body.w,
-		"neck_deg": secondary.x, "head_deg": secondary.y, "scarf_tail_deg": secondary.z,
+		"pelvis": Vector2(-0.66 + 1.65 * cos(step - 2.05) + 0.75 * sin(cycle - 0.28), -52.95 - 3.06 * elevation),
+		"pelvis_deg": -3.55 - 1.45 * cos(step - 1.38) + 0.32 * sin(cycle + 0.27),
+		"torso_deg": 13.0 + chest_turn,
+		"neck_deg": 1.1 - 0.56 * chest_turn + 0.24 * sin(cycle - 1.0),
+		"head_deg": -1.15 + 0.35 * sin(cycle - 0.76),
+		"scarf_tail_deg": 2.4 + 7.5 * cos(step - 0.98) + 1.5 * cos(cycle + 0.35),
 	}
+
+
+static func _body_ease(t: float) -> float:
+	return t * t * t * (t * (6.0 * t - 15.0) + 10.0)
 
 
 static func _run_track(track: Array, phase: float, contact_tangent: float = INF) -> Vector3:
@@ -269,10 +261,6 @@ static func _curve_tangent(left: Vector4, right: Vector4, previous: float, next:
 		if left[index] * right[index] > 0.0:
 			tangent[index] = (first + second) / (first / left[index] + second / right[index])
 	return tangent
-
-
-static func _pad(value: Vector3) -> Vector4:
-	return Vector4(value.x, value.y, value.z, 0.0)
 
 
 static func _without_time(value: Vector4) -> Vector4:

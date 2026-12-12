@@ -118,6 +118,26 @@ async function exerciseYard(page, output) {
   assert.ok((await page.screenshot({ clip: menu })).equals(beforeMenu), 'I closes the equipment panel');
   await capture('yard-new-equipment');
 
+  await page.keyboard.press('KeyR', { delay: 80 });
+  await page.keyboard.press('KeyP', { delay: 80 });
+  const airStatus = { x: 27, y: 75, width: 78, height: 20 };
+  const inactive = await page.screenshot({ clip: airStatus });
+  const airborneAttacks = [];
+  for (const [key, hand] of [['KeyU', 'main'], ['KeyK', 'off']]) {
+    await page.keyboard.press('Space', { delay: 180 });
+    await page.waitForTimeout(110);
+    await page.keyboard.press(key, { delay: 85 });
+    const active = await page.screenshot({ clip: airStatus });
+    assert.ok(!active.equals(inactive), `${key} starts an attack in the air`);
+    airborneAttacks.push(active);
+    await capture(`yard-air-${hand}-attack`);
+    await page.waitForTimeout(1450);
+    assert.ok((await page.screenshot({ clip: airStatus })).equals(inactive), 'The air attack clears after landing');
+  }
+  assert.ok(!airborneAttacks[0].equals(airborneAttacks[1]), 'Both equipped hands attack in the air');
+  await page.keyboard.press('KeyP', { delay: 80 });
+  await page.keyboard.press('KeyP', { delay: 80 });
+
   await page.keyboard.press('KeyR');
   await hold(page, ['KeyD'], 720);
   const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
@@ -164,7 +184,7 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(130);
   const returned = await capture('yard-return');
   assert.ok(!returned.equals(crypt), 'The west passage returns to the Training Yard');
-  console.log('The Web game responded to stance, jump, the expanded Workshop, both weapons, recovery, and both passages.');
+  console.log('The Web game responded to stance, jump, both hands on the ground and in the air, the Workshop, recovery, and both passages.');
 }
 
 async function hold(page, keys, duration) {

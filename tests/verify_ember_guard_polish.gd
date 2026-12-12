@@ -237,7 +237,7 @@ func _check_attack_staging() -> void:
 		var base := rig.motion_base_pose()
 		var overhead := _authored_staging(rig, &"overhead", side, base)
 		_expect(overhead.wound and overhead.finished_forward and overhead.step_lift > 1.0 and overhead.step_x > 5.0,
-			"The %s overhead raises the live blade behind and above the head, chops down and plants a lead step" % side,
+			"The %s overhead raises the live blade above the head at its intended depth, chops down and plants a lead step" % side,
 			[overhead.wound, overhead.finished_forward, overhead.step_lift, overhead.step_x])
 		var thrust := _authored_staging(rig, &"thrust", side, base)
 		_expect(thrust.step_lift > 1.0 and thrust.step_x > 5.0 and thrust.restored \
@@ -284,8 +284,9 @@ func _authored_staging(rig: EmberGuard, move: StringName, side: StringName, base
 		var grip: Vector2 = view.hands[side].grip
 		var skull: Vector2 = view.joints.head
 		if time < active.x:
+			var intended_depth := (palm.get_index() > head.get_index()) == (side == &"near")
 			if move == &"overhead" and grip.y < skull.y - 18.0 and tip.x < skull.x - 4.0 \
-					and tip.y < _crown_height(rig, head) - 6.0 and palm.get_index() < head.get_index():
+					and tip.y < _crown_height(rig, head) - 6.0 and intended_depth:
 				result.wound = true
 		elif time <= active.y:
 			if time - active.x < STEP:

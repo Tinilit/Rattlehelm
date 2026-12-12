@@ -26,6 +26,7 @@ func _run() -> void:
 	_check_floor_geometry()
 	_check_speeds()
 	_check_gait_profiles()
+	_check_run_body()
 	_check_gait_transitions()
 	_check_contact_sliding()
 	_check_attack_exit()
@@ -143,6 +144,64 @@ func _measure_gait(running: bool, input: Vector2, stance: StringName) -> Diction
 	result.stride = minf(range_x[0].y - range_x[0].x, range_x[1].y - range_x[1].x)
 	rig.free()
 	return result
+
+
+func _check_run_body() -> void:
+	for stance: StringName in [&"combat", &"relaxed"]:
+		var profiles: Array[Dictionary] = []
+		for heading: Vector2 in HEADINGS:
+			profiles.append(_measure_run_body(heading, stance))
+		var stable := true
+		for result: Dictionary in profiles:
+			stable = (stable and result.turns == 4 and result.pelvis_span < 3.30
+				and result.head_span < 3.55 and result.head_turn < deg_to_rad(1.0)
+				and result.speed_impulse < 75.0 and result.paint_error < TOLERANCE)
+		_expect(stable, "%s Run has two fitted body waves and a steady head in every heading" % stance, profiles)
+
+
+func _measure_run_body(heading: Vector2, stance: StringName) -> Dictionary:
+	var area := _open_floor()
+	var rig := _actor(Vector2(200, 200))
+	var motion := MOTION.new(rig, stance)
+	_advance(motion, 75, heading, true, area)
+	var cycle_frames := 64
+	var step := LOCOMOTION.RUN_DURATION / cycle_frames
+	var pelvis_height: Array[float] = []
+	var head_height: Array[float] = []
+	var head_turn: Array[float] = []
+	var initial_turn := rig.get_part(&"head").global_transform.x.angle()
+	var paint_error := 0.0
+	for frame in cycle_frames:
+		motion.advance_2d(step, heading, true, area)
+		var view := rig.diagnostics()
+		var head: Vector2 = view.joints.head
+		var paint := rig.get_part(&"head").global_transform
+		pelvis_height.append(view.joints.pelvis.y)
+		head_height.append(head.y)
+		head_turn.append(angle_difference(initial_turn, paint.x.angle()))
+		paint_error = maxf(paint_error, paint.origin.distance_to(rig.to_global(head)))
+	var turns := 0
+	var last_sign := 0.0
+	var first_sign := 0.0
+	var speed_impulse := 0.0
+	for frame in cycle_frames:
+		var previous := posmod(frame - 1, cycle_frames)
+		var following := (frame + 1) % cycle_frames
+		var slope := pelvis_height[frame] - pelvis_height[previous]
+		if absf(slope) > 0.0002:
+			var next_sign := signf(slope)
+			if is_zero_approx(first_sign):
+				first_sign = next_sign
+			elif next_sign != last_sign:
+				turns += 1
+			last_sign = next_sign
+		speed_impulse = maxf(speed_impulse,
+			absf(pelvis_height[following] - 2.0 * pelvis_height[frame] + pelvis_height[previous]) / step)
+	turns += int(last_sign != first_sign)
+	rig.free()
+	return {"heading": heading, "turns": turns, "pelvis_span": pelvis_height.max() - pelvis_height.min(),
+		"head_span": head_height.max() - head_height.min(), "head_turn": head_turn.max() - head_turn.min(),
+		"speed_impulse": speed_impulse, "paint_error": paint_error}
 
 
 func _check_gait_transitions() -> void:

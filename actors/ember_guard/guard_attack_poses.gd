@@ -9,28 +9,28 @@ const LOWER := 22.0
 const HAND := 8.0
 const GRIP_AXIS := -81.8
 
-# Duration, active, combo, trail, movement release and chain entry in seconds.
-# The far arm and other weapon profiles scale these time marks together.
+# Original key clock: duration, active, combo, trail, movement release and
+# chain entry, all in seconds. The same warp retimes these marks and the keys.
 const TIMING := {
 	&"horizontal": [0.46, Vector2(0.146, 0.226), Vector2(0.197, 0.344), Vector2(0.137, 0.249), 0.347, 0.289],
 	&"reverse": [0.40, Vector2(0.106, 0.182), Vector2(0.161, 0.293), Vector2(0.097, 0.205), 0.299, 0.247],
 	&"overhead": [0.54, Vector2(0.203, 0.287), Vector2(0.275, 0.406), Vector2(0.189, 0.310), 0.421, 0.382],
 	&"thrust": [0.35, Vector2(0.104, 0.163), Vector2(0.141, 0.251), Vector2(0.101, 0.167), 0.253, 0.215],
 }
+# The interval between windup_end and the active end keeps its original
+# duration. Time is added before that interval, after it, and during recovery.
+const PACING := {
+	&"horizontal": {"duration": 0.550, "windup_end": 0.115, "windup_extra": 0.041, "follow_extra": 0.025},
+	&"reverse": {"duration": 0.480, "windup_end": 0.092, "windup_extra": 0.033, "follow_extra": 0.024},
+	&"overhead": {"duration": 0.650, "windup_end": 0.183, "windup_extra": 0.055, "follow_extra": 0.032},
+	&"thrust": {"duration": 0.420, "windup_end": 0.064, "windup_extra": 0.030, "follow_extra": 0.015},
+}
 const FAR_TEMPO := {&"horizontal": 1.04, &"reverse": 1.05, &"overhead": 1.035, &"thrust": 0.98}
 const DAGGER_TEMPO := {&"horizontal": 0.82, &"reverse": 0.80, &"overhead": 0.96, &"thrust": 0.79}
 const HEAVY_TEMPO := {&"horizontal": 1.22, &"reverse": 1.18, &"overhead": 1.28, &"thrust": 1.18}
 const BLUNT_TEMPO := {&"horizontal": 1.07, &"reverse": 1.03, &"overhead": 1.12}
-const HORIZONTAL_WINDUP := {&"near": Vector2(0.043, 0.309), &"far": Vector2(0.092, 0.286)}
-const OVERHEAD_WINDUP := {&"near": Vector2(0.040, 0.338), &"far": Vector2(0.087, 0.402)}
-const NEAR_OVERHEAD_SHOULDER_RELEASE := 0.474
-const REAR_ARM_DEPTHS := {
-	&"near": {&"near_upper_arm": 52, &"near_pauldron": 53,
-		&"near_forearm": 54, &"near_bracer": 55, &"near_hand": 56},
-	&"far": {&"far_forearm": 53, &"far_bracer": 54, &"far_hand": 56},
-}
-const NEAR_OVERHEAD_RELEASE_DEPTHS := {&"near_upper_arm": 52, &"near_pauldron": 53}
-const FAR_RESERVE_DEPTHS := {&"far_forearm": 42, &"far_bracer": 43, &"far_hand": 45}
+const FAR_WINDUP := {&"horizontal": Vector2(0.092, 0.286), &"overhead": Vector2(0.087, 0.402)}
+const FAR_WINDUP_DEPTHS := {&"far_forearm": 53, &"far_bracer": 54, &"far_hand": 56}
 
 # Each row describes phase, hip offset, body turns (pelvis, chest, neck, head),
 # striking arm (upper, forearm, wrist-to-palm), supporting arm, and scarf turn.
@@ -140,26 +140,78 @@ static func profile(attack: StringName, side: StringName, weapon_profile: String
 		tempo *= float(HEAVY_TEMPO[attack])
 	elif weapon == &"blunt":
 		tempo *= float(BLUNT_TEMPO[attack])
-	var active: Vector2 = timing[1] * tempo
+	var clock := _clock_points(attack)
+	var active := _retime_window(timing[1], clock) * tempo
 	return {
-		&"duration": float(timing[0]) * tempo,
+		&"duration": clock.back().y * tempo,
 		&"startup": active.x,
 		&"active": active,
-		&"combo": timing[2] * tempo,
-		&"trail": timing[3] * tempo,
-		&"release": float(timing[4]) * tempo,
-		&"chain_at": float(timing[5]) * tempo,
+		&"combo": _retime_window(timing[2], clock) * tempo,
+		&"trail": _retime_window(timing[3], clock) * tempo,
+		&"release": _retime(timing[4], clock, false) * tempo,
+		&"chain_at": _retime(timing[5], clock, false) * tempo,
 	}
 
 
+static func authored_phase(attack: StringName, seconds: float, duration: float) -> float:
+	if not PACING.has(attack) or not is_finite(seconds) or not is_finite(duration) or duration <= 0.0:
+		return 0.0
+	var clock := _clock_points(attack)
+	var end: Vector2 = clock.back()
+	var elapsed := clampf(seconds / duration, 0.0, 1.0) * end.y
+	return _retime(elapsed, clock, true) / end.x
+
+
+static func time_at_phase(attack: StringName, phase: float, duration: float) -> float:
+	if not PACING.has(attack) or not is_finite(phase) or not is_finite(duration) or duration <= 0.0:
+		return 0.0
+	var clock := _clock_points(attack)
+	var end: Vector2 = clock.back()
+	return _retime(clampf(phase, 0.0, 1.0) * end.x, clock, false) / end.y * duration
+
+
+static func _clock_points(attack: StringName) -> Array[Vector2]:
+	var timing: Array = TIMING[attack]
+	var pace: Dictionary = PACING[attack]
+	var windup: float = pace.windup_end
+	var through_strike: float = timing[1].y
+	var through_follow: float = timing[5]
+	var windup_extra: float = pace.windup_extra
+	return [
+		Vector2.ZERO,
+		Vector2(windup, windup + windup_extra),
+		Vector2(through_strike, through_strike + windup_extra),
+		Vector2(through_follow, through_follow + windup_extra + float(pace.follow_extra)),
+		Vector2(timing[0], pace.duration),
+	]
+
+
+static func _retime_window(window: Vector2, clock: Array[Vector2]) -> Vector2:
+	return Vector2(_retime(window.x, clock, false), _retime(window.y, clock, false))
+
+
+static func _retime(seconds: float, clock: Array[Vector2], to_authored: bool) -> float:
+	var source := 1 if to_authored else 0
+	var target := 1 - source
+	for index in range(1, clock.size()):
+		var before: Vector2 = clock[index - 1]
+		var after: Vector2 = clock[index]
+		if seconds <= after[source]:
+			return remap(seconds, before[source], after[source], before[target], after[target])
+	return clock.back()[target]
+
+
 static func sample(attack: StringName, side: StringName, time: float, base: Dictionary,
-		weapon_profile: StringName = &"sword", item_tempo: float = 1.0) -> Dictionary:
+		weapon_profile: StringName = &"sword", item_tempo: float = 1.0, airborne: bool = false) -> Dictionary:
 	var result := base.duplicate(true)
 	var windows := profile(attack, side, weapon_profile, item_tempo)
-	if windows.is_empty() or time <= 0.0 or time >= float(windows.duration):
+	if windows.is_empty():
+		return result
+	result[&"attack_side"] = side
+	if time <= 0.0 or time >= float(windows.duration):
 		return result
 
-	var phase := time / float(windows.duration)
+	var phase := authored_phase(attack, time, windows.duration)
 	var opposite := &"far" if side == &"near" else &"near"
 	var initial_strike := _base_arm(base, side)
 	var initial_support := _base_arm(base, opposite)
@@ -207,29 +259,31 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 			turns.y += -2.8 * winding + 1.6 * power
 			strike += Vector3(0.0, 2.0, 4.0) * power
 
-	result[&"pelvis"] = (base.pelvis as Vector2) + pelvis
-	result[&"pelvis_deg"] = float(base.pelvis_deg) + turns.x
+	if not airborne:
+		result[&"pelvis"] = (base.pelvis as Vector2) + pelvis
+		result[&"pelvis_deg"] = float(base.pelvis_deg) + turns.x
+		result[&"fit_standing_knees"] = false
 	result[&"torso_deg"] = float(base.torso_deg) + turns.y
 	result[&"neck_deg"] = float(base.neck_deg) + turns.z
 	result[&"head_deg"] = float(base.head_deg) + turns.w
 	result[&"scarf_tail_deg"] = float(base.get(&"scarf_tail_deg", 0.0)) + scarf
-	result[&"fit_standing_knees"] = false
 	result[&"attack_phase"] = phase
-	result[&"attack_side"] = side
+	result[_id(side, &"wrist_alignment")] = 0.0
 	var active: Vector2 = windows.active
 	if time >= active.x - 0.035 and time <= float(windows.chain_at) + 0.025:
 		result[&"expression"] = &"effort"
 	if not StringName(base.get(_id(opposite, &"item"), &"")).is_empty():
 		support = initial_support.lerp(support, 0.40)
 		if side == &"near" or attack in [&"horizontal", &"thrust"]:
-			support = _reserve_arm(result, attack, opposite, support, phase)
+			support = _reserve_arm(attack, opposite, support, phase)
 	_write_arm(result, side, strike)
 	_write_arm(result, opposite, support)
-	if attack == &"thrust" or attack == &"overhead":
-		_place_lead_step(result, attack, side, phase)
-	else:
-		var forward := phase > 0.33 if attack == &"horizontal" else phase < 0.40
-		result[&"support"] = &"far" if forward and phase < 0.78 else &"near"
+	if not airborne:
+		if attack == &"thrust" or attack == &"overhead":
+			_place_lead_step(result, attack, side, phase)
+		else:
+			var forward := phase > 0.33 if attack == &"horizontal" else phase < 0.40
+			result[&"support"] = &"far" if forward and phase < 0.78 else &"near"
 	_attack_layers(result, attack, side, phase)
 	return result
 
@@ -303,8 +357,7 @@ static func _place_lead_step(pose: Dictionary, attack: StringName, side: StringN
 	pose[&"support"] = &"far" if phase >= advance.y and phase <= recover.x else &"near"
 
 
-static func _reserve_arm(pose: Dictionary, attack: StringName, reserve: StringName,
-		arm: Vector3, phase: float) -> Vector3:
+static func _reserve_arm(attack: StringName, reserve: StringName, arm: Vector3, phase: float) -> Vector3:
 	# The supporting point stays outside the active sweep. Keep the far
 	# point high for low cuts, and carry it low for rising or overhead cuts.
 	var tuck := Vector3(156.0, 134.0, 160.0)
@@ -312,27 +365,15 @@ static func _reserve_arm(pose: Dictionary, attack: StringName, reserve: StringNa
 		tuck = Vector3(93.0, 65.0, 108.0) if attack in [&"reverse", &"overhead"] \
 			else Vector3(27.0, -75.0, -40.0)
 	var reach := smoothstep(0.0, 0.21, phase) * (1.0 - smoothstep(0.78, 0.99, phase))
-	if reserve == &"far" and phase >= 0.10 and phase < 0.92:
-		_set_layers(pose, FAR_RESERVE_DEPTHS)
 	return arm.lerp(tuck, reach * 0.92)
 
 
 static func _attack_layers(pose: Dictionary, attack: StringName, side: StringName, phase: float) -> void:
-	# Depth follows the authored arc. The arm enters the rear lane before
-	# crossing the silhouette and returns as a unit before the cut.
-	var windup := Vector2.ZERO
-	match attack:
-		&"horizontal": windup = HORIZONTAL_WINDUP[side]
-		&"overhead": windup = OVERHEAD_WINDUP[side]
+	if side != &"far":
+		return
+	# The far striking arm can pass behind the head while it winds up.
+	var windup: Vector2 = FAR_WINDUP.get(attack, Vector2.ZERO)
 	if phase >= windup.x and phase < windup.y:
-		_set_layers(pose, REAR_ARM_DEPTHS[side])
-	elif attack == &"overhead" and side == &"near" \
-			and phase >= windup.y and phase < NEAR_OVERHEAD_SHOULDER_RELEASE:
-		# The arm clears the crest before the shoulder follows the cut.
-		_set_layers(pose, NEAR_OVERHEAD_RELEASE_DEPTHS)
-
-
-static func _set_layers(pose: Dictionary, depths: Dictionary) -> void:
-	var layers: Dictionary = pose.get(&"layers", {}).duplicate()
-	layers.merge(depths, true)
-	pose[&"layers"] = layers
+		var layers: Dictionary = pose.get(&"layers", {}).duplicate()
+		layers.merge(FAR_WINDUP_DEPTHS, true)
+		pose[&"layers"] = layers

@@ -27,7 +27,7 @@ The Workshop offers three heads, the bald option and six hairstyles, hair palett
 
 Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
 
-The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash.
+The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 
 | Training shortcut | Action |
 | --- | --- |
@@ -61,6 +61,7 @@ godot --headless --path . --script tests/verify_ember_guard_attack_depth.gd
 godot --headless --path . --script tests/verify_guard_armor.gd
 godot --headless --path . --script tests/verify_guard_helmets.gd
 godot --headless --path . --script tests/verify_guard_jump.gd
+godot --headless --path . --script tests/verify_guard_air_attacks.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
 ```

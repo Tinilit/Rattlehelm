@@ -55,7 +55,8 @@ func _check_standing() -> void:
 	var stages: Array[StringName] = []
 	var peak := 0.0
 	var crouch := 0.0
-	var tucked := 0.0
+	var apex_knees := Vector2.ZERO
+	var apex_plants := Vector2.ZERO
 	var both_planted := true
 	var feet_clear := true
 	var controls_blocked := true
@@ -70,8 +71,9 @@ func _check_standing() -> void:
 		var view := rig.diagnostics()
 		var pelvis: Vector2 = view.joints.pelvis
 		peak = maxf(peak, snapshot.visual_height)
-		controls_blocked = controls_blocked and not motion.request_jump() \
-			and not motion.request_attack() and not motion.toggle_stance()
+		controls_blocked = controls_blocked and not motion.request_jump() and not motion.toggle_stance()
+		if phase in [&"preparation", &"landing"]:
+			controls_blocked = controls_blocked and not motion.request_attack()
 		root_stays = root_stays and rig.position.is_equal_approx(ground_origin) and shadow.position == initial_shadow \
 			and absf(view.visual_lift - snapshot.visual_height) < TOLERANCE
 		grip_fit = grip_fit and _weapon_fits(rig)
@@ -84,15 +86,21 @@ func _check_standing() -> void:
 			for contact: Dictionary in view.contacts:
 				var sole: Vector2 = contact.support_point
 				feet_clear = feet_clear and not contact.planted and sole.y < contact.floor_y - 1.0
-			if phase == &"apex":
-				tucked = maxf(tucked, minf(view.knees.near, view.knees.far))
+			if phase == &"apex" and absf(snapshot.vertical_speed) < 6.0:
+				apex_knees = Vector2(view.knees.near, view.knees.far)
+				var near_sole: Vector2 = view.contacts[0].point
+				var far_sole: Vector2 = view.contacts[1].point
+				apex_plants = Vector2(minf(near_sole.y, far_sole.y) - pelvis.y, absf(near_sole.x - far_sole.x))
 		motion.advance_2d(TICK, Vector2.ZERO, false, area)
 	var final := motion.snapshot()
 	_expect(jumped and stages == STAGES and final.state == &"idle" and final.visual_height == 0.0
 		and landed.size() == 1 and landed[0].distance_to(rig.global_position) < TOLERANCE,
 		"The standing jump executes all six stages and lands at its own ground position once", [stages, landed, final.state])
-	_expect(root_stays and peak > 35.0 and peak < 55.0 and crouch > 3.0 and tucked > 55.0,
-		"Elevation lifts only the skeleton, with grounded preparation and an airborne tuck", [peak, crouch, tucked, root_stays])
+	_expect(root_stays and peak > 35.0 and peak < 55.0 and crouch > 3.0
+		and apex_knees.x > 54.0 and apex_knees.x < 78.0 and apex_knees.y > 38.0 and apex_knees.y < 59.0
+		and apex_plants.x > 29.0 and apex_plants.y > 13.0,
+		"Elevation lifts only the skeleton, with grounded preparation and a clear asymmetric tuck",
+		[peak, crouch, apex_knees, apex_plants, root_stays])
 	_expect(controls_blocked and both_planted and feet_clear and grip_fit and final.stance == &"relaxed",
 		"Soles leave their locks during flight, land flat, and preserve the rigid grips and stance", [both_planted, feet_clear, grip_fit])
 	motion.jump_landed.disconnect(landing_listener)

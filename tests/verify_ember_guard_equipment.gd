@@ -160,11 +160,13 @@ func _check_review_layers() -> void:
 		for side: StringName in SIDES:
 			var profile := ATTACKS.profile(&"overhead", side, &"sword")
 			var base := guard.motion_base_pose()
-			guard.apply_motion_pose(ATTACKS.sample(&"overhead", side, profile.duration * 0.32, base, &"sword"))
-			var rear := _grip_order(guard, side, false)
-			guard.apply_motion_pose(ATTACKS.sample(&"overhead", side, profile.duration * 0.415, base, &"sword"))
+			var windup := ATTACKS.time_at_phase(&"overhead", 0.32, profile.duration)
+			guard.apply_motion_pose(ATTACKS.sample(&"overhead", side, windup, base, &"sword"))
+			var prepared := _grip_order(guard, side, side == &"near")
+			var cut := ATTACKS.time_at_phase(&"overhead", 0.415, profile.duration)
+			guard.apply_motion_pose(ATTACKS.sample(&"overhead", side, cut, base, &"sword"))
 			var fore := _grip_order(guard, side, true)
-			_expect(rear and fore, "Facing %d %s Overhead draws the complete grip behind and then in front of the head" % [direction, side])
+			_expect(prepared and fore, "Facing %d %s Overhead keeps the complete grip in its intended depth" % [direction, side])
 	guard.free()
 
 

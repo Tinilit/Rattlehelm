@@ -38,6 +38,7 @@ func _run() -> void:
 		_check_limited_foot_rock(rig)
 		var motion: RefCounted = motion_script.new(rig)
 		_check_locomotion(rig, motion)
+		_check_attack_pacing(attack_script)
 		_check_attacks(rig, motion, attack_script)
 		_check_dual_attack_clearance(rig, attack_script)
 		_check_combo(rig, motion, attack_script)
@@ -196,6 +197,45 @@ func _measure_gait(rig: EmberGuard, motion: RefCounted, running: bool, ticks: in
 	return result
 
 
+func _check_attack_pacing(attack_script: Script) -> void:
+	var target_durations := {&"horizontal": 0.550, &"reverse": 0.480, &"overhead": 0.650, &"thrust": 0.420}
+	var authored: Dictionary = attack_script.get_script_constant_map().TIMING
+	var errors: Array = []
+	for attack: StringName in ATTACKS:
+		var old: Array = authored[attack]
+		var old_active: Vector2 = old[1]
+		var main: Dictionary = attack_script.call(&"profile", attack, &"near", &"sword")
+		var new_active: Vector2 = main.active
+		var original_recovery := float(old[0]) - old_active.y
+		var new_recovery := float(main.duration) - new_active.y
+		if (not is_equal_approx(main.duration, target_durations[attack])
+				or not is_equal_approx(new_active.y - new_active.x, old_active.y - old_active.x)
+				or new_active.x <= old_active.x or new_recovery <= original_recovery):
+			errors.append([attack, "base duration or allocation", main])
+		for side: StringName in SIDES:
+			var sword: Dictionary = attack_script.call(&"profile", attack, side, &"sword")
+			var dagger: Dictionary = attack_script.call(&"profile", attack, side, &"dagger")
+			if dagger.duration >= sword.duration:
+				errors.append([attack, side, "dagger should be faster", dagger.duration, sword.duration])
+			for timing: Dictionary in [sword, dagger]:
+				var marks: Array[float] = [
+					timing.active.x, timing.active.y, timing.combo.x, timing.combo.y,
+					timing.trail.x, timing.trail.y, timing.release, timing.chain_at,
+				]
+				var authored_marks: Array[float] = [
+					old[1].x, old[1].y, old[2].x, old[2].y, old[3].x, old[3].y, old[4], old[5],
+				]
+				for index in marks.size():
+					var phase: float = attack_script.call(&"authored_phase", attack, marks[index], timing.duration)
+					var elapsed: float = attack_script.call(&"time_at_phase", attack, phase, timing.duration)
+					if (not is_equal_approx(phase, authored_marks[index] / float(old[0]))
+							or not is_equal_approx(elapsed, marks[index])):
+						errors.append([attack, side, "marker drift", marks[index], phase, elapsed])
+	_expect(errors.is_empty(),
+		"Falchion attacks lengthen windup and recovery, preserve active speed, and retime all gameplay marks",
+		errors.slice(0, 8))
+
+
 func _check_attacks(rig: EmberGuard, motion: RefCounted, attack_script: Script) -> void:
 	var armed := rig.equip_hand(&"near", &"falchion") and rig.equip_hand(&"far", &"falchion")
 	_expect(armed, "Both hands can carry live falchions for the attack checks")
@@ -260,7 +300,7 @@ func _check_attack(rig: EmberGuard, motion: RefCounted, attack: StringName, side
 			timing_errors.append([time, state.active, state.trail])
 		observed_active = observed_active or bool(state.active)
 		observed_trail = observed_trail or bool(state.trail)
-		behind_head = behind_head or (time < active.x and palm.get_index() < head.get_index())
+		behind_head = behind_head or ((side == &"near" or time < active.x) and palm.get_index() < head.get_index())
 		strikes_in_front = strikes_in_front or (bool(state.active) and palm.get_index() > head.get_index())
 		var view := rig.diagnostics()
 		if attack == &"thrust":
@@ -292,7 +332,8 @@ func _check_attack(rig: EmberGuard, motion: RefCounted, attack: StringName, side
 		"%s keeps both grips, rigid limbs and a moving painted blade segment" % label,
 		[tip_travel, pose_errors.slice(0, 5)])
 	if attack == &"overhead":
-		_expect(behind_head and strikes_in_front, "%s changes grip depth from windup to hit" % label)
+		_expect(strikes_in_front and behind_head == (side == &"far"),
+			"%s applies the striking hand's intended depth throughout the overhead" % label)
 	if attack == &"thrust":
 		_expect(lower_leg_errors.is_empty(), "%s keeps paint and sole registration across anticipation, strike and follow-through" % label,
 			lower_leg_errors.slice(0, 4))

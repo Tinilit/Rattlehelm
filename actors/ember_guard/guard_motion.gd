@@ -49,6 +49,10 @@ const JUMP_GRAVITY := 960.0
 const AIR_STEERING := 124.0
 const JUMP_STATES := [&"jump_preparation", &"jump_takeoff", &"jump_rise", &"jump_apex", &"jump_fall", &"jump_landing"]
 const JUMP_PHASES := [&"preparation", &"takeoff", &"rise", &"apex", &"fall", &"landing"]
+const AIR_UPPER_FIELDS := [&"torso_deg", &"neck_deg", &"head_deg", &"scarf_tail_deg", &"expression",
+	&"near_grip", &"far_grip", &"near_hand_deg", &"far_hand_deg", &"weapon_deg", &"near_weapon_deg", &"far_weapon_deg",
+	&"near_arm_bend", &"far_arm_bend", &"near_wrist_alignment", &"far_wrist_alignment", &"layers", &"attack_side"]
+const AIR_IMPULSE_TIME := 0.044
 
 enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 
@@ -84,6 +88,8 @@ var _jump_source: Dictionary = {}
 var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
+var _air_attack := false
+var _air_ground_pose: Dictionary = {}
 var _attack_side := &""
 var _attack_item := &""
 var _weapon_profile := &""
@@ -111,6 +117,8 @@ var _launch_gravity := 0.0
 var _flight_pose_start := LIFT_POSE_PHASE
 var _impact_sent := false
 var _fatal := false
+var _air_reaction_clock := false
+var _air_impulse := Vector2.ZERO
 
 
 func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE) -> void:
@@ -211,9 +219,10 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if _damage != null or is_jumping():
+	if _damage != null or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
-	if _state == &"attack" and (not _queued_attack.is_empty() or _attack_time > _profile.combo.y + EPSILON):
+	var attacking := not _attack.is_empty()
+	if attacking and (not _queued_attack.is_empty() or _attack_time > _profile.combo.y + EPSILON):
 		return false
 	if attack.is_empty():
 		var previous := COMBO.find(_attack)
@@ -222,11 +231,11 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 		side = _automatic_hand(attack)
 	if _attack_profile(attack, side).is_empty():
 		return false
-	if _state == &"attack":
+	if attacking:
 		_queued_attack = attack
 		_queued_side = side
 		return true
-	if is_finite(move_axis) and not is_zero_approx(move_axis):
+	if not is_jumping() and is_finite(move_axis) and not is_zero_approx(move_axis):
 		_face(1 if move_axis > 0.0 else -1)
 	return _start_attack(attack, side)
 
@@ -247,8 +256,9 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var inherited_height := _visual_height
 	var inherited_speed := _vertical_speed()
 	var interrupted_jump := _jump_in_flight()
+	var inherited_flight := interrupted_jump or (_air_reaction_clock and inherited_height > EPSILON)
 	var inherited_phase := _airborne_phase() if inherited_height > EPSILON and not interrupted_jump else LIFT_POSE_PHASE
-	var inherited_momentum := _jump_velocity * GROUND_PROJECTION * _body_scale() if interrupted_jump else Vector2.ZERO
+	var inherited_momentum := _air_plane_velocity()
 	var readying := _stance == RELAXED_STANCE or _is_stance_transitioning()
 	_stance = COMBAT_STANCE
 	_clear_jump()
@@ -267,7 +277,10 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var force := _damage.knockback_velocity
 	if fatal:
 		force = maxf(force, 156.0) if not down else 0.0
-	_knockback = force * _impulse_direction * _body_scale() + inherited_momentum * 0.56
+	var impact := force * _impulse_direction * _body_scale()
+	_air_reaction_clock = inherited_flight
+	_air_impulse = impact if inherited_flight else Vector2.ZERO
+	_knockback = inherited_momentum if inherited_flight else impact
 	var next := _damage.reaction
 	if fatal:
 		next = &"dying"
@@ -327,20 +340,26 @@ func reset(facing: int = 0) -> void:
 
 
 func snapshot() -> Dictionary:
-	var attacking := _state == &"attack"
+	var attacking := not _attack.is_empty()
 	var reacting := _damage != null
 	var jumping := is_jumping()
 	var duration := _reaction_duration() if reacting else 0.0
 	var phase := _phase
-	if attacking:
-		phase = _attack_time / float(_profile.duration)
-	elif reacting:
+	if reacting:
 		phase = clampf(_state_time / duration, 0.0, 1.0) if duration > EPSILON else 1.0
 	elif jumping:
 		duration = _jump_edges[-1]
 		phase = _jump_time / duration
+	elif attacking:
+		phase = _attack_time / float(_profile.duration)
+	var locomotion := _state
+	if jumping:
+		locomotion = &"landing" if _jump_index == JumpStage.LANDING else &"jump"
+	elif attacking:
+		locomotion = &"idle"
 	return {
-		&"state": _state, &"phase": phase,
+		&"state": _state, &"phase": phase, &"locomotion_state": locomotion,
+		&"attacking": attacking, &"airborne_attack": _air_attack,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
 		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
@@ -350,12 +369,13 @@ func snapshot() -> Dictionary:
 		&"queued_attack": _queued_attack, &"queued_side": _queued_side,
 		&"facing": _facing, &"hitstop": _hitstop,
 		&"reaction": _damage.reaction if reacting else &"", &"reaction_time": _reaction_time,
-		&"state_time": _attack_time if attacking else (_jump_time if jumping else _state_time),
-		&"state_duration": float(_profile.duration) if attacking else duration, &"visual_height": _visual_height,
+		&"state_time": _jump_time if jumping else (_attack_time if attacking else _state_time),
+		&"state_duration": float(_profile.duration) if attacking and not jumping else duration, &"visual_height": _visual_height,
 		&"jump_phase": JUMP_PHASES[_jump_index] if jumping else &"", &"vertical_speed": _vertical_speed(),
+		&"air_plane_velocity": _air_plane_velocity(),
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
-		&"fatal": _fatal, &"can_control": not reacting and not jumping,
+		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack,
 	}
 
 
@@ -372,24 +392,36 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		if _state == &"dead":
 			_plane_velocity = Vector2.ZERO
 			return
-		if _hitstop > EPSILON:
+		var paused := _hitstop > EPSILON
+		var airborne_reaction := _air_reaction_clock and _state in [&"airborne_knockback", &"dying"] \
+			and _state_time < _takeoff_time + _flight_time - EPSILON
+		if paused and not is_jumping() and not airborne_reaction:
 			_plane_velocity = Vector2.ZERO
 			var frozen := minf(remaining, _hitstop)
 			_hitstop -= frozen
 			remaining -= frozen
 			continue
-		_resolve_state(axis)
+		if not paused or _damage != null:
+			_resolve_state(axis)
 		if _state == &"dead":
 			_plane_velocity = Vector2.ZERO
 			return
 		var previous_position := _rig.position
 		var step := minf(remaining, _tick_remaining)
+		if paused:
+			step = minf(step, _hitstop)
 		if _damage != null:
 			step = _reaction_step(step)
+			if paused:
+				_hitstop -= step
 			_step_reaction(step, bounds, area)
 		elif is_jumping():
 			step = minf(step, _jump_edges[_jump_index] - _jump_time)
-			_step_jump(step, axis, bounds, area)
+			if paused:
+				_hitstop -= step
+			elif _air_attack:
+				step = _attack_step(step)
+			_step_jump_with_action(step, axis, bounds, area, paused)
 		elif _state == &"attack":
 			step = _attack_step(step)
 			_step_attack(step)
@@ -417,29 +449,53 @@ func _jump_in_flight() -> bool:
 	return _jump_index >= JumpStage.TAKEOFF and _jump_index <= JumpStage.FALL
 
 
-func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+func _air_plane_velocity() -> Vector2:
+	if _jump_in_flight():
+		return _jump_velocity * GROUND_PROJECTION * _body_scale()
+	if _air_reaction_clock and _visual_height > EPSILON:
+		return _knockback
+	return Vector2.ZERO
+
+
+func _step_jump_with_action(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA, paused: bool) -> void:
+	var advancing_action := _air_attack and not paused
+	var serial := _serial
+	var previous := _previous_attack_blade() if advancing_action else PackedVector2Array()
+	if advancing_action:
+		_attack_time += step
+	_step_jump(step, axis, bounds, area, 0.0 if paused else step)
+	if advancing_action and _air_attack and _serial == serial:
+		_sample_attack_blade(previous)
+
+
+func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA, pose_step: float) -> void:
 	if _jump_in_flight():
 		_move_jump(step, axis, bounds, area)
 	_jump_time += step
 	var entered := _jump_time >= _jump_edges[_jump_index] - EPSILON
 	if entered and _jump_index == JumpStage.LANDING:
-		_finish_jump()
+		_finish_jump(pose_step)
 		return
 	if entered:
 		_jump_index += 1
 		_state = JUMP_STATES[_jump_index]
 	_visual_height = _height_at(_jump_time) if _jump_in_flight() else 0.0
-	_apply_jump()
+	_apply_jump(pose_step)
 	if entered and _jump_index == JumpStage.LANDING:
 		jump_landed.emit(_rig.global_position)
 
 
 func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	var travel := _jump_velocity * step
 	if not axis.is_zero_approx():
-		_jump_velocity = _jump_velocity.move_toward(axis * _jump_speed, AIR_STEERING * step)
+		var desired := axis * _jump_speed
+		var steering_time := minf(step, _jump_velocity.distance_to(desired) / AIR_STEERING)
+		var steered := _jump_velocity.move_toward(desired, AIR_STEERING * steering_time)
+		travel = (_jump_velocity + steered) * 0.5 * steering_time + steered * (step - steering_time)
+		_jump_velocity = steered
 	if _in_place:
 		return
-	var destination := _rig.position + _jump_velocity * GROUND_PROJECTION * (_body_scale() * step)
+	var destination := _rig.position + travel * GROUND_PROJECTION * _body_scale()
 	_move_on_plane(destination - _rig.position, bounds, area)
 	if not is_equal_approx(_rig.position.x, destination.x):
 		_jump_velocity.x = 0.0
@@ -447,7 +503,7 @@ func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 		_jump_velocity.y = 0.0
 
 
-func _apply_jump() -> void:
+func _apply_jump(step: float = 0.0) -> void:
 	var pose: Dictionary
 	match _jump_index:
 		JumpStage.PREPARATION:
@@ -459,15 +515,39 @@ func _apply_jump() -> void:
 			var phase := clampf((_jump_time - _takeoff_time) / _flight_time, 0.0, 1.0)
 			pose = JUMP_POSES.airborne(_jump_base, _jump_takeoff_pose, phase, _jump_effort)
 	pose[&"visual_lift"] = _visual_height
+	_apply_air_pose(pose, step)
+
+
+func _apply_air_pose(locomotion: Dictionary, step: float) -> void:
+	var target := _attack_pose(locomotion) if _air_attack else locomotion
+	var arms := _mixed_pose(target, step)
+	if _blend_time >= _blend_duration:
+		_set_pose(target)
+		return
+	# The blended strike or recovery affects only the upper pose. Pelvis,
+	# boot tracks and height are sampled directly from the current jump.
+	var pose := locomotion.duplicate()
+	for key: StringName in AIR_UPPER_FIELDS:
+		if arms.has(key):
+			pose[key] = arms[key]
+		else:
+			pose.erase(key)
+	if not _air_attack:
+		pose.erase(&"attack_side")
+		pose.erase(&"layers")
 	_set_pose(pose)
 
 
-func _finish_jump() -> void:
+func _finish_jump(step: float) -> void:
 	_speed = _jump_velocity.length() * 0.74
 	_visual_height = 0.0
-	_set_pose(_jump_base)
+	_apply_air_pose(_jump_base, step)
+	if _air_attack:
+		_air_ground_pose = _jump_base
+		_state = &"attack"
 	_clear_jump()
-	_change_state(&"idle", MOVEMENT_BLEND)
+	if not _air_attack:
+		_change_state(&"idle", MOVEMENT_BLEND)
 
 
 func _clear_jump() -> void:
@@ -481,7 +561,7 @@ func _clear_jump() -> void:
 
 
 func _automatic_hand(attack: StringName) -> StringName:
-	var preferred := _next_hand if _state == &"attack" else &"near"
+	var preferred := _next_hand if not _attack.is_empty() else &"near"
 	if not _attack_profile(attack, preferred).is_empty():
 		return preferred
 	return &"far" if preferred == &"near" else &"near"
@@ -501,8 +581,15 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 	var timing := _attack_profile(attack, side)
 	if timing.is_empty():
 		return false
-	_change_state(&"attack", _attack_entry_blend(timing.startup))
-	_clear_foot_locks()
+	var entry := _attack_entry_blend(timing.startup)
+	_air_attack = _air_attack or _jump_in_flight()
+	if _air_attack:
+		_stance = COMBAT_STANCE
+		_begin_pose_blend(entry)
+	else:
+		_change_state(&"attack", entry)
+		_clear_foot_locks()
+		_speed = 0.0
 	_attack = attack
 	_attack_side = side
 	_attack_item = _rig.held_item(side)
@@ -512,14 +599,18 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 	_serial += 1
 	_strike_emitted = false
 	_next_hand = &"far" if side == &"near" else &"near"
-	_speed = 0.0
-	_apply_pose(_attack_pose(), 0.0)
+	if is_jumping():
+		_apply_jump()
+	elif _air_attack:
+		_apply_air_pose(_air_ground_pose, 0.0)
+	else:
+		_apply_pose(_attack_pose(), 0.0)
 	attack_started.emit(_attack, _attack_side, _serial)
 	return true
 
 
 func _resolve_attack(axis: float, moving: bool = false) -> void:
-	if _state != &"attack":
+	if _attack.is_empty():
 		return
 	if _rig.held_item(_attack_side) != _attack_item or _rig.held_profile(_attack_side) != _weapon_profile:
 		_finish_attack()
@@ -532,20 +623,29 @@ func _resolve_attack(axis: float, moving: bool = false) -> void:
 		_queued_side = &""
 		if _start_attack(attack, side):
 			return
-	var may_move := (moving or not is_zero_approx(axis)) \
+	var may_move := not _air_attack and (moving or not is_zero_approx(axis)) \
 		and _attack_time >= maxf(_profile.release, _profile.active.y) - EPSILON
 	if _attack_time >= float(_profile.duration) - EPSILON or (_queued_attack.is_empty() and may_move):
 		_finish_attack()
 
 
 func _finish_attack() -> void:
-	_change_state(&"idle", MOVEMENT_BLEND)
-	_phase = 0.0
+	var finished_air_action := _air_attack
 	_clear_attack()
+	if is_jumping():
+		_begin_pose_blend(MOVEMENT_BLEND)
+		return
+	_change_state(&"idle", MOVEMENT_BLEND)
+	if finished_air_action:
+		_settle_from = _pose
+		_settle_time = 0.0
+	_phase = 0.0
 
 
 func _clear_attack() -> void:
 	_attack = &""
+	_air_attack = false
+	_air_ground_pose = {}
 	_attack_side = &""
 	_attack_item = &""
 	_weapon_profile = &""
@@ -566,29 +666,42 @@ func _attack_step(step: float) -> float:
 
 
 func _step_attack(step: float) -> void:
-	var active: Vector2 = _profile.active
-	var in_strike := _strike_emitted and _attack_time < active.y - EPSILON
-	var previous := _rig.weapon_segment(_attack_side) if in_strike else PackedVector2Array()
+	var previous := _previous_attack_blade()
 	_attack_time += step
-	_apply_pose(_attack_pose(), step)
+	if _air_attack:
+		_apply_air_pose(_air_ground_pose, step)
+	else:
+		_apply_pose(_attack_pose(), step)
+	_sample_attack_blade(previous)
+
+
+func _previous_attack_blade() -> PackedVector2Array:
+	if _strike_emitted and _attack_time < _profile.active.y - EPSILON:
+		return _rig.weapon_segment(_attack_side)
+	return PackedVector2Array()
+
+
+func _sample_attack_blade(previous: PackedVector2Array) -> void:
+	var active: Vector2 = _profile.active
 	if not _strike_emitted and _attack_time >= active.x - EPSILON:
 		var serial := _serial
 		_strike_emitted = true
 		strike_started.emit(_attack, _attack_side, _serial)
-		if _state != &"attack" or _serial != serial:
+		if _attack.is_empty() or _serial != serial:
 			return
 		var contact := _rig.weapon_segment(_attack_side)
 		if contact.size() == 2:
 			strike_sampled.emit(_attack_side, _serial, contact, contact)
-	elif in_strike and previous.size() == 2:
+	elif previous.size() == 2:
 		var current := _rig.weapon_segment(_attack_side)
 		if current.size() == 2:
 			strike_sampled.emit(_attack_side, _serial, previous, current)
 
 
-func _attack_pose() -> Dictionary:
-	return ATTACKS.sample(_attack, _attack_side, _attack_time, _rig.motion_base_pose(),
-		_weapon_profile, _rig.held_tempo(_attack_side))
+func _attack_pose(locomotion: Dictionary = {}) -> Dictionary:
+	var base := _rig.motion_base_pose() if locomotion.is_empty() else locomotion
+	return ATTACKS.sample(_attack, _attack_side, _attack_time, base,
+		_weapon_profile, _rig.held_tempo(_attack_side), _air_attack)
 
 
 func _inside(window: Vector2) -> bool:
@@ -596,7 +709,7 @@ func _inside(window: Vector2) -> bool:
 
 
 func _can_take_hit(profile: GuardDamageProfile) -> bool:
-	if _state == &"attack":
+	if not _attack.is_empty():
 		return profile.interrupts_attack
 	if _damage == null:
 		return true
@@ -677,11 +790,16 @@ func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_apply_reaction(step)
 	if landed and not _impact_sent:
 		_impact_sent = true
+		_air_impulse = Vector2.ZERO
 		_knockback *= 0.23
 		ground_impact.emit(_rig.ground_impact_position(), _fatal)
 
 
 func _move_knockback(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	if not _air_impulse.is_zero_approx():
+		var impulse := _air_impulse * (1.0 - exp(-step / AIR_IMPULSE_TIME))
+		_air_impulse -= impulse
+		_knockback += impulse
 	if _knockback.is_zero_approx():
 		return
 	var drag := _damage.drag
@@ -780,6 +898,8 @@ func _clear_reaction() -> void:
 	_flight_pose_start = LIFT_POSE_PHASE
 	_impact_sent = false
 	_fatal = false
+	_air_reaction_clock = false
+	_air_impulse = Vector2.ZERO
 
 
 func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
@@ -851,8 +971,11 @@ func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: fl
 	# silhouette, with a smaller displacement along the depth of the floor.
 	var stride_direction := Vector2(lerpf(DEPTH_STRIDE_WIDTH, 1.0, _gait_direction.x),
 		_gait_direction.y * DEPTH_STRIDE_TRAVEL)
-	var contact_time := LOCOMOTION.RUN_STANCE if running else LOCOMOTION.WALK_STANCE
-	var hip_depth := 0.0
+	# A slight depth-dependent drop gives the running stride reach without
+	# adding a second vertical correction at every contact switch.
+	var depth_axis := _gait_direction.y
+	var depth_amount := sqrt(depth_axis * depth_axis + 0.0004) - 0.02
+	var hip_depth := depth_amount * (3.35 - 0.65 * depth_axis) if running else 0.0
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
 		var floor_key := _side_key(side, "floor_y")
@@ -872,11 +995,12 @@ func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: fl
 			gait[_side_key(side, "foot_deg")] -= 3.5 * depth_tuck
 		gait[sole_key] = sole
 		gait[floor_key] += depth
-		# Bring the pelvis toward the incoming foot before its solver has to extend for contact.
-		var departing := 1.0 - smoothstep(contact_time, contact_time + DEPTH_SUPPORT_RAMP, foot_phase)
-		var approaching := smoothstep(1.0 - DEPTH_SUPPORT_RAMP, 1.0, foot_phase)
-		var weight := departing + approaching
-		hip_depth = maxf(hip_depth, (depth - DEPTH_REACH_MARGIN) * weight)
+		if not running:
+			# Bring the pelvis toward the incoming walk contact before the solver has to extend.
+			var departing := 1.0 - smoothstep(LOCOMOTION.WALK_STANCE, LOCOMOTION.WALK_STANCE + DEPTH_SUPPORT_RAMP, foot_phase)
+			var approaching := smoothstep(1.0 - DEPTH_SUPPORT_RAMP, 1.0, foot_phase)
+			var weight := departing + approaching
+			hip_depth = maxf(hip_depth, (depth - DEPTH_REACH_MARGIN) * weight)
 	var adjustment := Vector2(0.0, hip_depth)
 	gait.pelvis += adjustment
 	gait.near_grip += adjustment
@@ -925,6 +1049,10 @@ func _change_state(state: StringName, duration: float) -> void:
 		_settle_from = {}
 	_state = state
 	_stance_transition = stance_change
+	_begin_pose_blend(duration)
+
+
+func _begin_pose_blend(duration: float) -> void:
 	_blend_from = _pose
 	_blend_time = 0.0
 	_blend_duration = duration
@@ -958,7 +1086,10 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		_blend_from = {}
 		return target
 	var result := _blend_from.merged(target, true)
-	var layer_pose := _blend_from if weight < 0.5 else target
+	var target_side: StringName = target.get(&"attack_side", &"")
+	var previous_side: StringName = _blend_from.get(&"attack_side", &"")
+	var changing_side := not target_side.is_empty() and target_side != previous_side
+	var layer_pose := target if changing_side or weight >= 0.5 else _blend_from
 	for key: Variant in result.keys():
 		var field := str(key)
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))

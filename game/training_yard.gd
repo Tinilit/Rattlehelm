@@ -233,7 +233,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_refresh_stand()
 	_refresh_passage()
 	if show_controls:
-		_refresh_training_state(state.state)
+		_refresh_training_state(state)
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
@@ -288,7 +288,7 @@ func _set_room(crypt: bool) -> void:
 		set_training_target(_training_target)
 	_place_player(CRYPT_DOOR if crypt else YARD_DOOR, 1 if crypt else -1)
 	_refresh_controls()
-	_refresh_training_state(motion.snapshot().state)
+	_refresh_training_state(motion.snapshot())
 	_refresh_stand()
 	_refresh_passage()
 
@@ -375,7 +375,7 @@ func set_training_target(target: StringName) -> bool:
 	_target_button.set_pressed_no_signal(opponent.visible)
 	_target_button.text = "Sparring guard" if opponent.visible else "Straw target"
 	var state := motion.snapshot()
-	_refresh_training_state(state.state)
+	_refresh_training_state(state)
 	_refresh_diagnostics(state)
 	return true
 
@@ -394,7 +394,7 @@ func set_training_health(target: StringName, hit_points: int) -> bool:
 	_health[target] = hit_points
 	if _in_crypt and target == &"player":
 		_encounter.update_player_health(hit_points)
-	_refresh_training_state(motion.snapshot().state)
+	_refresh_training_state(motion.snapshot())
 	return true
 
 
@@ -504,7 +504,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	_ground_age = GROUND_EFFECT_LENGTH
 	_refresh_controls()
 	var state := motion.snapshot()
-	_refresh_training_state(state.state)
+	_refresh_training_state(state)
 	_refresh_diagnostics(state)
 	_refresh_stand()
 	return true
@@ -576,7 +576,8 @@ func _refresh_solids() -> void:
 
 
 func _can_equip() -> bool:
-	return motion.snapshot().state in [&"idle", &"walk", &"run"]
+	var state := motion.snapshot()
+	return state.state in [&"idle", &"walk", &"run"] and not state.get(&"attacking", false)
 
 
 func _refresh_stand() -> void:
@@ -813,10 +814,13 @@ func _item_label(id: StringName) -> String:
 	return str(guard.held_item_info(id).get(&"label", str(id).capitalize()))
 
 
-func _refresh_training_state(player_state: StringName) -> void:
+func _refresh_training_state(state: Dictionary) -> void:
+	var player_state: StringName = state.state
 	var status := "Player  %d HP · %s · %s" % [
 		_health[&"player"], str(player_state).replace("_", " "), str(motion.get_stance()).capitalize(),
 	]
+	if state.get(&"airborne_attack", false):
+		status = "%s air attack · %s" % ["Main" if state.attack_side == &"near" else "Off", status]
 	var guard_grounded := false
 	if not _in_crypt and _training_target == &"opponent":
 		var opponent_state: StringName = opponent_motion.snapshot().state

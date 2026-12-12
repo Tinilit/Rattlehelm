@@ -42,10 +42,16 @@ static func locomotion(gait: Dictionary, phase: float, running: bool,
 	var cycle := fposmod(phase, 1.0)
 	var swing := TAU * cycle
 	var cycle_yaw := sin(swing - 0.45)
-	pose["torso_deg"] = gait.torso_deg * (0.94 if running else 0.47) + cycle_yaw * (1.36 if running else 0.62)
-	pose["neck_deg"] = gait.neck_deg * 0.56 - sin(swing - 0.81) * (0.98 if running else 0.54)
-	pose["head_deg"] = gait.head_deg * 0.74 - sin(swing - 1.03) * (1.01 if running else 0.47)
-	pose["scarf_tail_deg"] = gait.scarf_tail_deg * (0.90 if running else 0.76) + sin(swing - 1.35) * (2.4 if running else 0.9)
+	if running:
+		pose["torso_deg"] = gait.torso_deg * 0.94 + cycle_yaw * 0.31
+		pose["neck_deg"] = gait.neck_deg - cycle_yaw * 0.22
+		pose["head_deg"] = gait.head_deg
+		pose["scarf_tail_deg"] = gait.scarf_tail_deg * 0.90 + sin(swing - 1.35) * 1.45
+	else:
+		pose["torso_deg"] = gait.torso_deg * 0.47 + cycle_yaw * 0.62
+		pose["neck_deg"] = gait.neck_deg * 0.56 - sin(swing - 0.81) * 0.54
+		pose["head_deg"] = gait.head_deg * 0.74 - sin(swing - 1.03) * 0.47
+		pose["scarf_tail_deg"] = gait.scarf_tail_deg * 0.76 + sin(swing - 1.35) * 0.9
 	pose["expression"] = &"neutral"
 	var near_lift := 0.0
 	if running and not near_item.is_empty():
@@ -100,6 +106,9 @@ static func _arm_angles(item: StringName, near: bool, phase: float, effort: floa
 			rest = Vector2(118.0, 89.0) if near else Vector2(98.0, 54.5)
 			amplitude = Vector2(6.0, 3.4) if near else Vector2(5.7, 3.25)
 			lag = 0.18
+	if not near:
+		# Keep the far wrist clear as the thigh swings forward in a stride.
+		rest -= Vector2(9.0, 11.0) * maxf(0.0, effort - 1.0)
 	# The held prop follows the solved forearm and unchanged wrist socket.
 	# Heavier props travel less and start their return a little later.
 	var upper := cos(phase) + 0.075 * sin(2.0 * phase + 0.34)

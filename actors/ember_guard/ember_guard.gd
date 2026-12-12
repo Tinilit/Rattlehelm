@@ -47,7 +47,10 @@ const DRAW_DEPTHS := {
 	&"near_forearm": 100, &"near_bracer": 101, &"near_hand": 110,
 	&"near_thumb": 111, &"near_item": 112, &"near_fingers": 113, &"front_gear": 140,
 }
-const FAR_CARRY_DEPTHS := {&"far_forearm": 42, &"far_bracer": 43, &"far_hand": 45}
+const FAR_CARRY_DEPTHS := {&"far_pauldron": 10, &"far_upper_arm": 11,
+	&"far_forearm": 12, &"far_bracer": 13, &"far_hand": 15}
+const FAR_RESERVE_DEPTHS := {&"far_pauldron": 10, &"far_upper_arm": 11,
+	&"far_forearm": 42, &"far_bracer": 43, &"far_hand": 45}
 const FAR_CARRY_DEPTH_ALIGNMENT := 0.02
 const DETACHABLE: Array[StringName] = [
 	&"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer", &"scarf_tail",
@@ -830,19 +833,24 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
 	var pose_layers: Dictionary = pose.get(&"layers", {})
-	# The coat hides the far elbow. The cuff and grip sit between
-	# the torso and thighs as they reach beyond the coat's edge.
-	if float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT:
-		_depths.merge(FAR_CARRY_DEPTHS, true)
 	_depths.merge(pose_layers, true)
-	_order_head_layers()
 	var attack_side: StringName = pose.get(&"attack_side", &"")
+	var carrying := attack_side.is_empty() \
+		and float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT
+	# The reserve sits behind the coat. Relaxed carry also passes behind
+	# the thigh, where the forearm reaches past the silhouette.
+	if attack_side == &"near":
+		_depths.merge(FAR_RESERVE_DEPTHS, true)
+	elif carrying:
+		_depths.merge(FAR_CARRY_DEPTHS, true)
+	_order_head_layers()
 	for side: StringName in SIDES:
 		var hand := _side_id(side, "hand")
 		var pose_depth: int = _depths[hand]
 		# A swing can author either hand's depth without splitting
 		# the individual palm, thumb, item and finger layers.
-		var authored := attack_side == side or pose_layers.has(hand)
+		var authored := attack_side == side or pose_layers.has(hand) \
+			or (side == &"far" and (carrying or attack_side == &"near"))
 		var depth: int = pose_depth if authored else _grip_depths.get(side, pose_depth)
 		_order_grip(side, depth)
 	_contacts.clear()

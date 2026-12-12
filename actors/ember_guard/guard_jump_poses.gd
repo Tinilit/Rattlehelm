@@ -1,17 +1,17 @@
 extends RefCounted
-## Right-facing poses sampled on the regular arm and leg chains. The controller
-## supplies the root trajectory and translates the finished paint above the floor.
+## The controller supplies lift; these right-facing keys describe the body silhouette.
 
-# Phase, pelvis offset and torso turn, near/far sole swings, and forearm response.
-# Each sole key holds horizontal travel, tuck height and the pitch of the boot.
+const ART := preload("res://actors/ember_guard/guard_art.gd")
+# Phase, pelvis offset/turn, torso turn, two legs, and forearm response.
+# Legs hold thigh angle, knee flexion from full extension, and boot pitch.
 const FLIGHT := [
-	[0.00, Vector4(-1.9, 7.2, -3.0, 12.0), Vector3.ZERO, Vector3.ZERO, Vector3(-4.0, 3.0, 0.0)],
-	[0.08, Vector4(1.2, -3.8, 2.0, 3.0), Vector3(-4.0, -2.4, 13.0), Vector3(2.6, -5.0, -8.0), Vector3(1.0, -7.0, -8.0)],
-	[0.30, Vector4(2.6, -1.9, 4.0, 1.0), Vector3(-11.0, -21.0, 23.0), Vector3(8.0, -28.0, -14.0), Vector3(6.0, -12.0, -15.0)],
-	[0.51, Vector4(2.4, 1.2, 2.0, -4.0), Vector3(-8.0, -26.0, 18.0), Vector3(8.5, -31.0, -11.0), Vector3(4.5, -10.0, -14.0)],
-	[0.73, Vector4(1.8, 0.4, 0.5, 5.0), Vector3(-4.2, -18.0, 9.0), Vector3(5.2, -23.0, -5.0), Vector3(3.0, -8.0, -9.0)],
-	[0.91, Vector4(0.3, -2.2, -2.0, 8.0), Vector3(-1.5, -5.0, -4.0), Vector3(1.6, -6.0, 3.0), Vector3(1.5, -4.2, -4.0)],
-	[1.00, Vector4(0.0, -1.2, -0.8, 6.0), Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -2.0, 0.0)],
+	[0.00, Vector4(-1.6, 5.9, -2.0, 8.0), Vector3(76.0, 37.0, 0.0), Vector3(68.0, 33.0, 0.0), Vector3(-3.8, 3.0, 2.0)],
+	[0.06, Vector4(0.8, -3.2, 0.0, 2.8), Vector3(72.0, 14.0, 3.0), Vector3(79.0, 8.0, 10.0), Vector3(-1.0, -3.4, -5.2)],
+	[0.23, Vector4(1.8, -2.1, 1.7, 1.5), Vector3(44.0, 50.0, -5.0), Vector3(96.0, 25.0, 9.0), Vector3(4.2, -9.2, -11.0)],
+	[0.50, Vector4(2.0, -0.4, 2.8, -1.8), Vector3(31.0, 62.0, -8.0), Vector3(99.0, 46.0, 15.0), Vector3(4.8, -8.3, -10.0)],
+	[0.70, Vector4(1.4, 0.7, 1.4, 1.0), Vector3(45.0, 49.0, -5.0), Vector3(97.0, 37.0, 8.0), Vector3(3.5, -6.2, -6.8)],
+	[0.88, Vector4(0.6, -1.6, -0.8, 3.8), Vector3(70.0, 27.0, 0.0), Vector3(86.0, 24.0, 2.0), Vector3(1.7, -3.3, -2.0)],
+	[1.00, Vector4(0.0, -0.8, -0.7, 4.2), Vector3(77.0, 24.0, 0.0), Vector3(73.0, 23.0, 0.0), Vector3(0.0, -1.4, 0.0)],
 ]
 const SIDES: Array[StringName] = [&"near", &"far"]
 
@@ -46,27 +46,58 @@ static func preparation(base: Dictionary, source: Dictionary, phase: float, trav
 static func airborne(base: Dictionary, takeoff: Dictionary, phase: float, travel: float) -> Dictionary:
 	var frame := _frame(phase)
 	var pose := _body(base, frame[1], frame[4], travel)
-	var placement := smoothstep(0.10, 0.87, phase)
+	var departure := smoothstep(0.0, 0.087, phase)
+	var touchdown := smoothstep(0.79, 1.0, phase)
+	var stride := travel * smoothstep(0.11, 0.35, phase) * (1.0 - smoothstep(0.61, 0.90, phase))
 	for index in SIDES.size():
 		var side := SIDES[index]
 		var sole := _key(side, "sole")
-		var ground := (takeoff[sole] as Vector2).lerp(base[sole], placement)
-		var swing: Vector3 = frame[index + 2]
-		pose[sole] = ground + Vector2(swing.x, swing.y)
-		pose[_key(side, "floor_y")] = ground.y
+		var step: Vector3 = frame[index + 2]
+		step += (Vector3(-6.5, 4.0, -2.0) if index == 0 else Vector3(4.0, 2.0, 2.0)) * stride
+		var pitch := step.z * departure * (1.0 - touchdown)
+		var airborne_sole := _flight_sole(base, pose, side, step, pitch)
+		var initial: Vector2 = takeoff[sole]
+		var destination: Vector2 = base[sole]
+		pose[sole] = initial.lerp(airborne_sole, departure).lerp(destination, touchdown)
+		var start_floor: float = takeoff.get(_key(side, "floor_y"), initial.y)
+		var end_floor: float = base.get(_key(side, "floor_y"), destination.y)
+		pose[_key(side, "floor_y")] = lerpf(start_floor, end_floor, touchdown)
 		pose[_key(side, "planted")] = false
-		pose[_key(side, "foot_deg")] = swing.z
+		pose[_key(side, "foot_deg")] = pitch
+		pose[_key(side, "leg_bend")] = -1.0
 	pose[&"support"] = &"air"
 	return pose
+
+
+static func _flight_sole(base: Dictionary, pose: Dictionary, side: StringName, leg: Vector3, pitch: float) -> Vector2:
+	# Project the authored leg to an ankle at the shared chain's exact length.
+	# Convert it to the existing sole target so the rig can fit the same mesh and draw order.
+	var registrations := ART.PROFILE_PARTS if bool(base.get(&"profile", false)) else ART.PARTS
+	var pelvis: Dictionary = registrations.get(&"pelvis", ART.PARTS[&"pelvis"])
+	var hip_mark: Vector2 = pelvis.sockets_px[_key(side, "hip")]
+	var hip_offset := (hip_mark - (pelvis.pivot_px as Vector2)) * float(pelvis.units_per_px)
+	var hip := (pose.pelvis as Vector2) + hip_offset.rotated(deg_to_rad(pose.pelvis_deg))
+	var lengths := EmberGuard.LEG * float(base.get(&"leg_scale", 1.0))
+	var ankle := hip + Vector2.from_angle(deg_to_rad(leg.x)) * lengths.x \
+		+ Vector2.from_angle(deg_to_rad(leg.x + leg.y)) * lengths.y
+	var module := _key(side, "lower_leg")
+	var boot: Dictionary = registrations.get(module, ART.PARTS[module])
+	var radians := deg_to_rad(pitch)
+	var pivot: Vector2 = boot.end_px
+	var support := -INF
+	for vertex: Vector2 in boot.sole_outline_px:
+		support = maxf(support, (vertex - pivot).rotated(radians).y)
+	var center := ((boot.sole_px as Vector2) - pivot).rotated(radians).x
+	return ankle + Vector2(center, support) * float(boot.units_per_px)
 
 
 static func landing(base: Dictionary, phase: float, travel: float) -> Dictionary:
 	var contact: Array = FLIGHT.back()
 	var settle := 1.0 - smoothstep(0.46, 1.0, phase)
-	var cushion := smoothstep(0.0, 0.32, phase) * settle
-	var body := (contact[1] as Vector4) * settle + Vector4(-1.0, 10.0, -3.0, 7.0) * cushion
-	var hands := (contact[4] as Vector3) * settle + Vector3(-2.2, 3.0, 7.0) * cushion
-	var pose := _body(base, body, hands, travel)
+	var cushion := smoothstep(0.0, 0.28, phase) * settle
+	var body := (contact[1] as Vector4) * settle + Vector4(-0.7, 7.4, -2.1, 5.2) * cushion
+	var hands := (contact[4] as Vector3) * settle + Vector3(-1.7, 2.5, 5.0) * cushion
+	var pose := _body(base, body, hands, travel * settle)
 	for side: StringName in SIDES:
 		pose[_key(side, "planted")] = true
 		pose[_key(side, "foot_deg")] = 0.0
@@ -79,7 +110,7 @@ static func _body(base: Dictionary, body: Vector4, hands: Vector3, travel: float
 	var shift := Vector2(body.x, body.y)
 	pose.pelvis += shift
 	pose.pelvis_deg += body.z
-	pose.torso_deg += body.w * lerpf(0.45, 1.0, travel)
+	pose.torso_deg += body.w * lerpf(0.45, 1.0, travel) + 4.1 * travel
 	pose.neck_deg -= body.w * 0.18
 	pose.head_deg -= body.w * 0.26
 	pose.scarf_tail_deg = base.get(&"scarf_tail_deg", 0.0) + body.z * -1.6

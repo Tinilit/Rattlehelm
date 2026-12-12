@@ -199,18 +199,18 @@ func _check_relaxed_arm_layers() -> void:
 			for frame in 38:
 				motion.advance(TICK, travel[0], travel[1])
 				var torso := rig.get_part(&"torso").get_index()
-				var hips := rig.get_part(&"pelvis").get_index()
-				aligned = aligned and rig.get_part(&"far_upper_arm").get_index() < torso \
-					and hips < rig.get_part(&"far_forearm").get_index() \
+				var thigh := rig.get_part(&"far_thigh").get_index()
+				aligned = aligned and rig.get_part(&"far_upper_arm").get_index() < rig.get_part(&"far_forearm").get_index() \
+					and rig.get_part(&"far_pauldron").get_index() < rig.get_part(&"far_forearm").get_index() \
 					and rig.get_part(&"far_forearm").get_index() < rig.get_part(&"far_bracer").get_index() \
 					and rig.get_part(&"far_bracer").get_index() < rig.get_part(&"far_hand").get_index() \
 					and rig.get_part(&"far_hand").get_index() < rig.get_part(&"far_item").get_index() \
 					and rig.get_part(&"far_item").get_index() < rig.get_part(&"far_fingers").get_index() \
 					and rig.get_part(&"far_fingers").get_index() < rig.get_part(&"far_thumb").get_index() \
-					and rig.get_part(&"far_thumb").get_index() < torso \
+					and rig.get_part(&"far_thumb").get_index() < thigh \
 					and rig.get_part(&"near_upper_arm").get_index() > torso \
 					and rig.get_part(&"near_forearm").get_index() < rig.get_part(&"near_hand").get_index()
-		_expect(aligned, "The relaxed far cuff and whole grip sit between the hips and torso while the near arm stays in front facing %s" % facing)
+		_expect(aligned, "The relaxed far arm and whole grip sit behind the thigh while the near arm stays in front facing %s" % facing)
 		rig.free()
 
 
