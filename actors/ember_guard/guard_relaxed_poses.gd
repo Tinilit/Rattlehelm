@@ -3,24 +3,24 @@ extends RefCounted
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
-const BREATH_PERIOD := 2.8
+const BREATH_PERIOD := 2.3
 const SIDES: Array[StringName] = [&"near", &"far"]
 
 
 static func idle(base: Dictionary, clock: float, near_item: StringName, far_item: StringName) -> Dictionary:
 	var breath := TAU * fposmod(clock, BREATH_PERIOD) / BREATH_PERIOD
 	var expansion := sin(breath)
-	var sway := sin(breath + 0.75)
+	var sway := sin(breath + 0.78) + 0.17 * sin(2.0 * breath - 0.8)
 	var pose := base.merged({
 		"name": "Relaxed idle",
 		"reason": "Weight rests on two feet while the hands carry low beside the hips.",
 		"support": "both",
-		"pelvis": Vector2(-1.8 + sway * 0.48, -60.8 - expansion * 0.42),
-		"pelvis_deg": -2.0 + sway * 0.65,
-		"torso_deg": 2.1 - expansion * 1.05,
-		"neck_deg": 0.55 + sin(breath - 0.60) * 0.55,
-		"head_deg": -0.20 - sway * 0.40,
-		"scarf_tail_deg": sin(breath - 0.85) * 1.6,
+		"pelvis": Vector2(-1.8 + sway * 0.64, -60.8 - expansion * 0.53),
+		"pelvis_deg": -2.0 + sway * 0.80,
+		"torso_deg": 2.1 - sin(breath - 0.15) * 1.25 + sway * 0.25,
+		"neck_deg": 0.55 + sin(breath - 0.60) * 0.72,
+		"head_deg": -0.20 - sin(breath - 0.94) * 0.64,
+		"scarf_tail_deg": sin(breath - 1.14) * 2.04,
 		"near_sole": Vector2(-10.5, 0.0),
 		"far_sole": Vector2(13.0, -2.2),
 		"near_foot_deg": 0.0,
@@ -32,25 +32,31 @@ static func idle(base: Dictionary, clock: float, near_item: StringName, far_item
 		"fit_standing_knees": true,
 		"expression": &"neutral",
 	}, true)
-	_carry(pose, near_item, far_item, sway, -expansion, 0.75)
+	_carry(pose, near_item, far_item, breath - 0.38, 1.0)
 	return pose
 
 
 static func locomotion(gait: Dictionary, phase: float, running: bool,
 		near_item: StringName, far_item: StringName) -> Dictionary:
 	var pose := gait.duplicate()
-	var swing := TAU * fposmod(phase, 1.0)
-	pose["torso_deg"] = gait.torso_deg * (0.95 if running else 0.47)
-	pose["neck_deg"] = gait.neck_deg * 0.56
-	pose["head_deg"] = gait.head_deg * 0.74
-	pose["scarf_tail_deg"] = gait.scarf_tail_deg * (0.90 if running else 0.76)
+	var cycle := fposmod(phase, 1.0)
+	var swing := TAU * cycle
+	var cycle_yaw := sin(swing - 0.45)
+	pose["torso_deg"] = gait.torso_deg * (0.94 if running else 0.47) + cycle_yaw * (1.36 if running else 0.62)
+	pose["neck_deg"] = gait.neck_deg * 0.56 - sin(swing - 0.81) * (0.98 if running else 0.54)
+	pose["head_deg"] = gait.head_deg * 0.74 - sin(swing - 1.03) * (1.01 if running else 0.47)
+	pose["scarf_tail_deg"] = gait.scarf_tail_deg * (0.90 if running else 0.76) + sin(swing - 1.35) * (2.4 if running else 0.9)
 	pose["expression"] = &"neutral"
-	_carry(pose, near_item, far_item, sin(swing - 0.3), -sin(swing + 0.22), 1.8 if running else 0.95)
+	var near_lift := 0.0
+	if running and not near_item.is_empty():
+		# The far boot passes under the near blade early in its swing.
+		near_lift = 7.0 * smoothstep(0.055, 0.155, cycle) * (1.0 - smoothstep(0.265, 0.37, cycle))
+	_carry(pose, near_item, far_item, swing, 2.8 if running else 1.48, near_lift)
 	return pose
 
 
 static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName,
-		near_swing: float, far_swing: float, motion: float) -> void:
+		phase: float, effort: float, near_lift: float = 0.0) -> void:
 	var pelvis: Dictionary = ART.PARTS[&"pelvis"]
 	var torso: Dictionary = ART.PARTS[&"torso"]
 	var waist_offset: Vector2 = (pelvis.end_px - pelvis.pivot_px) * pelvis.units_per_px
@@ -58,10 +64,12 @@ static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName
 	for side in SIDES:
 		var near := side == &"near"
 		var item := near_item if near else far_item
-		var drive := (near_swing if near else far_swing) * motion
-		var angles := _arm_angles(item, near, drive)
-		if near and near_item.is_empty() and not far_item.is_empty():
-			angles.x += 16.0
+		# As the near foot reaches forward its upper arm trails. The far
+		# shoulder follows half a cycle later with a smaller timing offset.
+		var arm_phase := phase - 0.12 if near else phase + PI + 0.24
+		var angles := _arm_angles(item, near, arm_phase, effort)
+		if near:
+			angles.y -= near_lift
 		var shoulder_px: Vector2 = torso.sockets_px[_side_key(side, "shoulder")]
 		var shoulder_offset: Vector2 = (shoulder_px - torso.pivot_px) * torso.units_per_px
 		var shoulder := waist + shoulder_offset.rotated(deg_to_rad(pose.torso_deg))
@@ -75,21 +83,28 @@ static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName
 	pose[&"weapon_deg"] = pose[&"near_weapon_deg"]
 
 
-static func _arm_angles(item: StringName, near: bool, drive: float) -> Vector2:
-	# Upper-arm angle and forearm angle. Carrying keeps the wrist on the forearm's line.
+static func _arm_angles(item: StringName, near: bool, phase: float, effort: float) -> Vector2:
+	var rest: Vector2
+	var amplitude: Vector2
+	var lag: float
 	match item:
 		&"falchion":
-			if near:
-				return Vector2(127.0 - drive * 2.6, 95.2 - drive * 1.45)
-			return Vector2(141.0 - drive * 2.1, 83.4 - drive * 1.45)
+			rest = Vector2(129.1, 101.4 - 2.7 * (effort - 1.0)) if near else Vector2(93.0, 52.9)
+			amplitude = Vector2(3.55, 1.42) if near else Vector2(3.2, 1.70)
+			lag = 0.48
 		&"dagger":
-			if near:
-				return Vector2(126.0 - drive * 2.8, 96.0 - drive * 1.65)
-			return Vector2(140.0 - drive * 2.3, 84.8 - drive * 1.55)
+			rest = Vector2(126.0, 98.5 - 1.8 * (effort - 1.0)) if near else Vector2(91.0, 55.4)
+			amplitude = Vector2(4.45, 2.28) if near else Vector2(4.2, 2.16)
+			lag = 0.28
 		_:
-			if near:
-				return Vector2(113.0 - drive * 7.5, 88.0 - drive * 4.0)
-			return Vector2(125.0 - drive * 7.0, 72.0 - drive * 3.8)
+			rest = Vector2(118.0, 89.0) if near else Vector2(98.0, 54.5)
+			amplitude = Vector2(6.0, 3.4) if near else Vector2(5.7, 3.25)
+			lag = 0.18
+	# The held prop follows the solved forearm and unchanged wrist socket.
+	# Heavier props travel less and start their return a little later.
+	var upper := cos(phase) + 0.075 * sin(2.0 * phase + 0.34)
+	var forearm := cos(phase - lag) + 0.12 * sin(2.0 * phase - lag)
+	return rest + Vector2(upper, forearm) * amplitude * effort
 
 
 static func _side_key(side: StringName, field: String) -> StringName:

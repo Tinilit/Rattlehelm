@@ -3,13 +3,17 @@ extends SceneTree
 const RIG := preload("res://actors/ember_guard/EmberGuard.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
+const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
 const TICK := 1.0 / 120.0
 const TOLERANCE := 0.03
 const SIDES: Array[StringName] = [&"near", &"far"]
+const ITEMS: Array[StringName] = [&"", &"falchion", &"dagger"]
 const GRIP_PAINT: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
 
 var _checks := 0
 var _failures := 0
+var _pixels: Dictionary[Texture2D, Image] = {}
 
 
 func _initialize() -> void:
@@ -21,6 +25,7 @@ func _run() -> void:
 	_check_carry_configurations()
 	_check_rigid_grips()
 	_check_relaxed_arm_layers()
+	_check_relaxed_transitions()
 	_check_standing_switch()
 	_check_quick_switches()
 	_check_gait(false)
@@ -66,32 +71,93 @@ func _check_idle_poses() -> void:
 
 
 func _check_carry_configurations() -> void:
-	for kit: Array in [[&"", &""], [&"falchion", &""], [&"dagger", &""], [&"", &"falchion"], [&"", &"dagger"],
-		[&"falchion", &"falchion"], [&"dagger", &"dagger"], [&"falchion", &"dagger"],
-		[&"dagger", &"falchion"]]:
-		var fixture := _actor(&"relaxed", kit[0], kit[1])
-		var rig: EmberGuard = fixture.rig
-		var motion: MOTION = fixture.motion
-		var carries := true
-		var aligned := true
-		for index in 106:
-			motion.advance(TICK * 4.0, 0.0, false)
-			var diagnostics := rig.diagnostics()
-			var hands: Dictionary = diagnostics.hands
-			var near_grip: Vector2 = hands.near.grip
-			carries = carries and near_grip.distance_to(hands.far.grip) > 25.0
-			for side: StringName in SIDES:
-				var blade := rig.weapon_segment(side)
-				if rig.held_item(side).is_empty():
-					carries = carries and blade.is_empty()
-				else:
-					aligned = aligned and _neutral_wrist(diagnostics, side)
-					carries = carries and blade.size() == 2 and blade[1].y < -1.0 and blade[1].x > blade[0].x
-					if side == &"near" and blade.size() == 2:
-						carries = carries and blade[1].y > blade[0].y
-		_expect(carries and aligned, "Relaxed kit %s has neutral wrists, separate hands and clear blades" % str(kit),
-			[carries, aligned])
-		rig.free()
+	_expect(RELAXED_POSES.BREATH_PERIOD >= 1.8 and RELAXED_POSES.BREATH_PERIOD <= 2.5,
+		"Relaxed idle uses the intended breathing cadence", RELAXED_POSES.BREATH_PERIOD)
+	for near: StringName in ITEMS:
+		for far: StringName in ITEMS:
+			for facing: int in [1, -1]:
+				var fixture := _actor(&"relaxed", near, far)
+				var reference := _actor(&"combat", near, far)
+				for mode: StringName in [&"idle", &"walk", &"run"]:
+					_check_carry_cycle(fixture, reference, mode, facing, [near, far])
+				fixture.rig.free()
+				reference.rig.free()
+
+
+func _check_carry_cycle(fixture: Dictionary, reference: Dictionary, mode: StringName,
+		facing: int, kit: Array[StringName]) -> void:
+	var rig: EmberGuard = fixture.rig
+	var motion: MOTION = fixture.motion
+	var combat_rig: EmberGuard = reference.rig
+	var combat_motion: MOTION = reference.motion
+	var moving := mode != &"idle"
+	var running := mode == &"run"
+	var axis := float(facing) if moving else 0.0
+	var duration := LOCOMOTION.duration(running) if moving else RELAXED_POSES.BREATH_PERIOD
+	rig.position = Vector2.ZERO
+	combat_rig.position = Vector2.ZERO
+	motion.reset(facing)
+	combat_motion.reset(facing)
+	motion.advance(0.35, axis, running)
+	combat_motion.advance(0.35, axis, running)
+	var initial := rig.diagnostics()
+	var start := _arm_frame(initial)
+	var last := start
+	var minima := start
+	var maxima := start
+	var sum := Vector2.ZERO
+	var product := 0.0
+	var legs_match := true
+	var fixed_grips := true
+	var carries := true
+	var readable := 0
+	var tilt := 0.0
+	var frames := ceili(duration / (2.0 * TICK))
+	var mounted := _grip_state(combat_rig)
+	for index in frames:
+		var step := minf(2.0 * TICK, duration - index * 2.0 * TICK)
+		motion.advance(step, axis, running)
+		combat_motion.advance(step, axis, running)
+		var view := rig.diagnostics()
+		last = _arm_frame(view)
+		minima = [minima[0].min(last[0]), minima[1].min(last[1])]
+		maxima = [maxima[0].max(last[0]), maxima[1].max(last[1])]
+		sum += Vector2(last[0].x, last[1].x)
+		product += last[0].x * last[1].x
+		fixed_grips = _same_grips(mounted, _grip_state(rig, view)) and fixed_grips
+		if _far_grip_visible(rig, view):
+			readable += 1
+		if moving:
+			legs_match = _same_leg_paths(view, combat_rig.diagnostics()) and legs_match
+		else:
+			legs_match = _same_idle_supports(view.contacts, initial.contacts) and legs_match
+		for side: StringName in SIDES:
+			var blade := rig.weapon_segment(side)
+			if rig.held_item(side).is_empty():
+				carries = carries and blade.is_empty()
+			elif blade.size() == 2:
+				carries = carries and _neutral_wrist(view, side) and blade[1].y - rig.position.y < -1.0
+				var blade_delta := blade[1] - blade[0]
+				carries = carries and blade_delta.x * facing > 0.0
+				if side == &"near" and kit[0] == &"falchion":
+					tilt += rad_to_deg(atan2(blade_delta.y, blade_delta.x * facing))
+			else:
+				carries = false
+	var near_span: Vector4 = maxima[0] - minima[0]
+	var far_span: Vector4 = maxima[1] - minima[1]
+	var arm_minimum := 11.0 if running else (4.0 if moving else 2.6)
+	var anti_phase := product / frames - sum.x * sum.y / float(frames * frames)
+	var closed_loop: bool = start[0].distance_to(last[0]) < 0.4 and start[1].distance_to(last[1]) < 0.4
+	var readable_carry := readable >= frames * 0.8
+	var near_tilt := tilt / frames
+	var natural_tilt := mode != &"idle" or kit[0] != &"falchion" or (near_tilt >= 7.0 and near_tilt <= 30.0)
+	_expect(carries and fixed_grips and legs_match and closed_loop and readable_carry and natural_tilt
+		and minf(near_span.x, far_span.x) >= arm_minimum and minf(near_span.y, far_span.y) > 0.6
+		and (not moving or anti_phase < 0.0),
+		"Relaxed %s for %s facing %s keeps its leg path and grip through reciprocal arm motion" % [mode, kit, facing],
+		{"carry": carries, "fixed": fixed_grips, "legs": legs_match, "closed": closed_loop, "cuff": readable,
+			"frames": frames, "shoulders": Vector2(near_span.x, far_span.x), "elbows": Vector2(near_span.y, far_span.y),
+			"covariance": anti_phase, "near_tilt": near_tilt})
 
 
 func _check_rigid_grips() -> void:
@@ -133,18 +199,112 @@ func _check_relaxed_arm_layers() -> void:
 			for frame in 38:
 				motion.advance(TICK, travel[0], travel[1])
 				var torso := rig.get_part(&"torso").get_index()
-				var thigh := rig.get_part(&"far_thigh").get_index()
-				aligned = aligned and rig.get_part(&"far_upper_arm").get_index() < thigh \
+				var hips := rig.get_part(&"pelvis").get_index()
+				aligned = aligned and rig.get_part(&"far_upper_arm").get_index() < torso \
+					and hips < rig.get_part(&"far_forearm").get_index() \
 					and rig.get_part(&"far_forearm").get_index() < rig.get_part(&"far_bracer").get_index() \
 					and rig.get_part(&"far_bracer").get_index() < rig.get_part(&"far_hand").get_index() \
 					and rig.get_part(&"far_hand").get_index() < rig.get_part(&"far_item").get_index() \
 					and rig.get_part(&"far_item").get_index() < rig.get_part(&"far_fingers").get_index() \
 					and rig.get_part(&"far_fingers").get_index() < rig.get_part(&"far_thumb").get_index() \
-					and rig.get_part(&"far_thumb").get_index() < thigh \
+					and rig.get_part(&"far_thumb").get_index() < torso \
 					and rig.get_part(&"near_upper_arm").get_index() > torso \
 					and rig.get_part(&"near_forearm").get_index() < rig.get_part(&"near_hand").get_index()
-		_expect(aligned, "The far arm and its weapon stay behind the thigh while the near arm stays in front facing %s" % facing)
+		_expect(aligned, "The relaxed far cuff and whole grip sit between the hips and torso while the near arm stays in front facing %s" % facing)
 		rig.free()
+
+
+func _check_relaxed_transitions() -> void:
+	for facing: int in [1, -1]:
+		var fixture := _actor(&"relaxed", &"falchion", &"dagger")
+		var rig: EmberGuard = fixture.rig
+		var motion: MOTION = fixture.motion
+		motion.reset(facing)
+		motion.advance(0.35, 0.0, false)
+		for stage: Array in [[&"walk", float(facing), false], [&"run", float(facing), true], [&"idle", 0.0, false]]:
+			var prior: StringName = motion.snapshot().state
+			var measured := _transition_bounds(rig, motion, stage[1], stage[2], 32)
+			_expect(motion.snapshot().state == stage[0] and _continuous_transition(measured),
+				"Relaxed %s to %s preserves elbow, wrist and depth continuity facing %s" % [prior, stage[0], facing], measured)
+		for stance: StringName in [&"combat", &"relaxed"]:
+			var switched := motion.set_stance(stance)
+			var measured := _transition_bounds(rig, motion, 0.0, false, 25)
+			_expect(switched and motion.get_stance() == stance and _continuous_transition(measured),
+				"Transition to %s keeps both arms continuous facing %s" % [stance, facing], measured)
+		_check_running_attack(rig, motion, facing)
+		rig.free()
+
+
+func _check_running_attack(rig: EmberGuard, motion: MOTION, facing: int) -> void:
+	var reference := _actor(&"combat", &"falchion", &"dagger")
+	var combat_rig: EmberGuard = reference.rig
+	var combat_motion: MOTION = reference.motion
+	combat_motion.reset(facing)
+	motion.advance(0.38, float(facing), true)
+	combat_motion.advance(0.38, float(facing), true)
+	var hits := []
+	var combat_hits := []
+	var listener := _strike_listener(motion, rig, hits)
+	var combat_listener := _strike_listener(combat_motion, combat_rig, combat_hits)
+	motion.strike_started.connect(listener)
+	combat_motion.strike_started.connect(combat_listener)
+	var accepted := motion.request_attack(&"horizontal", &"far", facing)
+	accepted = combat_motion.request_attack(&"horizontal", &"far", facing) and accepted
+	var attack := motion.snapshot()
+	var timing: Vector2 = attack.profile.get(&"active", Vector2.ZERO)
+	var entry_frames := ceili(minf(MOTION.READYING_ATTACK_BLEND, timing.x) / TICK)
+	var measured := _transition_bounds(rig, motion, float(facing), true, entry_frames)
+	combat_motion.advance(entry_frames * TICK, float(facing), true)
+	var same_contact_path := true
+	for frame in range(entry_frames, ceili(timing.x / TICK) + 1):
+		motion.advance(TICK, float(facing), true)
+		combat_motion.advance(TICK, float(facing), true)
+		for side: StringName in SIDES:
+			same_contact_path = _same_blade(_local_blade(rig, rig.weapon_segment(side)),
+				_local_blade(combat_rig, combat_rig.weapon_segment(side))) and same_contact_path
+	var struck: bool = hits.size() == 1 and combat_hits.size() == 1 \
+		and absf(hits[0].time - timing.x) <= 0.0001 and absf(combat_hits[0].time - timing.x) <= 0.0001 \
+		and _same_blade(_local_blade(rig, hits[0].blade), _local_blade(combat_rig, combat_hits[0].blade))
+	_expect(accepted and attack.time == 0.0 and attack.stance == &"combat" and struck and same_contact_path
+		and measured.x < 12.8 and measured.y < 19.0 and measured.z <= 1.0,
+		"Relaxed run starts the far-hand attack immediately and joins its approved strike arc facing %s" % facing,
+		[measured, same_contact_path, hits, combat_hits])
+	motion.strike_started.disconnect(listener)
+	combat_motion.strike_started.disconnect(combat_listener)
+	combat_rig.free()
+
+
+func _local_blade(rig: EmberGuard, blade: PackedVector2Array) -> PackedVector2Array:
+	if blade.size() != 2:
+		return PackedVector2Array()
+	return PackedVector2Array([rig.to_local(blade[0]), rig.to_local(blade[1])])
+
+
+func _transition_bounds(rig: EmberGuard, motion: MOTION, axis: float, running: bool, frames: int) -> Vector3:
+	var previous := rig.diagnostics()
+	var far_ahead := rig.get_part(&"far_hand").get_index() > rig.get_part(&"torso").get_index()
+	var result := Vector3.ZERO
+	for index in frames:
+		motion.advance(TICK, axis, running)
+		var current := rig.diagnostics()
+		var current_ahead := rig.get_part(&"far_hand").get_index() > rig.get_part(&"torso").get_index()
+		if current_ahead != far_ahead:
+			result.z += 1.0
+		far_ahead = current_ahead
+		for side: StringName in SIDES:
+			var elbow := _part_id(side, &"forearm")
+			var previous_arm: Dictionary = previous.hands[side]
+			var current_arm: Dictionary = current.hands[side]
+			result.x = maxf(result.x, (previous.joints[elbow] as Vector2).distance_to(current.joints[elbow]))
+			result.x = maxf(result.x, (previous_arm.wrist as Vector2).distance_to(current_arm.wrist))
+			result.x = maxf(result.x, (previous_arm.grip as Vector2).distance_to(current_arm.grip))
+			result.y = maxf(result.y, rad_to_deg(absf(angle_difference(previous_arm.angle, current_arm.angle))))
+		previous = current
+	return result
+
+
+func _continuous_transition(measured: Vector3) -> bool:
+	return measured.x < 8.0 and measured.y < 20.0 and measured.z <= 1.0
 
 
 func _check_standing_switch() -> void:
@@ -338,6 +498,64 @@ func _same_blade(first: PackedVector2Array, second: PackedVector2Array) -> bool:
 		and first[0].distance_to(second[0]) <= TOLERANCE and first[1].distance_to(second[1]) <= TOLERANCE
 
 
+func _arm_frame(view: Dictionary) -> Array[Vector4]:
+	var torso: Vector2 = view.joints.torso
+	var down := torso - (view.joints.neck as Vector2)
+	var result: Array[Vector4] = []
+	for side: StringName in SIDES:
+		var shoulder: Vector2 = view.joints[_part_id(side, &"upper_arm")]
+		var elbow: Vector2 = view.joints[_part_id(side, &"forearm")]
+		var arm: Dictionary = view.hands[side]
+		var upper := elbow - shoulder
+		var forearm := (arm.wrist as Vector2) - elbow
+		var grip := ((arm.grip as Vector2) - torso).rotated(Vector2.DOWN.angle() - down.angle())
+		result.append(Vector4(rad_to_deg(down.angle_to(upper)), rad_to_deg(upper.angle_to(forearm)), grip.x, grip.y))
+	return result
+
+
+func _same_leg_paths(current: Dictionary, reference: Dictionary) -> bool:
+	for side: StringName in SIDES:
+		for joint: StringName in [&"thigh", &"shin", &"foot"]:
+			var id := _part_id(side, joint)
+			var point: Vector2 = current.joints[id]
+			if point.distance_to(reference.joints[id]) > TOLERANCE:
+				return false
+	for index in current.contacts.size():
+		var a: Dictionary = current.contacts[index]
+		var b: Dictionary = reference.contacts[index]
+		var sole: Vector2 = a.point
+		if a.planted != b.planted or sole.distance_to(b.point) > TOLERANCE or absf(a.pitch - b.pitch) > 0.001:
+			return false
+	return true
+
+
+func _same_idle_supports(current: Array, reference: Array) -> bool:
+	for index in current.size():
+		var contact: Dictionary = current[index]
+		var sole: Vector2 = contact.support_point
+		if not contact.planted or sole.distance_to(reference[index].support_point) > TOLERANCE:
+			return false
+	return true
+
+
+func _far_grip_visible(rig: EmberGuard, view: Dictionary) -> bool:
+	var torso := rig.get_part(&"torso")
+	var wrist: Vector2 = view.hands.far.wrist
+	var palm: Vector2 = view.hands.far.palm
+	var grip: Vector2 = view.hands.far.grip
+	var wrist_outside := not _covered_by_paint(torso, rig.to_global(wrist))
+	return wrist_outside and (not _covered_by_paint(torso, rig.to_global(palm))
+		or not _covered_by_paint(torso, rig.to_global(grip)))
+
+
+func _covered_by_paint(sprite: Sprite2D, point: Vector2) -> bool:
+	if not _pixels.has(sprite.texture):
+		_pixels[sprite.texture] = sprite.texture.get_image()
+	var pixels := _pixels[sprite.texture]
+	var location := Vector2i((sprite.to_local(point) - sprite.offset).floor())
+	return Rect2i(Vector2i.ZERO, pixels.get_size()).has_point(location) and pixels.get_pixelv(location).a > 0.6
+
+
 func _neutral_wrist(view: Dictionary, side: StringName) -> bool:
 	var wrist: Vector2 = view.hands[side].wrist
 	var grip: Vector2 = view.hands[side].grip
@@ -345,8 +563,8 @@ func _neutral_wrist(view: Dictionary, side: StringName) -> bool:
 	return absf((wrist - elbow).angle_to(grip - wrist)) < 0.005
 
 
-func _grip_state(rig: EmberGuard) -> Dictionary:
-	var hands: Dictionary = rig.diagnostics().hands
+func _grip_state(rig: EmberGuard, view: Dictionary = {}) -> Dictionary:
+	var hands: Dictionary = rig.diagnostics().hands if view.is_empty() else view.hands
 	var result := {}
 	for side: StringName in SIDES:
 		var marker := rig.get_grip_point(side)
@@ -355,7 +573,7 @@ func _grip_state(rig: EmberGuard) -> Dictionary:
 		var parts := {}
 		for suffix: StringName in GRIP_PAINT:
 			var sprite := rig.get_part(_part_id(side, suffix))
-			parts[suffix] = [sprite.texture, sprite.offset, wrist_frame * sprite.global_transform]
+			parts[suffix] = [sprite.texture, sprite.offset, wrist_frame * sprite.global_transform, sprite.visible]
 		result[side] = {"pose": hands[side].pose, "socket": wrist_frame * marker.global_transform, "parts": parts}
 	return result
 
@@ -364,12 +582,14 @@ func _same_grips(initial: Dictionary, current: Dictionary) -> bool:
 	for side: StringName in SIDES:
 		var before: Dictionary = initial[side]
 		var after: Dictionary = current[side]
-		if after.pose != &"weapon_grip" or not _same_transform(before.socket, after.socket):
+		if before.pose != after.pose or not _same_transform(before.socket, after.socket):
 			return false
 		for suffix: StringName in GRIP_PAINT:
 			var first: Array = before.parts[suffix]
 			var last: Array = after.parts[suffix]
-			if first[0] != last[0] or first[1] != last[1] or not _same_transform(first[2], last[2]):
+			if first[0] != last[0] or first[3] != last[3]:
+				return false
+			if first[3] and (first[1] != last[1] or not _same_transform(first[2], last[2])):
 				return false
 	return true
 

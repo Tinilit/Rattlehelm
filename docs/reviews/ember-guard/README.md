@@ -2,6 +2,8 @@
 
 ## Customization and relaxed stance
 
+The Relaxed motion review compares far-hand readability, weighted arm movement, and stance transitions across Idle, Walk and Run. [Relaxed motion polish](relaxed-motion-polish/README.md)
+
 The Relaxed grip revision shows the new lowered arm positions and the shared Combat grip at gameplay scale and close up. [Relaxed grip and arm position](relaxed-grip-correction/README.md)
 
 Animation Pass 06 records the Workshop customization, all head and hair pairings, the complete clothing sets, Relaxed and Combat motion, and the Falchion and Dagger grip audit. [Customization and motion](animation-pass-06/README.md)
