@@ -26,12 +26,33 @@ static func source_issues(rig: Node2D) -> Array[String]:
 				issues.append("%s still paints a separate %s" % [side, suffix])
 		if not _solid_knee_to_sole(mesh.texture, spec):
 			issues.append("%s texture has a gap across the calf, ankle or instep" % side)
+		if not _thigh_covers_knee(rig, side):
+			issues.append("%s thigh paint stops short of the knee pivot" % side)
 	return issues
 
 
-static func _solid_knee_to_sole(texture: Texture2D, spec: Dictionary) -> bool:
+static func _thigh_covers_knee(rig: Node2D, side: StringName) -> bool:
+	var id := StringName("%s_thigh" % side)
+	var thigh := rig.call(&"get_painted_part", id) as Sprite2D
+	if thigh == null or thigh.texture == null:
+		return false
+	var spec: Dictionary = rig.call(&"module_spec", id)
+	var knee := Vector2i((spec.end_px as Vector2).round())
+	var image := _readable_image(thigh.texture)
+	return image != null and Rect2i(Vector2i.ZERO, image.get_size()).has_point(knee) \
+		and image.get_pixelv(knee).a >= 0.7
+
+
+static func _readable_image(texture: Texture2D) -> Image:
 	var image := texture.get_image()
 	if image == null or (image.is_compressed() and image.decompress() != OK):
+		return null
+	return image
+
+
+static func _solid_knee_to_sole(texture: Texture2D, spec: Dictionary) -> bool:
+	var image := _readable_image(texture)
+	if image == null:
 		return false
 	var knee: Vector2 = spec.get("pivot_px", Vector2.INF)
 	var ankle: Vector2 = spec.get("end_px", Vector2.INF)
@@ -71,6 +92,8 @@ static func pose_issues(rig: Node2D, view: Dictionary) -> Array[String]:
 			issues.append("%s painted knee or ankle detached from its joint" % side)
 		if not _contact_matches_mesh(rig, mesh, spec, contact):
 			issues.append("%s heel, toe or sole differs from its painted mesh" % side)
+		if not _instep_moves_with_boot(rig, mesh, spec, contact.pitch):
+			issues.append("%s instep stretches between the ankle and the sole" % side)
 	if seen.size() != SIDES.size():
 		issues.append("both integrated legs must report a contact")
 	return issues
@@ -119,6 +142,14 @@ static func _contact_matches_mesh(rig: Node2D, mesh: Polygon2D, spec: Dictionary
 	return is_outline_point and is_finite(lowest) and point.is_finite() and is_finite(floor_y) \
 		and absf(lowest - support.y) <= TOLERANCE \
 		and (not contact.planted or (absf(lowest - floor_y) <= TOLERANCE and absf(point.y - floor_y) <= TOLERANCE))
+
+
+static func _instep_moves_with_boot(rig: Node2D, mesh: Polygon2D, spec: Dictionary, pitch: float) -> bool:
+	var ankle_px: Vector2 = spec.end_px
+	var instep_offset := ((spec.sole_px as Vector2) - ankle_px) * 0.2
+	var ankle := _project_pixel(rig, mesh, ankle_px)
+	var expected := ankle + instep_offset.rotated(pitch) * float(spec.units_per_px)
+	return _matches(_project_pixel(rig, mesh, ankle_px + instep_offset), expected)
 
 
 static func _project_pixel(rig: Node2D, mesh: Polygon2D, texel: Vector2) -> Vector2:

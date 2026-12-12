@@ -1,19 +1,24 @@
 extends Polygon2D
-## A single lower leg painting follows the knee and eases into the grounded boot.
+## A continuous lower leg with a stable knee cap and a rigid boot.
 
 const GRID_COLUMNS := 12
 const GRID_ROWS := 15
+const MIN_CLOTH_BEND := 0.67
+const MAX_CLOTH_BEND := 0.94
+const BEND_RANGE_RADIANS := Vector2(0.30, 1.17)
+const CUFF_WIDTH_RESTORE := 0.34
+const CUFF_CENTER_PUSH := Vector2(0.070, 0.047)
+const CUFF_EDGE_PUSH := Vector2(-0.156, -0.175)
 
 var _knee_px := Vector2.ZERO
 var _ankle_px := Vector2.ZERO
 var _rest_axis := Vector2.DOWN
 var _rest_length := 0.0
 var _units_per_px := 0.0
-var _flex_start := 0.0
-var _flex_end := 0.0
 var _columns := PackedFloat32Array()
 var _rows := PackedFloat32Array()
-var _weights := PackedFloat32Array()
+var _ankle_offsets := PackedVector2Array()
+var _anchor_depths := PackedFloat32Array()
 var _art: Dictionary = {}
 var _texture_spans: Dictionary[Texture2D, PackedVector2Array] = {}
 
@@ -33,10 +38,6 @@ func register_art(spec: Dictionary, image: Texture2D) -> void:
 	_rest_length = rest.length()
 	_rest_axis = rest / _rest_length
 	_units_per_px = spec.units_per_px
-	_flex_start = -_rest_length * 0.89
-	_flex_end = _rest_length * 0.20
-	for point: Vector2 in spec.sole_outline_px:
-		_flex_end = minf(_flex_end, (point - _ankle_px).dot(_rest_axis))
 	_build_grid(spec)
 
 
@@ -44,18 +45,46 @@ func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
 	var shin := ankle - knee
 	var turn := shin.angle() - _rest_axis.angle()
 	var shin_scale := shin.length() / _rest_length
-	var knee_bind := Transform2D(turn, Vector2.ONE * shin_scale, 0.0, knee)
-	var ankle_bind := Transform2D(pitch, Vector2.ONE * _units_per_px, 0.0, ankle)
-	var source := uv
+	var shin_bind := Transform2D(turn, Vector2.ONE * shin_scale, 0.0, ankle)
+	var boot_bind := Transform2D(pitch, Vector2.ONE * _units_per_px, 0.0, ankle)
+	var arc := angle_difference(turn, pitch)
+	# Wide bends need more cloth above the cuff, while the rigid boot edge stays put.
+	var bend := smoothstep(BEND_RANGE_RADIANS.x, BEND_RANGE_RADIANS.y, absf(arc))
+	var flex_start := -_rest_length * lerpf(MIN_CLOTH_BEND, MAX_CLOTH_BEND, bend)
+	var cuff_travel := sin(arc) * _rest_length * _units_per_px
+	var cuff_center := CUFF_CENTER_PUSH.rotated(turn) * cuff_travel
+	var cuff_edge := CUFF_EDGE_PUSH.rotated(turn) * cuff_travel
+	var lateral_per_span := _rest_axis.rotated(-PI * 0.5) / _rest_length
+	var edge_x := cuff_edge * lateral_per_span.x
+	var edge_y := cuff_edge * lateral_per_span.y
 	var vertices := PackedVector2Array()
-	vertices.resize(source.size())
-	for index in source.size():
-		var pixel := source[index]
-		var cloth := knee_bind * (pixel - _knee_px)
-		var boot := ankle_bind * (pixel - _ankle_px)
-		vertices[index] = cloth.lerp(boot, _weights[index])
+	vertices.resize(_ankle_offsets.size())
+	var strip := shin_bind
+	var previous_depth := -INF
+	for index in _ankle_offsets.size():
+		var depth := _anchor_depths[index]
+		if depth != previous_depth:
+			previous_depth = depth
+			if depth <= flex_start:
+				strip = shin_bind
+			elif depth >= 0.0:
+				strip = boot_bind
+			else:
+				var t := inverse_lerp(flex_start, 0.0, depth)
+				var weight := _flex_weight(t)
+				var across := shin_bind.x.lerp(boot_bind.x, weight)
+				var along := shin_bind.y.lerp(boot_bind.y, weight)
+				# Restore part of the width lost when the two rotated binds cancel each other.
+				var expected_scale := lerpf(shin_scale, _units_per_px, weight)
+				var lost_width := expected_scale / maxf(across.length(), expected_scale * 0.5)
+				var retained_scale := lerpf(1.0, lost_width, CUFF_WIDTH_RESTORE)
+				# Move the cuff toward the outside bend with zero offset at both rigid binds.
+				var edge_fade := sin(t * PI)
+				edge_fade *= edge_fade
+				strip = Transform2D(across * retained_scale + edge_x * edge_fade,
+					along * retained_scale + edge_y * edge_fade, ankle + cuff_center * edge_fade)
+		vertices[index] = strip * _ankle_offsets[index]
 	polygon = vertices
-
 
 func painted_point(pixel: Vector2) -> Vector2:
 	# Read the same triangular interpolation as the renderer, including the flex zone.
@@ -92,17 +121,20 @@ func _build_grid(spec: Dictionary) -> void:
 	for point: Vector2 in markers:
 		columns.append(point.x)
 		rows.append(point.y)
-	for offset: float in [_flex_start, _flex_end]:
-		rows.append(clampf(_ankle_px.y + offset * _rest_axis.y, 0.0, size.y))
+	for span: float in [MIN_CLOTH_BEND, MAX_CLOTH_BEND]:
+		rows.append(clampf(_ankle_px.y - span * _rest_length * _rest_axis.y, 0.0, size.y))
 	_columns = _grid_axis(size.x, GRID_COLUMNS, columns)
 	_rows = _grid_axis(size.y, GRID_ROWS, rows)
 	var points := PackedVector2Array()
-	_weights.clear()
+	_ankle_offsets.clear()
+	_anchor_depths.clear()
 	for y: float in _rows:
 		for x: float in _columns:
 			var pixel := Vector2(x, y)
 			points.append(pixel)
-			_weights.append(_flex_weight((pixel - _ankle_px).dot(_rest_axis)))
+			var offset := pixel - _ankle_px
+			_ankle_offsets.append(offset)
+			_anchor_depths.append(offset.dot(_rest_axis))
 	uv = points
 	polygon = points
 	_build_faces()
@@ -163,10 +195,9 @@ func _covers_paint(spans: PackedVector2Array, upper: Vector2, lower: Vector2, ri
 	return false
 
 
-func _flex_weight(depth: float) -> float:
-	var t := clampf(inverse_lerp(_flex_start, _flex_end, depth), 0.0, 1.0)
+func _flex_weight(t: float) -> float:
 	# Rounded ends keep the middle of the transition from bending too sharply.
-	const RAMP := 0.14
+	const RAMP := 0.07
 	if t < RAMP:
 		return t * t / (2.0 * RAMP * (1.0 - RAMP))
 	if t > 1.0 - RAMP:

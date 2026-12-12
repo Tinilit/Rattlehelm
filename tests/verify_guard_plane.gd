@@ -13,6 +13,7 @@ const HEADINGS: Array[Vector2] = [
 ]
 const FEET: Array[StringName] = [&"near_foot", &"far_foot"]
 const KNEES: Array[StringName] = [&"near_shin", &"far_shin"]
+const LEG_PAINT_ORDER: Array[StringName] = [&"far_thigh", &"far_lower_leg", &"near_thigh", &"near_lower_leg", &"pelvis", &"belt"]
 
 var _checks := 0
 var _failures := 0
@@ -152,11 +153,14 @@ func _check_run_body() -> void:
 		for heading: Vector2 in HEADINGS:
 			profiles.append(_measure_run_body(heading, stance))
 		var stable := true
+		var ordered := true
 		for result: Dictionary in profiles:
 			stable = (stable and result.turns == 4 and result.pelvis_span < 3.30
 				and result.head_span < 3.55 and result.head_turn < deg_to_rad(1.0)
 				and result.speed_impulse < 75.0 and result.paint_error < TOLERANCE)
+			ordered = ordered and result.legs_ordered
 		_expect(stable, "%s Run has two fitted body waves and a steady head in every heading" % stance, profiles)
+		_expect(ordered, "%s Run preserves anatomical leg, pelvis and belt paint order in every heading" % stance)
 
 
 func _measure_run_body(heading: Vector2, stance: StringName) -> Dictionary:
@@ -171,6 +175,7 @@ func _measure_run_body(heading: Vector2, stance: StringName) -> Dictionary:
 	var head_turn: Array[float] = []
 	var initial_turn := rig.get_part(&"head").global_transform.x.angle()
 	var paint_error := 0.0
+	var legs_ordered := true
 	for frame in cycle_frames:
 		motion.advance_2d(step, heading, true, area)
 		var view := rig.diagnostics()
@@ -180,6 +185,7 @@ func _measure_run_body(heading: Vector2, stance: StringName) -> Dictionary:
 		head_height.append(head.y)
 		head_turn.append(angle_difference(initial_turn, paint.x.angle()))
 		paint_error = maxf(paint_error, paint.origin.distance_to(rig.to_global(head)))
+		legs_ordered = legs_ordered and _legs_are_ordered(rig)
 	var turns := 0
 	var last_sign := 0.0
 	var first_sign := 0.0
@@ -201,7 +207,17 @@ func _measure_run_body(heading: Vector2, stance: StringName) -> Dictionary:
 	rig.free()
 	return {"heading": heading, "turns": turns, "pelvis_span": pelvis_height.max() - pelvis_height.min(),
 		"head_span": head_height.max() - head_height.min(), "head_turn": head_turn.max() - head_turn.min(),
-		"speed_impulse": speed_impulse, "paint_error": paint_error}
+		"speed_impulse": speed_impulse, "paint_error": paint_error, "legs_ordered": legs_ordered}
+
+
+func _legs_are_ordered(rig: EmberGuard) -> bool:
+	var previous := -1
+	for id: StringName in LEG_PAINT_ORDER:
+		var part := rig.get_painted_part(id)
+		if part == null or not part.is_visible_in_tree() or part.get_index() <= previous:
+			return false
+		previous = part.get_index()
+	return true
 
 
 func _check_gait_transitions() -> void:
