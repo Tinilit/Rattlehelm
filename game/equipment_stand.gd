@@ -9,7 +9,6 @@ const SOLID_FOOTPRINT := Rect2(-51.0, -20.0, 102.0, 20.0)
 const REACH := Vector2(108.0, 60.0)
 const ICON_SIZE := 22
 const Preview := preload("res://game/workshop_preview.gd")
-const LegEquipment := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 
 @onready var _interaction: Button = $Interaction
@@ -134,7 +133,6 @@ func select_item(slot: StringName, item: StringName) -> bool:
 	_update_selection(slot)
 	if equipped and slot == &"armor":
 		_update_selection(&"helmet")
-		_update_selection(&"legs")
 	if equipped and (item != previous or slot == &"armor"):
 		_preview.sync_appearance(_guard)
 		equipment_changed.emit(slot, item)
@@ -146,8 +144,8 @@ func _equip_armor_kit(item: StringName) -> bool:
 	var previous_helmet := _guard.helmet_id()
 	if not _guard.equip_armor(item):
 		return false
-	var armor := _guard.armor_id()
-	if _guard.equip_helmet(HelmetEquipment.for_armor(armor)) and _guard.equip_leg_set(LegEquipment.for_armor(armor)):
+	var helmet := HelmetEquipment.for_armor(_guard.armor_id())
+	if helmet.is_empty() or _guard.equip_helmet(helmet):
 		return true
 	_guard.equip_armor(previous_armor)
 	_guard.equip_helmet(previous_helmet)

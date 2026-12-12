@@ -108,7 +108,7 @@ async function exerciseYard(page, output) {
   const previousLegs = await page.screenshot({ clip: option(4) });
   await choose(2, 2, 'body armor');
   assert.ok(!(await page.screenshot({ clip: option(3) })).equals(previousHelmet), 'Body armor fits a matching helmet');
-  assert.ok(!(await page.screenshot({ clip: option(4) })).equals(previousLegs), 'Body armor fits matching trousers');
+  assert.ok((await page.screenshot({ clip: option(4) })).equals(previousLegs), 'Body armor preserves the selected trousers');
   await choose(3, 2, 'helmet override');
   await choose(5, 2, 'head');
   await choose(6, 1, 'hairstyle');

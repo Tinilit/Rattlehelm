@@ -4,7 +4,7 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
-const KITS: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate"]
+const KITS: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate", &"gambeson", &"iron_wanderer"]
 const SIDES: Array[StringName] = [&"near", &"far"]
 const ATTACKS: Array[StringName] = [&"horizontal", &"reverse", &"overhead", &"thrust"]
 const STEP := 1.0 / 60.0
@@ -23,10 +23,11 @@ func _run() -> void:
 	guard.equip_hand(&"far", &"dagger")
 	guard.equip_leg_set(&"desert_raider")
 	guard.equip_helmet(&"ember_guard_helmet")
-	_expect(guard.armor_ids() == KITS, "The catalog lists the original armor and three new sets")
+	_expect(guard.armor_ids() == KITS, "The catalog lists all six independently fitted armor sets")
 	_check_registration()
 	for kit in KITS:
 		_check_set(guard, kit)
+	_check_pairings(guard)
 	_check_accessories(guard)
 	guard.free()
 	print("Ember Guard armor checks: %d passed, %d failed." % [_checks - _failures, _failures])
@@ -43,7 +44,6 @@ func _check_registration() -> void:
 
 
 func _check_set(guard: EmberGuard, kit: StringName) -> void:
-	var belt := guard.get_part(&"belt").texture
 	var scarf := guard.get_part(&"scarf_tail").texture
 	var helmet := guard.get_part(&"helmet").texture
 	var base := guard.diagnostics()
@@ -55,12 +55,14 @@ func _check_set(guard: EmberGuard, kit: StringName) -> void:
 	var actual := guard.diagnostics()
 	_expect(actual.joints == base.joints and actual.sockets == base.sockets and actual.contacts == base.contacts
 		and guard.held_item(&"near") == &"falchion" and guard.held_item(&"far") == &"dagger"
-		and guard.equipped_leg_set() == &"desert_raider" and guard.get_part(&"belt").texture == belt
+		and guard.equipped_leg_set() == &"desert_raider"
 		and guard.get_part(&"helmet").texture == helmet and guard.get_part(&"scarf_tail").texture == scarf,
 		"%s equips without refitting bones, sockets, grips or other equipment" % kit)
 	_expect(_paint_matches(guard, paint), "%s equips all independent modules and optional layers together" % kit)
 	guard.set_polish_variant(2)
-	_expect(guard.get_part(&"torso").texture == paint.get(&"profile_torso"), "%s registers its own profile torso" % kit)
+	_expect(guard.get_part(&"torso").texture == paint.get(&"profile_torso") \
+		and guard.get_part(&"belt").texture == ARMOR.WAIST.texture_for(kit, true),
+		"%s registers complete profile torso and belt artwork" % kit)
 	guard.set_polish_variant(1)
 	_check_poses(guard, kit, paint)
 
@@ -71,7 +73,8 @@ func _paint_matches(guard: EmberGuard, paint: Dictionary) -> bool:
 		var texture: Texture2D = paint.get(id)
 		if node.texture != texture or node.visible != (texture != null):
 			return false
-	return true
+	var belt := guard.get_part(&"belt")
+	return belt.visible and belt.texture == ARMOR.WAIST.texture_for(guard.armor_id(), false)
 
 
 func _check_poses(guard: EmberGuard, kit: StringName, paint: Dictionary) -> void:
@@ -129,6 +132,18 @@ func _fitted(guard: EmberGuard, paint: Dictionary) -> bool:
 				or not cuff.global_transform.is_equal_approx(lower.global_transform):
 			return false
 	return true
+
+
+func _check_pairings(guard: EmberGuard) -> void:
+	var fitted := true
+	for legs: StringName in guard.leg_set_ids():
+		var fitted_panel := guard.get_part(&"belt").texture
+		fitted = guard.equip_leg_set(legs) and guard.get_part(&"belt").texture == fitted_panel and fitted
+		var pants := guard.get_part(&"pelvis").texture
+		for armor: StringName in KITS:
+			fitted = guard.equip_armor(armor) and guard.equipped_leg_set() == legs \
+				and guard.get_part(&"pelvis").texture == pants and _paint_matches(guard, ARMOR.resolve(armor)) and fitted
+	_expect(fitted, "All body armor and legwear combinations preserve the other equipment selection")
 
 
 func _check_accessories(guard: EmberGuard) -> void:

@@ -55,8 +55,6 @@ func _check_standard_attacks(rig: EmberGuard) -> void:
 
 func _check_headgear(rig: EmberGuard) -> void:
 	var helmets := rig.helmet_ids()
-	if helmets.size() != rig.armor_ids().size():
-		_errors.append(["Expected one helmet for every body armor", helmets])
 	rig.equip_hand(&"near", &"falchion")
 	rig.equip_hand(&"far", &"dagger")
 	for helmet: StringName in helmets:

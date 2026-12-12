@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mqs2b7otg00i"
-path="res://.godot/imported/hem-rear.png-b3c51364679829bbdf179ce5307f6943.ctex"
+uid="uid://c20gf6upxcj8h"
+path="res://.godot/imported/belt-module.png-2052a29409d9358a39192938bfa49927.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/sets/desert_raider/hem-rear.png"
-dest_files=["res://.godot/imported/hem-rear.png-b3c51364679829bbdf179ce5307f6943.ctex"]
+source_file="res://actors/ember_guard/art/armor/iron_wanderer/belt-module.png"
+dest_files=["res://.godot/imported/belt-module.png-2052a29409d9358a39192938bfa49927.ctex"]
 
 [params]
 

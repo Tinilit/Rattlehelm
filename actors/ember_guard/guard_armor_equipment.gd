@@ -2,10 +2,12 @@ extends RefCounted
 ## Artwork is registered in the existing body and arm pixel spaces.
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
+const WAIST := preload("res://actors/ember_guard/guard_waist_armor.gd")
 const DEFAULT_ID := &"ember_guard"
-const IDS: Array[StringName] = [DEFAULT_ID, &"leather", &"chainmail", &"plate"]
+const IDS: Array[StringName] = [DEFAULT_ID, &"leather", &"chainmail", &"plate", &"gambeson", &"iron_wanderer"]
 const LABELS := {DEFAULT_ID: "Ember Guard", &"leather": "Leather Armor",
-	&"chainmail": "Chainmail Armor", &"plate": "Plate Armor"}
+	&"chainmail": "Chainmail Armor", &"plate": "Plate Armor", &"gambeson": "Gambeson",
+	&"iron_wanderer": "Iron Wanderer"}
 const BODY: Array[StringName] = [&"torso", &"near_upper_arm", &"far_upper_arm", &"near_forearm", &"far_forearm"]
 const OVERLAYS: Array[StringName] = [&"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]
 const PARTS: Array[StringName] = [
@@ -25,6 +27,26 @@ const ORIGINAL := {
 }
 const SETS := {
 	DEFAULT_ID: ORIGINAL,
+	&"gambeson": {
+		&"torso": preload("res://actors/ember_guard/art/armor/gambeson/torso.png"),
+		&"profile_torso": preload("res://actors/ember_guard/art/armor/gambeson/profile-torso.png"),
+		&"near_upper_arm": ORIGINAL[&"near_upper_arm"],
+		&"far_upper_arm": ORIGINAL[&"far_upper_arm"],
+		&"near_forearm": ORIGINAL[&"near_forearm"],
+		&"far_forearm": ORIGINAL[&"far_forearm"],
+		&"near_bracer": ORIGINAL[&"near_bracer"],
+	},
+	&"iron_wanderer": {
+		&"torso": preload("res://actors/ember_guard/art/armor/iron_wanderer/torso.png"),
+		&"profile_torso": preload("res://actors/ember_guard/art/armor/iron_wanderer/profile-torso.png"),
+		&"near_upper_arm": preload("res://actors/ember_guard/art/armor/leather/near-upper-arm.png"),
+		&"far_upper_arm": preload("res://actors/ember_guard/art/armor/leather/far-upper-arm.png"),
+		&"near_forearm": preload("res://actors/ember_guard/art/armor/plate/near-forearm.png"),
+		&"far_forearm": preload("res://actors/ember_guard/art/armor/plate/far-forearm.png"),
+		&"near_bracer": preload("res://actors/ember_guard/art/armor/leather/near-bracer.png"),
+		&"far_bracer": preload("res://actors/ember_guard/art/armor/plate/far-bracer.png"),
+		&"near_pauldron": preload("res://actors/ember_guard/art/armor/plate/near-pauldron.png"),
+	},
 	&"leather": {
 		&"torso": preload("res://actors/ember_guard/art/armor/leather/torso.png"),
 		&"profile_torso": preload("res://actors/ember_guard/art/armor/leather/profile-torso.png"),

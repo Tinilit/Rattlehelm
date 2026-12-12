@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cku5egcvhigcb"
-path="res://.godot/imported/hem-rear.png-4ae2ed56ea3c18e78895a028e542a1f6.ctex"
+uid="uid://c0qd25cxwp5t1"
+path="res://.godot/imported/profile-torso.png-7d1778a6e6ec353b6fea82deaccdeeb7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/sets/chainmail/hem-rear.png"
-dest_files=["res://.godot/imported/hem-rear.png-4ae2ed56ea3c18e78895a028e542a1f6.ctex"]
+source_file="res://actors/ember_guard/art/armor/gambeson/profile-torso.png"
+dest_files=["res://.godot/imported/profile-torso.png-7d1778a6e6ec353b6fea82deaccdeeb7.ctex"]
 
 [params]
 

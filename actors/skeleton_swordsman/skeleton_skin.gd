@@ -2,7 +2,6 @@ extends RefCounted
 ## Painted bone modules share Ember Guard's registered pivots and equipment sockets.
 
 const HELMETS := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
-const LEGS := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const DEFAULT_OUTFIT := &"unarmored"
 const ROOM_OUTFITS: Array[StringName] = [&"leather", &"chainmail", &"plate"]
 const OUTFITS := {
@@ -74,7 +73,7 @@ static func _fit_outfit(rig: EmberGuard, outfit: StringName) -> bool:
 			rig.set_equipment_visible(part, false)
 	else:
 		var kit: Dictionary = OUTFITS[outfit]
-		if not rig.equip_armor(outfit) or not rig.equip_leg_set(LEGS.for_armor(outfit)) \
+		if not rig.equip_armor(outfit) or not rig.equip_leg_set(outfit) \
 				or not rig.equip_helmet(HELMETS.for_armor(outfit)) or not rig.equip_hairstyle(kit.hair) \
 				or not rig.equip_hair_color(kit.color) or not rig.equip_beard(kit.get(&"beard", &"")) \
 				or not rig.equip_moustache(kit.get(&"moustache", &"")):

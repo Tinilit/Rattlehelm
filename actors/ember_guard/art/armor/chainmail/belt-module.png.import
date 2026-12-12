@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5yi1a8if8sks"
-path="res://.godot/imported/hem-rear.png-73c0bca0bc6cd32d5fca13423f0565aa.ctex"
+uid="uid://wc43yuekr020"
+path="res://.godot/imported/belt-module.png-afc67daa605d0df01738e1e28712a882.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/sets/forest_scout/hem-rear.png"
-dest_files=["res://.godot/imported/hem-rear.png-73c0bca0bc6cd32d5fca13423f0565aa.ctex"]
+source_file="res://actors/ember_guard/art/armor/chainmail/belt-module.png"
+dest_files=["res://.godot/imported/belt-module.png-afc67daa605d0df01738e1e28712a882.ctex"]
 
 [params]
 

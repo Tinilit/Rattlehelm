@@ -13,8 +13,8 @@ const HEADINGS: Array[Vector2] = [
 ]
 const FEET: Array[StringName] = [&"near_foot", &"far_foot"]
 const KNEES: Array[StringName] = [&"near_shin", &"far_shin"]
-const LEG_PAINT_ORDER: Array[StringName] = [&"hem_rear", &"far_thigh", &"far_lower_leg",
-	&"near_thigh", &"near_lower_leg", &"pelvis", &"belt"]
+const LEG_PAINT_ORDER: Array[StringName] = [&"far_thigh", &"far_lower_leg",
+	&"pelvis", &"near_thigh", &"near_lower_leg", &"belt"]
 
 var _checks := 0
 var _failures := 0

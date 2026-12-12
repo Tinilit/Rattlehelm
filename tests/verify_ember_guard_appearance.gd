@@ -183,9 +183,10 @@ func _check_live_workshop() -> void:
 	for armor: StringName in kit_pairs:
 		kits_fit = stand.select_item(&"armor", armor) and kits_fit
 		kits_fit = kits_fit and guard.armor_id() == armor and guard.helmet_id() == kit_pairs[armor] \
-			and guard.equipped_leg_set() == armor and preview_figure.armor_id() == armor \
-			and preview_figure.helmet_id() == kit_pairs[armor] and preview_figure.equipped_leg_set() == armor
-	_expect(kits_fit, "Every Body Armor selection fits its matching helmet and trousers to the guard and preview")
+			and guard.equipped_leg_set() == &"forest_scout" and preview_figure.armor_id() == armor \
+			and preview_figure.helmet_id() == kit_pairs[armor] and preview_figure.equipped_leg_set() == &"forest_scout" \
+			and preview_figure.get_part(&"belt").texture == guard.get_part(&"belt").texture
+	_expect(kits_fit, "Body Armor changes its matching helmet and complete belt module while the live and preview pants stay selected")
 	_expect(stand.select_item(&"helmet", &"") and stand.select_item(&"legs", &"forest_scout") \
 		and stand.select_item(&"moustache", &"") and not stand.select_item(&"armor", &"unknown_armor") \
 		and guard.armor_id() == &"plate" and guard.helmet_id().is_empty() \

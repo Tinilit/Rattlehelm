@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3vf6lbyaly2i"
-path="res://.godot/imported/hem-rear.png-e0b6c8eb450936c808ac04d051fa5e41.ctex"
+uid="uid://bmp3kxaicuoow"
+path="res://.godot/imported/belt-module-profile.png-d13cdd0fa2e849582a218e65c057971e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/sets/crimson_mercenary/hem-rear.png"
-dest_files=["res://.godot/imported/hem-rear.png-e0b6c8eb450936c808ac04d051fa5e41.ctex"]
+source_file="res://actors/ember_guard/art/armor/leather/belt-module-profile.png"
+dest_files=["res://.godot/imported/belt-module-profile.png-d13cdd0fa2e849582a218e65c057971e.ctex"]
 
 [params]
 

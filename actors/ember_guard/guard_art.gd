@@ -123,10 +123,9 @@ const PARTS := {
 		"end_px": Vector2(19, 78),
 	},
 	&"belt": {
-		"texture": preload("res://actors/ember_guard/art/center/belt.png"),
-		"units_per_px": 0.12750277,
-		"pivot_px": Vector2(212.75, 128.489),
-		"end_px": Vector2(213.854, 50.067),
+		"texture": preload("res://actors/ember_guard/art/armor/ember_guard/belt-module.png"),
+		"units_per_px": 1.0 / 12.0,
+		"pivot_px": Vector2(307, 198),
 	},
 	&"near_upper_arm": {
 		"texture": preload("res://actors/ember_guard/art/arms/near-upper-arm.png"),
@@ -354,9 +353,8 @@ const PROFILE_PARTS := {
 		],
 	},
 	&"belt": {
-		"texture": preload("res://actors/ember_guard/art/center/side/belt.png"),
-		"units_per_px": 0.09540434,
-		"pivot_px": Vector2(183.519, 178.93),
-		"end_px": Vector2(207.742, 76.95),
+		"texture": preload("res://actors/ember_guard/art/armor/ember_guard/belt-module-profile.png"),
+		"units_per_px": 1.0 / 12.0,
+		"pivot_px": Vector2(307, 198),
 	},
 }

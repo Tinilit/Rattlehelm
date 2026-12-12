@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ugfiaoex7k8m"
-path="res://.godot/imported/hem-rear.png-b6bf58365cb118054cb1e88340ae70bd.ctex"
+uid="uid://dc1i4epsa6sjr"
+path="res://.godot/imported/belt-module-profile.png-689080f3d4f418e6e31179fc19100099.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/legs/sets/plate/hem-rear.png"
-dest_files=["res://.godot/imported/hem-rear.png-b6bf58365cb118054cb1e88340ae70bd.ctex"]
+source_file="res://actors/ember_guard/art/armor/iron_wanderer/belt-module-profile.png"
+dest_files=["res://.godot/imported/belt-module-profile.png-689080f3d4f418e6e31179fc19100099.ctex"]
 
 [params]
 
