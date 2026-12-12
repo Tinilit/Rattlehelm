@@ -139,12 +139,14 @@ func _combat_cycle(capture: Dictionary) -> SubViewport:
 		_state_frame(capture, &"get_up", 0.59, true),
 		capture.rows.size() - 3,
 	]
+	var center := Vector2(659, 427)
+	var zoom := 0.9
 	for column: int in range(labels.size()):
 		var x := 20 + column * 289
 		var item := _selection(capture, indices[column])
 		line_label(paper, labels[column], Vector2(x, 97), 17, HEADER)
-		_tile(paper, item, Rect2(x, 129, 277, 247), Vector2(618, 444), 1.05)
-		_tile(paper, item, Rect2(x, 400, 277, 247), Vector2(618, 444), 1.05, true)
+		_tile(paper, item, Rect2(x, 129, 277, 247), center, zoom)
+		_tile(paper, item, Rect2(x, 400, 277, 247), center, zoom, true)
 		line_label(paper, _moment(item.row.target), Vector2(x, 662), 12, SUBDUED)
 	line_label(paper, "Normal and slowed playback preserve the complete timing and transition boundaries.", Vector2(20, 704), 14)
 	return board
