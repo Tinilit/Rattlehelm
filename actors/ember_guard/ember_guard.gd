@@ -8,6 +8,7 @@ const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
 const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
+const HEM_SHADER := preload("res://actors/ember_guard/guard_hem.gdshader")
 const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const HEAD_EQUIPMENT := preload("res://actors/ember_guard/guard_head_equipment.gd")
 const FACIAL_HAIR := preload("res://actors/ember_guard/guard_facial_hair.gd")
@@ -84,6 +85,7 @@ var _parts: Dictionary = ART.PARTS
 var _profile_parts := ART.PARTS.merged(ART.PROFILE_PARTS, true)
 var _leg_set := LEG_EQUIPMENT.DEFAULT_ID
 var _leg_textures: Dictionary = LEG_EQUIPMENT.ORIGINAL
+var _front_hem: ShaderMaterial
 var _armor := ARMOR_EQUIPMENT.DEFAULT_ID
 var _armor_textures: Dictionary = ARMOR_EQUIPMENT.ORIGINAL
 var _hidden_armor: Dictionary[StringName, bool] = {}
@@ -123,6 +125,8 @@ func _ready() -> void:
 			_add_paint(id, _paint_driver(id))
 	_add_paint(&"hem_rear", _bones[&"pelvis"])
 	_sprites[&"hem_rear"].offset = -ART.PARTS[&"pelvis"].pivot_px
+	_sprites[&"hem_rear"].material = _hem_material(ART.PARTS[&"pelvis"])
+	_front_hem = _hem_material(ART.PARTS[&"pelvis"])
 	_add_paint(&"far_pauldron", _bones[&"far_upper_arm"])
 	_add_paint(&"hair_rear", _bones[&"head"])
 	_add_paint(&"hair_front", _bones[&"head"])
@@ -499,6 +503,7 @@ func equip_leg_set(id: StringName) -> bool:
 	if is_node_ready():
 		for part: StringName in LEG_EQUIPMENT.PARTS:
 			_register_texture(part, _parts[part])
+		_pose_hems(float(_pose.get(&"hem_sway_deg", 0.0)))
 	return true
 
 
@@ -830,6 +835,9 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 		var rear := _sprites[&"hem_rear"]
 		rear.texture = _leg_textures.get(&"hem_rear") if texture == equipped else null
 		rear.visible = rear.texture != null
+		sprite.material = _front_hem if rear.visible else null
+		_front_hem.set_shader_parameter(&"pivot_px", spec.pivot_px)
+		_front_hem.set_shader_parameter(&"units_per_pixel", spec.units_per_px)
 	if id in ARMOR_EQUIPMENT.OVERLAYS:
 		sprite.visible = texture != null and not _hidden_armor.get(id, false)
 
@@ -1006,10 +1014,37 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	for side: StringName in SIDES:
 		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pitches[side], pose)
 		_place_arm(side, waist, torso_turn, pose)
+	_pose_hems(float(pose.get(&"hem_sway_deg", 0.0)))
 
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
 	_apply_body_roll(pelvis, pose)
 	_sort_paint()
+
+
+func _hem_material(spec: Dictionary) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = HEM_SHADER
+	material.set_shader_parameter(&"pivot_px", spec.pivot_px)
+	material.set_shader_parameter(&"units_per_pixel", spec.units_per_px)
+	return material
+
+
+func _pose_hems(sway_deg: float) -> void:
+	var rear := _sprites[&"hem_rear"]
+	if not rear.visible:
+		return
+	var hem_flex := LEG_EQUIPMENT.hem_flex(_leg_set)
+	var pelvis := _bones[&"pelvis"]
+	var back_material := rear.material as ShaderMaterial
+	for side: StringName in SIDES:
+		var hip := pelvis.to_local(_bones[_side_id(side, "thigh")].global_position)
+		var knee := pelvis.to_local(_bones[_side_id(side, "shin")].global_position)
+		var thigh := (knee - hip).normalized()
+		var rise := smoothstep(0.35, 1.12, 1.0 - thigh.y)
+		var bend := Vector2(sway_deg * 0.13 + thigh.x * rise * 0.65, -2.35 * rise) * hem_flex
+		var parameter := _side_id(side, "bend")
+		_front_hem.set_shader_parameter(parameter, bend)
+		back_material.set_shader_parameter(parameter, bend * Vector2(0.68, 0.47))
 
 
 func _fit_pelvis(pelvis: Vector2, hips: Dictionary, ankles: Dictionary, pose: Dictionary) -> Vector2:

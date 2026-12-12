@@ -25,6 +25,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_kit_registration()
 	_check_kits()
+	_check_hem_motion()
 	_check_review_layers()
 	await _check_live_yard()
 	print("Ember Guard equipment checks: %d passed, %d failed." % [_passed, _failed])
@@ -152,6 +153,34 @@ func _hem_covers_hips(guard: EmberGuard) -> bool:
 			if not bounds.has_point(pixel) or paint.get_pixelv(pixel).a < 0.9:
 				return false
 	return true
+
+
+func _check_hem_motion() -> void:
+	var guard := GUARD.instantiate() as EmberGuard
+	root.add_child(guard)
+	var motion := MOTION.new(guard, &"relaxed")
+	var front := guard.get_part(&"pelvis").material as ShaderMaterial
+	var rear := guard.get_part(&"hem_rear").material as ShaderMaterial
+	var separate := false
+	var raised := false
+	for index in range(132):
+		motion.advance_in_place(STEP, true)
+		var near: Vector2 = front.get_shader_parameter(&"near_bend")
+		var far: Vector2 = front.get_shader_parameter(&"far_bend")
+		var behind: Vector2 = rear.get_shader_parameter(&"near_bend")
+		separate = separate or absf(near.y - far.y) > 0.5
+		raised = raised or (near.y < -0.7 and behind.y > near.y and behind.y < 0.0)
+	_expect(separate and raised, "Each front panel yields to its own raised thigh and the rear moves less")
+	var cloth: Vector2 = front.get_shader_parameter(&"far_bend")
+	guard.equip_leg_set(&"plate")
+	var plate: Vector2 = front.get_shader_parameter(&"far_bend")
+	_expect(cloth.length() > 0.01 and plate.length() < cloth.length(),
+		"Equipping plate immediately dampens movement at the current pose")
+	for index in range(84):
+		motion.advance_2d(STEP, Vector2.ZERO, false, null)
+	var settled: Vector2 = front.get_shader_parameter(&"near_bend")
+	_expect(settled.is_zero_approx(), "The relaxed front hem settles after the gait stops")
+	guard.free()
 
 
 func _check_pose(guard: EmberGuard, reference: PackedFloat32Array, problems: Array[String], phase: String) -> void:

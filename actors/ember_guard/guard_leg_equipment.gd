@@ -13,6 +13,7 @@ const LABELS := {
 	&"leather": "Leather Legwear", &"chainmail": "Chainmail Legwear", &"plate": "Plate Legwear",
 	&"diagnostic": "Near/Far Diagnostic",
 }
+const HEM_FLEX := {&"leather": 0.75, &"chainmail": 0.68, &"plate": 0.5, &"iron_wanderer": 0.5}
 # These paintings share the original per-view pixel registration and contact landmarks.
 const PROFILE_PARTS := {&"pelvis": &"profile_pelvis", &"near_lower_leg": &"near_profile_lower_leg"}
 const ORIGINAL := {
@@ -112,6 +113,10 @@ const TEXTURES := {
 
 static func for_armor(armor_id: StringName) -> StringName:
 	return ARMOR_MATCHES.get(DEFAULT_ID if armor_id.is_empty() else armor_id, &"")
+
+
+static func hem_flex(id: StringName) -> float:
+	return HEM_FLEX.get(id, 1.0)
 
 
 static func info(id: StringName) -> Dictionary:

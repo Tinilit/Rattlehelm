@@ -147,6 +147,7 @@ static func sample(phase: float, running: bool, near_armed: bool, far_armed: boo
 		support = "air"
 	return body.merged({
 		"support": support,
+		"hem_sway_deg": sin(TAU * cycle - 0.72) * (7.5 if running else 4.0),
 		"fit_standing_knees": false,
 		"near_sole": near_step.sole,
 		"far_sole": far_step.sole,
