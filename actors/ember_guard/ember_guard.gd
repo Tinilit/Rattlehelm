@@ -856,14 +856,18 @@ func _register_hair_sprite(id: StringName, texture: Texture2D) -> void:
 	var sprite := _sprites[id]
 	sprite.texture = texture
 	sprite.visible = texture != null
-	sprite.offset = -HEAD_EQUIPMENT.SCALP_PIVOT if _helmet_id.is_empty() else -HEAD_EQUIPMENT.HAIR_PIVOT
 
 
 func _fit_scalp() -> void:
-	var size_factor := HEAD_EQUIPMENT.SCALP_SCALE if _helmet_id.is_empty() else 1.0
-	var units := _scale(&"head") * size_factor
-	_fit_art(&"hair_rear", 0.0, units)
-	_fit_art(&"hair_front", 0.0, units)
+	var fit := HEAD_EQUIPMENT.scalp_fit(_hairstyle_id) if _helmet_id.is_empty() \
+		else Transform2D(0.0, -HEAD_EQUIPMENT.HAIR_CANVAS_OFFSET)
+	var offset := -(fit.affine_inverse() * HEAD_EQUIPMENT.HEAD_PIVOT)
+	var scale_on_head := fit.get_scale() * _scale(&"head")
+	for id: StringName in [&"hair_rear", &"hair_front"]:
+		var mount := _attachments[id]
+		mount.scale = scale_on_head
+		_sprites[id].offset = offset
+		_sprites[id].global_transform = mount.global_transform
 
 
 func _facial_hair_paint(layer: StringName) -> Dictionary:

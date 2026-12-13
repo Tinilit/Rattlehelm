@@ -1,5 +1,5 @@
 extends RefCounted
-## One skull socket and one paint scale for every face, expression, and hairstyle.
+## Faces share a skull socket. Each hairstyle has its own fit in head texture space.
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const TEXTURES := preload("res://actors/ember_guard/guard_head_textures.gd")
@@ -9,10 +9,16 @@ const DEFAULT_HAIR := &"ember_guard"
 const DEFAULT_COLOR := &"original"
 const HEAD_PIVOT := Vector2(215.115, 384.643)
 const HAIR_CANVAS_OFFSET := Vector2(64.0, 48.0)
-const HAIR_PIVOT := HEAD_PIVOT + HAIR_CANVAS_OFFSET
-const SCALP_SCALE := 0.96
 const SCALP_ANCHOR := Vector2(200.0, 145.0)
-const SCALP_PIVOT := HAIR_CANVAS_OFFSET + SCALP_ANCHOR + (HEAD_PIVOT - SCALP_ANCHOR) / SCALP_SCALE
+# Width and height scales, followed by the correction at the scalp anchor in head pixels.
+const SCALP_FITS := {
+	&"ember_guard": [Vector2(0.94, 0.93), Vector2(0.0, 1.0)],
+	&"short_crop": [Vector2(0.965, 0.93), Vector2(2.0, -1.0)],
+	&"swept_back": [Vector2(0.945, 0.90), Vector2(2.0, 0.0)],
+	&"messy_adventurer": [Vector2(0.888, 0.91), Vector2(3.0, -5.0)],
+	&"mohawk": [Vector2(0.905, 0.925), Vector2(1.0, 8.0)],
+	&"long_hair": [Vector2(0.92, 0.92), Vector2(2.0, -2.0)],
+}
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const HEAD_IDS: Array[StringName] = [&"adventurer", &"veteran", &"rogue"]
 const HAIR_IDS: Array[StringName] = [
@@ -87,16 +93,26 @@ static func hair_layers(id: StringName) -> Dictionary:
 	return TEXTURES.HAIR.get(id, {})
 
 
+static func scalp_fit(hairstyle: StringName) -> Transform2D:
+	if not SCALP_FITS.has(hairstyle):
+		return Transform2D(0.0, -HAIR_CANVAS_OFFSET)
+	var fitting: Array = SCALP_FITS[hairstyle]
+	var scaling: Vector2 = fitting[0]
+	var shift: Vector2 = fitting[1]
+	var origin := SCALP_ANCHOR + shift - (SCALP_ANCHOR + HAIR_CANVAS_OFFSET) * scaling
+	return Transform2D(0.0, scaling, 0.0, origin)
+
+
 static func hair_outline(id: StringName, layer: String) -> Array:
 	return TEXTURES.HAIR_OUTLINES.get(StringName(str(id) + "-" + layer), [])
 
 
 static func assembly_outline(head: StringName, hairstyle: StringName) -> Array:
-	# Use the same crown-centered fit as the two layered hairstyle paints.
 	var outline := face_outline(head).duplicate()
+	var fit := scalp_fit(hairstyle)
 	for layer: String in ["front", "rear"]:
 		for pixel: Vector2 in hair_outline(hairstyle, layer):
-			outline.append(SCALP_ANCHOR.lerp(pixel - HAIR_CANVAS_OFFSET, SCALP_SCALE))
+			outline.append(fit * pixel)
 	return outline
 
 

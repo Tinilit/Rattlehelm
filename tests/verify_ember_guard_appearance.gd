@@ -42,6 +42,8 @@ func _check_appearance() -> void:
 		var registration := guard.head_registration()
 		for hairstyle: StringName in STYLES:
 			guard.equip_hairstyle(hairstyle)
+			_expect(_ear_is_clear(head, front, rear),
+				"%s with %s keeps the near ear in front of its rear locks" % [head_id, hairstyle])
 			if head_id == HEADS[0]:
 				hairstyles[[rear.texture, front.texture]] = true
 			var poses: Dictionary[Texture2D, bool] = {}
@@ -54,7 +56,7 @@ func _check_appearance() -> void:
 				var view := guard.diagnostics()
 				anchored = anchored and view.expression == expression and view.joints == baseline.joints \
 					and guard.head_registration() == registration and [rear.texture, front.texture] == hair_textures \
-					and _attached(head, rear, false) and _attached(head, front, true)
+					and _attached(head, rear, hairstyle, false) and _attached(head, front, hairstyle, true)
 			var painted := rear.visible or front.visible
 			_expect(anchored and poses.size() == EXPRESSIONS.size() and painted == (hairstyle != &"bald"),
 				"%s with %s holds the same skull and hair through all expressions" % [head_id, hairstyle])
@@ -80,17 +82,33 @@ func _check_appearance() -> void:
 	guard.free()
 
 
-func _attached(head: Sprite2D, sprite: Sprite2D, foreground: bool) -> bool:
+func _attached(head: Sprite2D, sprite: Sprite2D, hairstyle: StringName, foreground: bool) -> bool:
 	if not sprite.visible:
 		return true
-	var fit := head.global_transform.affine_inverse() * sprite.global_transform
-	var crown := HEAD_ART.SCALP_ANCHOR
-	var skull_crown := head.to_global(head.offset + crown)
-	var hair_crown := sprite.to_global(sprite.offset + crown + HEAD_ART.HAIR_CANVAS_OFFSET)
-	return (sprite.texture != null and fit.origin.is_zero_approx() and is_zero_approx(fit.get_rotation())
-		and fit.get_scale().is_equal_approx(Vector2.ONE * HEAD_ART.SCALP_SCALE)
-		and skull_crown.is_equal_approx(hair_crown)
+	var fitted := head.global_transform.affine_inverse() * sprite.global_transform
+	var expected := HEAD_ART.scalp_fit(hairstyle)
+	var crown := HEAD_ART.SCALP_ANCHOR + HEAD_ART.HAIR_CANVAS_OFFSET
+	var temple := Vector2(128.0, 227.0) + HEAD_ART.HAIR_CANVAS_OFFSET
+	return (sprite.texture != null and fitted.origin.is_zero_approx() and is_zero_approx(fitted.get_rotation())
+		and fitted.get_scale().is_equal_approx(expected.get_scale())
+		and (fitted * (sprite.offset + crown) - head.offset).is_equal_approx(expected * crown)
+		and (fitted * (sprite.offset + temple) - head.offset).is_equal_approx(expected * temple)
 		and (sprite.get_index() > head.get_index()) == foreground)
+
+
+func _ear_is_clear(head: Sprite2D, front: Sprite2D, rear: Sprite2D) -> bool:
+	if not front.visible:
+		return not rear.visible
+	if not rear.visible or rear.get_index() >= head.get_index():
+		return false
+	var hair := front.texture.get_image()
+	var ear_rim := [Vector2(65, 205), Vector2(89, 205), Vector2(50, 222), Vector2(115, 224),
+		Vector2(36, 246), Vector2(51, 278), Vector2(120, 269), Vector2(102, 303)]
+	for point: Vector2 in ear_rim:
+		var pixel := Vector2i(front.to_local(head.to_global(head.offset + point)) - front.offset)
+		if hair.get_pixelv(pixel).a > 0.05:
+			return false
+	return true
 
 
 func _check_facial_hair(guard: EmberGuard, stance: Dictionary) -> void:
