@@ -222,14 +222,14 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 	return first
 
 
-func spell_contact(lane: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+func spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
 	var first := INF
 	var victim := -1
 	for index in _enemies.size():
 		var enemy := _enemies[index]
-		if enemy.health <= 0 or absf(enemy.rig.global_position.y - lane) > Combat.LANE_REACH:
+		if enemy.health <= 0:
 			continue
-		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius)
+		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH)
 		if fraction < first:
 			first = fraction
 			victim = index

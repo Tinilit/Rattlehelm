@@ -1,0 +1,222 @@
+extends SceneTree
+
+const MAIN := preload("res://game/Main.tscn")
+const BOOK := preload("res://game/spell_book.gd")
+const CAST := preload("res://actors/ember_guard/guard_cast.gd")
+const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const STEP := 1.0 / 120.0
+
+var _failures := 0
+var _released: Array[Dictionary] = []
+var _impacts: Array[Vector2] = []
+var _yard: Node2D
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_yard = MAIN.instantiate()
+	root.add_child(_yard)
+	_yard.set_physics_process(false)
+	_yard.set_combat_effects(false)
+	await process_frame
+	_yard.motion.spell_released.connect(_record)
+	_yard.sound_event.connect(func(id: StringName, at: Vector2) -> void:
+		if id in [&"spell_impact", &"pistol_impact"]:
+			_impacts.append(at))
+
+	_reset()
+	var rig: EmberGuard = _yard.guard
+	_check(rig.held_item(&"far").is_empty() and not rig.equip_hand(&"far", &"pistol")
+		and not rig.equip_hand(&"far", &"dagger"), "The pistol is a main-hand item with a free casting hand")
+	for offset: Vector2 in [Vector2(250, -150), Vector2(240, -45), Vector2(-240, -151),
+			Vector2(3, -230), Vector2(-3, 85), Vector2(60, -83)]:
+		var target := rig.global_position + offset
+		_yard.motion.aim_at(target)
+		_yard.tick(0.17, Vector2.ZERO, false)
+		_check(_crosshair_hit(rig.pistol_origin(), rig.pistol_direction(), target, 0.6),
+			"The muzzle points through the cursor at %s" % offset)
+	_check(_yard.motion.facing() == 1, "The aim turns the actor only when the cursor clears the margin")
+	var direction := rig.pistol_direction()
+	_yard.motion.aim_at(rig.pistol_origin() + Vector2(1, 0))
+	_yard.tick(STEP, Vector2.ZERO, false)
+	_check(direction.dot(rig.pistol_direction()) > 0.999, "A cursor beside the muzzle keeps the last aim")
+
+	_reset()
+	_yard.opponent.position = rig.position + Vector2(184, 52)
+	var chest: Sprite2D = _yard.opponent.get_part(&"torso")
+	var target := chest.to_global(chest.get_rect().get_center())
+	var window_size := root.size
+	root.size = Vector2i(1056, 640)
+	await process_frame
+	# Apply the panned, zoomed camera's canvas transform explicitly. A
+	# headless viewport can defer Camera2D updates until a rendered frame.
+	var view := root.canvas_transform
+	root.canvas_transform = Transform2D(Vector2(1.28, 0), Vector2(0, 1.28), Vector2(-280, -180))
+	var viewport_position := _yard.get_canvas_transform() * target
+	_click(viewport_position, MOUSE_BUTTON_LEFT)
+	_yard.tick(0.58, Vector2.ZERO, false)
+	_check(_released.size() == 1 and _crosshair_hit(_released[0].from, _released[0].direction, target, 0.6)
+		and _yard.snapshot().opponent_health == 81,
+		"A low-FPS click passes through the camera-transformed cursor and hits a new depth")
+	root.canvas_transform = view
+	root.size = window_size
+
+	_reset()
+	var backward_target := rig.global_position + Vector2(330, -100)
+	_yard.motion.aim_at(backward_target)
+	var before := rig.position
+	_yard.tick(0.14, Vector2.LEFT, false)
+	var ready: bool = _yard.request_pistol()
+	_yard.tick(STEP, Vector2.LEFT, false)
+	var duplicate_blocked: bool = not _yard.request_pistol() and not _yard.request_spell()
+	for frame in 9:
+		_yard.tick(STEP, Vector2.LEFT, false)
+	var during: Dictionary = _yard.motion.snapshot()
+	var muzzle_rises: bool = not _released.is_empty() and rig.pistol_direction().y < _released[0].direction.y
+	_yard.tick(0.25, Vector2.LEFT, false)
+	_check(ready and duplicate_blocked and muzzle_rises and during.pistol_recoil > 0.0 and during.facing == 1
+		and rig.position.x < before.x - 12.0 and _crosshair_hit(rig.pistol_origin(), rig.pistol_direction(), backward_target, 0.6),
+		"The player backpedals, fires once, recoils and returns to the moving aim")
+
+	for kind: StringName in [&"pistol", &"fire", &"ice", &"lightning"]:
+		_reset()
+		var wall: float = _yard._floor.wall_x(1)
+		rig.position = Vector2(206, 577)
+		_yard.opponent.position = Vector2(wall - 85.0, rig.position.y)
+		var normal_view := root.canvas_transform
+		root.canvas_transform = Transform2D(Vector2(2, 0), Vector2(0, 2), Vector2(-200, -600))
+		var outside := not root.get_visible_rect().has_point(_yard.get_canvas_transform() * _yard.opponent.position)
+		var cursor := rig.global_position + Vector2(162, -102 if kind == &"pistol" else -93)
+		_yard.motion.aim_at(cursor)
+		var started: bool = _yard.request_pistol() if kind == &"pistol" else _yard.set_spell(kind) and _yard.request_spell()
+		_yard.tick(0.28, Vector2.ZERO, false)
+		_yard.motion.aim_at(rig.global_position + Vector2(-140, -204))
+		_yard.tick(3.4, Vector2.ZERO, false)
+		var damage: int = BOOK.projectile(kind).damage
+		_check(outside and started and _released.size() == 1 and _crosshair_hit(_released[0].from, _released[0].direction, cursor, 0.8)
+			and _yard.snapshot().opponent_health == 100 - damage,
+			"%s travels beyond the cursor, camera and old range with its release aim fixed" % kind)
+		root.canvas_transform = normal_view
+		_reset()
+		_yard.opponent.position = rig.position + Vector2(-150, -30)
+		cursor = rig.global_position + Vector2(310, -96)
+		_yard.motion.aim_at(cursor)
+		if kind == &"pistol":
+			_yard.request_pistol()
+		else:
+			_yard.set_spell(kind)
+			_yard.request_spell()
+		_yard.tick(3.4, Vector2.ZERO, false)
+		_check(_impacts.size() == 1 and absf(_impacts[0].x - (wall - BOOK.projectile(kind).radius)) < 0.4,
+			"%s hits the far terrain boundary when it misses every target" % kind)
+		_reset()
+		_yard.opponent.position = rig.position + Vector2(172, -46)
+		chest = _yard.opponent.get_part(&"torso")
+		target = chest.to_global(chest.get_rect().get_center())
+		_yard.motion.aim_at(target)
+		if kind == &"pistol":
+			_yard.request_pistol()
+		else:
+			_yard.set_spell(kind)
+			_yard.request_spell()
+		_yard.tick(1.05, Vector2.ZERO, false)
+		_check(_released.size() == 1 and _crosshair_hit(_released[0].from, _released[0].direction, target, 0.8)
+			and _yard.snapshot().opponent_health == 100 - damage,
+			"%s follows the cursor into depth and hits the aimed chest" % kind)
+
+	_reset()
+	var east: float = _yard._floor.wall_x(1)
+	rig.position.x = east - 16.0
+	_yard.opponent.position = rig.position + Vector2(72, 0)
+	_yard.motion.aim_at(rig.position + Vector2(350, -90))
+	_yard.request_pistol()
+	_yard.tick(0.5, Vector2.ZERO, false)
+	_check(_impacts.size() == 1 and _impacts[0].x < east and _yard.snapshot().opponent_health == 100,
+		"A muzzle through a near wall cannot create a bullet outside it")
+
+	_reset()
+	Input.action_press(&"yard_down")
+	_click(Vector2(770, 475), MOUSE_BUTTON_LEFT)
+	Input.action_release(&"yard_down")
+	_check(_yard.motion.snapshot().attack == &"kick" and not _yard.request_pistol()
+		and not _yard.request_spell() and _released.is_empty(), "S+LMB starts only the front kick")
+	_reset()
+	_click(Vector2(770, 475), MOUSE_BUTTON_RIGHT)
+	_check(not _yard.motion.snapshot().attacking and not _yard.motion.snapshot().shot_pending, "RMB leaves the pistol at ready")
+	_yard.request_spell()
+	_check(not _yard.request_pistol() and not _yard.request_attack(&"kick"), "A cast blocks simultaneous firing and kicking")
+
+	_reset()
+	_yard.set_training_stance(&"relaxed")
+	_yard.tick(0.18, Vector2.ZERO, false)
+	var began: bool = _yard.request_pistol()
+	_yard.tick(0.03, Vector2.ZERO, false)
+	_yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
+	_yard.tick(0.5, Vector2.ZERO, false)
+	_check(began and _released.is_empty(), "An interruption during the raise cancels the unreleased round")
+
+	_reset()
+	_yard.opponent.position = rig.position + Vector2(274, 0)
+	chest = _yard.opponent.get_part(&"torso")
+	_yard.motion.aim_at(chest.to_global(chest.get_rect().get_center()))
+	_yard.request_pistol()
+	_yard.tick(0.028, Vector2.ZERO, false)
+	_yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
+	_yard.tick(0.55, Vector2.ZERO, false)
+	_check(_released.size() == 1 and _yard.snapshot().opponent_health == 81,
+		"An interruption after release leaves the existing round in flight")
+
+	_reset()
+	_yard.set_debug_panel_visible(true)
+	await process_frame
+	var panel: Control = _yard.get_node(^"%DebugPanel")
+	_click(panel.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	_yard.tick(0.33, Vector2.ZERO, false)
+	_check(_released.is_empty(), "A click in Training Tools does not shoot")
+	_yard.free()
+	print("Ranged combat verification: %d failures." % _failures)
+	quit(0 if _failures == 0 else 1)
+
+
+func _reset() -> void:
+	_yard.set_debug_panel_visible(false)
+	_yard.reset_training()
+	_yard.set_training_target(&"opponent")
+	_yard.guard.position = Vector2(595, 548)
+	_yard.opponent.position = Vector2(807, 548)
+	_yard.set_loadout(&"pistol")
+	_yard.set_training_stance(&"combat")
+	_yard.tick(0.2, Vector2.ZERO, false)
+	_released.clear()
+	_impacts.clear()
+
+
+func _record(kind: StringName, from: Vector2, facing: int, _remaining: float) -> void:
+	_released.append({&"kind": kind, &"from": from, &"facing": facing, &"direction": _yard.motion.ranged_direction(kind)})
+
+
+func _crosshair_hit(origin: Vector2, axis: Vector2, target: Vector2, tolerance: float) -> bool:
+	var offset := target - origin
+	return absf(axis.cross(offset)) <= tolerance and axis.dot(offset) >= 0.0
+
+
+func _click(at: Vector2, button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.position = at
+	event.pressed = true
+	root.push_input(event, true)
+	event = event.duplicate()
+	event.pressed = false
+	root.push_input(event, true)
+
+
+func _check(ok: bool, message: String) -> void:
+	if ok:
+		print("PASS ", message)
+	else:
+		_failures += 1
+		push_error(message)

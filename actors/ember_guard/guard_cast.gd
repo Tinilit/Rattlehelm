@@ -11,6 +11,7 @@ static func sample(pose: Dictionary, time: float, relaxed: bool) -> Dictionary:
 	var drive := smoothstep(0.145, 0.263, time)
 	var effort := separation * lerpf(-0.42, 1.0, drive)
 	pose[&"cast_weight"] = separation
+	pose[&"cast_drive"] = smoothstep(0.145, RELEASE, time)
 	# Relative to the actual far shoulder. Leave enough reach in reserve
 	# for a small elbow bend at full extension.
 	pose[&"cast_reach"] = Vector2(16.0, -14.0).lerp(Vector2(48.5, 2.0), drive)

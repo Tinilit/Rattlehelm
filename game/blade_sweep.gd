@@ -1,6 +1,7 @@
 extends RefCounted
 ## Swept blade contact in the same world canvas used by the painted parts.
 
+const FLIGHT := preload("res://game/ranged_trajectory.gd")
 # Centers and radii in each painted torso, head and pelvis rectangle. These
 # conservative regions do not count loose cloth, hair tips or equipment.
 const GUARD_REGIONS := {
@@ -63,7 +64,13 @@ static func guard_outlines(guard: EmberGuard) -> Array[PackedVector2Array]:
 	return outlines
 
 
-static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radius: float) -> float:
+static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2,
+		radius: float, height: float, depth: float) -> float:
+	var span := FLIGHT.depth_span(start, end, height, guard.global_position.y, depth)
+	if span.x > span.y:
+		return INF
+	var entered := start.lerp(end, span.x)
+	var departed := start.lerp(end, span.y)
 	var first := INF
 	for id: StringName in GUARD_REGIONS:
 		var paint := guard.get_part(id)
@@ -71,10 +78,10 @@ static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radi
 		# Express the swept radius in the painted region's local coordinates.
 		var scale := paint.global_transform.get_scale().abs()
 		var expanded := ellipse.size + Vector2(radius, radius) / scale
-		var a := (paint.to_local(start) - ellipse.position) / expanded
-		var b := (paint.to_local(end) - ellipse.position) / expanded
+		var a := (paint.to_local(entered) - ellipse.position) / expanded
+		var b := (paint.to_local(departed) - ellipse.position) / expanded
 		first = minf(first, circle_fraction(Vector2.ZERO, 1.0, a, b))
-	return first
+	return lerpf(span.x, span.y, first) if is_finite(first) else INF
 
 
 static func circle_fraction(center: Vector2, radius: float, start: Vector2, end: Vector2) -> float:

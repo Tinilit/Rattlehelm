@@ -50,8 +50,8 @@ func _check_weapon(weapon: StringName) -> void:
 	_check(rig.equip_hand(&"near", weapon) and rig.held_item(&"far").is_empty()
 		and not rig.equip_hand(&"far", &"falchion") and rig.two_handed_item() == weapon,
 		"%s occupies both slots while painting one item" % weapon)
-	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword", &"battle_axe", &"halberd"],
-		"The catalog offers all three two-handed and both one-handed weapons")
+	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword", &"battle_axe", &"halberd", &"pistol"],
+		"The catalog offers all melee weapons and the Ember Pistol")
 	var art: Dictionary = ITEMS.ITEMS[weapon]
 	var pixels: Image = art.texture.get_image()
 	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.grip_px.near)).a > .9

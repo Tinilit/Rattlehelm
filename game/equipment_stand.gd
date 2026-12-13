@@ -207,7 +207,7 @@ func _populate_options() -> void:
 		_add_option(picker, &"", {&"label": "Empty"})
 		for item: StringName in items:
 			var info: Dictionary = _guard.held_item_info(item)
-			if picker == _main_hand or not info.get(&"two_handed", false):
+			if picker == _main_hand or not (info.get(&"two_handed", false) or info.get(&"main_only", false)):
 				_add_option(picker, item, info)
 	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)
@@ -230,8 +230,9 @@ func _populate_options() -> void:
 
 func _update_off_hand() -> void:
 	var reserved: bool = not _guard.two_handed_item().is_empty()
-	_off_hand.set_item_text(0, "Two-handed grip" if reserved else "Empty")
-	_off_hand.disabled = reserved
+	var pistol: bool = _guard.held_item(&"near") == &"pistol"
+	_off_hand.set_item_text(0, "Two-handed grip" if reserved else ("Free for casting" if pistol else "Empty"))
+	_off_hand.disabled = reserved or pistol
 	_update_selection(&"far")
 
 

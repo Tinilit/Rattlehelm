@@ -70,7 +70,7 @@ func mode_available(mode: StringName) -> bool:
 	var shared := not _figure.two_handed_item().is_empty()
 	match mode:
 		&"main_attack":
-			return _motion.attack_available(&"horizontal", &"near")
+			return _figure.held_item(&"near") == &"pistol" or _motion.attack_available(&"horizontal", &"near")
 		&"off_attack":
 			return _motion.attack_available(&"heavy", &"near") if shared else _motion.attack_available(&"horizontal", &"far")
 		&"thrust":
@@ -81,6 +81,8 @@ func mode_available(mode: StringName) -> bool:
 
 
 func mode_label(mode: StringName) -> String:
+	if mode == &"main_attack" and _figure.held_item(&"near") == &"pistol":
+		return "Pistol Shot"
 	return "Heavy Attack" if mode == &"off_attack" and not _figure.two_handed_item().is_empty() else OPTIONS[mode]
 
 
@@ -127,7 +129,11 @@ func _physics_process(delta: float) -> void:
 						_place_figure()
 						_motion.request_attack(_mode)
 					&"thrust": _motion.request_attack(_mode)
-					&"main_attack": _motion.request_attack(&"horizontal", &"near")
+					&"main_attack":
+						if _figure.held_item(&"near") == &"pistol":
+							_motion.request_shot()
+						else:
+							_motion.request_attack(&"horizontal", &"near")
 					&"off_attack": _motion.request_attack(&"", &"far")
 				_repeat = REPEAT_PAUSE
 		_:

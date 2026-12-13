@@ -17,13 +17,14 @@ const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
+const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const STUMBLE := preload("res://actors/ember_guard/guard_stumble.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
 const COMBO := [&"horizontal", &"reverse", &"overhead"]
 const SIDES := [&"near", &"far"]
 ## Depth is foreshortened on screen, while gait speed remains in ground-plane units.
-const GROUND_PROJECTION := Vector2(1.0, 0.58)
+const GROUND_PROJECTION := WALKABLE_AREA.GROUND_PROJECTION
 const STEP := 1.0 / 120.0
 const EPSILON := 0.0000001
 const MOVEMENT_BLEND := 0.10
@@ -98,6 +99,11 @@ var _jump_takeoff_pose: Dictionary = {}
 var _attack := &""
 var _spell := &""
 var _cast_cooldown := 0.0
+var _aim_world := Vector2.INF
+var _shot_delay := -1.0
+var _shot_cooldown := 0.0
+var _gun_lift := 0.0
+var _recoil := 0.0
 var _front_kick: FRONT_KICK
 var _air_attack := false
 var _air_ground_pose: Dictionary = {}
@@ -169,7 +175,8 @@ func toggle_stance() -> bool:
 
 
 func _can_switch_stance() -> bool:
-	return _state in [&"idle", &"walk", &"run"] and _damage == null and _hitstop <= EPSILON
+	return _state in [&"idle", &"walk", &"run"] and _damage == null and _hitstop <= EPSILON \
+		and _shot_delay < 0.0 and _recoil <= EPSILON
 
 
 func _is_stance_transitioning() -> bool:
@@ -251,6 +258,8 @@ func request_backstep(facing: int = 0) -> bool:
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	if _damage != null or _state in [&"backstep", &"cast"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
+	if _rig.held_item(&"near") == PISTOL.ID and attack != &"kick":
+		return false
 	var attacking := not _attack.is_empty()
 	if attacking and (not _queued_attack.is_empty() or _profile.combo == Vector2.ZERO
 			or _attack_time > _profile.combo.y + EPSILON):
@@ -288,6 +297,8 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 func request_cast(spell: StringName) -> bool:
 	if spell.is_empty() or _cast_cooldown > EPSILON or not _can_switch_stance():
 		return false
+	if _aim_world.is_finite():
+		_face_aim()
 	_spell = spell
 	_cast_cooldown = CAST.COOLDOWN
 	_state_time = 0.0
@@ -306,6 +317,30 @@ func request_cast(spell: StringName) -> bool:
 	return true
 
 
+func aim_at(target: Vector2) -> void:
+	if not target.is_finite():
+		return
+	var gun := _rig.held_item(&"near") == PISTOL.ID and _state != &"cast"
+	var origin := _rig.pistol_origin() if gun else _rig.spell_origin()
+	var direction := _rig.pistol_direction() if gun else _rig.spell_direction()
+	_aim_world = origin + direction * 1024.0 if origin.distance_squared_to(target) < 16.0 else target
+
+
+func ranged_direction(kind: StringName) -> Vector2:
+	if kind == PISTOL.ID:
+		return _rig.pistol_direction()
+	return _rig.spell_direction() if _aim_world.is_finite() else Vector2(_facing, 0)
+
+
+func request_shot() -> bool:
+	if _rig.held_item(&"near") != PISTOL.ID or _shot_cooldown > EPSILON or not _can_switch_stance():
+		return false
+	_shot_cooldown = PISTOL.CADENCE
+	_shot_delay = maxf(STEP, (1.0 - _gun_lift) * PISTOL.RAISE)
+	_stance = COMBAT_STANCE
+	return true
+
+
 func hitstop(seconds: float) -> void:
 	if _state != &"dead" and is_finite(seconds) and seconds > 0.0:
 		_hitstop = maxf(_hitstop, seconds)
@@ -318,6 +353,9 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		return false
 	var casting := _state == &"cast"
 	_spell = &""
+	_shot_delay = -1.0
+	_recoil = 0.0
+	_gun_lift = 0.0
 	var down := _state in [&"knockdown", &"grounded"] \
 		or (_state == &"airborne_knockback" and _impact_sent and _damage.causes_knockdown) \
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
@@ -401,6 +439,11 @@ func reset(facing: int = 0) -> void:
 	_clear_foot_locks()
 	_spell = &""
 	_cast_cooldown = 0.0
+	_aim_world = Vector2.INF
+	_shot_delay = -1.0
+	_shot_cooldown = 0.0
+	_gun_lift = 0.0
+	_recoil = 0.0
 	_state = &"idle"
 	_state_time = 0.0
 	_speed = 0.0
@@ -452,6 +495,7 @@ func snapshot() -> Dictionary:
 		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
 		&"spell": _spell, &"cast_cooldown": _cast_cooldown,
+		&"shot_pending": _shot_delay >= 0.0, &"pistol_recoil": _recoil,
 		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
 		&"trail": attacking and _inside(_profile.trail), &"profile": _profile.duplicate(true),
@@ -476,6 +520,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		_in_place = in_place
 		_clear_foot_locks()
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
+	_shot_cooldown = maxf(0.0, _shot_cooldown - delta)
 	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
@@ -523,9 +568,21 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _attack_step(step)
 			_step_attack(step, bounds, area)
 		else:
+			if _shot_delay > EPSILON:
+				step = minf(step, _shot_delay)
 			if _stance == RELAXED_STANCE:
 				_relaxed_clock += step
+			var raised := _rig.held_item(&"near") == PISTOL.ID and _stance == COMBAT_STANCE
+			_gun_lift = move_toward(_gun_lift, float(raised), step / PISTOL.RAISE)
+			_recoil = maxf(0.0, _recoil - step)
 			_step_movement(step, axis, running, bounds, area)
+			if _shot_delay >= 0.0:
+				_shot_delay = maxf(0.0, _shot_delay - step)
+				if _shot_delay <= EPSILON:
+					_shot_delay = -1.0
+					if raised:
+						spell_released.emit(PISTOL.ID, _rig.pistol_origin(), _facing, remaining - step)
+						_recoil = PISTOL.RECOVERY
 		_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
 		remaining -= step
 		_tick_remaining -= step
@@ -707,6 +764,8 @@ func _automatic_hand(attack: StringName) -> StringName:
 
 
 func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
+	if _rig.held_item(&"near") == PISTOL.ID and attack != &"kick":
+		return {}
 	if attack == &"kick":
 		return FRONT_KICK.TIMING
 	var shared := _rig.two_handed_item()
@@ -1118,10 +1177,13 @@ func _clear_reaction() -> void:
 
 func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var base := _rig.motion_base_pose()
+	var aims := _rig.held_item(&"near") == PISTOL.ID and _stance == COMBAT_STANCE and _aim_world.is_finite()
+	if aims:
+		_face_aim()
 	if axis.is_zero_approx():
 		_stop_movement(base, step)
 		return
-	if not is_zero_approx(axis.x):
+	if not aims and not is_zero_approx(axis.x):
 		_face(1 if axis.x > 0.0 else -1)
 	var speed := LOCOMOTION.speed(running)
 	_speed = move_toward(_speed, speed * axis.length(), ACCELERATION * step)
@@ -1150,7 +1212,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 		gait = TWO_HANDED.gait(gait, _phase, running, _stance == RELAXED_STANCE)
 	elif _stance == RELAXED_STANCE:
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
-	var stride_direction := _project_gait(gait, displacement.normalized(), running, step)
+	var backpedaling := aims and displacement.x * _facing < 0.0
+	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	var pose := _mixed_pose(gait, step)
 	if not _in_place:
 		_lock_gait_contacts(pose, stride_direction * travel, step)
@@ -1180,7 +1243,7 @@ func _match_gait_phase(running: bool) -> void:
 		_phase = lead + minf(progress * new_contact / old_contact, 0.5 - EPSILON)
 
 
-func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float) -> Vector2:
+func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float, backwards: bool) -> Vector2:
 	var side_view := Vector2(absf(direction.x), direction.y)
 	if _gait_direction.is_zero_approx():
 		_gait_direction = side_view
@@ -1190,6 +1253,8 @@ func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: fl
 	# silhouette, with a smaller displacement along the depth of the floor.
 	var stride_direction := Vector2(lerpf(DEPTH_STRIDE_WIDTH, 1.0, _gait_direction.x),
 		_gait_direction.y * DEPTH_STRIDE_TRAVEL)
+	if backwards:
+		stride_direction.x *= -1.0
 	# A slight depth-dependent drop gives the running stride reach without
 	# adding a second vertical correction at every contact switch.
 	var depth_axis := _gait_direction.y
@@ -1233,6 +1298,12 @@ func _face(direction: int) -> void:
 	_facing = direction
 	_rig.set_facing(direction)
 	_clear_foot_locks()
+
+
+func _face_aim() -> void:
+	var horizontal := _aim_world.x - _rig.global_position.x
+	if absf(horizontal) > 10.0 * _body_scale():
+		_face(1 if horizontal > 0.0 else -1)
 
 
 func _stop_movement(base: Dictionary, step: float) -> void:
@@ -1295,7 +1366,20 @@ func _apply_pose(target: Dictionary, step: float) -> void:
 
 func _set_pose(pose: Dictionary) -> void:
 	_pose = pose
-	_rig.apply_motion_pose(pose)
+	var painted := pose
+	if _state == &"cast" and _aim_world.is_finite():
+		painted = painted.duplicate()
+		painted[&"cast_target"] = _rig.to_local(_aim_world)
+	if _rig.held_item(&"near") == PISTOL.ID and _damage == null and _gun_lift > 0.0 \
+			and _state in [&"idle", &"walk", &"run", &"cast"]:
+		if painted == pose:
+			painted = painted.duplicate()
+		painted[&"pistol_target"] = _rig.to_local(_aim_world) if _aim_world.is_finite() else Vector2(1024, -92)
+		painted[&"pistol_weight"] = smoothstep(0.0, 1.0, _gun_lift) \
+			* (1.0 - float(pose.get(&"cast_weight", 0.0)))
+		painted[&"pistol_recoil"] = pow(_recoil / PISTOL.RECOVERY, 1.65)
+		painted[&"torso_deg"] -= 2.0 * painted.pistol_recoil
+	_rig.apply_motion_pose(painted)
 
 
 func _mixed_pose(target: Dictionary, step: float) -> Dictionary:

@@ -1,11 +1,12 @@
 extends Node2D
 ## Flights and aftermath live on the room canvas, independently of the caster.
 
-signal struck(target: int, spell: StringName, position: Vector2, facing: int)
+signal struck(target: int, spell: StringName, position: Vector2, direction: Vector2)
 signal impacted(spell: StringName, position: Vector2)
 
 const BOOK := preload("res://game/spell_book.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
+const FLIGHT := preload("res://game/ranged_trajectory.gd")
 const BEAM_LIFE := 0.12
 const BURST_LIFE := 0.22
 const WHITE := Color("fff6df")
@@ -17,13 +18,13 @@ var _bursts: Array[Dictionary] = []
 var _charging := &""
 var _palm := Vector2.ZERO
 var _charge_time := 0.0
-var _facing := 1
+var _direction := Vector2.RIGHT
 
 
-func show_charge(kind: StringName, palm: Vector2, facing: int, time: float) -> void:
+func show_charge(kind: StringName, palm: Vector2, direction: Vector2, time: float) -> void:
 	_charging = kind if time < CAST.RELEASE else &""
 	_palm = palm
-	_facing = facing
+	_direction = direction
 	_charge_time = time
 	queue_redraw()
 
@@ -36,21 +37,33 @@ func clear() -> void:
 	queue_redraw()
 
 
-func release(kind: StringName, palm: Vector2, facing: int, lane: float, wall: float, elapsed: float) -> void:
-	var spec: Dictionary = BOOK.SPELLS[kind]
-	var edge := wall - facing * float(spec.radius)
-	var origin := palm
-	origin.x = minf(palm.x, edge) if facing > 0 else maxf(palm.x, edge)
-	_burst(kind, origin, true)
-	if (edge - palm.x) * facing <= 0.0:
-		_impact(kind, origin)
+func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector2, room: Rect2,
+		blockers: Array[Rect2], elapsed: float) -> void:
+	var spec := BOOK.projectile(kind)
+	var bounds := room.grow(-float(spec.radius))
+	var height := feet.y - source.y
+	var ground := Vector2(source.x, feet.y)
+	var muzzle_reach := ground - feet
+	var muzzle_length := muzzle_reach.length()
+	if muzzle_length > FLIGHT.EPS:
+		var safe := FLIGHT.ray_exit(feet, muzzle_reach.normalized(), bounds, blockers)
+		if safe <= muzzle_length:
+			var blocked := feet + muzzle_reach.normalized() * safe - Vector2(0, height)
+			_burst(kind, blocked, true)
+			_impact(kind, blocked)
+			return
+	var limit := FLIGHT.ray_exit(ground, direction, bounds, blockers)
+	_burst(kind, source, true)
+	if limit <= 0.0:
+		_impact(kind, source)
 		return
-	var shot := {&"kind": kind, &"position": origin, &"facing": facing, &"lane": lane,
-		&"wall": edge, &"range": spec.range, &"age": 0.0}
+	var speed := FLIGHT.velocity(direction, spec.speed).length()
+	var shot := {&"kind": kind, &"position": source, &"direction": direction, &"height": height,
+		&"remaining": limit, &"speed": speed, &"age": 0.0}
 	if kind == &"lightning":
-		_step_shot(shot, spec.range)
-		_beams.append({&"start": origin, &"end": shot.position, &"age": 0.0})
-	elif not _step_shot(shot, float(spec.speed) * elapsed):
+		_step_shot(shot, limit)
+		_beams.append({&"start": source, &"end": shot.position, &"age": 0.0})
+	elif not _step_shot(shot, speed * elapsed):
 		_shots.append(shot)
 	queue_redraw()
 
@@ -61,29 +74,28 @@ func advance(delta: float) -> void:
 	for index in range(_shots.size() - 1, -1, -1):
 		var shot := _shots[index]
 		shot.age += delta
-		if _step_shot(shot, float(BOOK.SPELLS[shot.kind].speed) * delta):
+		if _step_shot(shot, float(shot.speed) * delta):
 			_shots.remove_at(index)
 	queue_redraw()
 
 
 func _step_shot(shot: Dictionary, distance: float) -> bool:
-	var spec: Dictionary = BOOK.SPELLS[shot.kind]
+	var spec := BOOK.projectile(shot.kind)
 	var start: Vector2 = shot.position
-	var wall_distance: float = (shot.wall - start.x) * shot.facing
-	var travel := minf(distance, minf(shot.range, wall_distance))
-	var end := start + Vector2(travel * shot.facing, 0)
-	var contact: Dictionary = contact_query.call(shot.lane, start, end, spec.radius)
+	var travel := minf(distance, shot.remaining)
+	var end: Vector2 = start + shot.direction * travel
+	var contact: Dictionary = contact_query.call(shot.height, start, end, spec.radius)
 	if contact.fraction < INF:
 		shot.position = start.lerp(end, contact.fraction)
-		struck.emit(contact.target, shot.kind, shot.position, shot.facing)
+		struck.emit(contact.target, shot.kind, shot.position, shot.direction)
 		_impact(shot.kind, shot.position)
 		return true
 	shot.position = end
-	shot.range -= travel
-	if travel >= wall_distance - 0.001:
+	shot.remaining -= travel
+	if shot.remaining <= FLIGHT.EPS:
 		_impact(shot.kind, end)
 		return true
-	return shot.range <= 0.001
+	return false
 
 
 func _impact(kind: StringName, point: Vector2) -> void:
@@ -105,7 +117,7 @@ func _age(effects: Array[Dictionary], delta: float, lifetime: float) -> void:
 func _draw() -> void:
 	if not _charging.is_empty():
 		var phase := smoothstep(0.025, 0.19, _charge_time)
-		var center := to_local(_palm) + Vector2(_facing * 4.0, 0.0)
+		var center := to_local(_palm) + _direction * 4.0
 		if _charging == &"lightning":
 			var flicker := sin(_charge_time * 85.0)
 			_arc(PackedVector2Array([center + Vector2(-5, -5), center + Vector2(0, -1),
@@ -113,24 +125,28 @@ func _draw() -> void:
 			_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
 				center + Vector2(5, 0)]), phase * 0.7)
 		else:
-			_bolt(_charging, center, _facing, 0.18 + phase * 0.36, _charge_time)
+			_bolt(_charging, center, _direction, 0.18 + phase * 0.36, _charge_time)
 	for shot: Dictionary in _shots:
-		_bolt(shot.kind, to_local(shot.position), shot.facing, 1.0, shot.age)
+		_bolt(shot.kind, to_local(shot.position), shot.direction, 1.0, shot.age)
 	for beam: Dictionary in _beams:
 		_draw_beam(beam)
 	for burst: Dictionary in _bursts:
 		_draw_burst(burst)
 
 
-func _bolt(kind: StringName, center: Vector2, facing: int, amount: float, age: float) -> void:
-	var spec: Dictionary = BOOK.SPELLS[kind]
-	var axis := Vector2(facing, 0.0)
-	var unit := Vector2(facing, 1.0) * amount
+func _bolt(kind: StringName, center: Vector2, axis: Vector2, amount: float, age: float) -> void:
+	var spec := BOOK.projectile(kind)
+	var orientation := Transform2D(axis.angle(), center).scaled_local(Vector2.ONE * amount)
+	if kind == &"pistol":
+		draw_line(center - axis * 16.0, center, Color(spec.color, 0.50), 2.6, true)
+		draw_line(center - axis * 5.0, center + axis * 2.0, spec.light, 3.2, true)
+		draw_circle(center, 2.1, WHITE, true, -1, true)
+		return
 	if kind == &"fire":
 		var ripple := sin(age * 55.0)
 		var flame := PackedVector2Array([Vector2(5, -4), Vector2(-4, -8), Vector2(-13, -4),
 			Vector2(-23, ripple * 4), Vector2(-13, 2), Vector2(-7, 7), Vector2(4, 5)])
-		_shape(center, flame, unit, spec.color.darkened(0.21))
+		_shape(orientation, flame, spec.color.darkened(0.21))
 		draw_circle(center, 7.0 * amount, spec.color, true, -1.0, true)
 		draw_circle(center + axis * amount, 4.7 * amount, spec.light, true, -1.0, true)
 		draw_circle(center + axis * 2.4 * amount - Vector2(0, 1.5) * amount, 2.4 * amount, WHITE, true, -1.0, true)
@@ -139,31 +155,32 @@ func _bolt(kind: StringName, center: Vector2, facing: int, amount: float, age: f
 	draw_line(center - axis * 24.0 * amount, center - axis * 5.0 * amount, frost, maxf(1.0, 2.5 * amount), true)
 	var shard := PackedVector2Array([Vector2(-11, 1), Vector2(-6, -5), Vector2(0, -4),
 		Vector2(6, 0), Vector2(0, 4), Vector2(-5, 5)])
-	_shape(center, shard, unit, spec.color.darkened(0.36))
-	_shape(center, PackedVector2Array([Vector2(-9, 1), Vector2(-5, -3), Vector2(0, -3),
-		Vector2(5, 0), Vector2(-1, 1)]), unit, spec.light)
-	_shape(center, PackedVector2Array([Vector2(-9, 1), Vector2(-1, 1), Vector2(5, 0),
-		Vector2(-1, 3), Vector2(-5, 4)]), unit, spec.color)
+	_shape(orientation, shard, spec.color.darkened(0.36))
+	_shape(orientation, PackedVector2Array([Vector2(-9, 1), Vector2(-5, -3), Vector2(0, -3),
+		Vector2(5, 0), Vector2(-1, 1)]), spec.light)
+	_shape(orientation, PackedVector2Array([Vector2(-9, 1), Vector2(-1, 1), Vector2(5, 0),
+		Vector2(-1, 3), Vector2(-5, 4)]), spec.color)
 
 
 func _draw_beam(beam: Dictionary) -> void:
 	var start := to_local(beam.start)
 	var end := to_local(beam.end)
 	var distance := start.distance_to(end)
+	var axis := (end - start).normalized()
 	var fade := 1.0 - smoothstep(0.022, BEAM_LIFE, beam.age)
 	var count := clampi(ceili(distance / 20.0), 2, 15)
 	var points := PackedVector2Array([start])
 	for index in range(1, count):
 		var t := float(index) / count
 		var wobble := (1.0 if index % 2 else -1.0) * (3.5 + 2.8 * sin(index * 1.9))
-		points.append(start.lerp(end, t) + Vector2(0.0, wobble))
+		points.append(start.lerp(end, t) + axis.orthogonal() * wobble)
 	points.append(end)
 	_arc(points, fade)
 	for index in [2, 5, 9]:
 		if index >= count:
 			break
 		var peak := points[index]
-		var branch := Vector2(signf(end.x - start.x) * 13.0, -12.0 if index % 2 else 10.0)
+		var branch := axis * 13.0 + axis.orthogonal() * (-12.0 if index % 2 else 10.0)
 		_arc(PackedVector2Array([peak, peak + branch * Vector2(0.5, 0.85), peak + branch]), fade * 0.55)
 
 
@@ -174,11 +191,15 @@ func _arc(points: PackedVector2Array, alpha: float) -> void:
 
 
 func _draw_burst(burst: Dictionary) -> void:
-	var spec: Dictionary = BOOK.SPELLS[burst.kind]
+	var spec := BOOK.projectile(burst.kind)
 	var point := to_local(burst.position)
 	var phase := float(burst.age) / BURST_LIFE
 	var fade := 1.0 - phase
 	if burst.flash:
+		if burst.kind == &"pistol":
+			for i in 5:
+				var ray := Vector2.from_angle(TAU * i / 5.0)
+				draw_line(point, point + ray * 12.0 * fade * fade, Color(spec.light, fade * fade), 2.5, true)
 		draw_circle(point, 5.0 + 3.0 * phase, Color(spec.light, fade * fade * 0.6), true, -1.0, true)
 		return
 	draw_arc(point, 5.0 + 17.0 * phase, 0.0, TAU, 26, Color(spec.color, 0.68 * fade), 2.1, true)
@@ -194,8 +215,8 @@ func _draw_burst(burst: Dictionary) -> void:
 			draw_line(tip, tip - ray * (3.0 + 4.0 * fade), Color(spec.light, fade), 1.8, true)
 
 
-func _shape(center: Vector2, points: PackedVector2Array, unit: Vector2, color: Color) -> void:
+func _shape(frame: Transform2D, points: PackedVector2Array, color: Color) -> void:
 	var painted := PackedVector2Array()
 	for point: Vector2 in points:
-		painted.append(center + point * unit)
+		painted.append(frame * point)
 	draw_colored_polygon(painted, color)

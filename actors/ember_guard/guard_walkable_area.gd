@@ -3,6 +3,7 @@ extends RefCounted
 ## Resolves actor ground footprints in their shared parent coordinate system.
 
 const EPSILON := 0.000001
+const GROUND_PROJECTION := Vector2(1.0, 0.58)
 const NO_COLLISION := Vector3(1.0, 0.0, 0.0)
 
 var _centers: Rect2
@@ -57,6 +58,10 @@ func move(start: Vector2, displacement: Vector2) -> Vector2:
 
 func wall_x(direction: int) -> float:
 	return _centers.end.x + _half_extent.x if direction > 0 else _centers.position.x - _half_extent.x
+
+
+func world_rect() -> Rect2:
+	return Rect2(_centers.position - _half_extent, _centers.size + 2.0 * _half_extent)
 
 
 func _bounded(point: Vector2) -> Vector2:
