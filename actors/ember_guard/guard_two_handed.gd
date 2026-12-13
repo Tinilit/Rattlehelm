@@ -74,6 +74,15 @@ const SWORD := {
 	&"air_cut": [[Vector2(24, -56), -105., Vector2.ZERO, -11.],
 		[Vector2(42, -35), -26., Vector2.ZERO, 9.], [Vector2(39, -16), 22., Vector2.ZERO, 13.]],
 }
+# Hilt shift, blade pitch and chest turn added at the peak of follow-through.
+const FOLLOW_THROUGH := {
+	&"horizontal": Vector4(-10, 18, -6, 6),
+	&"reverse": Vector4(0, 15.5, -5, -9),
+	&"overhead": Vector4(-10, 18, -6, 5),
+	&"heavy": Vector4(-12, 19, -7, 9),
+	&"thrust": Vector4(6, 13, -2, 3),
+	&"air_cut": Vector4(-9, 17, -6, 4),
+}
 
 
 static func guard_pose(fitting: Dictionary, weapon: StringName = &"greatsword") -> Dictionary:
@@ -148,13 +157,18 @@ static func sample(attack: StringName, seconds: float, timing: Dictionary,
 	var to: Array = rows[index + 1]
 	var torso := lerpf(from[3], to[3], weight)
 	var hip_shift := (from[2] as Vector2).lerp(to[2], weight)
-	pose.two_hand_hilt = (from[0] as Vector2).lerp(to[0], weight)
+	# Carry the hilt with the chest after contact and ease back into the original recovery.
+	var peak := lerpf(active.y, duration, .35)
+	var follow_weight := smoothstep(active.y, peak, seconds) * (1.0 - smoothstep(peak, duration, seconds))
+	var follow: Vector4 = FOLLOW_THROUGH.get(attack, Vector4.ZERO) * follow_weight
+	var chest := torso + follow.w
+	pose.two_hand_hilt = (from[0] as Vector2).lerp(to[0], weight) + Vector2(follow.x, follow.y)
 	# These keys retain their signed arc even when they pass -180 degrees.
-	pose.two_hand_deg = lerpf(from[1], to[1], weight)
-	pose.torso_deg = float(base.torso_deg) + torso
-	pose.head_deg = float(base.head_deg) + torso * .18
-	pose.neck_deg = float(base.neck_deg) - torso * .32
-	pose.scarf_tail_deg = float(base.get(&"scarf_tail_deg", 0.0)) - torso * .63
+	pose.two_hand_deg = lerpf(from[1], to[1], weight) + follow.z
+	pose.torso_deg = float(base.torso_deg) + chest
+	pose.head_deg = float(base.head_deg) + chest * .18
+	pose.neck_deg = float(base.neck_deg) - chest * .32
+	pose.scarf_tail_deg = float(base.get(&"scarf_tail_deg", 0.0)) - chest * .63
 	if not airborne:
 		pose.pelvis = (base.pelvis as Vector2) + hip_shift
 		pose.pelvis_deg = float(base.pelvis_deg) + torso * .38

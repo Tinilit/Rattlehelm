@@ -60,6 +60,8 @@ The double-bit Battle Axe and Halberd use the Greatsword's two-hand spacing, bod
 
 The Battle Axe has two deep steel crescents, an iron collar and a long wooden haft. It uses the opposing bit on the reverse chop and the front edge for the thrust. The Halberd holds the middle of its shaft, cuts with the lateral blade and thrusts with the axial spike. [Matched animation frames](two-handed-weapons.png) · [Shared Greatsword animations](../../../actors/ember_guard/guard_two_handed.gd)
 
+The halberd shares the axe's matte steel, warm wooden haft and iron fittings. Once the active strike window closes, the shared swings carry the hilt down and through with the chest and shoulders before returning to guard. [Matched weapon finishes and follow-through review](halberd-and-follow-through.png)
+
 ## Heads and hairstyles
 
 Adventurer, Veteran and Rogue share the same skull socket, neck pivot and helmet mount. Each hairstyle has its own scale and alignment around the shared head. Independently selectable beards and moustaches use each face and expression’s landmarks and share the hair palette. Helmet shells fit the skull mount with matching contact outlines. A closed visor hides facial hair while preserving the selection. Each head supplies neutral, effort, pain and closed-eye artwork on its registered canvas. The Workshop combines those heads with Original Ember Guard, Short Crop, Swept Back, Messy Adventurer, Mohawk, Long Hair or the bald option. Hair layers follow the head bone. Front paint draws over the scalp. Locks by the ear draw behind the head, and long rear hair also draws behind the torso. Hair colors remap a tonal palette on the hair sprites. [Head and hair catalog](../../../actors/ember_guard/guard_head_equipment.gd)

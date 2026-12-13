@@ -108,12 +108,17 @@ func _check_weapon(weapon: StringName) -> void:
 					emitted[attack] = true
 			motion.strike_sampled.connect(take_sample)
 			var previous: Dictionary = rig.diagnostics().joints
+			var active: Vector2 = timeline.profile.active
+			var peak_sample := roundi(lerpf(active.y, float(timeline.profile.duration), .35) / STEP)
 			for frame in ceili(float(timeline.profile.duration) / STEP) + 2:
 				motion.advance(STEP, 0.0, false)
 				worst = maxf(worst, _grip_error(rig))
 				depth_correct = depth_correct and _grip_depth_correct(rig)
 				var joints: Dictionary = rig.diagnostics().joints
 				same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, joints)
+				if frame + 1 == peak_sample and attack in [&"horizontal", &"heavy"]:
+					_check(_wrist_bend(rig, joints) < 110.0, "%s %s follows through without folding either wrist back, facing %d"
+						% [weapon, attack, facing])
 				arm_error = maxf(arm_error, _arm_error(rig, joints))
 				elbow_step = max(elbow_step, (joints.near_forearm as Vector2).distance_to(previous.near_forearm),
 					(joints.far_forearm as Vector2).distance_to(previous.far_forearm))
@@ -251,6 +256,16 @@ func _matches_greatsword_frames(frames: Array[PackedVector2Array], reference: Ar
 			if frames[index][point].distance_to(expected[point]) > .005:
 				return false
 	return true
+
+
+func _wrist_bend(rig: EmberGuard, joints: Dictionary) -> float:
+	var largest := 0.0
+	for side: StringName in [&"near", &"far"]:
+		var elbow: Vector2 = joints[StringName("%s_forearm" % side)]
+		var wrist: Vector2 = joints[StringName("%s_hand" % side)]
+		var palm := rig.to_local(rig.two_hand_socket(side)) - wrist
+		largest = maxf(largest, absf(rad_to_deg((wrist - elbow).angle_to(palm))))
+	return largest
 
 
 func _arm_error(rig: EmberGuard, joints: Dictionary) -> float:
