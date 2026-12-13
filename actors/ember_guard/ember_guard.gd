@@ -1220,7 +1220,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		# The glove follows its painted grip axis. Keep each elbow on the same
 		# side of its own shoulder-to-wrist line throughout the swing.
 		shared[_side_id(side, "wrist_alignment")] = 0.0
-		shared[_side_id(side, "arm_bend")] = -1.0
+		shared[_side_id(side, "arm_bend")] = +1.0
 		_place_arm(side, waist, turn, shared)
 	# One prop transform drives the painted handle, physical sockets and blade sweep.
 	_attachments[&"near_item"].position = hilt
