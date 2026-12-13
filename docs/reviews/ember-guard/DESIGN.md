@@ -52,13 +52,13 @@ A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to s
 
 ## Greatsword
 
-The far hand grips beside the Greatsword guard and the near hand grips beside the pommel. The single sprite paints in front of the face, hair and helmet. The palms sit behind the handle and the curled fingers in front. Right click drives a 216° heavy cut. The forward part of the swing uses the painted blade for swept contact. [Static grip and heavy-cut review](greatsword-grip-and-heavy.png) · [Poses and art registration](../../../actors/ember_guard/guard_two_handed.gd)
+The far hand grips beside the Greatsword guard and the near hand grips beside the pommel. The single sprite paints in front of the face, hair and helmet. The offhand sits behind the torso. Its curled fingers wrap over the handle where the hand clears the coat. Right click drives a 216° heavy cut. The forward part of the swing uses the painted blade for swept contact. [Static grip and heavy-cut review](greatsword-grip-and-heavy.png) · [Poses and art registration](../../../actors/ember_guard/guard_two_handed.gd)
 
 ## Battle Axe and Halberd
 
-The double-bit Battle Axe and the Halberd use the Greatsword's shoulder anchors, elbow bend direction and painted wrist axes. The far hand leads on the shaft, and the near hand supports it. Each weapon supplies two grip sockets to the same rig and sets its hold through the hilt trajectory.
+The double-bit Battle Axe and Halberd use the Greatsword's two-hand spacing, body poses, action timing and full attack sequence. In all three, the far hand leads on the shaft while the near hand supports it. A torso mask lets the exposed offhand fingers wrap over the shared shaft.
 
-The Battle Axe uses the opposing bit on the reverse chop. The Halberd's palms grip at roughly 40% and 54% of the weapon's length from the butt, with the rear shaft kept behind the fighter in guard. Its lateral edge cuts and the axial spike thrusts. [Combat stances, shared body pose and attack phases](two-handed-weapons.png) · [Axe and halberd poses](../../../actors/ember_guard/guard_polearm_poses.gd)
+The Battle Axe has two deep steel crescents, an iron collar and a long wooden haft. It uses the opposing bit on the reverse chop and the front edge for the thrust. The Halberd holds the middle of its shaft, cuts with the lateral blade and thrusts with the axial spike. [Matched animation frames](two-handed-weapons.png) · [Shared Greatsword animations](../../../actors/ember_guard/guard_two_handed.gd)
 
 ## Heads and hairstyles
 

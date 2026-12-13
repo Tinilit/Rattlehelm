@@ -7,6 +7,8 @@ const POSES := preload("res://actors/ember_guard/guard_stances.gd")
 const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
+const TWO_HANDED_GRIP_OCCLUSION := preload("res://actors/ember_guard/art/center/two-handed-grip-occlusion.gdshader")
+const FAR_GRIP_OVERLAYS: Array[StringName] = [&"far_fingers", &"far_thumb"]
 const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
 const LOWER_LEG_PAINT := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
@@ -109,6 +111,7 @@ var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
 var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS).merged(TWO_HANDED.ITEMS)
 var _active_grip_specs: Dictionary = {}
 var _grip_depths: Dictionary[StringName, int] = {}
+var _far_grip_masks: Dictionary[StringName, ShaderMaterial] = {}
 
 
 func _ready() -> void:
@@ -276,7 +279,7 @@ func set_hand_pose(side: StringName, style: StringName) -> bool:
 	if not _hand_styles[side][style].get(&"fingers", {}).is_empty():
 		return false
 	_empty_styles[side] = style
-	if _held_items[side].is_empty():
+	if _held_items[side].is_empty() and two_handed_item().is_empty():
 		_refresh_hand(side)
 	return true
 
@@ -573,6 +576,7 @@ func equip_armor(id: StringName) -> bool:
 		for part: StringName in ARMOR_EQUIPMENT.PARTS:
 			_register_texture(part, _part_spec(part))
 		_register_texture(&"belt", _part_spec(&"belt"))
+		_update_far_grip_occlusion()
 	return true
 
 
@@ -734,6 +738,8 @@ func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 		return false
 	_swapped[id][equipped] = texture
 	_register_texture(id, spec)
+	if id == &"torso":
+		_update_far_grip_occlusion()
 	return true
 
 
@@ -1091,6 +1097,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
 	_apply_body_roll(pelvis, pose)
+	_update_far_grip_occlusion()
 	_sort_paint()
 
 
@@ -1232,10 +1239,35 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	# One prop transform drives the painted handle, physical sockets and blade sweep.
 	_attachments[&"near_item"].position = hilt
 	_fit_art(&"near_item", angle, item.units_per_px)
-	_depths.merge({&"far_forearm": 61, &"far_bracer": 62, &"far_hand": 96, &"near_hand": 110,
-		&"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
-	for side: StringName in SIDES:
-		_depths[_side_id(side, "thumb")] = 114 if _thumb_order(side) == THUMB_IN_FRONT else 111
+	_depths.merge(FAR_RESERVE_DEPTHS, true)
+	_depths.merge({&"near_hand": 110, &"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
+	_depths[&"far_thumb"] = 114 if _thumb_order(&"far") == THUMB_IN_FRONT else 46
+	_depths[&"near_thumb"] = 114 if _thumb_order(&"near") == THUMB_IN_FRONT else 111
+
+
+func _update_far_grip_occlusion() -> void:
+	var torso := _sprites[&"torso"]
+	var shared := not two_handed_item().is_empty() and torso.visible and torso.texture != null
+	for id: StringName in FAR_GRIP_OVERLAYS:
+		var overlay := _sprites[id]
+		var mask: ShaderMaterial = _far_grip_masks.get(id)
+		if not shared or not overlay.visible or _depths[id] < _depths[&"torso"]:
+			if mask != null and overlay.material == mask:
+				overlay.material = null
+			continue
+		if mask == null:
+			mask = ShaderMaterial.new()
+			mask.shader = TWO_HANDED_GRIP_OCCLUSION
+			_far_grip_masks[id] = mask
+		overlay.material = mask
+		# The fingers wrap over the shaft where the offhand clears the torso.
+		var to_torso := torso.global_transform.affine_inverse() * overlay.global_transform
+		var rect := torso.get_rect()
+		var uv_x := to_torso.x / rect.size
+		var uv_y := to_torso.y / rect.size
+		mask.set_shader_parameter(&"torso_texture", torso.texture)
+		mask.set_shader_parameter(&"torso_uv_basis", Vector4(uv_x.x, uv_x.y, uv_y.x, uv_y.y))
+		mask.set_shader_parameter(&"torso_uv_origin", (to_torso.origin - rect.position) / rect.size)
 
 
 func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> void:

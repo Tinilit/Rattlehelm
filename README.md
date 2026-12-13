@@ -31,7 +31,7 @@ Use the east passage in the Training Yard to enter Watch Crypt and fight three s
 
 The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 
-The Greatsword chains a diagonal slash, a reverse slash and an overhead cut. Right click winds up a wide heavy cut. The Greatsword also has a thrust and an aerial cut. The Battle Axe chains slower chops and has the strongest impact. The Halberd chains a cut, a reverse cut and a thrust. Its centre grip keeps the head forward and the rear shaft behind the fighter. **RMB** sweeps with either weapon, and **MMB** thrusts with the Halberd. Both have their own air cut.
+The Greatsword, Battle Axe and Halberd share the same two-handed grip and Greatsword animations. The default combo chains a diagonal slash, a reverse slash and an overhead cut. **RMB** winds up the heavy cut, **MMB** thrusts, and attacking midair plays the aerial cut. The axe uses its opposing bit on the reverse cut. The halberd's spike supplies its thrust contact.
 
 The front kick steps in and drives the leading boot forward for five damage and strong pushback. The backstep preserves facing, stops at walls and remains vulnerable to damage. Press the directional chord within 110 milliseconds of a turn to step back from the previous facing. Training simulation speed does not affect this window.
 

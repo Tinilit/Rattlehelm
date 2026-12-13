@@ -255,7 +255,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			return false
 	elif not shared.is_empty():
 		if _jump_in_flight() or _air_attack:
-			if attacking or (attack == &"thrust" and _attack_profile(attack, &"near").is_empty()):
+			if attacking:
 				return false
 			attack = &"air_cut"
 		elif attack == &"air_cut":
@@ -264,7 +264,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			attack = &"heavy"
 		side = &"near"
 	if attack.is_empty():
-		var chain: Array = COMBO if shared.is_empty() else TWO_HANDED.combo(shared)
+		var chain: Array = COMBO if shared.is_empty() else TWO_HANDED.SWORD_COMBO
 		attack = chain[(chain.find(_attack) + 1) % chain.size()]
 	if side.is_empty():
 		side = _automatic_hand(attack)
@@ -590,9 +590,8 @@ func _apply_jump(step: float = 0.0) -> void:
 		var tuck := takeoff * smoothstep(0.0, 24.0, _visual_height)
 		var source: Vector2 = _jump_source.get(&"two_hand_hilt", pose.two_hand_hilt)
 		var source_angle: float = _jump_source.get(&"two_hand_deg", pose.two_hand_deg)
-		var grip_shift: Vector3 = _jump_base.get(&"two_hand_jump", Vector3(1.5, -4.5, -6.0))
-		pose.two_hand_hilt = source.lerp(pose.two_hand_hilt, takeoff) + Vector2(grip_shift.x, grip_shift.y) * tuck
-		pose.two_hand_deg = lerpf(source_angle, pose.two_hand_deg, takeoff) + grip_shift.z * tuck
+		pose.two_hand_hilt = source.lerp(pose.two_hand_hilt, takeoff) + Vector2(1.5, -4.5) * tuck
+		pose.two_hand_deg = lerpf(source_angle, pose.two_hand_deg, takeoff) - 6.0 * tuck
 	pose[&"visual_lift"] = _visual_height
 	_apply_air_pose(pose, step)
 
@@ -651,7 +650,7 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 		return FRONT_KICK.TIMING
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
-		return TWO_HANDED.profile(attack, shared) if side == &"near" else {}
+		return TWO_HANDED.profile(attack) if side == &"near" else {}
 	if side not in SIDES or _rig.held_item(side).is_empty():
 		return {}
 	var weapon := _rig.held_profile(side)
@@ -1003,11 +1002,6 @@ func _apply_reaction(step: float) -> void:
 		local_direction = -1.0
 	var base := _rig.motion_base_pose()
 	var reaction := REACTIONS.sample(clip, phase, base, local_direction, _damage.intensity)
-	if base.has(&"two_hand_recoil"):
-		var shift: Vector3 = base.two_hand_recoil
-		var recoil := sin(PI * clampf(phase, 0.0, 1.0)) * minf(_damage.intensity, 1.4)
-		reaction.two_hand_hilt += Vector2(shift.x, shift.y) * recoil
-		reaction.two_hand_deg += shift.z * recoil
 	var pose := _mixed_pose(reaction, step)
 	pose[&"visual_lift"] = _visual_height
 	_set_pose(pose)
