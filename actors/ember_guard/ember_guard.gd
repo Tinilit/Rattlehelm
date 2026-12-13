@@ -355,9 +355,18 @@ func weapon_segment(side: StringName) -> PackedVector2Array:
 	return PackedVector2Array([sprite.to_global(sprite.offset + from), sprite.to_global(sprite.offset + to)])
 
 
-func kick_segment() -> PackedVector2Array:
-	var sole: Dictionary = _contacts[0]
-	return PackedVector2Array([to_global(sole.heel), to_global(sole.toe)])
+func kick_entry() -> Dictionary:
+	var entry := {&"pelvis": to_local(_bones[&"pelvis"].global_position)}
+	for sole: Dictionary in _contacts:
+		entry[sole.side] = sole
+	return entry
+
+
+func kick_segment(side: StringName) -> PackedVector2Array:
+	for sole: Dictionary in _contacts:
+		if sole.side == side:
+			return PackedVector2Array([to_global(sole.heel), to_global(sole.toe)])
+	return PackedVector2Array()
 
 
 func set_facing(direction: int) -> void:
@@ -1038,6 +1047,26 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	if _parts.has(&"scarf_tail"):
 		var knot := collar + _socket_offset(&"neck", &"scarf_tail").rotated(neck_turn)
 		_set_module(&"scarf_tail", knot, neck_turn + deg_to_rad(pose.get(&"scarf_tail_deg", 0.0)))
+	var kick_side: StringName = pose.get(&"kick_side", &"")
+	if not kick_side.is_empty() and float(pose.kick_lift) > 0.0:
+		# Aim the ankle from the hip after the support leg has fitted the pelvis.
+		var kick_ankle := pelvis + hip_offsets[kick_side] + (pose.kick_ankle as Vector2) * (_leg.x + _leg.y)
+		var sole_key := _side_id(kick_side, "sole")
+		var grounded_ankle := ankles[kick_side]
+		var kick_pitch := pitches[kick_side]
+		var ankle := grounded_ankle.lerp(kick_ankle, pose.kick_lift)
+		if is_finite(pose.kick_wall):
+			var hip := pelvis + hip_offsets[kick_side]
+			var edge := float(pose.kick_wall) - _boot_forward_extent(kick_side, kick_pitch)
+			if ankle.x > edge:
+				ankle.x = edge
+				# A blocked extension stays tucked instead of reaching through the wall.
+				var minimum := _knee_span(KNEE_FLEXION_LIMIT)
+				var dx := ankle.x - hip.x
+				ankle.y = minf(ankle.y, hip.y - sqrt(maxf(0.0, minimum * minimum - dx * dx)) - .01)
+		ankles[kick_side] = ankle
+		pose = pose.duplicate()
+		pose[sole_key] = (pose[sole_key] as Vector2) + ankles[kick_side] - grounded_ankle
 	for side: StringName in SIDES:
 		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pitches[side], pose)
 	if two_handed_item().is_empty():
@@ -1102,6 +1131,15 @@ func _ankle_target(id: StringName, sole: Vector2, pitch: float) -> Vector2:
 		bottom = maxf(bottom, (pixel - (spec.end_px as Vector2)).rotated(pitch).y * scale_factor)
 	var center := ((spec.sole_px as Vector2) - (spec.end_px as Vector2)).rotated(pitch) * scale_factor
 	return sole - Vector2(center.x, bottom)
+
+
+func _boot_forward_extent(side: StringName, pitch: float) -> float:
+	var id := _side_id(side, "lower_leg")
+	var spec: Dictionary = _parts[id]
+	var front := 0.0
+	for pixel: Vector2 in spec.sole_outline_px:
+		front = maxf(front, (pixel - (spec.end_px as Vector2)).rotated(pitch).x)
+	return front * _scale(id)
 
 
 func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pitch: float, pose: Dictionary) -> void:

@@ -55,6 +55,10 @@ func move(start: Vector2, displacement: Vector2) -> Vector2:
 	return _bounded(center)
 
 
+func wall_x(direction: int) -> float:
+	return _centers.end.x + _half_extent.x if direction > 0 else _centers.position.x - _half_extent.x
+
+
 func _bounded(point: Vector2) -> Vector2:
 	return point.clamp(_centers.position, _centers.end)
 

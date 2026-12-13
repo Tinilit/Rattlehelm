@@ -122,7 +122,10 @@ func _physics_process(delta: float) -> void:
 					&"backstep":
 						_place_figure()
 						_motion.request_backstep()
-					&"thrust", &"kick": _motion.request_attack(_mode)
+					&"kick":
+						_place_figure()
+						_motion.request_attack(_mode)
+					&"thrust": _motion.request_attack(_mode)
 					&"main_attack": _motion.request_attack(&"horizontal", &"near")
 					&"off_attack": _motion.request_attack(&"", &"far")
 				_repeat = REPEAT_PAUSE

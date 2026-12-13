@@ -14,6 +14,7 @@ const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
+const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
 const COMBO := [&"horizontal", &"reverse", &"overhead"]
@@ -91,6 +92,7 @@ var _jump_source: Dictionary = {}
 var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
+var _front_kick: FRONT_KICK
 var _air_attack := false
 var _air_ground_pose: Dictionary = {}
 var _attack_side := &""
@@ -250,7 +252,6 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	if attack == &"kick":
 		if not _can_switch_stance():
 			return false
-		side = &"near"
 	elif not shared.is_empty():
 		if _jump_in_flight() or _air_attack:
 			if attacking:
@@ -272,7 +273,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 		_queued_attack = attack
 		_queued_side = side
 		return true
-	if not is_jumping() and is_finite(move_axis) and not is_zero_approx(move_axis):
+	if attack != &"kick" and not is_jumping() and is_finite(move_axis) and not is_zero_approx(move_axis):
 		_face(1 if move_axis > 0.0 else -1)
 	return _start_attack(attack, side)
 
@@ -467,7 +468,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_backstep(step, bounds, area)
 		elif _state == &"attack":
 			step = _attack_step(step)
-			_step_attack(step)
+			_step_attack(step, bounds, area)
 		else:
 			if _stance == RELAXED_STANCE:
 				_relaxed_clock += step
@@ -640,7 +641,7 @@ func _automatic_hand(attack: StringName) -> StringName:
 
 func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 	if attack == &"kick":
-		return CLOSE_MOVES.KICK
+		return FRONT_KICK.TIMING
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
 		return TWO_HANDED.profile(attack) if side == &"near" else {}
@@ -663,6 +664,9 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 	var timing := _attack_profile(attack, side)
 	if timing.is_empty():
 		return false
+	if attack == &"kick":
+		_front_kick = FRONT_KICK.new(_pose, _rig.kick_entry(), _facing, _rig.position.x)
+		side = _front_kick.side
 	var entry := _attack_entry_blend(timing.startup)
 	_air_attack = _air_attack or _jump_in_flight()
 	if _air_attack:
@@ -680,13 +684,17 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 	_attack_time = 0.0
 	_serial += 1
 	_strike_emitted = false
-	_next_hand = &"far" if side == &"near" else &"near"
-	if is_jumping():
-		_apply_jump()
-	elif _air_attack:
-		_apply_air_pose(_air_ground_pose, 0.0)
+	if _front_kick != null:
+		# Keep the painted entry frame until the authored motion takes over on the first tick.
+		_settle_from = {}
 	else:
-		_apply_pose(_attack_pose(), 0.0)
+		_next_hand = &"far" if side == &"near" else &"near"
+		if is_jumping():
+			_apply_jump()
+		elif _air_attack:
+			_apply_air_pose(_air_ground_pose, 0.0)
+		else:
+			_apply_pose(_attack_pose(), 0.0)
 	attack_started.emit(_attack, _attack_side, _serial)
 	return true
 
@@ -726,6 +734,16 @@ func _finish_attack() -> void:
 
 
 func _clear_attack() -> void:
+	if _front_kick != null and _pose.has(&"kick_side"):
+		# A hit blends out of the fitted feet, without carrying the airborne ankle target.
+		var entry := _rig.kick_entry()
+		_pose = _pose.duplicate()
+		_pose.pelvis = entry.pelvis
+		for side: StringName in SIDES:
+			_pose[_side_key(side, "sole")] = entry[side].point
+		for field: StringName in [&"kick_side", &"kick_ankle", &"kick_lift", &"kick_wall"]:
+			_pose.erase(field)
+	_front_kick = null
 	_attack = &""
 	_air_attack = false
 	_air_ground_pose = {}
@@ -748,10 +766,21 @@ func _attack_step(step: float) -> float:
 	return minf(step, nearest - _attack_time)
 
 
-func _step_attack(step: float) -> void:
+func _step_attack(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var previous := _previous_attack_blade()
+	var prior_time := _attack_time
 	_attack_time += step
-	if _air_attack:
+	if _front_kick != null:
+		var scale_factor := _body_scale()
+		var drive := FRONT_KICK.drive_distance(_attack_time) - FRONT_KICK.drive_distance(prior_time)
+		if not _in_place and drive > 0.0:
+			_move_on_plane(Vector2(drive * _front_kick.direction * scale_factor, 0.0), bounds, area)
+		_front_kick.travel = (_rig.position.x - _front_kick.origin_x) * _front_kick.direction / scale_factor
+		if area != null:
+			var edge := area.wall_x(_front_kick.direction)
+			_front_kick.wall = (edge - _rig.position.x) * _front_kick.direction / scale_factor
+		_set_pose(_front_kick.sample(_rig.motion_base_pose(), _attack_time))
+	elif _air_attack:
 		_apply_air_pose(_air_ground_pose, step)
 	else:
 		_apply_pose(_attack_pose(), step)
@@ -782,13 +811,11 @@ func _sample_attack_blade(previous: PackedVector2Array) -> void:
 
 
 func _strike_segment() -> PackedVector2Array:
-	return _rig.kick_segment() if _attack == &"kick" else _rig.weapon_segment(_attack_side)
+	return _rig.kick_segment(_attack_side) if _attack == &"kick" else _rig.weapon_segment(_attack_side)
 
 
 func _attack_pose(locomotion: Dictionary = {}) -> Dictionary:
 	var base := _rig.motion_base_pose() if locomotion.is_empty() else locomotion
-	if _attack == &"kick":
-		return CLOSE_MOVES.kick(base, _attack_time)
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
 		return TWO_HANDED.sample(_attack, _attack_time, _profile, base, _air_attack)

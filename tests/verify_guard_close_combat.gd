@@ -5,6 +5,7 @@ const YARD := preload("res://game/Main.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const ITEMS := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE := preload("res://actors/ember_guard/guard_close_moves.gd")
+const KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const STEP := 1.0 / 120.0
 
@@ -19,6 +20,7 @@ func _run() -> void:
 	_check_weapon(&"greatsword")
 	_check_transitions()
 	_check_backstep()
+	_check_front_kick()
 	await _check_input()
 	await _check_rooms()
 	print("Close combat verification: %d failures." % _failures)
@@ -186,6 +188,100 @@ func _check_backstep() -> void:
 	rig.free()
 
 
+func _check_front_kick() -> void:
+	var rig := GUARD.instantiate() as EmberGuard
+	root.add_child(rig)
+	var motion := MOTION.new(rig)
+	var samples: Array[PackedVector2Array] = []
+	var precise := [true]
+	var record := func(side: StringName, _id: int, previous: PackedVector2Array, current: PackedVector2Array):
+		var snap := motion.snapshot()
+		precise[0] = precise[0] and snap.active and not snap.trail and snap.attack_item.is_empty() \
+			and side == snap.attack_side and current == rig.kick_segment(side) \
+			and (samples.is_empty() or previous == samples.back())
+		samples.append(current)
+	motion.strike_sampled.connect(record)
+
+	for direction: int in [-1, 1]:
+		for weapon: StringName in [&"falchion", &"greatsword"]:
+			rig.equip_hand(&"near", weapon)
+			# Frame 56 of a run has the camera-near foot in front. Guard and walk lead with far here.
+			for start: float in [0.0, .29, 56.0 * STEP, .56, .67]:
+				rig.position = Vector2.ZERO
+				motion.reset(direction)
+				if start > 0.0:
+					motion.advance(start, direction, start >= .46)
+				var initial := rig.kick_entry()
+				var lead := &"near" if initial.near.heel.x + initial.near.toe.x \
+					> initial.far.heel.x + initial.far.toe.x else &"far"
+				var rear := &"near" if lead == &"far" else &"far"
+				var origin := rig.position.x
+				samples.clear()
+				precise[0] = true
+				var entry := rig.kick_segment(lead)
+				var accepted := motion.request_attack(&"kick", &"", -direction)
+				var continuous := rig.kick_segment(lead) == entry
+				var anchored := true
+				var rear_contact := Vector2.INF
+				var near_socket_error := 0.0
+				for frame in 94:
+					motion.advance(STEP, -direction if frame < 85 else 0.0, false)
+					var snap := motion.snapshot()
+					if snap.attack != &"kick":
+						break
+					continuous = continuous and snap.attack_side == lead and snap.facing == direction
+					if snap.time > KICK.SUPPORT_PLANT + STEP and snap.time < KICK.FOOT_DOWN:
+						var sole: Dictionary = rig.kick_entry()[rear]
+						var point := rig.to_global(sole.heel)
+						if not rear_contact.is_finite():
+							rear_contact = point
+						anchored = anchored and sole.planted and point.distance_to(rear_contact) < .05
+					if weapon == &"greatsword":
+						var hands: Dictionary = rig.diagnostics().hands
+						for hand: StringName in [&"near", &"far"]:
+							near_socket_error = maxf(near_socket_error,
+								rig.to_global(hands[hand].grip).distance_to(rig.two_hand_socket(hand)))
+				var reach := _kick_reach(samples, origin, direction)
+				var context := "%s, facing %d, entry %.3fs (%s)" % [weapon, direction, start, lead]
+				_check(accepted and continuous and (start != 0.0 or lead == &"far")
+					and (start != 56.0 * STEP or lead == &"near"), "Locks the leading boot: " + context)
+				_check(anchored and near_socket_error < .1, "Holds the rear heel and grips: " + context)
+				_check(precise[0] and reach > 83.0 and is_equal_approx((rig.position.x - origin) * direction, 31.0),
+					"Sweeps the real sole after collision-aware travel: %s, %.2f units" % [context, reach])
+		var room := Rect2(-400, -100, 434, 200) if direction > 0 else Rect2(-34, -100, 434, 200)
+		var area := GuardWalkableArea.new(room)
+		rig.position = Vector2.ZERO
+		motion.reset(direction)
+		samples.clear()
+		motion.request_attack(&"kick")
+		motion.advance_2d(.84, Vector2.ZERO, false, area)
+		var edge_reach := _kick_reach(samples, 0.0, direction)
+		_check(area.contains(rig.position) and is_equal_approx(rig.position.x * direction, 19.0)
+			and edge_reach > 20.0 and edge_reach <= 34.05 and motion.snapshot().state == &"idle",
+			"Root and boot stop at the wall facing %d (contact %.2f)" % [direction, edge_reach])
+
+	samples.clear()
+	var start := rig.position.x
+	motion.request_attack(&"kick")
+	motion.advance(.25, 0.0, false)
+	var interrupted_at := rig.position.x
+	_check(motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT), "Damage interrupts the chamber")
+	motion.advance(.72, 0.0, false)
+	_check(samples.is_empty() and motion.snapshot().attack.is_empty()
+		and is_equal_approx(rig.position.x, interrupted_at) and not is_equal_approx(start, interrupted_at),
+		"An interrupted kick loses its remaining drive and never emits a strike")
+	motion.strike_sampled.disconnect(record)
+	rig.free()
+
+
+func _kick_reach(samples: Array[PackedVector2Array], origin: float, direction: int) -> float:
+	var reach := -INF
+	for pair: PackedVector2Array in samples:
+		for point: Vector2 in pair:
+			reach = maxf(reach, (point.x - origin) * direction)
+	return reach
+
+
 func _check_input() -> void:
 	var yard := YARD.instantiate()
 	root.add_child(yard)
@@ -203,11 +299,21 @@ func _check_input() -> void:
 	var extended := false
 	for frame in 63:
 		yard.tick(STEP, Vector2.ZERO, false)
-		if yard.motion.snapshot().active and yard.guard.diagnostics().knees.near < 35.0:
+		if yard.motion.snapshot().active and yard.guard.diagnostics().knees[yard.motion.snapshot().attack_side] < 35.0:
 			extended = true
 	_check(extended, "The boot extends from the chamber before it retracts")
 	_check(yard.snapshot().opponent_health == 95, "Boot contact does five damage exactly once")
+	for facing: int in [1, -1]:
+		yard.reset_training()
+		yard.guard.equip_hand(&"near", &"greatsword")
+		yard.motion.reset(facing)
+		yard.opponent.position = yard.guard.position + Vector2(107.0 * facing, 0)
+		yard.request_attack(&"kick")
+		yard.tick(.91, Vector2.ZERO, false)
+		_check(yard.snapshot().opponent_health == 95,
+			"Greatsword-equipped kick hits once at the extended distance, facing %d" % facing)
 	yard.reset_training()
+	yard.guard.equip_hand(&"near", &"")
 	Input.action_press(&"yard_left")
 	var jump := InputEventAction.new()
 	jump.action = &"yard_jump"
@@ -251,6 +357,15 @@ func _check_input() -> void:
 	workshop.select_item(&"near", &"greatsword")
 	_check(opened and occupied.disabled and preview.two_handed_item() == &"greatsword"
 		and yard.motion.snapshot().state == &"idle", "Workshop reserves the support slot and previews without attacking")
+	var player = workshop.get_node(^"%PreviewFigure")
+	var previews_kick: bool = workshop.set_preview_mode(&"kick")
+	var anchor := preview.position.x
+	player._physics_process(STEP)
+	player._physics_process(.40)
+	var first_drive := preview.position.x - anchor
+	player._physics_process(2.0)
+	_check(previews_kick and first_drive > 16.0 and is_equal_approx(preview.position.x, anchor),
+		"Repeated Workshop kicks recenter before starting another preview")
 	yard.queue_free()
 
 
