@@ -61,9 +61,9 @@ func _draw() -> void:
 		var sweep := PackedVector2Array([_previous[0], _previous[1], _current[1], _current[0], _previous[0]])
 		draw_polyline(_local_points(sweep), Color(ACTIVE_COLOR, 0.5), 1.0, true)
 	for side: StringName in [&"near", &"far"]:
-		var segment := _player.weapon_segment(side)
+		var active := side == _active_side
+		var segment := _current if active and _current.size() == 2 else _player.weapon_segment(side)
 		if segment.size() == 2:
-			var active := side == _active_side
 			draw_line(to_local(segment[0]), to_local(segment[1]), ACTIVE_COLOR if active else INACTIVE_COLOR,
 				2.3 if active else 1.3, true)
 

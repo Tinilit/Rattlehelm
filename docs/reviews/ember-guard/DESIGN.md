@@ -54,6 +54,13 @@ A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to s
 
 The far hand grips beside the Greatsword guard and the near hand grips beside the pommel. The single sprite paints in front of the face, hair and helmet. The palms sit behind the handle and the curled fingers in front. Right click drives a 216° heavy cut. The forward part of the swing uses the painted blade for swept contact. [Static grip and heavy-cut review](greatsword-grip-and-heavy.png) · [Poses and art registration](../../../actors/ember_guard/guard_two_handed.gd)
 
+## Battle Axe and Halberd
+
+The Battle Axe has one broad cutting bit and a short counter poll. The Halberd has a narrow axial spike, a lateral crescent blade and a rear hook. The palette follows the Greatsword. The outlines take inspiration from the weapon illustrations in Charles H. Ashdown’s *British and Foreign Arms and Armour*. [Fig. 82, axes](https://github.com/GITenberg/British-and-Foreign-Arms-and-Armour_48573/blob/master/48573-h/images/fig082.jpg) · [Fig. 428, 1470 halberd](https://github.com/GITenberg/British-and-Foreign-Arms-and-Armour_48573/blob/master/48573-h/images/fig428.jpg) · [Fig. 429, polearms](https://github.com/GITenberg/British-and-Foreign-Arms-and-Armour_48573/blob/master/48573-h/images/fig429.jpg)
+
+Each uses one sprite with two fixed sockets. The axe cuts with its broad bit and has no thrust preview. The halberd grips at about 39% and 54% of its total length, measured from the butt. Its strike profile selects the lateral edge for a chop or the spearhead for a thrust. [Static comparison and game render](two-handed-weapons.png) · [Axe and halberd poses](../../../actors/ember_guard/guard_polearm_poses.gd)
+
+
 ## Heads and hairstyles
 
 Adventurer, Veteran and Rogue share the same skull socket, neck pivot and helmet mount. Each hairstyle has its own scale and alignment around the shared head. Independently selectable beards and moustaches use each face and expression’s landmarks and share the hair palette. Helmet shells fit the skull mount with matching contact outlines. A closed visor hides facial hair while preserving the selection. Each head supplies neutral, effort, pain and closed-eye artwork on its registered canvas. The Workshop combines those heads with Original Ember Guard, Short Crop, Swept Back, Messy Adventurer, Mohawk, Long Hair or the bald option. Hair layers follow the head bone. Front paint draws over the scalp. Locks by the ear draw behind the head, and long rear hair also draws behind the torso. Hair colors remap a tonal palette on the hair sprites. [Head and hair catalog](../../../actors/ember_guard/guard_head_equipment.gd)

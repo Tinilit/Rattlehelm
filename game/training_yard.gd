@@ -33,6 +33,8 @@ const LOADOUTS := {
 	&"dual_daggers": [&"dagger", &"dagger"],
 	&"mixed": [&"falchion", &"dagger"],
 	&"greatsword": [&"greatsword", &""],
+	&"battle_axe": [&"battle_axe", &""],
+	&"halberd": [&"halberd", &""],
 }
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
@@ -41,7 +43,7 @@ const LOADOUT_KEYS := {
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
 	&"dagger": "Main dagger", &"dual_daggers": "Dual daggers", &"mixed": "Falchion and dagger",
-	&"greatsword": "Greatsword",
+	&"greatsword": "Greatsword", &"battle_axe": "Battle Axe", &"halberd": "Halberd",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -911,7 +913,7 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 	for sample: Dictionary in _trail:
 		sample.age += delta
 	if state.trail:
-		var segment := guard.weapon_segment(state.attack_side)
+		var segment := guard.weapon_segment(state.attack_side, state.attack)
 		if segment.size() == 2:
 			if not _trail.is_empty() and _trail.back().attack_id != state.attack_id:
 				_trail.clear()

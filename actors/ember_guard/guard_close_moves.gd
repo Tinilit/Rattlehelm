@@ -27,5 +27,9 @@ static func backstep(base: Dictionary, elapsed: float) -> Dictionary:
 	pose.far_foot_deg = 14.0 * lift
 	pose.near_planted = air == 0.0 or air == 1.0
 	pose.far_planted = pose.near_planted
+	if base.has(&"two_hand_backstep"):
+		var shift: Vector3 = base.two_hand_backstep
+		pose.two_hand_hilt += Vector2(shift.x, shift.y) * lift
+		pose.two_hand_deg += shift.z * lift
 	pose.visual_lift = BACKSTEP_LIFT * lift
 	return pose

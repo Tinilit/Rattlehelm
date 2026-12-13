@@ -338,11 +338,11 @@ func held_strike_pause(side: StringName) -> float:
 
 
 func held_swing_sound(side: StringName, attack: StringName = &"") -> AudioStream:
-	var heavy := held_profile(side) in [&"heavy", &"blunt"] and two_handed_item() != &"greatsword"
+	var heavy := held_profile(side) in [&"heavy", &"blunt"] and two_handed_item() not in [&"greatsword", &"halberd"]
 	return GRIP_ART.BLUNT_SWING if attack == &"kick" or heavy else GRIP_ART.SWORD_SWING
 
 
-func weapon_segment(side: StringName) -> PackedVector2Array:
+func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2Array:
 	if held_profile(side) == &"none":
 		return PackedVector2Array()
 	var id := _side_id(side, "item")
@@ -352,6 +352,9 @@ func weapon_segment(side: StringName) -> PackedVector2Array:
 	var spec := _part_spec(id)
 	var from: Vector2 = spec.get(&"hit_from_px", spec.pivot_px)
 	var to: Vector2 = spec.get(&"hit_to_px", spec.end_px)
+	if attack == &"thrust":
+		from = spec.get(&"thrust_from_px", from)
+		to = spec.get(&"thrust_to_px", to)
 	return PackedVector2Array([sprite.to_global(sprite.offset + from), sprite.to_global(sprite.offset + to)])
 
 
@@ -383,7 +386,7 @@ func motion_base_pose() -> Dictionary:
 	var near := held_item(&"near")
 	var far := held_item(&"far")
 	if not two_handed_item().is_empty():
-		return TWO_HANDED.guard_pose(POLISH.FITTINGS[1])
+		return TWO_HANDED.guard_pose(POLISH.FITTINGS[1], near)
 	var guard := 6
 	if not near.is_empty() and not far.is_empty():
 		guard = 4
@@ -1187,8 +1190,10 @@ func _sole_support(art: StringName) -> Vector2:
 func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var item_id := two_handed_item()
 	var item: Dictionary = TWO_HANDED.ITEMS[item_id]
-	var target: Vector2 = pose.get(&"two_hand_hilt", TWO_HANDED.GUARD.two_hand_hilt)
-	var angle := deg_to_rad(pose.get(&"two_hand_deg", TWO_HANDED.GUARD.two_hand_deg))
+	var hold := pose if pose.get(&"near_item") == item_id and pose.has(&"two_hand_hilt") else motion_base_pose()
+	var target: Vector2 = hold.two_hand_hilt
+	var angle := deg_to_rad(hold.two_hand_deg)
+	var bends: Vector2 = item.get(&"elbow_bends", Vector2.ONE)
 	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(Vector2.ONE * float(item.units_per_px))
 	var centers: Array[Vector2] = []
 	var offsets: Array[Vector2] = []
@@ -1220,7 +1225,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		# The glove follows its painted grip axis. Keep each elbow on the same
 		# side of its own shoulder-to-wrist line throughout the swing.
 		shared[_side_id(side, "wrist_alignment")] = 0.0
-		shared[_side_id(side, "arm_bend")] = +1.0
+		shared[_side_id(side, "arm_bend")] = bends[index]
 		_place_arm(side, waist, turn, shared)
 	# One prop transform drives the painted handle, physical sockets and blade sweep.
 	_attachments[&"near_item"].position = hilt

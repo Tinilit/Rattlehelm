@@ -1,6 +1,8 @@
 extends RefCounted
 ## All item coordinates use the same horizontal atlas axis. One sprite carries both sockets.
 
+const POLEARMS := preload("res://actors/ember_guard/guard_polearm_poses.gd")
+
 const SCALE := 0.09
 const ITEMS := {
 	&"greatsword": {
@@ -9,6 +11,21 @@ const ITEMS := {
 		"pivot_px": Vector2(370, 150), "grip_px": {&"near": Vector2(179, 150), &"far": Vector2(370, 150)}, "end_px": Vector2(1257, 150),
 		"hit_from_px": Vector2(496, 150), "hit_to_px": Vector2(1253, 150),
 		"impact_scale": 1.28, "strike_pause": 0.056,
+	},
+	&"battle_axe": {
+		"label": "Battle Axe", "profile": &"heavy", "units_per_px": .088,
+		"texture": preload("res://actors/ember_guard/art/props/two-handed/battle-axe.png"),
+		"pivot_px": Vector2(595, 238), "grip_px": {&"near": Vector2(339, 238), &"far": Vector2(595, 238)},
+		"end_px": Vector2(1330, 208), "hit_from_px": Vector2(976, 439), "hit_to_px": Vector2(1320, 283),
+		"impact_scale": 1.51, "strike_pause": .067, "elbow_bends": Vector2(-1, -1),
+	},
+	&"halberd": {
+		"label": "Halberd", "profile": &"heavy", "units_per_px": .088,
+		"texture": preload("res://actors/ember_guard/art/props/two-handed/halberd.png"),
+		"pivot_px": Vector2(1062, 215), "grip_px": {&"near": Vector2(767, 215), &"far": Vector2(1062, 215)},
+		"end_px": Vector2(1936, 215), "hit_from_px": Vector2(1464, 364), "hit_to_px": Vector2(1686, 335),
+		"thrust_from_px": Vector2(1666, 217), "thrust_to_px": Vector2(1936, 215),
+		"impact_scale": 1.21, "strike_pause": .049, "elbow_bends": Vector2(-1, -1),
 	},
 }
 const SWORD_COMBO := [&"horizontal", &"reverse", &"overhead"]
@@ -56,12 +73,24 @@ const SWORD := {
 }
 
 
-static func guard_pose(fitting: Dictionary) -> Dictionary:
-	return fitting.merged(GUARD, true)
+static func guard_pose(fitting: Dictionary, weapon: StringName = &"greatsword") -> Dictionary:
+	var pose := fitting.merged(GUARD, true)
+	if POLEARMS.GUARDS.has(weapon):
+		pose.merge(POLEARMS.GUARDS[weapon], true)
+		pose.near_item = weapon
+		pose.near_weapon_deg = pose.two_hand_deg
+		pose.far_weapon_deg = pose.two_hand_deg
+	return pose
+
+
+static func combo(weapon: StringName) -> Array:
+	return POLEARMS.COMBO if weapon == &"halberd" else SWORD_COMBO
 
 
 static func relaxed(base: Dictionary, seconds: float) -> Dictionary:
 	var breath := sin(TAU * fposmod(seconds, 2.4) / 2.4)
+	if POLEARMS.RELAXED.has(base.near_item):
+		return POLEARMS.relaxed(base, breath)
 	return base.merged({
 		&"name": "Greatsword relaxed",
 		&"reason": "The torso unwinds while both hands lower the hilt to the belt.",
@@ -77,6 +106,8 @@ static func relaxed(base: Dictionary, seconds: float) -> Dictionary:
 
 
 static func gait(pose: Dictionary, phase: float, running: bool, relaxed_stance: bool) -> Dictionary:
+	if POLEARMS.CARRY.has(pose.near_item):
+		return POLEARMS.gait(pose, phase, running, relaxed_stance)
 	var stride := TAU * phase
 	var reach := sin(stride - .27)
 	var rise := cos(stride * 2.0 - .31)
@@ -92,8 +123,9 @@ static func gait(pose: Dictionary, phase: float, running: bool, relaxed_stance: 
 	return pose
 
 
-static func profile(attack: StringName) -> Dictionary:
-	var keys: Array = TIMING.get(attack, [])
+static func profile(attack: StringName, weapon: StringName = &"greatsword") -> Dictionary:
+	var timings: Dictionary = POLEARMS.TIMINGS.get(weapon, TIMING)
+	var keys: Array = timings.get(attack, [])
 	if keys.is_empty():
 		return {}
 	var duration: float = keys[0]
@@ -113,8 +145,10 @@ static func sample(attack: StringName, seconds: float, timing: Dictionary,
 	var rest := [base.two_hand_hilt, base.two_hand_deg, Vector2.ZERO, 0.0]
 	var clock := [0.0, active.x - .065 * duration, lerpf(active.x, active.y, .46),
 		active.y + .11 * duration, duration]
-	var rows: Array = [rest] + SWORD.get(attack, HEAVY) + [rest]
-	if attack == &"heavy":
+	var weapon: StringName = base.near_item
+	var tracks: Dictionary = POLEARMS.ATTACKS.get(weapon, SWORD)
+	var rows: Array = [rest] + tracks.get(attack, HEAVY) + [rest]
+	if weapon == &"greatsword" and attack == &"heavy":
 		clock = HEAVY_CLOCK
 	var index := 0
 	while index < clock.size() - 2 and seconds > clock[index + 1]:

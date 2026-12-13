@@ -50,6 +50,7 @@ func close() -> void:
 
 
 func sync_appearance(source: EmberGuard) -> void:
+	var previous := _figure.two_handed_item()
 	_figure.equip_hand(&"near", source.held_item(&"near"))
 	_figure.equip_hand(&"far", source.held_item(&"far"))
 	_figure.equip_leg_set(source.equipped_leg_set())
@@ -60,8 +61,8 @@ func sync_appearance(source: EmberGuard) -> void:
 	_figure.equip_hair_color(source.equipped_hair_color())
 	_figure.equip_helmet(source.helmet_id())
 	_figure.equip_armor(source.armor_id())
-	if not mode_available(_mode):
-		set_mode(&"relaxed_idle")
+	if previous != _figure.two_handed_item() or not mode_available(_mode):
+		set_mode(_mode if mode_available(_mode) else &"relaxed_idle")
 	_place_figure()
 
 
