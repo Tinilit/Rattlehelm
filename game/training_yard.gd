@@ -20,6 +20,7 @@ const TRAIL_LENGTH := 0.06
 const HIT_FLASH_LENGTH := 0.085
 const GROUND_EFFECT_LENGTH := 0.19
 const MAX_HEALTH := 100
+const DIRECTION_CHORD := 0.11
 const YARD_DOOR := Vector2(1109, 548)
 const CRYPT_DOOR := Vector2(150, 548)
 const PASSAGE_REACH := Vector2(85, 79)
@@ -31,6 +32,8 @@ const LOADOUTS := {
 	&"dagger": [&"dagger", &""],
 	&"dual_daggers": [&"dagger", &"dagger"],
 	&"mixed": [&"falchion", &"dagger"],
+	&"greatsword": [&"greatsword", &""], &"battle_axe": [&"battle_axe", &""],
+	&"halberd": [&"halberd", &""],
 }
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
@@ -39,6 +42,7 @@ const LOADOUT_KEYS := {
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
 	&"dagger": "Main dagger", &"dual_daggers": "Dual daggers", &"mixed": "Falchion and dagger",
+	&"greatsword": "Greatsword", &"battle_axe": "Two-handed axe", &"halberd": "Halberd",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -46,6 +50,7 @@ const ATTACK_LABELS := {
 	&"reverse": "Reverse Slash",
 	&"overhead": "Overhead Slash",
 	&"thrust": "Thrust",
+	&"heavy": "Heavy (two-handed)", &"kick": "Front Kick",
 }
 const TRAINING_SPEEDS := [1.0, 0.5, 0.25]
 const REACTIONS := {
@@ -112,6 +117,8 @@ var _attack_selection: StringName = &""
 var _training_speed := 1.0
 var _menu_navigation := false
 var _last_input_was_gamepad := false
+var _turn_age := INF
+var _previous_facing := 1
 var _menu_controls: Array[Control] = []
 var _debug_direction := Vector2.RIGHT
 var _health: Dictionary[StringName, int] = {&"player": MAX_HEALTH, &"opponent": MAX_HEALTH}
@@ -168,7 +175,7 @@ func _input(event: InputEvent) -> void:
 		_set_controls_hint(true)
 	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
 		_set_controls_hint(true)
-	elif event is InputEventKey and event.pressed:
+	elif (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
 		_set_controls_hint(false)
 	if not show_controls or event.is_echo():
 		return
@@ -192,18 +199,28 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _training_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if _menu_navigation and (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+	if _menu_navigation and (event is InputEventJoypadButton or event is InputEventJoypadMotion
+			or event is InputEventMouseButton):
 		return
-	var axis := 0.0 if _menu_navigation else Input.get_axis(&"yard_left", &"yard_right")
+	if event is InputEventMouseButton and _debug_panel.visible \
+			and _debug_panel.get_global_rect().has_point(event.position):
+		return
+	var direction := Vector2.ZERO if _menu_navigation else Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
+	var axis := direction.x
 	if event.is_action_pressed(&"yard_jump") and not _menu_navigation:
-		request_jump(Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down"),
-			Input.is_action_pressed(&"yard_run"))
+		_request_jump_input(direction)
 	elif event.is_action_pressed(&"yard_attack"):
-		request_selected_attack(&"", axis)
+		if Input.is_action_pressed(&"yard_down"):
+			request_attack(&"kick")
+		else:
+			request_selected_attack(&"", axis)
 	elif event.is_action_pressed(&"yard_main_attack"):
 		request_selected_attack(&"near", axis)
 	elif event.is_action_pressed(&"yard_far_attack"):
-		request_selected_attack(&"far", axis)
+		if guard.two_handed_item().is_empty():
+			request_selected_attack(&"far", axis)
+		else:
+			request_attack(&"heavy", &"near", axis)
 	elif event.is_action_pressed(&"yard_thrust"):
 		request_attack(&"thrust", &"", axis)
 	elif not _in_crypt:
@@ -226,8 +243,13 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_floor.set_solid_footprints(_encounter.footprints())
 	elif _training_target == &"opponent":
 		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
+	var facing_before := motion.facing()
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
+	_turn_age += delta
+	if state.facing != facing_before and state.state in [&"walk", &"run"]:
+		_turn_age = 0.0
+		_previous_facing = facing_before
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
 	_refresh_stand()
@@ -238,6 +260,19 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
+
+
+func _request_jump_input(direction: Vector2) -> void:
+	var facing := motion.facing()
+	if absf(direction.x) > 0.26:
+		if direction.x * facing < 0.0:
+			motion.request_backstep()
+			return
+		if _turn_age <= DIRECTION_CHORD and direction.x * _previous_facing < 0.0:
+			motion.request_backstep(_previous_facing)
+			_turn_age = INF
+			return
+	request_jump(direction, Input.is_action_pressed(&"yard_run"))
 
 
 func request_jump(axis := Vector2.ZERO, running := false) -> bool:
@@ -603,8 +638,8 @@ func _refresh_loadout_picker() -> void:
 
 
 func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2,
-		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> float:
-	var hit := Combat.apply_hit(_combatant_motion(target), _health[target], kind, direction, impact_scale, weapon_pause)
+		impact_scale: float = 1.0, weapon_pause: float = 0.0, kick: bool = false) -> float:
+	var hit := Combat.apply_hit(_combatant_motion(target), _health[target], kind, direction, impact_scale, weapon_pause, kick)
 	if hit.is_empty():
 		return -1.0
 	_health[target] -= hit.amount
@@ -619,7 +654,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	_diagnostics.record_sweep(previous, current)
 	if attack_id != _last_swing:
 		_last_swing = attack_id
-		_play_swing(guard, side, current[0])
+		_play_swing(guard, side, current[0], motion.snapshot().attack)
 	if _in_crypt:
 		var crypt_hit := _encounter.player_sweep(side, attack_id, previous, current)
 		if crypt_hit.is_finite():
@@ -629,7 +664,8 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if not Combat.lane_ok(guard, target):
 		return
 	var point: Vector2
-	var pause := guard.held_strike_pause(side)
+	var effect := Combat.attack_effect(guard, side, motion.snapshot().attack, _reaction_preset)
+	var pause: float = effect.pause
 	var sound := STRAW_SOUND
 	if _training_target == &"opponent":
 		if attack_id == _last_opponent_attack or _health[&"opponent"] == 0:
@@ -640,7 +676,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		var away := (opponent.global_position - guard.global_position).normalized()
 		if away.is_zero_approx():
 			away = Vector2.RIGHT if current[1].x >= current[0].x else Vector2.LEFT
-		pause = _receive_training_damage(&"opponent", _reaction_preset, away, guard.held_impact_scale(side), pause)
+		pause = _receive_training_damage(&"opponent", effect.kind, away, effect.scale, pause, effect.kick)
 		if pause < 0.0:
 			return
 		_last_opponent_attack = attack_id
@@ -656,11 +692,11 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	_refresh_controls()
 
 
-func _play_swing(actor: EmberGuard, side: StringName, point: Vector2) -> void:
+func _play_swing(actor: EmberGuard, side: StringName, point: Vector2, attack: StringName = &"") -> void:
 	sound_event.emit(&"attack_swing", point)
 	if effects_enabled:
 		_sounds.global_position = point
-		_sounds.stream = actor.held_swing_sound(side)
+		_sounds.stream = actor.held_swing_sound(side, attack)
 		_sounds.play()
 
 
@@ -788,8 +824,8 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
-	_actions.text = ("Stick/D-pad Move   RB Run   L3 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if gamepad else "WASD/Arrows Move   Shift Run   Space Jump   J Combo   U Main   K Off   L Thrust   C Stance")
+	_actions.text = ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   Down+A Kick   R3 Main   X Off   Y Thrust   Back Stance"
+		if gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   S+LMB Kick   C Stance")
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
 		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
@@ -797,7 +833,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 
 func _refresh_controls() -> void:
 	var near := _item_label(guard.held_item(&"near"))
-	var far := _item_label(guard.held_item(&"far"))
+	var far := _item_label(guard.held_item(&"far")) if guard.two_handed_item().is_empty() else "Two-handed grip"
 	var legs: Dictionary = guard.leg_set_info(guard.equipped_leg_set())
 	if _in_crypt:
 		var armor: Dictionary = guard.armor_info(guard.armor_id())
@@ -859,7 +895,7 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 	for sample: Dictionary in _trail:
 		sample.age += delta
 	if state.trail:
-		var segment := guard.weapon_segment(state.attack_side)
+		var segment := guard.weapon_segment(state.attack_side, state.attack)
 		if segment.size() == 2:
 			if not _trail.is_empty() and _trail.back().attack_id != state.attack_id:
 				_trail.clear()

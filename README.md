@@ -9,10 +9,12 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Move across the floor | WASD or arrow keys | Left stick or D-pad |
 | Run | Hold Shift | Hold RB |
 | Jump | Space | L3 |
-| Start or continue the combo | J | A |
-| Attack using the main hand | U | R3 |
-| Attack using the off hand | K | X |
-| Thrust with a compatible weapon | L | Y |
+| Backstep | Opposite horizontal direction + Space | Opposite horizontal direction + L3 |
+| Start or continue the combo | Left click | A |
+| Direct main-hand attack | Left click opens with the main hand when equipped | R3 |
+| Off-hand attack or two-handed heavy attack | Right click | X |
+| Thrust with a compatible weapon | Middle click | Y |
+| Front kick | S + left click | Down + A |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
 | Start getting up while grounded | E | B |
@@ -23,11 +25,13 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger or empty slot independently for each hand. The preview selector shows both idle modes, Walk, Run, Jump and either attack. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger or empty slot independently for each hand. A Greatsword, Two-handed Axe or Halberd equips from the main hand and reserves the off hand. Each has a Training Tools loadout. The Workshop can preview poses, locomotion, both attack inputs, thrusts, air attacks, front kicks and backsteps. Close the panel with **I**, **Esc**, **LB** or **B**.
 
 Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen in leather, chainmail and plate. Each defeated skeleton vanishes in a flash of smoke after falling. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
 
 The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
+
+The Greatsword chains a diagonal slash, a reverse slash and an overhead cut. The Two-handed Axe uses slower swings and a longer recovery. The Halberd chains two cuts into a thrust and has the longest reach. Each has its own heavy and air attack. The axe has no thrust. The front kick uses the painted boot for a close-range five-damage hit with strong pushback. The backstep preserves facing, stops at walls and remains vulnerable to damage. Press the directional chord during the turn to step back from the previous facing.
 
 | Training shortcut | Action |
 | --- | --- |
@@ -62,6 +66,7 @@ godot --headless --path . --script tests/verify_guard_armor.gd
 godot --headless --path . --script tests/verify_guard_helmets.gd
 godot --headless --path . --script tests/verify_guard_jump.gd
 godot --headless --path . --script tests/verify_guard_air_attacks.gd
+godot --headless --path . --script tests/verify_guard_close_combat.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
 ```

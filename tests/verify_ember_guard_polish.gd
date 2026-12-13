@@ -459,7 +459,7 @@ func _check_training_controls() -> void:
 	var selected: bool = yard.call(&"set_attack_selection", &"overhead")
 	var dual: bool = yard.call(&"set_loadout", &"dual")
 	Input.action_press(&"yard_left")
-	_press_key(KEY_K)
+	_press_pad(JOY_BUTTON_X)
 	Input.action_release(&"yard_left")
 	var chosen := _yard_state(yard)
 	yard.call(&"tick", 0.10, 0.0, false)

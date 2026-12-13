@@ -50,6 +50,12 @@ Both hands include a `closed` fist, a relaxed `support` hand and a `weapon_grip`
 
 A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to set the thumb's depth. A grip check can select styles independently with `near_grip_style` and `far_grip_style`. `equip_hand` can select a style at the active pose's current wrist transform. The live motion controller uses the same arm chains while the loadout resolves the styles for one or both hands. [Rig implementation](ember_guard.gd) · [Grip poses](guard_grip_poses.gd)
 
+## Two-handed weapons and close actions
+
+The Greatsword, Two-handed Axe and Halberd each use one texture and share the near item mount. Weapon-local points describe the primary and support grips. Each key moves the grip and shaft as a unit. The rig fits a common translation to the reach of both wrists before solving the two arm chains. The near thumb paints behind the shaft. The far fingers and thumb paint in front, and rear windups can pass behind the head. A shared weapon occupies both equipment slots. Its cutting edge or thrust tip enters the existing swept contact path only during the attack window. [Weapon profiles and authored poses](guard_two_handed.gd)
+
+The front kick shifts weight to the far leg and follows the painted near sole during contact. It has its own short damage and pushback profile. The backstep uses a fixed facing, short lift and floor-constrained retreat, then recovers to Combat. Both actions retain the existing damage interruption rules. [Close-action poses](guard_close_moves.gd) · [Motion controller](guard_motion.gd)
+
 ## Heads and hairstyles
 
 Adventurer, Veteran and Rogue share the same skull socket, neck pivot and helmet mount. Each hairstyle has its own scale and alignment around the shared head. Independently selectable beards and moustaches use each face and expression’s landmarks and share the hair palette. Helmet shells fit the skull mount with matching contact outlines. A closed visor hides facial hair while preserving the selection. Each head supplies neutral, effort, pain and closed-eye artwork on its registered canvas. The Workshop combines those heads with Original Ember Guard, Short Crop, Swept Back, Messy Adventurer, Mohawk, Long Hair or the bald option. Hair layers follow the head bone. Front paint draws over the scalp. Locks by the ear draw behind the head, and long rear hair also draws behind the torso. Hair colors remap a tonal palette on the hair sprites. [Head and hair catalog](guard_head_equipment.gd)

@@ -64,7 +64,7 @@ try {
 }
 
 async function exerciseYard(page, output) {
-  await page.locator('#canvas').click({ position: { x: 640, y: 485 } });
+  await page.locator('#canvas').focus();
   const clip = { x: 120, y: 230, width: 1040, height: 330 };
   const capture = (file) => page.screenshot({ clip, path: join(output, `${file}.png`) });
   const stanceStatus = { x: 24, y: 75, width: 420, height: 25 };
@@ -131,12 +131,12 @@ async function exerciseYard(page, output) {
   const airStatus = { x: 27, y: 75, width: 78, height: 20 };
   const inactive = await page.screenshot({ clip: airStatus });
   const airborneAttacks = [];
-  for (const [key, hand] of [['KeyU', 'main'], ['KeyK', 'off']]) {
+  for (const [button, hand] of [['left', 'main'], ['right', 'off']]) {
     await page.keyboard.press('Space', { delay: 180 });
     await page.waitForTimeout(110);
-    await page.keyboard.press(key, { delay: 85 });
+    await attackClick(page, button, 85);
     const active = await page.screenshot({ clip: airStatus });
-    assert.ok(!active.equals(inactive), `${key} starts an attack in the air`);
+    assert.ok(!active.equals(inactive), `${button} click starts an attack in the air`);
     airborneAttacks.push(active);
     await capture(`yard-air-${hand}-attack`);
     await page.waitForTimeout(1450);
@@ -149,14 +149,14 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('KeyR');
   await hold(page, ['KeyD'], 720);
   const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
-  await checkSwing(page, hitCounter, 'KeyU', 'yard-main-hit', output);
-  await checkSwing(page, hitCounter, 'KeyK', 'yard-off-hit', output);
+  await checkSwing(page, hitCounter, 'left', 'yard-main-hit', output);
+  await checkSwing(page, hitCounter, 'right', 'yard-off-hit', output);
   const beforeCombo = await page.screenshot({ clip: hitCounter });
-  await page.keyboard.press('KeyJ', { delay: 60 });
+  await attackClick(page, 'left', 60);
   await page.waitForTimeout(100);
-  await page.keyboard.press('KeyJ', { delay: 60 });
+  await attackClick(page, 'left', 60);
   await page.waitForTimeout(230);
-  await page.keyboard.press('KeyJ', { delay: 60 });
+  await attackClick(page, 'left', 60);
   await page.waitForTimeout(750);
   const afterCombo = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-combo-hits.png') });
   assert.ok(!afterCombo.equals(beforeCombo), 'The equipped combo scores hits on the practice target');
@@ -214,10 +214,14 @@ async function changeEquipment(page, y, item, label, proof) {
   assert.ok(!(await page.screenshot({ clip: proof })).equals(previous), `The equipment panel updates the ${label}`);
 }
 
-async function checkSwing(page, hitCounter, key, file, output) {
+async function attackClick(page, button, delay) {
+  await page.mouse.click(645, 480, { button, delay });
+}
+
+async function checkSwing(page, hitCounter, button, file, output) {
   const previous = await page.screenshot({ clip: hitCounter });
-  await page.keyboard.press(key, { delay: 110 });
+  await attackClick(page, button, 110);
   await page.waitForTimeout(730);
   const current = await page.screenshot({ clip: hitCounter, path: join(output, `${file}.png`) });
-  assert.ok(!current.equals(previous), `${key} scores a hit with the equipped hand`);
+  assert.ok(!current.equals(previous), `${button} click scores a hit with the equipped hand`);
 }

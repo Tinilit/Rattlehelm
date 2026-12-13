@@ -131,6 +131,8 @@ func select_item(slot: StringName, item: StringName) -> bool:
 		&"armor": equipped = _equip_armor_kit(item)
 		_: equipped = _guard.equip_hand(slot, item)
 	_update_selection(slot)
+	if equipped and slot in [&"near", &"far"]:
+		_update_off_hand()
 	if equipped and slot == &"armor":
 		_update_selection(&"helmet")
 	if equipped and (item != previous or slot == &"armor"):
@@ -194,7 +196,9 @@ func _populate_options() -> void:
 		picker.clear()
 		_add_option(picker, &"", {&"label": "Empty"})
 		for item: StringName in items:
-			_add_option(picker, item, _guard.held_item_info(item))
+			var info: Dictionary = _guard.held_item_info(item)
+			if picker == _main_hand or not info.get(&"two_handed", false):
+				_add_option(picker, item, info)
 	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)
 	_fill(_hairstyle, _guard.hairstyle_ids(), _guard.hairstyle_info)
@@ -211,7 +215,15 @@ func _populate_options() -> void:
 	_fill(_armor, _guard.armor_ids(), _guard.armor_info)
 	for slot: StringName in _pickers:
 		_update_selection(slot)
+	_update_off_hand()
 	_preview_mode.select(Preview.OPTIONS.keys().find(_preview.current_mode()))
+
+
+func _update_off_hand() -> void:
+	var reserved: bool = not _guard.two_handed_item().is_empty()
+	_off_hand.set_item_text(0, "Two-handed grip" if reserved else "Empty")
+	_off_hand.disabled = reserved
+	_update_selection(&"far")
 
 
 func _fill(picker: OptionButton, ids: Array[StringName], describe: Callable) -> void:

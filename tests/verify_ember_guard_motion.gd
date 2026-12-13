@@ -357,8 +357,9 @@ func _check_dual_attack_clearance(rig: EmberGuard, attack_script: Script) -> voi
 	var previous_near := rig.held_item(&"near")
 	var previous_far := rig.held_item(&"far")
 	var errors := []
-	for near: StringName in rig.held_item_ids():
-		for far: StringName in rig.held_item_ids():
+	var one_handed := rig.held_item_ids().filter(func(id: StringName) -> bool: return not rig.held_item_info(id).two_handed)
+	for near: StringName in one_handed:
+		for far: StringName in one_handed:
 			rig.equip_hand(&"near", near)
 			rig.equip_hand(&"far", far)
 			var base := rig.motion_base_pose()

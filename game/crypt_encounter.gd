@@ -198,7 +198,8 @@ func snapshot() -> Array[Dictionary]:
 func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		current: PackedVector2Array) -> Vector2:
 	var first := Vector2.INF
-	var kind: StringName = Combat.ATTACK_REACTIONS.get(_player_motion.snapshot().attack, &"hit_reaction")
+	var attack: StringName = _player_motion.snapshot().attack
+	var effect := Combat.attack_effect(_player, side, attack, Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction"))
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		if enemy.health == 0 or enemy.last_received == serial:
@@ -207,14 +208,13 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		if not point.is_finite():
 			continue
 		var direction := _away(_player, enemy.rig, current)
-		var hit := Combat.apply_hit(enemy.motion, enemy.health, kind, direction,
-			_player.held_impact_scale(side), _player.held_strike_pause(side))
+		var hit := Combat.apply_hit(enemy.motion, enemy.health, effect.kind, direction, effect.scale, effect.pause, effect.kick)
 		if hit.is_empty():
 			continue
 		enemy.health -= hit.amount
 		enemy.last_received = serial
 		_player_motion.hitstop(hit.pause)
-		enemy_hit.emit(_enemy_id(index), kind, direction, hit.amount, hit.fatal)
+		enemy_hit.emit(_enemy_id(index), effect.kind, direction, hit.amount, hit.fatal)
 		impact.emit(point)
 		if not first.is_finite():
 			first = point

@@ -12,6 +12,8 @@ const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
 const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
 const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
+const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
+const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
 const COMBO := [&"horizontal", &"reverse", &"overhead"]
@@ -51,7 +53,8 @@ const JUMP_STATES := [&"jump_preparation", &"jump_takeoff", &"jump_rise", &"jump
 const JUMP_PHASES := [&"preparation", &"takeoff", &"rise", &"apex", &"fall", &"landing"]
 const AIR_UPPER_FIELDS := [&"torso_deg", &"neck_deg", &"head_deg", &"scarf_tail_deg", &"expression",
 	&"near_grip", &"far_grip", &"near_hand_deg", &"far_hand_deg", &"weapon_deg", &"near_weapon_deg", &"far_weapon_deg",
-	&"near_arm_bend", &"far_arm_bend", &"near_wrist_alignment", &"far_wrist_alignment", &"layers", &"attack_side"]
+	&"near_arm_bend", &"far_arm_bend", &"near_wrist_alignment", &"far_wrist_alignment", &"layers", &"attack_side",
+	&"two_hand_grip", &"two_hand_deg"]
 const AIR_IMPULSE_TIME := 0.044
 
 enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
@@ -132,6 +135,10 @@ func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE) -> void:
 
 func get_stance() -> StringName:
 	return _stance
+
+
+func facing() -> int:
+	return _facing
 
 
 func set_stance(stance: StringName) -> bool:
@@ -218,15 +225,47 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	return true
 
 
+func request_backstep(facing: int = 0) -> bool:
+	if not _can_switch_stance():
+		return false
+	if facing != 0:
+		_face(signi(facing))
+	_stance = COMBAT_STANCE
+	_state_time = 0.0
+	_speed = 0.0
+	_settle_from = {}
+	_clear_foot_locks()
+	_change_state(&"backstep", CLOSE_MOVES.TAKEOFF)
+	return true
+
+
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if _damage != null or (is_jumping() and not _jump_in_flight() and not _air_attack):
+	if _damage != null or _state == &"backstep" or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
 	var attacking := not _attack.is_empty()
-	if attacking and (not _queued_attack.is_empty() or _attack_time > _profile.combo.y + EPSILON):
+	if attacking and (not _queued_attack.is_empty() or _profile.combo == Vector2.ZERO
+			or _attack_time > _profile.combo.y + EPSILON):
 		return false
+	var shared := _rig.two_handed_item()
+	if attack == &"kick":
+		if not _can_switch_stance():
+			return false
+		side = &"near"
+	elif not shared.is_empty():
+		if shared == &"battle_axe" and attack == &"thrust":
+			return false
+		if _jump_in_flight() or _air_attack:
+			if attacking:
+				return false
+			attack = &"air_cut"
+		elif attack == &"air_cut":
+			return false
+		elif side == &"far" and attack.is_empty():
+			attack = &"heavy"
+		side = &"near"
 	if attack.is_empty():
-		var previous := COMBO.find(_attack)
-		attack = COMBO[(previous + 1) % COMBO.size()]
+		var chain: Array = COMBO if shared.is_empty() else TWO_HANDED.combo(shared)
+		attack = chain[(chain.find(_attack) + 1) % chain.size()]
 	if side.is_empty():
 		side = _automatic_hand(attack)
 	if _attack_profile(attack, side).is_empty():
@@ -255,7 +294,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
 	var inherited_height := _visual_height
 	var inherited_speed := _vertical_speed()
-	var interrupted_jump := _jump_in_flight()
+	var interrupted_jump := _jump_in_flight() or (_state == &"backstep" and _visual_height > EPSILON)
 	var inherited_flight := interrupted_jump or (_air_reaction_clock and inherited_height > EPSILON)
 	var inherited_phase := _airborne_phase() if inherited_height > EPSILON and not interrupted_jump else LIFT_POSE_PHASE
 	var inherited_momentum := _air_plane_velocity()
@@ -352,6 +391,9 @@ func snapshot() -> Dictionary:
 		phase = _jump_time / duration
 	elif attacking:
 		phase = _attack_time / float(_profile.duration)
+	elif _state == &"backstep":
+		duration = CLOSE_MOVES.BACKSTEP_DURATION
+		phase = _state_time / duration
 	var locomotion := _state
 	if jumping:
 		locomotion = &"landing" if _jump_index == JumpStage.LANDING else &"jump"
@@ -375,7 +417,7 @@ func snapshot() -> Dictionary:
 		&"air_plane_velocity": _air_plane_velocity(),
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
-		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack,
+		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and _state != &"backstep",
 	}
 
 
@@ -422,6 +464,9 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			elif _air_attack:
 				step = _attack_step(step)
 			_step_jump_with_action(step, axis, bounds, area, paused)
+		elif _state == &"backstep":
+			step = minf(step, CLOSE_MOVES.BACKSTEP_DURATION - _state_time)
+			_step_backstep(step, bounds, area)
 		elif _state == &"attack":
 			step = _attack_step(step)
 			_step_attack(step)
@@ -441,8 +486,27 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 func _resolve_state(axis: Vector2) -> void:
 	if _damage != null:
 		_resolve_reaction()
+	elif _state == &"backstep":
+		if _state_time >= CLOSE_MOVES.BACKSTEP_DURATION - EPSILON:
+			_visual_height = 0.0
+			_change_state(&"idle", MOVEMENT_BLEND)
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
+
+
+func _step_backstep(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	var end := CLOSE_MOVES.TAKEOFF + CLOSE_MOVES.FLIGHT
+	var travel_time := clampf(_state_time + step, CLOSE_MOVES.TAKEOFF, end) \
+		- clampf(_state_time, CLOSE_MOVES.TAKEOFF, end)
+	if travel_time > 0.0 and not _in_place:
+		_move_on_plane(Vector2(-_facing * CLOSE_MOVES.BACKSTEP_SPEED * _body_scale() * travel_time, 0), bounds, area)
+	var landing := _state_time < end and _state_time + step >= end
+	_state_time += step
+	var pose := CLOSE_MOVES.backstep(_rig.motion_base_pose(), _state_time)
+	_visual_height = pose.visual_lift
+	_apply_pose(pose, step)
+	if landing:
+		jump_landed.emit(_rig.global_position)
 
 
 func _jump_in_flight() -> bool:
@@ -450,6 +514,8 @@ func _jump_in_flight() -> bool:
 
 
 func _air_plane_velocity() -> Vector2:
+	if _state == &"backstep" and _visual_height > EPSILON:
+		return _plane_velocity
 	if _jump_in_flight():
 		return _jump_velocity * GROUND_PROJECTION * _body_scale()
 	if _air_reaction_clock and _visual_height > EPSILON:
@@ -568,6 +634,11 @@ func _automatic_hand(attack: StringName) -> StringName:
 
 
 func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
+	if attack == &"kick":
+		return CLOSE_MOVES.KICK
+	var shared := _rig.two_handed_item()
+	if not shared.is_empty():
+		return TWO_HANDED.profile(shared, attack) if side == &"near" else {}
 	if side not in SIDES or _rig.held_item(side).is_empty():
 		return {}
 	var weapon := _rig.held_profile(side)
@@ -592,8 +663,8 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 		_speed = 0.0
 	_attack = attack
 	_attack_side = side
-	_attack_item = _rig.held_item(side)
-	_weapon_profile = _rig.held_profile(side)
+	_attack_item = &"" if attack == &"kick" else _rig.held_item(side)
+	_weapon_profile = &"none" if attack == &"kick" else _rig.held_profile(side)
 	_profile = timing
 	_attack_time = 0.0
 	_serial += 1
@@ -612,7 +683,8 @@ func _start_attack(attack: StringName, side: StringName) -> bool:
 func _resolve_attack(axis: float, moving: bool = false) -> void:
 	if _attack.is_empty():
 		return
-	if _rig.held_item(_attack_side) != _attack_item or _rig.held_profile(_attack_side) != _weapon_profile:
+	if _attack != &"kick" and (_rig.held_item(_attack_side) != _attack_item
+			or _rig.held_profile(_attack_side) != _weapon_profile):
 		_finish_attack()
 		return
 	var chain_at := maxf(_profile.chain_at, _profile.combo.x)
@@ -677,7 +749,7 @@ func _step_attack(step: float) -> void:
 
 func _previous_attack_blade() -> PackedVector2Array:
 	if _strike_emitted and _attack_time < _profile.active.y - EPSILON:
-		return _rig.weapon_segment(_attack_side)
+		return _strike_segment()
 	return PackedVector2Array()
 
 
@@ -689,17 +761,26 @@ func _sample_attack_blade(previous: PackedVector2Array) -> void:
 		strike_started.emit(_attack, _attack_side, _serial)
 		if _attack.is_empty() or _serial != serial:
 			return
-		var contact := _rig.weapon_segment(_attack_side)
+		var contact := _strike_segment()
 		if contact.size() == 2:
 			strike_sampled.emit(_attack_side, _serial, contact, contact)
 	elif previous.size() == 2:
-		var current := _rig.weapon_segment(_attack_side)
+		var current := _strike_segment()
 		if current.size() == 2:
 			strike_sampled.emit(_attack_side, _serial, previous, current)
 
 
+func _strike_segment() -> PackedVector2Array:
+	return _rig.kick_segment() if _attack == &"kick" else _rig.weapon_segment(_attack_side, _attack)
+
+
 func _attack_pose(locomotion: Dictionary = {}) -> Dictionary:
 	var base := _rig.motion_base_pose() if locomotion.is_empty() else locomotion
+	if _attack == &"kick":
+		return CLOSE_MOVES.kick(base, _attack_time)
+	var shared := _rig.two_handed_item()
+	if not shared.is_empty():
+		return TWO_HANDED.sample(shared, _attack, _attack_time, _profile, base, _air_attack)
 	return ATTACKS.sample(_attack, _attack_side, _attack_time, base,
 		_weapon_profile, _rig.held_tempo(_attack_side), _air_attack)
 
@@ -833,6 +914,8 @@ func _height_at(time: float) -> float:
 
 
 func _vertical_speed() -> float:
+	if _state == &"backstep" and _visual_height > EPSILON:
+		return PI * CLOSE_MOVES.BACKSTEP_LIFT / CLOSE_MOVES.FLIGHT * cos(PI * (_state_time - CLOSE_MOVES.TAKEOFF) / CLOSE_MOVES.FLIGHT)
 	if _jump_in_flight():
 		return _launch_speed - _launch_gravity * maxf(0.0, _jump_time - _takeoff_time)
 	if _damage == null or _visual_height <= EPSILON:
@@ -1072,6 +1155,15 @@ func _apply_pose(target: Dictionary, step: float) -> void:
 
 
 func _set_pose(pose: Dictionary) -> void:
+	var shared := _rig.two_handed_item()
+	if not shared.is_empty() and _attack.is_empty():
+		var carry := TWO_HANDED.carry(shared, _stance == RELAXED_STANCE, pose.torso_deg)
+		var motion_phase := _phase * TAU
+		var moving := _state in [&"walk", &"run"]
+		var sway := Vector2(sin(motion_phase) * 2.0, cos(motion_phase * 2.0) * 1.4) if moving else Vector2.ZERO
+		var settle := Vector2(0, 2.0) if _state in [&"jump_landing", &"backstep"] else Vector2.ZERO
+		pose = pose.merged({&"two_hand_grip": Vector2(carry.x, carry.y) + sway + settle,
+			&"two_hand_deg": carry.z + sway.x}, true)
 	_pose = pose
 	_rig.apply_motion_pose(pose)
 

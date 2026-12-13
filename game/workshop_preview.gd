@@ -12,6 +12,10 @@ const OPTIONS := {
 	&"main_attack": "Main-hand Attack",
 	&"off_attack": "Off-hand Attack",
 	&"jump": "Jump",
+	&"thrust": "Thrust",
+	&"air_attack": "Air Attack",
+	&"kick": "Front Kick",
+	&"backstep": "Backstep",
 }
 
 @onready var _viewport: SubViewport = $Viewport
@@ -56,6 +60,7 @@ func sync_appearance(source: EmberGuard) -> void:
 	_figure.equip_hair_color(source.equipped_hair_color())
 	_figure.equip_helmet(source.helmet_id())
 	_figure.equip_armor(source.armor_id())
+	_place_figure()
 
 
 func set_mode(mode: StringName) -> bool:
@@ -64,7 +69,7 @@ func set_mode(mode: StringName) -> bool:
 	_mode = mode
 	_repeat = 0.0
 	_motion.reset()
-	_motion.set_stance(&"combat" if mode in [&"combat_idle", &"main_attack", &"off_attack"] else &"relaxed")
+	_motion.set_stance(&"relaxed" if mode in [&"relaxed_idle", &"walk", &"run", &"jump"] else &"combat")
 	_place_figure()
 	return true
 
@@ -74,7 +79,8 @@ func current_mode() -> StringName:
 
 
 func _place_figure() -> void:
-	_figure.scale = Vector2.ONE * (0.60 if _mode == &"jump" else 0.70)
+	var shared := not _figure.two_handed_item().is_empty()
+	_figure.scale = Vector2.ONE * (0.56 if shared or _mode in [&"jump", &"air_attack"] else 0.70)
 	_figure.position = Vector2(_viewport.size.x * 0.5 - 10.0, _viewport.size.y - 13.0)
 
 
@@ -82,16 +88,23 @@ func _physics_process(delta: float) -> void:
 	match _mode:
 		&"walk", &"run":
 			_motion.advance_in_place(delta, _mode == &"run")
-		&"main_attack", &"off_attack", &"jump":
+		&"main_attack", &"off_attack", &"jump", &"thrust", &"air_attack", &"kick", &"backstep":
 			_motion.advance(delta, 0.0, false)
-			if _motion.snapshot().state != &"idle":
+			var state := _motion.snapshot()
+			if _mode == &"air_attack" and state.state == &"jump_rise" and not state.attacking:
+				_motion.request_attack(&"", &"near")
+			if state.state != &"idle":
 				return
 			_repeat -= delta
 			if _repeat <= 0.0:
-				if _mode == &"jump":
-					_motion.request_jump()
-				else:
-					_motion.request_attack(&"overhead", &"near" if _mode == &"main_attack" else &"far")
+				match _mode:
+					&"jump", &"air_attack": _motion.request_jump()
+					&"backstep":
+						_place_figure()
+						_motion.request_backstep()
+					&"thrust", &"kick": _motion.request_attack(_mode)
+					&"main_attack": _motion.request_attack(&"horizontal", &"near")
+					&"off_attack": _motion.request_attack(&"", &"far")
 				_repeat = REPEAT_PAUSE
 		_:
 			_motion.advance(delta, 0.0, false)

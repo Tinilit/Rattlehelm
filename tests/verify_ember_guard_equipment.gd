@@ -243,7 +243,7 @@ func _check_live_yard() -> void:
 	yard.set_training_target(&"opponent")
 	yard.opponent.position = guard.position + Vector2(70.0, 60.0)
 	var off_lane_health: int = yard.snapshot().opponent_health
-	_press_key(KEY_U)
+	_press_attack(JOY_BUTTON_RIGHT_STICK)
 	_travel(yard, Vector2.ZERO, 53)
 	_expect(yard.snapshot().opponent_health == off_lane_health, "A cut cannot hit a guard in a different floor lane")
 
@@ -258,12 +258,12 @@ func _check_live_yard() -> void:
 		var actual := guard.weapon_segment(side)
 		live_segments.same_socket = live_segments.same_socket and actual.size() == 2 \
 			and current[0].distance_to(actual[0]) < 0.01 and current[1].distance_to(actual[1]) < 0.01)
-	_press_key(KEY_K)
+	_press_attack(JOY_BUTTON_X)
 	var off: Dictionary = yard.snapshot()
 	_travel(yard, Vector2.ZERO, 58)
 	_expect(off.attack_side == &"far" and off.attack_item == &"falchion" and contacts.size() == 1
 		and contacts[0][0] == &"far" and yard.snapshot().opponent_health < 100 and live_segments.same_socket,
-		"K delivers one real hit from the off-hand weapon and its own socket", [contacts, yard.snapshot().opponent_health])
+		"The off-hand control delivers one real hit from the off-hand weapon and its own socket", [contacts, yard.snapshot().opponent_health])
 
 	yard.reset_training()
 	yard.opponent.position = guard.position + Vector2(182.0, 0.0)
@@ -271,19 +271,19 @@ func _check_live_yard() -> void:
 	var record_attack := func(attack: StringName, side: StringName, _serial: int) -> void:
 		chain.append([attack, side, motion.snapshot().attack_item])
 	motion.attack_started.connect(record_attack)
-	_press_key(KEY_J)
-	_press_key(KEY_J)
+	_press_attack(JOY_BUTTON_A)
+	_press_attack(JOY_BUTTON_A)
 	for index in range(90):
 		_travel(yard, Vector2.ZERO, 1)
 		if chain.size() == 2:
-			_press_key(KEY_J)
+			_press_attack(JOY_BUTTON_A)
 	motion.attack_started.disconnect(record_attack)
 	_expect(chain == [[&"horizontal", &"near", &"dagger"], [&"reverse", &"far", &"falchion"],
-		[&"overhead", &"near", &"dagger"]], "J chains all three attacks across the two equipped weapon profiles", chain)
+		[&"overhead", &"near", &"dagger"]], "The combo control chains all three attacks across the two equipped weapon profiles", chain)
 
 	yard.reset_training()
 	_travel(yard, Vector2(-1.0, -0.18), 56, true)
-	_press_key(KEY_U)
+	_press_attack(JOY_BUTTON_RIGHT_STICK)
 	_press_key(KEY_I)
 	var refused: bool = not stand.is_open()
 	_travel(yard, Vector2.ZERO, 56)
@@ -291,9 +291,9 @@ func _check_live_yard() -> void:
 	var changed: bool = stand.is_open() and stand.select_item(&"near", &"") and stand.select_item(&"legs", &"chainmail")
 	stand.close()
 	yard.reset_training()
-	_press_key(KEY_U)
+	_press_attack(JOY_BUTTON_RIGHT_STICK)
 	var empty: Dictionary = yard.snapshot()
-	_press_key(KEY_J)
+	_press_attack(JOY_BUTTON_A)
 	var single: Dictionary = yard.snapshot()
 	_expect(refused and changed and empty.state == &"idle" and single.attack_side == &"far"
 		and guard.weapon_segment(&"near").is_empty(), "A live swing blocks re-equipping and an empty main hand produces no blade")
@@ -305,6 +305,16 @@ func _check_live_yard() -> void:
 func _travel(yard: Node, input: Vector2, times: int, running := false) -> void:
 	for index in times:
 		yard.tick(FRAME, input, running)
+
+
+func _press_attack(button: JoyButton) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = true
+	root.push_input(event)
+	event = event.duplicate() as InputEventJoypadButton
+	event.pressed = false
+	root.push_input(event)
 
 
 func _press_key(key: Key) -> void:
