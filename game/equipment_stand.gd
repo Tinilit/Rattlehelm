@@ -51,10 +51,8 @@ func _ready() -> void:
 	_close_button.pressed.connect(close)
 	for slot: StringName in _pickers:
 		_pickers[slot].item_selected.connect(_on_item_selected.bind(slot))
-	for label: String in Preview.OPTIONS.values():
-		_preview_mode.add_item(label)
 	_preview_mode.item_selected.connect(func(index: int) -> void:
-		set_preview_mode(Preview.OPTIONS.keys()[index]))
+		set_preview_mode(_preview_mode.get_item_metadata(index)))
 	var focus_order: Array[Control] = []
 	focus_order.assign(_pickers.values())
 	focus_order.append_array([_preview_mode, _close_button])
@@ -97,6 +95,7 @@ func try_open() -> bool:
 	_populate_options()
 	_panel.visible = true
 	_preview.open(_guard)
+	_update_preview_modes()
 	_refresh_hint()
 	opened.emit()
 	_main_hand.grab_focus()
@@ -137,6 +136,7 @@ func select_item(slot: StringName, item: StringName) -> bool:
 		_update_selection(&"helmet")
 	if equipped and (item != previous or slot == &"armor"):
 		_preview.sync_appearance(_guard)
+		_update_preview_modes()
 		equipment_changed.emit(slot, item)
 	return equipped
 
@@ -157,8 +157,18 @@ func _equip_armor_kit(item: StringName) -> bool:
 func set_preview_mode(mode: StringName) -> bool:
 	if not is_open() or not _preview.set_mode(mode):
 		return false
-	_preview_mode.select(Preview.OPTIONS.keys().find(mode))
+	_update_preview_modes()
 	return true
+
+
+func _update_preview_modes() -> void:
+	var current := _preview.current_mode()
+	_preview_mode.clear()
+	for mode: StringName in Preview.OPTIONS:
+		if _preview.mode_available(mode):
+			_add_option(_preview_mode, mode, {&"label": _preview.mode_label(mode)})
+			if mode == current:
+				_preview_mode.select(_preview_mode.item_count - 1)
 
 
 func preview_mode() -> StringName:
@@ -216,7 +226,6 @@ func _populate_options() -> void:
 	for slot: StringName in _pickers:
 		_update_selection(slot)
 	_update_off_hand()
-	_preview_mode.select(Preview.OPTIONS.keys().find(_preview.current_mode()))
 
 
 func _update_off_hand() -> void:

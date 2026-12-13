@@ -1,49 +1,34 @@
 extends RefCounted
 ## All item coordinates use the same horizontal atlas axis. One sprite carries both sockets.
 
-const SCALE := 0.085
+const SCALE := 0.09
 const ITEMS := {
 	&"greatsword": {
 		"label": "Greatsword", "profile": &"heavy", "units_per_px": SCALE,
 		"texture": preload("res://actors/ember_guard/art/props/two-handed/greatsword.png"),
-		"pivot_px": Vector2(298, 156), "support_px": Vector2(96, 156), "end_px": Vector2(1190, 156),
-		"hit_from_px": Vector2(391, 156), "hit_to_px": Vector2(1188, 156),
+		"pivot_px": Vector2(370, 150), "support_px": Vector2(179, 150), "end_px": Vector2(1257, 150),
+		"hit_from_px": Vector2(496, 150), "hit_to_px": Vector2(1253, 150),
 		"impact_scale": 1.28, "strike_pause": 0.056,
-	},
-	&"battle_axe": {
-		"label": "Two-handed Axe", "profile": &"heavy", "units_per_px": SCALE,
-		"texture": preload("res://actors/ember_guard/art/props/two-handed/battle-axe.png"),
-		"pivot_px": Vector2(375, 156), "support_px": Vector2(89, 156), "end_px": Vector2(1184, 156),
-		"hit_from_px": Vector2(1155, 71), "hit_to_px": Vector2(1142, 247),
-		"impact_scale": 1.62, "strike_pause": 0.073,
-	},
-	&"halberd": {
-		"label": "Halberd", "profile": &"heavy", "units_per_px": SCALE,
-		"texture": preload("res://actors/ember_guard/art/props/two-handed/halberd.png"),
-		"pivot_px": Vector2(434, 156), "support_px": Vector2(91, 156), "end_px": Vector2(1530, 156),
-		"hit_from_px": Vector2(1315, 53), "hit_to_px": Vector2(1381, 108),
-		"impact_scale": 1.17, "strike_pause": 0.050,
 	},
 }
 const SWORD_COMBO := [&"horizontal", &"reverse", &"overhead"]
-const POLE_COMBO := [&"horizontal", &"reverse", &"thrust"]
-# Duration and active fractions. The chain starts during follow-through.
+# Duration, followed by the start and end of contact as fractions of the action.
 const TIMING := {
-	&"greatsword": {
-		&"horizontal": [0.64, .37, .51], &"reverse": [0.56, .32, .48],
-		&"overhead": [0.76, .43, .55], &"heavy": [0.91, .49, .61],
-		&"thrust": [0.58, .37, .50], &"air_cut": [0.55, .36, .52],
-	},
-	&"battle_axe": {
-		&"horizontal": [0.78, .44, .55], &"reverse": [0.73, .40, .52],
-		&"overhead": [0.92, .48, .59], &"heavy": [1.11, .55, .66],
-		&"air_cut": [0.68, .48, .61],
-	},
-	&"halberd": {
-		&"horizontal": [0.72, .39, .53], &"reverse": [0.65, .35, .48],
-		&"heavy": [0.87, .46, .58], &"thrust": [0.49, .33, .49],
-		&"air_cut": [0.59, .34, .50],
-	},
+	&"horizontal": [0.64, .37, .51], &"reverse": [0.56, .32, .48],
+	&"overhead": [0.76, .43, .55], &"heavy": [0.91, .49, .61],
+	&"thrust": [0.58, .37, .50], &"air_cut": [0.55, .36, .52],
+}
+const GUARD := {
+	&"name": "Greatsword guard",
+	&"reason": "A staggered stance carries the blade above both lowered elbows.",
+	&"pelvis": Vector2(-4, -57.6), &"pelvis_deg": -5.6,
+	&"torso_deg": 10.8, &"neck_deg": -4.3, &"head_deg": -2.1,
+	&"near_sole": Vector2(-18, 0), &"far_sole": Vector2(21, -2.2),
+	&"near_foot_deg": -1.5, &"far_foot_deg": 1.0,
+	&"fit_standing_knees": false, &"support": &"both",
+	&"two_hand_grip": Vector2(25, -18), &"two_hand_deg": -43.0,
+	&"near_weapon_deg": -43.0, &"far_weapon_deg": -43.0,
+	&"near_item": &"greatsword", &"far_item": &"",
 }
 # Main hand in waist-local units, shaft angle, pelvis shift and chest counter-rotation.
 # Each row describes windup, contact and follow-through. The support hand rides the shaft.
@@ -55,28 +40,44 @@ const SWORD := {
 	&"thrust": [[Vector2(7,-26), -5., -6., -9.], [Vector2(42,-31), -4., 12., 14.], [Vector2(38,-30), -4., 11., 12.]],
 	&"air_cut": [[Vector2(12,-51), -105., 0., -10.], [Vector2(34,-43), -26., 0., 9.], [Vector2(31,-28), 24., 0., 13.]],
 }
-const AXE := {
-	&"horizontal": [[Vector2(-2,-39), -144., -8., -17.], [Vector2(35,-39), -25., 10., 18.], [Vector2(27,-23), 31., 12., 21.]],
-	&"reverse": [[Vector2(15,-24), 40., 3., 15.], [Vector2(34,-32), -7., 9., 13.], [Vector2(17,-45), -99., -4., -13.]],
-	&"overhead": [[Vector2(4,-56), -124., -8., -17.], [Vector2(32,-39), -31., 9., 17.], [Vector2(32,-23), 28., 13., 22.]],
-	&"heavy": [[Vector2(-6,-57), -137., -10., -21.], [Vector2(35,-42), -29., 11., 18.], [Vector2(34,-24), 32., 16., 23.]],
-	&"air_cut": [[Vector2(5,-55), -129., 0., -17.], [Vector2(30,-43), -23., 0., 12.], [Vector2(32,-25), 39., 0., 17.]],
-}
-const POLE := {
-	&"horizontal": [[Vector2(7,-35), -74., -6., -15.], [Vector2(37,-30), -10., 9., 13.], [Vector2(31,-24), 18., 10., 16.]],
-	&"reverse": [[Vector2(20,-25), 20., 3., 12.], [Vector2(37,-38), -15., 7., 12.], [Vector2(21,-48), -73., -3., -13.]],
-	&"heavy": [[Vector2(4,-50), -106., -8., -15.], [Vector2(37,-36), -23., 10., 17.], [Vector2(32,-26), 21., 12., 19.]],
-	&"thrust": [[Vector2(6,-23), -4., -6., -8.], [Vector2(43,-30), -3., 12., 13.], [Vector2(39,-28), -3., 11., 10.]],
-	&"air_cut": [[Vector2(8,-32), -11., 0., -6.], [Vector2(40,-39), -5., 0., 9.], [Vector2(39,-34), 8., 0., 10.]],
-}
+static func guard_pose(fitting: Dictionary) -> Dictionary:
+	return fitting.merged(GUARD, true)
 
 
-static func combo(item: StringName) -> Array:
-	return POLE_COMBO if item == &"halberd" else SWORD_COMBO
+static func relaxed(base: Dictionary, seconds: float) -> Dictionary:
+	var breath := sin(TAU * fposmod(seconds, 2.4) / 2.4)
+	return base.merged({
+		&"name": "Greatsword relaxed",
+		&"reason": "The torso unwinds while both hands lower the hilt to the belt.",
+		&"pelvis": Vector2(-2 + breath * .45, -58.0 - breath * .58),
+		&"pelvis_deg": -2.5 + breath * .45, &"torso_deg": 3.6 + breath * .9,
+		&"neck_deg": -1.1 - breath * .6, &"head_deg": 0.0,
+		&"near_sole": Vector2(-12, 0), &"far_sole": Vector2(16, -2.2),
+		&"near_foot_deg": 0.0, &"far_foot_deg": 0.0,
+		&"scarf_tail_deg": breath * 1.3,
+		&"two_hand_grip": Vector2(25 + breath * .65, -8 - breath * .7),
+		&"two_hand_deg": -29.0 + breath * 1.4,
+	}, true)
 
 
-static func profile(item: StringName, attack: StringName) -> Dictionary:
-	var keys: Array = TIMING[item].get(attack, [])
+static func gait(pose: Dictionary, phase: float, running: bool, relaxed_stance: bool) -> Dictionary:
+	var stride := TAU * phase
+	var reach := sin(stride - .27)
+	var rise := cos(stride * 2.0 - .31)
+	var grip := Vector2(25, -16) if relaxed_stance else Vector2(25, -23)
+	var angle := -34.0 if relaxed_stance else -47.0
+	if running:
+		grip += Vector2(2, -4)
+		angle -= 7.0
+	pose.two_hand_grip = grip + Vector2(reach * (2.6 if running else 1.35), rise * (1.7 if running else .8))
+	pose.two_hand_deg = angle + reach * (4.3 if running else 2.2)
+	pose.torso_deg = lerpf(float(pose.torso_deg), 7.0 if relaxed_stance else 11.5, .40)
+	pose.neck_deg = float(pose.neck_deg) - 1.4
+	return pose
+
+
+static func profile(attack: StringName) -> Dictionary:
+	var keys: Array = TIMING.get(attack, [])
 	if keys.is_empty():
 		return {}
 	var duration: float = keys[0]
@@ -88,22 +89,13 @@ static func profile(item: StringName, attack: StringName) -> Dictionary:
 		"trail": active}
 
 
-static func carry(item: StringName, relaxed: bool, lean: float = 0.0) -> Vector3:
-	match item:
-		&"battle_axe": return Vector3(18, -20, -37) if relaxed else Vector3(20, -38, -57 - lean * .2)
-		&"halberd": return Vector3(17, -24, -25) if relaxed else Vector3(26, -36, -47 - lean * .2)
-	return Vector3(17, -22, -39) if relaxed else Vector3(20, -36, -62 - lean * .2)
-
-
-static func sample(item: StringName, attack: StringName, seconds: float, timing: Dictionary,
+static func sample(attack: StringName, seconds: float, timing: Dictionary,
 		base: Dictionary, airborne: bool) -> Dictionary:
 	var pose := base.duplicate()
-	var table: Dictionary = AXE if item == &"battle_axe" else (POLE if item == &"halberd" else SWORD)
-	var keys: Array = table[attack]
+	var keys: Array = SWORD[attack]
 	var phase := clampf(seconds / float(timing.duration), 0.0, 1.0)
 	var active := (timing.active as Vector2) / float(timing.duration)
-	var ready := carry(item, false)
-	var rest := [Vector2(ready.x, ready.y), ready.z, 0.0, 0.0]
+	var rest := [base.two_hand_grip, base.two_hand_deg, 0.0, 0.0]
 	var clock := [0.0, active.x - .065, lerpf(active.x, active.y, .46), active.y + .11, 1.0]
 	var rows := [rest, keys[0], keys[1], keys[2], rest]
 	var index := 0

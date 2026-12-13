@@ -60,11 +60,31 @@ func sync_appearance(source: EmberGuard) -> void:
 	_figure.equip_hair_color(source.equipped_hair_color())
 	_figure.equip_helmet(source.helmet_id())
 	_figure.equip_armor(source.armor_id())
+	if not mode_available(_mode):
+		set_mode(&"relaxed_idle")
 	_place_figure()
 
 
+func mode_available(mode: StringName) -> bool:
+	var shared := not _figure.two_handed_item().is_empty()
+	match mode:
+		&"main_attack":
+			return _motion.attack_available(&"horizontal", &"near")
+		&"off_attack":
+			return _motion.attack_available(&"heavy", &"near") if shared else _motion.attack_available(&"horizontal", &"far")
+		&"thrust":
+			return _motion.attack_available(&"thrust")
+		&"air_attack":
+			return _motion.attack_available(&"air_cut", &"near") if shared else _motion.attack_available(&"horizontal")
+	return OPTIONS.has(mode)
+
+
+func mode_label(mode: StringName) -> String:
+	return "Heavy Attack" if mode == &"off_attack" and not _figure.two_handed_item().is_empty() else OPTIONS[mode]
+
+
 func set_mode(mode: StringName) -> bool:
-	if not OPTIONS.has(mode):
+	if not mode_available(mode):
 		return false
 	_mode = mode
 	_repeat = 0.0
@@ -92,7 +112,7 @@ func _physics_process(delta: float) -> void:
 			_motion.advance(delta, 0.0, false)
 			var state := _motion.snapshot()
 			if _mode == &"air_attack" and state.state == &"jump_rise" and not state.attacking:
-				_motion.request_attack(&"", &"near")
+				_motion.request_attack()
 			if state.state != &"idle":
 				return
 			_repeat -= delta

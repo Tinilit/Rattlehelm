@@ -50,6 +50,10 @@ Both hands include a `closed` fist, a relaxed `support` hand and a `weapon_grip`
 
 A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to set the thumb's depth. A grip check can select styles independently with `near_grip_style` and `far_grip_style`. `equip_hand` can select a style at the active pose's current wrist transform. The live motion controller uses the same arm chains while the loadout resolves the styles for one or both hands. [Rig implementation](../../../actors/ember_guard/ember_guard.gd) · [Grip poses](../../../actors/ember_guard/guard_grip_poses.gd)
 
+## Greatsword
+
+The Greatsword reserves both hands and uses a single sprite with two registered grip points. Its combat and relaxed stances blend with locomotion and action poses before the arm chains are solved. Only the blade is registered for swept contact. [Current Greatsword poses and art registration](../../../actors/ember_guard/guard_two_handed.gd)
+
 ## Heads and hairstyles
 
 Adventurer, Veteran and Rogue share the same skull socket, neck pivot and helmet mount. Each hairstyle has its own scale and alignment around the shared head. Independently selectable beards and moustaches use each face and expression’s landmarks and share the hair palette. Helmet shells fit the skull mount with matching contact outlines. A closed visor hides facial hair while preserving the selection. Each head supplies neutral, effort, pain and closed-eye artwork on its registered canvas. The Workshop combines those heads with Original Ember Guard, Short Crop, Swept Back, Messy Adventurer, Mohawk, Long Hair or the bald option. Hair layers follow the head bone. Front paint draws over the scalp. Locks by the ear draw behind the head, and long rear hair also draws behind the torso. Hair colors remap a tonal palette on the hair sprites. [Head and hair catalog](../../../actors/ember_guard/guard_head_equipment.gd)

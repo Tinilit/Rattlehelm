@@ -252,8 +252,6 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			return false
 		side = &"near"
 	elif not shared.is_empty():
-		if shared == &"battle_axe" and attack == &"thrust":
-			return false
 		if _jump_in_flight() or _air_attack:
 			if attacking:
 				return false
@@ -264,7 +262,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			attack = &"heavy"
 		side = &"near"
 	if attack.is_empty():
-		var chain: Array = COMBO if shared.is_empty() else TWO_HANDED.combo(shared)
+		var chain: Array = COMBO if shared.is_empty() else TWO_HANDED.SWORD_COMBO
 		attack = chain[(chain.find(_attack) + 1) % chain.size()]
 	if side.is_empty():
 		side = _automatic_hand(attack)
@@ -580,6 +578,13 @@ func _apply_jump(step: float = 0.0) -> void:
 		_:
 			var phase := clampf((_jump_time - _takeoff_time) / _flight_time, 0.0, 1.0)
 			pose = JUMP_POSES.airborne(_jump_base, _jump_takeoff_pose, phase, _jump_effort)
+	if not _rig.two_handed_item().is_empty():
+		var takeoff := smoothstep(0.0, 1.0, _jump_time / _takeoff_time)
+		var tuck := takeoff * smoothstep(0.0, 24.0, _visual_height)
+		var source: Vector2 = _jump_source.get(&"two_hand_grip", pose.two_hand_grip)
+		var source_angle: float = _jump_source.get(&"two_hand_deg", pose.two_hand_deg)
+		pose.two_hand_grip = source.lerp(pose.two_hand_grip, takeoff) + Vector2(1.5, -4.5) * tuck
+		pose.two_hand_deg = lerpf(source_angle, pose.two_hand_deg, takeoff) - 6.0 * tuck
 	pose[&"visual_lift"] = _visual_height
 	_apply_air_pose(pose, step)
 
@@ -638,7 +643,7 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 		return CLOSE_MOVES.KICK
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
-		return TWO_HANDED.profile(shared, attack) if side == &"near" else {}
+		return TWO_HANDED.profile(attack) if side == &"near" else {}
 	if side not in SIDES or _rig.held_item(side).is_empty():
 		return {}
 	var weapon := _rig.held_profile(side)
@@ -646,6 +651,12 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 		return {}
 	var timing := ATTACKS.profile(attack, side, weapon, _rig.held_tempo(side))
 	return timing if attack != &"thrust" or timing.get(&"supports_thrust", true) else {}
+
+
+func attack_available(attack: StringName, side: StringName = &"") -> bool:
+	if side.is_empty():
+		side = _automatic_hand(attack)
+	return not _attack_profile(attack, side).is_empty()
 
 
 func _start_attack(attack: StringName, side: StringName) -> bool:
@@ -771,7 +782,7 @@ func _sample_attack_blade(previous: PackedVector2Array) -> void:
 
 
 func _strike_segment() -> PackedVector2Array:
-	return _rig.kick_segment() if _attack == &"kick" else _rig.weapon_segment(_attack_side, _attack)
+	return _rig.kick_segment() if _attack == &"kick" else _rig.weapon_segment(_attack_side)
 
 
 func _attack_pose(locomotion: Dictionary = {}) -> Dictionary:
@@ -780,7 +791,7 @@ func _attack_pose(locomotion: Dictionary = {}) -> Dictionary:
 		return CLOSE_MOVES.kick(base, _attack_time)
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
-		return TWO_HANDED.sample(shared, _attack, _attack_time, _profile, base, _air_attack)
+		return TWO_HANDED.sample(_attack, _attack_time, _profile, base, _air_attack)
 	return ATTACKS.sample(_attack, _attack_side, _attack_time, base,
 		_weapon_profile, _rig.held_tempo(_attack_side), _air_attack)
 
@@ -1015,7 +1026,9 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 	var gait := base.merged(LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
 		_rig.held_profile(&"near"), _rig.held_profile(&"far")), true)
-	if _stance == RELAXED_STANCE:
+	if not _rig.two_handed_item().is_empty():
+		gait = TWO_HANDED.gait(gait, _phase, running, _stance == RELAXED_STANCE)
+	elif _stance == RELAXED_STANCE:
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step)
 	var pose := _mixed_pose(gait, step)
@@ -1111,6 +1124,8 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 
 func _idle_pose(base: Dictionary) -> Dictionary:
 	if _stance == RELAXED_STANCE:
+		if not _rig.two_handed_item().is_empty():
+			return TWO_HANDED.relaxed(base, _relaxed_clock)
 		return RELAXED_POSES.idle(base, _relaxed_clock, _rig.held_item(&"near"), _rig.held_item(&"far"))
 	return base
 
@@ -1155,15 +1170,6 @@ func _apply_pose(target: Dictionary, step: float) -> void:
 
 
 func _set_pose(pose: Dictionary) -> void:
-	var shared := _rig.two_handed_item()
-	if not shared.is_empty() and _attack.is_empty():
-		var carry := TWO_HANDED.carry(shared, _stance == RELAXED_STANCE, pose.torso_deg)
-		var motion_phase := _phase * TAU
-		var moving := _state in [&"walk", &"run"]
-		var sway := Vector2(sin(motion_phase) * 2.0, cos(motion_phase * 2.0) * 1.4) if moving else Vector2.ZERO
-		var settle := Vector2(0, 2.0) if _state in [&"jump_landing", &"backstep"] else Vector2.ZERO
-		pose = pose.merged({&"two_hand_grip": Vector2(carry.x, carry.y) + sway + settle,
-			&"two_hand_deg": carry.z + sway.x}, true)
 	_pose = pose
 	_rig.apply_motion_pose(pose)
 

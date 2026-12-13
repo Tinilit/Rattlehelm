@@ -20,7 +20,7 @@ const TRAIL_LENGTH := 0.06
 const HIT_FLASH_LENGTH := 0.085
 const GROUND_EFFECT_LENGTH := 0.19
 const MAX_HEALTH := 100
-const DIRECTION_CHORD := 0.11
+const DIRECTION_CHORD_MS := 110
 const YARD_DOOR := Vector2(1109, 548)
 const CRYPT_DOOR := Vector2(150, 548)
 const PASSAGE_REACH := Vector2(85, 79)
@@ -32,8 +32,7 @@ const LOADOUTS := {
 	&"dagger": [&"dagger", &""],
 	&"dual_daggers": [&"dagger", &"dagger"],
 	&"mixed": [&"falchion", &"dagger"],
-	&"greatsword": [&"greatsword", &""], &"battle_axe": [&"battle_axe", &""],
-	&"halberd": [&"halberd", &""],
+	&"greatsword": [&"greatsword", &""],
 }
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
@@ -42,7 +41,7 @@ const LOADOUT_KEYS := {
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
 	&"dagger": "Main dagger", &"dual_daggers": "Dual daggers", &"mixed": "Falchion and dagger",
-	&"greatsword": "Greatsword", &"battle_axe": "Two-handed axe", &"halberd": "Halberd",
+	&"greatsword": "Greatsword",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -117,7 +116,7 @@ var _attack_selection: StringName = &""
 var _training_speed := 1.0
 var _menu_navigation := false
 var _last_input_was_gamepad := false
-var _turn_age := INF
+var _recent_turn_ms := -1
 var _previous_facing := 1
 var _menu_controls: Array[Control] = []
 var _debug_direction := Vector2.RIGHT
@@ -138,6 +137,7 @@ func _ready() -> void:
 	$Overlay.visible = show_controls
 	_effects.draw.connect(_draw_effects)
 	motion = Motion.new(guard, &"relaxed")
+	get_window().focus_exited.connect(_clear_direction_chord)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
 	_yard_floor = WalkableArea.new(_room_floor(^"TrainingYard"), [], FOOTPRINT_HALF_EXTENT)
@@ -246,9 +246,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	var facing_before := motion.facing()
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
-	_turn_age += delta
 	if state.facing != facing_before and state.state in [&"walk", &"run"]:
-		_turn_age = 0.0
+		_recent_turn_ms = Time.get_ticks_msec()
 		_previous_facing = facing_before
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
@@ -262,17 +261,30 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_direction_chord()
+
+
+func _clear_direction_chord() -> void:
+	_recent_turn_ms = -1
+	_previous_facing = 0
+
+
 func _request_jump_input(direction: Vector2) -> void:
 	var facing := motion.facing()
+	var backstep_facing := 0
 	if absf(direction.x) > 0.26:
 		if direction.x * facing < 0.0:
-			motion.request_backstep()
-			return
-		if _turn_age <= DIRECTION_CHORD and direction.x * _previous_facing < 0.0:
-			motion.request_backstep(_previous_facing)
-			_turn_age = INF
-			return
-	request_jump(direction, Input.is_action_pressed(&"yard_run"))
+			backstep_facing = facing
+		elif _recent_turn_ms >= 0 and Time.get_ticks_msec() - _recent_turn_ms <= DIRECTION_CHORD_MS \
+				and direction.x * _previous_facing < 0.0:
+			backstep_facing = _previous_facing
+	_clear_direction_chord()
+	if backstep_facing != 0:
+		motion.request_backstep(backstep_facing)
+	else:
+		request_jump(direction, Input.is_action_pressed(&"yard_run"))
 
 
 func request_jump(axis := Vector2.ZERO, running := false) -> bool:
@@ -329,6 +341,7 @@ func _set_room(crypt: bool) -> void:
 
 
 func _place_player(point: Vector2, facing: int) -> void:
+	_clear_direction_chord()
 	guard.position = point
 	motion.reset(facing)
 	guard.reset_physics_interpolation()
@@ -516,6 +529,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	if target != &"both" and target not in COMBATANTS:
 		return false
 	if target != &"opponent":
+		_clear_direction_chord()
 		equipment_stand.close()
 	for id: StringName in COMBATANTS:
 		if target != &"both" and target != id:
@@ -895,7 +909,7 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 	for sample: Dictionary in _trail:
 		sample.age += delta
 	if state.trail:
-		var segment := guard.weapon_segment(state.attack_side, state.attack)
+		var segment := guard.weapon_segment(state.attack_side)
 		if segment.size() == 2:
 			if not _trail.is_empty() and _trail.back().attack_id != state.attack_id:
 				_trail.clear()

@@ -342,7 +342,7 @@ func held_swing_sound(side: StringName, attack: StringName = &"") -> AudioStream
 	return GRIP_ART.BLUNT_SWING if attack == &"kick" or heavy else GRIP_ART.SWORD_SWING
 
 
-func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2Array:
+func weapon_segment(side: StringName) -> PackedVector2Array:
 	if held_profile(side) == &"none":
 		return PackedVector2Array()
 	var id := _side_id(side, "item")
@@ -352,9 +352,6 @@ func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2
 	var spec := _part_spec(id)
 	var from: Vector2 = spec.get(&"hit_from_px", spec.pivot_px)
 	var to: Vector2 = spec.get(&"hit_to_px", spec.end_px)
-	if side == &"near" and two_handed_item() == &"halberd" and attack in [&"thrust", &"air_cut"]:
-		from = Vector2(1394, 156)
-		to = spec.end_px
 	return PackedVector2Array([sprite.to_global(sprite.offset + from), sprite.to_global(sprite.offset + to)])
 
 
@@ -376,6 +373,8 @@ func set_facing(direction: int) -> void:
 func motion_base_pose() -> Dictionary:
 	var near := held_item(&"near")
 	var far := held_item(&"far")
+	if not two_handed_item().is_empty():
+		return TWO_HANDED.guard_pose(POLISH.FITTINGS[1])
 	var guard := 6
 	if not near.is_empty() and not far.is_empty():
 		guard = 4
@@ -394,11 +393,6 @@ func motion_base_pose() -> Dictionary:
 		if not held_item(side).is_empty():
 			var blade: float = base[_side_id(side, "weapon_deg")]
 			base[_side_id(side, "hand_deg")] = blade - grip_axis
-	var shared := two_handed_item()
-	if not shared.is_empty():
-		var carry := TWO_HANDED.carry(shared, false)
-		base.two_hand_grip = Vector2(carry.x, carry.y)
-		base.two_hand_deg = carry.z
 	return base
 
 
@@ -1147,9 +1141,8 @@ func _sole_support(art: StringName) -> Vector2:
 func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var item_id := two_handed_item()
 	var item: Dictionary = TWO_HANDED.ITEMS[item_id]
-	var carry := TWO_HANDED.carry(item_id, false)
-	var target: Vector2 = pose.get(&"two_hand_grip", Vector2(carry.x, carry.y))
-	var angle := deg_to_rad(pose.get(&"two_hand_deg", carry.z))
+	var target: Vector2 = pose.get(&"two_hand_grip", TWO_HANDED.GUARD.two_hand_grip)
+	var angle := deg_to_rad(pose.get(&"two_hand_deg", TWO_HANDED.GUARD.two_hand_deg))
 	var support_offset := ((item.support_px - item.pivot_px) as Vector2).rotated(angle) * float(item.units_per_px)
 	var centers: Array[Vector2] = []
 	var offsets: Array[Vector2] = []

@@ -16,8 +16,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for weapon: StringName in ITEMS.ITEMS:
-		_check_weapon(weapon)
+	_check_weapon(&"greatsword")
+	_check_transitions()
 	_check_backstep()
 	await _check_input()
 	await _check_rooms()
@@ -33,6 +33,13 @@ func _check_weapon(weapon: StringName) -> void:
 	_check(rig.equip_hand(&"near", weapon) and rig.held_item(&"far").is_empty()
 		and not rig.equip_hand(&"far", &"falchion") and rig.two_handed_item() == weapon,
 		"%s occupies both slots while painting one item" % weapon)
+	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword"], "The weapon catalog exposes only the two one-handed items and Greatsword")
+	var art: Dictionary = ITEMS.ITEMS[weapon]
+	var pixels: Image = art.texture.get_image()
+	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.support_px)).a > .9
+		and pixels.get_pixelv(Vector2i(art.hit_from_px)).a > .9 and pixels.get_pixelv(Vector2i(art.hit_to_px)).a > .9
+		and art.hit_from_px.x > 484.0 and art.hit_to_px.x <= art.end_px.x,
+		"The contacts sit on the painted grip and blade, beyond the quillons")
 	var worst := 0.0
 	var emitted := {}
 	for facing: int in [-1, 1]:
@@ -40,7 +47,7 @@ func _check_weapon(weapon: StringName) -> void:
 		for frame in 100:
 			motion.advance_in_place(STEP, frame > 50)
 			worst = maxf(worst, _grip_error(rig))
-		for attack: StringName in ITEMS.TIMING[weapon]:
+		for attack: StringName in ITEMS.TIMING:
 			if attack == &"air_cut":
 				continue
 			motion.reset(facing)
@@ -48,7 +55,7 @@ func _check_weapon(weapon: StringName) -> void:
 			var timeline := motion.snapshot()
 			var take_sample := func(side: StringName, _serial: int, _previous: PackedVector2Array, current: PackedVector2Array):
 				var live := motion.snapshot()
-				if side == &"near" and current == rig.weapon_segment(side, attack) and live.active:
+				if side == &"near" and current == rig.weapon_segment(side) and live.active:
 					emitted[attack] = true
 			motion.strike_sampled.connect(take_sample)
 			for frame in ceili(float(timeline.profile.duration) / STEP) + 2:
@@ -70,9 +77,9 @@ func _check_weapon(weapon: StringName) -> void:
 			worst = maxf(worst, _grip_error(rig))
 	_check(worst < 0.09 and rig.get_part(&"far_item").texture == null,
 		"%s keeps both palms registered through movement, attacks and falls (max error %.3f)" % [weapon, worst])
-	_check(emitted.size() == ITEMS.TIMING[weapon].size() - 1, "%s samples each real weapon edge only in its strike window" % weapon)
+	_check(emitted.size() == ITEMS.TIMING.size() - 1, "%s samples each real weapon edge only in its strike window" % weapon)
 	motion.reset()
-	_check(motion.request_attack(&"thrust") == (weapon != &"battle_axe"), "%s thrust capability" % weapon)
+	_check(motion.request_attack(&"thrust"), "%s thrust capability" % weapon)
 	motion.reset()
 	var sequence: Array[StringName] = []
 	motion.attack_started.connect(func(id: StringName, _hand: StringName, _serial: int): sequence.append(id))
@@ -84,7 +91,7 @@ func _check_weapon(weapon: StringName) -> void:
 				if sequence.size() >= expected + 2:
 					break
 				motion.advance(STEP, 0.0, false)
-	_check(sequence == ITEMS.combo(weapon), "%s chains its authored order" % weapon)
+	_check(sequence == ITEMS.SWORD_COMBO, "%s chains its authored order" % weapon)
 	_check(rig.equip_hand(&"near", &"falchion") and rig.equip_hand(&"far", &"dagger")
 		and rig.two_handed_item().is_empty(), "%s restores independent slots" % weapon)
 	rig.free()
@@ -93,6 +100,67 @@ func _check_weapon(weapon: StringName) -> void:
 func _grip_error(rig: EmberGuard) -> float:
 	return maxf(rig.two_hand_socket(&"near").distance_to(rig.get_grip_point(&"near").global_position),
 		rig.two_hand_socket(&"far").distance_to(rig.get_grip_point(&"far").global_position))
+
+
+func _blade_trace(rig: EmberGuard) -> PackedVector2Array:
+	var path := PackedVector2Array([rig.to_local(rig.two_hand_socket(&"near"))])
+	for point: Vector2 in rig.weapon_segment(&"near"):
+		path.append(rig.to_local(point))
+	return path
+
+
+func _trace(rig: EmberGuard, motion: MOTION, frames: int, axis: float = 0.0, running: bool = false) -> Vector2:
+	var worst := Vector2.ZERO
+	var previous := _blade_trace(rig)
+	for frame in frames:
+		motion.advance(STEP, axis, running)
+		var current := _blade_trace(rig)
+		worst.x = maxf(worst.x, current[0].distance_to(previous[0]))
+		worst.y = maxf(worst.y, current[2].distance_to(previous[2]))
+		previous = current
+	return worst
+
+
+func _check_transitions() -> void:
+	var rig := GUARD.instantiate() as EmberGuard
+	root.add_child(rig)
+	rig.equip_hand(&"near", &"greatsword")
+	var motion := MOTION.new(rig)
+	for facing: int in [-1, 1]:
+		motion.reset(facing)
+		motion.set_stance(&"combat")
+		motion.advance(.24, 0.0, false)
+		var pose := rig.diagnostics()
+		var feet: Array = pose.contacts
+		var grip := _blade_trace(rig)[0]
+		_check(feet[1].point.x - feet[0].point.x > 30.0 and pose.knees.near > 15.0 and pose.knees.near < 50.0
+			and grip.y > pose.joints.neck.y + 20.0, "Greatsword uses the authored staggered stance at facing %d" % facing)
+		motion.set_stance(&"relaxed")
+		var calm := _trace(rig, motion, 26)
+		motion.set_stance(&"combat")
+		calm = calm.max(_trace(rig, motion, 26))
+		_trace(rig, motion, 65, float(facing), true)
+		var braking := _trace(rig, motion, 32)
+		motion.request_backstep()
+		var backstep := _trace(rig, motion, 58)
+		motion.request_attack(&"kick")
+		var kick := _trace(rig, motion, 66)
+		motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2(-facing, 0))
+		var hit := _trace(rig, motion, 81)
+		motion.request_attack(&"horizontal")
+		motion.advance(.15, 0.0, false)
+		motion.request_attack()
+		var chain := _trace(rig, motion, 130)
+		motion.request_jump()
+		var jump := _trace(rig, motion, 18)
+		_check(motion.request_attack(), "The Greatsword can cut during the traced jump")
+		var air := _trace(rig, motion, 105)
+		_check(calm.x < 3.5 and calm.y < 8.0 and braking.x < 6.0 and braking.y < 12.0
+			and backstep.y < 11.0 and kick.y < 15.0 and hit.y < 15.0 and chain.y < 28.0
+			and jump.y < 14.0 and air.y < 28.0,
+			"Continuous sword motion through stance, braking, backstep, kick, hit, combo and airborne transitions at facing %d (%s)" %
+			[facing, [calm, braking, backstep, kick, hit, chain, jump, air]])
+	rig.free()
 
 
 func _check_backstep() -> void:
@@ -148,6 +216,18 @@ func _check_input() -> void:
 	Input.action_release(&"yard_left")
 	_check(yard.motion.snapshot().state == &"backstep", "Backward Space takes the backstep branch")
 	yard.reset_training()
+	yard.set_training_speed(.25)
+	yard.tick(STEP, Vector2.LEFT, false)
+	OS.delay_msec(140)
+	yard._request_jump_input(Vector2.LEFT)
+	_check(yard.motion.is_jumping(), "An expired turn chord gives a normal jump even at quarter speed")
+	yard.reset_training()
+	yard.tick(STEP, Vector2.LEFT, false)
+	yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	yard._request_jump_input(Vector2.LEFT)
+	_check(yard.motion.is_jumping(), "Focus loss clears the chord before the next jump")
+	yard.reset_training()
+	yard.set_training_speed(1.0)
 	yard.set_debug_panel_visible(true, true)
 	_mouse(MOUSE_BUTTON_LEFT)
 	_check(yard.motion.snapshot().state == &"idle", "Mouse input in menu navigation cannot score a strike")
@@ -159,6 +239,16 @@ func _check_input() -> void:
 	_mouse(MOUSE_BUTTON_RIGHT)
 	var occupied := workshop.get_node(^"%OffHand") as OptionButton
 	var preview := workshop.get_node(^"%PreviewFigure/Viewport/EmberGuard") as EmberGuard
+	var picker := workshop.get_node(^"%PreviewMode") as OptionButton
+	var labels: Array[String] = []
+	for index in picker.item_count:
+		labels.append(picker.get_item_text(index))
+	_check(opened and "Heavy Attack" in labels and "Off-hand Attack" not in labels
+		and workshop.set_preview_mode(&"thrust"), "Greatsword previews its heavy attack and thrust")
+	workshop.select_item(&"near", &"")
+	_check(not workshop.set_preview_mode(&"thrust") and workshop.preview_mode() == &"relaxed_idle",
+		"The Workshop removes unavailable attacks and resets their previews")
+	workshop.select_item(&"near", &"greatsword")
 	_check(opened and occupied.disabled and preview.two_handed_item() == &"greatsword"
 		and yard.motion.snapshot().state == &"idle", "Workshop reserves the support slot and previews without attacking")
 	yard.queue_free()
@@ -166,32 +256,32 @@ func _check_input() -> void:
 
 func _check_rooms() -> void:
 	# Hit a live sparring guard and then the first active swordsman through the shared sweep system.
-	for weapon: StringName in ITEMS.ITEMS:
-		var yard := YARD.instantiate()
-		root.add_child(yard)
-		yard.set_physics_process(false)
-		await process_frame
-		var attack := &"thrust" if weapon == &"halberd" else &"horizontal"
-		var distance := {&"greatsword": 75.0, &"battle_axe": 100.0, &"halberd": 134.0}[weapon] as float
-		yard.set_training_target(&"opponent")
-		_check(yard.set_loadout(weapon), "%s has a Training Tools loadout" % weapon)
-		yard.opponent.position = yard.guard.position + Vector2(distance, 0)
-		yard.request_attack(attack, &"near", 1.0)
-		yard.tick(.94, Vector2.ZERO, false)
-		_check(yard.snapshot().opponent_health < 100, "%s contacts the Yard guard" % weapon)
-		yard.reset_training()
-		yard.guard.position = Vector2(1109, 548)
-		if not yard.request_passage():
-			_check(false, "Reach the Crypt with %s equipped" % weapon)
-			yard.free()
-			continue
-		var target := yard.get_node(^"Skeleton1") as EmberGuard
-		yard.guard.position = target.position - Vector2(distance + 10.0, 0)
-		yard.request_attack(attack, &"near", 1.0)
-		for frame in 105:
-			yard.tick(STEP, Vector2.ZERO, false)
-		_check(yard.snapshot().encounter[0].health < 46, "%s scores against a live Crypt skeleton" % weapon)
+	var weapon := &"greatsword"
+	var yard := YARD.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	await process_frame
+	var attack := &"horizontal"
+	var distance := 75.0
+	yard.set_training_target(&"opponent")
+	_check(yard.set_loadout(weapon), "%s has a Training Tools loadout" % weapon)
+	yard.opponent.position = yard.guard.position + Vector2(distance, 0)
+	yard.request_attack(attack, &"near", 1.0)
+	yard.tick(.94, Vector2.ZERO, false)
+	_check(yard.snapshot().opponent_health < 100, "%s contacts the Yard guard" % weapon)
+	yard.reset_training()
+	yard.guard.position = Vector2(1109, 548)
+	if not yard.request_passage():
+		_check(false, "Reach the Crypt with %s equipped" % weapon)
 		yard.free()
+		return
+	var target := yard.get_node(^"Skeleton1") as EmberGuard
+	yard.guard.position = target.position - Vector2(distance + 10.0, 0)
+	yard.request_attack(attack, &"near", 1.0)
+	for frame in 105:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(yard.snapshot().encounter[0].health < 46, "%s scores against a live Crypt skeleton" % weapon)
+	yard.free()
 
 
 func _mouse(button: MouseButton) -> void:
