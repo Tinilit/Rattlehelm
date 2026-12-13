@@ -10,8 +10,8 @@ const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const STEP := 1.0 / 120.0
 const GRIP_PIXELS := {
 	&"greatsword": [Vector2(179, 150), Vector2(370, 150)],
-	&"battle_axe": [Vector2(339, 238), Vector2(595, 238)],
-	&"halberd": [Vector2(767, 215), Vector2(1062, 215)],
+	&"battle_axe": [Vector2(354, 262), Vector2(595, 262)],
+	&"halberd": [Vector2(786, 215), Vector2(1062, 215)],
 }
 const GROUND_ATTACKS := {
 	&"greatsword": [&"horizontal", &"reverse", &"overhead", &"heavy", &"thrust"],
@@ -70,7 +70,15 @@ func _check_weapon(weapon: StringName) -> void:
 			and pixels.get_pixelv(Vector2i(art.thrust_to_px)).a > .9
 			and rig.weapon_segment(&"near", &"thrust") != rig.weapon_segment(&"near"),
 			"Halberd thrust contacts the axial spike and its chops contact the lateral bit")
+	if weapon == &"battle_axe":
+		_check(art.hit_from_px.y > art.pivot_px.y and art.reverse_from_px.y < art.pivot_px.y
+			and pixels.get_pixelv(Vector2i(art.reverse_from_px)).a > .9
+			and pixels.get_pixelv(Vector2i(art.reverse_to_px)).a > .9
+			and rig.weapon_segment(&"near", &"reverse") != rig.weapon_segment(&"near"),
+			"Battle Axe paints and uses a cutting edge on each side of the shaft")
 	var worst := 0.0
+	var same_arm_pattern := true
+	var verify_wrist := weapon != &"greatsword"
 	var depth_correct := true
 	var arm_error := 0.0
 	var elbow_step := 0.0
@@ -89,6 +97,7 @@ func _check_weapon(weapon: StringName) -> void:
 				else:
 					motion.advance_in_place(STEP, frame > 64)
 				worst = maxf(worst, _grip_error(rig))
+				same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, verify_wrist)
 		for attack: StringName in GROUND_ATTACKS[weapon]:
 			motion.reset(facing)
 			_check(motion.request_attack(attack), "%s starts %s" % [weapon, attack])
@@ -104,6 +113,7 @@ func _check_weapon(weapon: StringName) -> void:
 				worst = maxf(worst, _grip_error(rig))
 				depth_correct = depth_correct and _grip_depth_correct(rig)
 				var joints: Dictionary = rig.diagnostics().joints
+				same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, verify_wrist, joints)
 				arm_error = maxf(arm_error, _arm_error(rig, joints))
 				elbow_step = max(elbow_step, (joints.near_forearm as Vector2).distance_to(previous.near_forearm),
 					(joints.far_forearm as Vector2).distance_to(previous.far_forearm))
@@ -119,17 +129,20 @@ func _check_weapon(weapon: StringName) -> void:
 		for frame in 105:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
+			same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, verify_wrist)
 			depth_correct = depth_correct and _grip_depth_correct(rig)
 		motion.reset(facing)
 		_check(motion.request_backstep(), "%s can retreat with both hands attached" % weapon)
 		for frame in 53:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
+			same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, verify_wrist)
 		motion.reset(facing)
 		_check(motion.request_attack(&"kick"), "%s can kick with both hands attached" % weapon)
 		for frame in 100:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
+			same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, verify_wrist)
 		motion.reset(facing)
 		_check(motion.receive_hit(DAMAGE.preset(&"knockdown"), Vector2(facing, 0)), "%s can be hit" % weapon)
 		for frame in 175:
@@ -137,7 +150,8 @@ func _check_weapon(weapon: StringName) -> void:
 			worst = maxf(worst, _grip_error(rig))
 	_check(worst < 0.09 and rig.get_part(&"far_item").texture == null,
 		"%s keeps both palms registered through movement, attacks and falls (max error %.3f)" % [weapon, worst])
-	_check(depth_correct, "The sword stays over the visible headgear, hair and face while fingers wrap around the hilt")
+	_check(same_arm_pattern, "%s keeps both elbow bends and the palm axis from the Greatsword pattern" % weapon)
+	_check(depth_correct, "The weapon stays over the visible headgear, hair and face while fingers wrap around the hilt")
 	_check(arm_error < .02, "Both shoulder chains keep their arm and wrist lengths (max error %.3f)" % arm_error)
 	if weapon != &"greatsword":
 		_check(elbow_step < 10.0, "%s elbows stay continuous through the windup and recovery (max step %.2f)" % [weapon, elbow_step])
@@ -181,6 +195,24 @@ func _grip_depth_correct(rig: EmberGuard) -> bool:
 			return false
 	return rig.get_part(&"near_fingers").get_index() > blade \
 		and rig.get_part(&"far_fingers").get_index() > blade and rig.get_part(&"far_thumb").get_index() > blade
+
+
+func _uses_sword_arm_pattern(rig: EmberGuard, verify_wrist: bool, joints: Dictionary = {}) -> bool:
+	if joints.is_empty():
+		joints = rig.diagnostics().joints
+	var shaft := rig.to_local(rig.two_hand_socket(&"far")) - rig.to_local(rig.two_hand_socket(&"near"))
+	for side: StringName in [&"near", &"far"]:
+		var shoulder: Vector2 = joints[StringName("%s_upper_arm" % side)]
+		var elbow: Vector2 = joints[StringName("%s_forearm" % side)]
+		var wrist: Vector2 = joints[StringName("%s_hand" % side)]
+		var palm := rig.to_local(rig.two_hand_socket(side)) - wrist
+		if (wrist - shoulder).cross(elbow - shoulder) <= 0.0:
+			return false
+		if absf(rad_to_deg(palm.angle_to(shaft)) + 81.8) > .1:
+			return false
+		if verify_wrist and absf(rad_to_deg((wrist - elbow).angle_to(palm))) > 73.0:
+			return false
+	return true
 
 
 func _arm_error(rig: EmberGuard, joints: Dictionary) -> float:

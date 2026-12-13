@@ -15,17 +15,18 @@ const ITEMS := {
 	&"battle_axe": {
 		"label": "Battle Axe", "profile": &"heavy", "units_per_px": .088,
 		"texture": preload("res://actors/ember_guard/art/props/two-handed/battle-axe.png"),
-		"pivot_px": Vector2(595, 238), "grip_px": {&"near": Vector2(339, 238), &"far": Vector2(595, 238)},
-		"end_px": Vector2(1330, 208), "hit_from_px": Vector2(976, 439), "hit_to_px": Vector2(1320, 283),
-		"impact_scale": 1.51, "strike_pause": .067, "elbow_bends": Vector2(-1, -1),
+		"pivot_px": Vector2(595, 262), "grip_px": {&"near": Vector2(354, 262), &"far": Vector2(595, 262)},
+		"end_px": Vector2(1330, 181), "hit_from_px": Vector2(1085, 429), "hit_to_px": Vector2(1318, 360),
+		"reverse_from_px": Vector2(1085, 83), "reverse_to_px": Vector2(1324, 163),
+		"impact_scale": 1.51, "strike_pause": .067,
 	},
 	&"halberd": {
 		"label": "Halberd", "profile": &"heavy", "units_per_px": .088,
 		"texture": preload("res://actors/ember_guard/art/props/two-handed/halberd.png"),
-		"pivot_px": Vector2(1062, 215), "grip_px": {&"near": Vector2(767, 215), &"far": Vector2(1062, 215)},
+		"pivot_px": Vector2(1062, 215), "grip_px": {&"near": Vector2(786, 215), &"far": Vector2(1062, 215)},
 		"end_px": Vector2(1936, 215), "hit_from_px": Vector2(1464, 364), "hit_to_px": Vector2(1686, 335),
 		"thrust_from_px": Vector2(1666, 217), "thrust_to_px": Vector2(1936, 215),
-		"impact_scale": 1.21, "strike_pause": .049, "elbow_bends": Vector2(-1, -1),
+		"impact_scale": 1.21, "strike_pause": .049,
 	},
 }
 const SWORD_COMBO := [&"horizontal", &"reverse", &"overhead"]

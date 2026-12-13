@@ -56,10 +56,9 @@ The far hand grips beside the Greatsword guard and the near hand grips beside th
 
 ## Battle Axe and Halberd
 
-The Battle Axe has one broad cutting bit and a short counter poll. The Halberd has a narrow axial spike, a lateral crescent blade and a rear hook. The palette follows the Greatsword. The outlines take inspiration from the weapon illustrations in Charles H. Ashdown’s *British and Foreign Arms and Armour*. [Fig. 82, axes](https://github.com/GITenberg/British-and-Foreign-Arms-and-Armour_48573/blob/master/48573-h/images/fig082.jpg) · [Fig. 428, 1470 halberd](https://github.com/GITenberg/British-and-Foreign-Arms-and-Armour_48573/blob/master/48573-h/images/fig428.jpg) · [Fig. 429, polearms](https://github.com/GITenberg/British-and-Foreign-Arms-and-Armour_48573/blob/master/48573-h/images/fig429.jpg)
+The double-bit Battle Axe and the Halberd use the Greatsword's shoulder anchors, elbow bend direction and painted wrist axes. The far hand leads on the shaft, and the near hand supports it. Each weapon supplies two grip sockets to the same rig and sets its hold through the hilt trajectory.
 
-Each uses one sprite with two fixed sockets. The axe cuts with its broad bit and has no thrust preview. The halberd grips at about 39% and 54% of its total length, measured from the butt. Its strike profile selects the lateral edge for a chop or the spearhead for a thrust. [Static comparison and game render](two-handed-weapons.png) · [Axe and halberd poses](../../../actors/ember_guard/guard_polearm_poses.gd)
-
+The Battle Axe uses the opposing bit on the reverse chop. The Halberd's palms grip at roughly 40% and 54% of the weapon's length from the butt, with the rear shaft kept behind the fighter in guard. Its lateral edge cuts and the axial spike thrusts. [Combat stances, shared body pose and attack phases](two-handed-weapons.png) · [Axe and halberd poses](../../../actors/ember_guard/guard_polearm_poses.gd)
 
 ## Heads and hairstyles
 

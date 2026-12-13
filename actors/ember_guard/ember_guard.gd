@@ -355,6 +355,9 @@ func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2
 	if attack == &"thrust":
 		from = spec.get(&"thrust_from_px", from)
 		to = spec.get(&"thrust_to_px", to)
+	elif attack == &"reverse":
+		from = spec.get(&"reverse_from_px", from)
+		to = spec.get(&"reverse_to_px", to)
 	return PackedVector2Array([sprite.to_global(sprite.offset + from), sprite.to_global(sprite.offset + to)])
 
 
@@ -1193,7 +1196,6 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var hold := pose if pose.get(&"near_item") == item_id and pose.has(&"two_hand_hilt") else motion_base_pose()
 	var target: Vector2 = hold.two_hand_hilt
 	var angle := deg_to_rad(hold.two_hand_deg)
-	var bends: Vector2 = item.get(&"elbow_bends", Vector2.ONE)
 	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(Vector2.ONE * float(item.units_per_px))
 	var centers: Array[Vector2] = []
 	var offsets: Array[Vector2] = []
@@ -1225,7 +1227,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		# The glove follows its painted grip axis. Keep each elbow on the same
 		# side of its own shoulder-to-wrist line throughout the swing.
 		shared[_side_id(side, "wrist_alignment")] = 0.0
-		shared[_side_id(side, "arm_bend")] = bends[index]
+		shared[_side_id(side, "arm_bend")] = 1.0
 		_place_arm(side, waist, turn, shared)
 	# One prop transform drives the painted handle, physical sockets and blade sweep.
 	_attachments[&"near_item"].position = hilt
