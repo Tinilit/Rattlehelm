@@ -9,7 +9,7 @@ const MIN_REACH := 42.0
 const STRIKE_LANE := 19.0
 const JUMP_CLEARANCE := 29.0
 const TRAILING_LANES := [-13.0, 0.0, 13.0]
-const REACTIONS: Array[StringName] = [&"hit_reaction", &"stagger", &"ground_knockback", &"airborne_knockback"]
+const REACTIONS: Array[StringName] = [&"hit_reaction", &"stagger", &"ground_knockback", &"stumbling_back", &"airborne_knockback"]
 
 var state := &"idle"
 

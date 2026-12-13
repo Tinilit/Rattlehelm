@@ -7,6 +7,7 @@ const ITEMS := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE := preload("res://actors/ember_guard/guard_close_moves.gd")
 const KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const COMBAT := preload("res://game/combat_contact.gd")
 const STEP := 1.0 / 120.0
 const GRIP_PIXELS := {
 	&"greatsword": [Vector2(179, 150), Vector2(370, 150)],
@@ -31,10 +32,12 @@ func _run() -> void:
 	_check_heavy_sweep()
 	_check_backstep()
 	_check_front_kick()
+	_check_stumble()
 	await _check_input()
 	await _check_rooms(&"greatsword", &"horizontal", 75.0)
 	await _check_rooms(&"battle_axe", &"horizontal", 85.0)
 	await _check_rooms(&"halberd", &"thrust", 103.0)
+	await _check_crypt_kick()
 	print("Close combat verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -513,6 +516,76 @@ func _kick_reach(samples: Array[PackedVector2Array], origin: float, direction: i
 	return reach
 
 
+func _check_stumble() -> void:
+	var rig := GUARD.instantiate() as EmberGuard
+	root.add_child(rig)
+	var motion := MOTION.new(rig)
+	var ai := SkeletonSwordsman.new()
+	for facing: int in [1, -1]:
+		for weapon: StringName in [&"falchion", &"greatsword"]:
+			rig.equip_hand(&"near", weapon)
+			rig.equip_leg_set(&"plate" if weapon == &"greatsword" else &"leather")
+			for wall_gap: float in [INF, 13.0, 0.0]:
+				rig.position = Vector2(220, 130)
+				motion.reset(-facing if wall_gap == 0.0 else facing)
+				var attack := &"heavy" if weapon == &"greatsword" else &"horizontal"
+				var attacking := motion.request_attack(attack)
+				motion.advance(0.49 if attack == &"heavy" else 0.18, 0.0, false)
+				var start := rig.position
+				var solids: Array[Rect2] = []
+				if is_finite(wall_gap):
+					var wall_edge := start.x - (wall_gap + 15.0) * facing
+					var wall_left := wall_edge - 20.0 if facing > 0 else wall_edge
+					solids.append(Rect2(wall_left, 50, 20, 150))
+				var area := GuardWalkableArea.new(Rect2(0, 0, 500, 280), solids)
+				var effect := COMBAT.attack_effect(rig, &"far", &"kick", &"hit_reaction")
+				var hit := COMBAT.apply_hit(motion, 46, effect.kind, Vector2(-facing, 0), effect.scale, effect.pause)
+				var locked: bool = attacking and hit.get(&"amount") == 5 and motion.snapshot().attack.is_empty()
+				var grounded := true
+				var clear := true
+				var steps := 0
+				var drift := 0.0
+				var grip_error := 0.0
+				var speed := absf(motion.snapshot().knockback_velocity)
+				var slows := speed > 300.0
+				var last := rig.kick_entry()
+				var last_position := rig.position
+				for frame in 110:
+					var state := motion.snapshot()
+					if state.state != &"stumbling_back":
+						break
+					var order := ai.intent(STEP, Vector2(facing * 60, 0), state, 0.0, true)
+					locked = locked and order.state == &"damage_reaction" and order.attack.is_empty() \
+						and not motion.request_attack() and state.facing == facing
+					motion.advance_2d(STEP, Vector2.ZERO, false, area)
+					state = motion.snapshot()
+					grounded = grounded and is_zero_approx(state.visual_height)
+					var next_speed := absf(state.knockback_velocity)
+					slows = slows and next_speed <= speed + 0.001
+					speed = next_speed
+					clear = clear and area.contains(rig.position) and absf(rig.position.x - last_position.x) < 2.8
+					if weapon == &"greatsword":
+						grip_error = maxf(grip_error, _grip_error(rig))
+					var feet := rig.kick_entry()
+					for side: StringName in [&"near", &"far"]:
+						steps += int(feet[side].planted and not last[side].planted)
+						if feet[side].planted and last[side].planted:
+							var shift: Vector2 = (feet[side].heel - last[side].heel) * Vector2(facing, 1.0) \
+								+ rig.position - last_position
+							drift = maxf(drift, shift.length())
+					last = feet
+					last_position = rig.position
+				var distance := (start.x - rig.position.x) * facing
+				var recovery: bool = motion.snapshot().state == &"idle" and motion.request_attack()
+				var placed := absf(distance - wall_gap) < 0.02 if is_finite(wall_gap) \
+					else distance > 72.0 and distance < 80.0 and steps == 3
+				_check(locked and recovery and grounded and slows and clear and drift < 0.15 \
+					and grip_error < 0.1 and placed and (wall_gap != 0.0 or steps == 0),
+					"Kick interrupts %s facing %d, wall gap %.1f, travels %.2f, steps %d, boot drift %.3f, grip error %.3f" %
+					[weapon, facing, wall_gap, distance, steps, drift, grip_error])
+	rig.free()
+
+
 func _check_input() -> void:
 	var yard := YARD.instantiate()
 	root.add_child(yard)
@@ -534,6 +607,7 @@ func _check_input() -> void:
 			extended = true
 	_check(extended, "The boot extends from the chamber before it retracts")
 	_check(yard.snapshot().opponent_health == 95, "Boot contact does five damage exactly once")
+	_check(yard.snapshot().opponent_state == &"stumbling_back", "Swept boot contact triggers stumbling in the Yard")
 	for facing: int in [1, -1]:
 		yard.reset_training()
 		yard.guard.equip_hand(&"near", &"greatsword")
@@ -665,6 +739,33 @@ func _mouse(button: MouseButton) -> void:
 	event = event.duplicate() as InputEventMouseButton
 	event.pressed = false
 	root.push_input(event)
+
+
+func _check_crypt_kick() -> void:
+	var yard := YARD.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	await process_frame
+	yard.guard.position = Vector2(1109, 548)
+	if not yard.request_passage():
+		_check(false, "Enter the Crypt to kick a live skeleton")
+		yard.free()
+		return
+	var target := yard.get_node(^"Skeleton1") as EmberGuard
+	yard.guard.position = target.position - Vector2(92, 0)
+	yard.request_attack(&"kick")
+	var start := target.position
+	var reacted := false
+	var stunned := true
+	for frame in 91:
+		yard.tick(STEP, Vector2.ZERO, false)
+		var enemy: Dictionary = yard.snapshot().encounter[0]
+		if enemy.state == &"stumbling_back":
+			reacted = true
+			stunned = stunned and enemy.health == 41 and enemy.attack.is_empty() and enemy.facing == -1
+	_check(reacted and stunned and target.position.x > start.x + 20.0,
+		"Contact with a live Crypt skeleton interrupts it and holds it back for five damage")
+	yard.free()
 
 
 func _check(ok: bool, message: String) -> void:

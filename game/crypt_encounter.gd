@@ -208,7 +208,7 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		if not point.is_finite():
 			continue
 		var direction := _away(_player, enemy.rig, current)
-		var hit := Combat.apply_hit(enemy.motion, enemy.health, effect.kind, direction, effect.scale, effect.pause, effect.kick)
+		var hit := Combat.apply_hit(enemy.motion, enemy.health, effect.kind, direction, effect.scale, effect.pause)
 		if hit.is_empty():
 			continue
 		enemy.health -= hit.amount

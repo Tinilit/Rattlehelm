@@ -61,6 +61,7 @@ const REACTIONS := {
 	&"airborne_knockback": "Airborne knockback",
 	&"knockdown": "Knockdown",
 	&"death": "Fatal hit",
+	&"stumbling_back": "Stumble back",
 }
 const REACTION_KEYS := {
 	&"yard_react_light": &"hit_reaction", &"yard_react_stagger": &"stagger",
@@ -654,8 +655,8 @@ func _refresh_loadout_picker() -> void:
 
 
 func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2,
-		impact_scale: float = 1.0, weapon_pause: float = 0.0, kick: bool = false) -> float:
-	var hit := Combat.apply_hit(_combatant_motion(target), _health[target], kind, direction, impact_scale, weapon_pause, kick)
+		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> float:
+	var hit := Combat.apply_hit(_combatant_motion(target), _health[target], kind, direction, impact_scale, weapon_pause)
 	if hit.is_empty():
 		return -1.0
 	_health[target] -= hit.amount
@@ -692,7 +693,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		var away := (opponent.global_position - guard.global_position).normalized()
 		if away.is_zero_approx():
 			away = Vector2.RIGHT if current[1].x >= current[0].x else Vector2.LEFT
-		pause = _receive_training_damage(&"opponent", effect.kind, away, effect.scale, pause, effect.kick)
+		pause = _receive_training_damage(&"opponent", effect.kind, away, effect.scale, pause)
 		if pause < 0.0:
 			return
 		_last_opponent_attack = attack_id

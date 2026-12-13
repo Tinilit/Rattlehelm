@@ -2,7 +2,7 @@ class_name GuardDamageProfile
 extends Resource
 ## Hit response data independent of a particular weapon or target.
 
-const REACTIONS := [&"hit_reaction", &"stagger", &"ground_knockback", &"airborne_knockback", &"knockdown"]
+const REACTIONS := [&"hit_reaction", &"stagger", &"ground_knockback", &"stumbling_back", &"airborne_knockback", &"knockdown"]
 
 @export var reaction: StringName = &"hit_reaction"
 @export_range(0.0, 2.0) var intensity := 0.68
@@ -38,6 +38,13 @@ static func preset(reaction_id: StringName) -> GuardDamageProfile:
 			damage.hitstun = 0.38
 			damage.knockback_velocity = 132.0
 			damage.drag = 6.4
+			damage.hitstop_duration = 0.058
+			damage.interrupt_priority = 2
+		&"stumbling_back":
+			damage.intensity = 1.0
+			damage.hitstun = 0.76
+			damage.knockback_velocity = 320.0
+			damage.drag = 4.0
 			damage.hitstop_duration = 0.058
 			damage.interrupt_priority = 2
 		&"airborne_knockback":

@@ -15,6 +15,7 @@ const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd"
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
+const STUMBLE := preload("res://actors/ember_guard/guard_stumble.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
 const COMBO := [&"horizontal", &"reverse", &"overhead"]
@@ -110,6 +111,7 @@ var _hitstop := 0.0
 var _tick_remaining := STEP
 
 var _damage: GuardDamageProfile
+var _stumble: STUMBLE
 var _state_time := 0.0
 var _reaction_time := 0.0
 var _impulse_direction := Vector2.ZERO
@@ -343,6 +345,12 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		_set_launch(0.0, _damage.vertical_impulse, _damage.launch_delay, _damage.gravity)
 	else:
 		_set_launch(0.0, 0.0, 0.0, _damage.gravity)
+	_stumble = null
+	if next == &"stumbling_back":
+		if not is_zero_approx(_impulse_direction.x):
+			_face(-1 if _impulse_direction.x > 0.0 else 1)
+		_stumble = STUMBLE.new(_rig.position, _rig.kick_entry())
+		reaction_blend = minf(reaction_blend, 0.115)
 	_hitstop = 0.0
 	hitstop(_damage.hitstop_duration)
 	_enter_reaction(next, reaction_blend, hilt_arc)
@@ -838,7 +846,7 @@ func _can_take_hit(profile: GuardDamageProfile) -> bool:
 		return profile.interrupts_attack
 	if _damage == null:
 		return true
-	return _state in [&"hit_reaction", &"stagger", &"ground_knockback"] \
+	return _state in [&"hit_reaction", &"stagger", &"ground_knockback", &"stumbling_back"] \
 		and profile.interrupt_priority > _damage.interrupt_priority
 
 
@@ -910,6 +918,14 @@ func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_reaction_time += step
 	_state_time += step
 	_move_knockback(step, bounds, area)
+	if _stumble != null and not _in_place:
+		# Forecast the remaining drift through the same collision query used by
+		# movement. Plant each boot in ground space only after its swing.
+		var drift := _knockback_travel(_reaction_duration() - _state_time, _damage.drag)
+		var destination := _plane_destination(drift, bounds, area)
+		var to_rig := Vector2(_facing, 1.0) / _body_scale()
+		_stumble.travel = (_rig.position - _stumble.origin) * to_rig
+		_stumble.destination = (destination - _stumble.origin) * to_rig
 	var falling := _state in [&"airborne_knockback", &"dying"]
 	var landed := falling and _state_time >= _takeoff_time + _flight_time - EPSILON
 	_visual_height = _height_at(_state_time) if falling and not landed else 0.0
@@ -931,9 +947,8 @@ func _move_knockback(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var drag := _damage.drag
 	if _impact_sent:
 		drag += 12.0
-	var deceleration := exp(-drag * step)
-	var travel := _knockback * (1.0 - deceleration) / drag if drag > EPSILON else _knockback * step
-	_knockback *= deceleration
+	var travel := _knockback_travel(step, drag)
+	_knockback *= exp(-drag * step)
 	if not _in_place:
 		var intended := _rig.position + travel
 		_move_on_plane(travel, bounds, area)
@@ -941,6 +956,10 @@ func _move_knockback(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 			_knockback.x = 0.0
 		if not is_equal_approx(_rig.position.y, intended.y):
 			_knockback.y = 0.0
+
+
+func _knockback_travel(time: float, drag: float) -> Vector2:
+	return _knockback * (1.0 - exp(-drag * time)) / drag if drag > EPSILON else _knockback * time
 
 
 func _set_launch(height: float, speed: float, delay: float, gravity: float) -> void:
@@ -1003,17 +1022,30 @@ func _apply_reaction(step: float) -> void:
 	var base := _rig.motion_base_pose()
 	var reaction := REACTIONS.sample(clip, phase, base, local_direction, _damage.intensity)
 	var pose := _mixed_pose(reaction, step)
+	if _stumble != null:
+		_stumble.apply(pose, base, phase)
 	pose[&"visual_lift"] = _visual_height
 	_set_pose(pose)
 
 
 func _finish_reaction() -> void:
+	if _stumble != null:
+		# The Crypt's other actors can change the available space during a
+		# step. Gather any residual foot offsets with the usual settling pose.
+		var base := _rig.motion_base_pose()
+		for side: StringName in SIDES:
+			var sole := _side_key(side, "sole")
+			if (_pose[sole] as Vector2).distance_to(base[sole]) >= 0.4:
+				_settle_from = _pose
+				_settle_time = 0.0
+				break
 	_clear_reaction()
 	_change_state(&"idle", MOVEMENT_BLEND)
 
 
 func _clear_reaction() -> void:
 	_damage = null
+	_stumble = null
 	_state_time = 0.0
 	_reaction_time = 0.0
 	_visual_height = 0.0
@@ -1073,10 +1105,13 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 
 
 func _move_on_plane(displacement: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	_rig.position = _plane_destination(displacement, bounds, area)
+
+
+func _plane_destination(displacement: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> Vector2:
 	if area == null:
-		_rig.position.x = clampf(_rig.position.x + displacement.x, bounds.x, bounds.y)
-	else:
-		_rig.position = area.move(_rig.position, displacement)
+		return Vector2(clampf(_rig.position.x + displacement.x, bounds.x, bounds.y), _rig.position.y)
+	return area.move(_rig.position, displacement)
 
 
 func _body_scale() -> float:

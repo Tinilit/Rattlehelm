@@ -33,7 +33,7 @@ The guard can walk and run with weapons lowered in Relaxed. An accepted attack t
 
 The Greatsword, Battle Axe and Halberd share the same two-handed grip and Greatsword animations. The default combo chains a diagonal slash, a reverse slash and an overhead cut. **RMB** winds up the heavy cut, **MMB** thrusts, and attacking midair plays the aerial cut. The axe uses its opposing bit on the reverse cut. The halberd's spike supplies its thrust contact.
 
-The front kick steps in and drives the leading boot forward for five damage and strong pushback. The backstep preserves facing, stops at walls and remains vulnerable to damage. Press the directional chord within 110 milliseconds of a turn to step back from the previous facing. Training simulation speed does not affect this window.
+The front kick steps in and drives the leading boot forward for five damage. A grounded opponent's swing is interrupted, and the opponent takes three staggered steps back before they can attack again. Walls shorten the retreat. The backstep preserves facing, stops at walls and remains vulnerable to damage. Press the directional chord within 110 milliseconds of a turn to step back from the previous facing. Training simulation speed does not affect this window.
 
 | Training shortcut | Action |
 | --- | --- |

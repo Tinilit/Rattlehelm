@@ -16,6 +16,7 @@ const DAMAGE_BY_REACTION := {
 	&"hit_reaction": 12,
 	&"stagger": 16,
 	&"ground_knockback": 21,
+	&"stumbling_back": 5,
 	&"airborne_knockback": 26,
 	&"knockdown": 32,
 }
@@ -34,7 +35,7 @@ static func guard_contact(source: EmberGuard, target: EmberGuard, previous: Pack
 
 static func attack_effect(actor: EmberGuard, side: StringName, attack: StringName, fallback: StringName) -> Dictionary:
 	if attack == &"kick":
-		return {&"kind": &"ground_knockback", &"scale": 5.0 / 21.0, &"pause": 0.015, &"kick": true}
+		return {&"kind": &"stumbling_back", &"scale": 1.0, &"pause": 0.015}
 	var scale := actor.held_impact_scale(side)
 	var kind := fallback
 	if not actor.two_handed_item().is_empty():
@@ -46,20 +47,16 @@ static func attack_effect(actor: EmberGuard, side: StringName, attack: StringNam
 				kind = &"ground_knockback"
 			_:
 				kind = ATTACK_REACTIONS.get(attack, &"stagger")
-	return {&"kind": kind, &"scale": scale, &"pause": actor.held_strike_pause(side), &"kick": false}
+	return {&"kind": kind, &"scale": scale, &"pause": actor.held_strike_pause(side)}
 
 
 static func apply_hit(receiver: Motion, health: int, kind: StringName, direction: Vector2,
-		impact_scale: float = 1.0, weapon_pause: float = 0.0, kick: bool = false) -> Dictionary:
+		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> Dictionary:
 	if health <= 0 or not direction.is_finite():
 		return {}
 	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
 	if profile == null:
 		return {}
-	if kick:
-		profile.hitstun = 0.22
-		profile.knockback_velocity = 168.0
-		profile.intensity = 0.79
 	if weapon_pause > 0.0:
 		profile.hitstop_duration = clampf(profile.hitstop_duration * weapon_pause / REFERENCE_PAUSE, 0.015, 0.11)
 	var raw := health if kind == &"death" else maxi(1, roundi(DAMAGE_BY_REACTION[kind] * impact_scale))

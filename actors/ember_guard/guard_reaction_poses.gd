@@ -35,6 +35,16 @@ const SLIDE := [
 	[0.73, Vector2(3.1, 4.6), Vector4(3, 4, 1, 5), Vector3(0, 4, 0)],
 	[1.00, Vector2.ZERO, Vector4.ZERO, Vector3.ZERO],
 ]
+const STUMBLE := [
+	[0.00, Vector2.ZERO, Vector4.ZERO, Vector3.ZERO],
+	[0.065, Vector2(1.0, 3.0), Vector4(6, 28, 2, 7), Vector3(-8, -5, 13)],
+	[0.16, Vector2(2.0, 6.0), Vector4(5, 20, 1, 2), Vector3(-6, -3, 10)],
+	[0.29, Vector2(-2.0, 4.0), Vector4(-3, 5, 1, 0), Vector3(3, -4, -6)],
+	[0.43, Vector2(1.5, 6.0), Vector4(3, 11, 0, 1), Vector3(-3, 4, 6)],
+	[0.59, Vector2(-1.0, 4.0), Vector4(-3, -6, 0, -1), Vector3(2, 2, -5)],
+	[0.80, Vector2(0.0, 2.0), Vector4(1, 2, 0, 0), Vector3(0, 1, 1)],
+	[1.00, Vector2.ZERO, Vector4.ZERO, Vector3.ZERO],
+]
 
 # Fall keys: time, pelvis position, body turns, near/far leg turns, near/far
 # arm turns, scarf. Each limb specifies actual joint directions, in degrees.
@@ -105,6 +115,7 @@ static func sample(state: StringName, normalized_t: float, base_pose: Dictionary
 		&"hit_reaction": return _recoil(base, HIT, t, direction, strength, 0.0)
 		&"stagger": return _recoil(base, STAGGER, t, direction, strength, 1.0)
 		&"ground_knockback": return _recoil(base, SLIDE, t, direction, strength, 1.36)
+		&"stumbling_back": return _stumble(base, t, direction, strength)
 		&"airborne_knockback": return _air(base, t, direction, strength)
 		&"airborne_landing": return _land_upright(base, t, direction, strength)
 		&"knockdown": return _fallen(base, _key(SETTLE, t), &"pain" if t < 0.44 else &"closed")
@@ -155,6 +166,17 @@ static func _recoil(base: Dictionary, track: Array, t: float, direction: float, 
 		var lift := 5.5 * _hump(step) + 3.4 * _hump(gather)
 		var reach := 11.5 * (step - gather) * direction
 		_foot_target(pose, catch_side, sole + Vector2(reach, -lift) * step_strength, direction * lift, lift < 0.001)
+	return pose
+
+
+static func _stumble(base: Dictionary, t: float, direction: float, strength: float) -> Dictionary:
+	var pose := _recoil(base, STUMBLE, t, direction, strength, 0.0)
+	if pose.has(&"two_hand_hilt"):
+		var follow: Vector3 = _key(STUMBLE, t)[3] * strength
+		var shoulder_travel := (_shoulder(pose, &"near") - _shoulder(base, &"near") +
+			_shoulder(pose, &"far") - _shoulder(base, &"far")) * 0.5
+		pose.two_hand_hilt = (base.two_hand_hilt as Vector2) + shoulder_travel * 0.72 + Vector2(direction * follow.x, follow.y) * 0.5
+		pose.two_hand_deg = float(base.two_hand_deg) + direction * follow.z * 0.45
 	return pose
 
 
