@@ -52,7 +52,7 @@ A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to s
 
 ## Greatsword
 
-The far hand grips beside the Greatsword guard and the near hand grips beside the pommel. The single sprite paints in front of the face, hair and helmet. The palms sit behind the handle and the curled fingers in front. The guard lowers the far elbow and bends the near arm beside the ribs. The grip keeps its registration as each cuff follows the fitted wrist. Right click drives a 216° heavy cut. The forward part of the swing uses the painted blade for swept contact. [Before and after arm poses](greatsword-elbows-and-wrists.png) · [Heavy-cut review](greatsword-grip-and-heavy.png) · [Poses and art registration](../../../actors/ember_guard/guard_two_handed.gd)
+The far hand grips beside the Greatsword guard and the near hand grips beside the pommel. The single sprite paints in front of the face, hair and helmet. The palms sit behind the handle and the curled fingers in front. Right click drives a 216° heavy cut. The forward part of the swing uses the painted blade for swept contact. [Static grip and heavy-cut review](greatsword-grip-and-heavy.png) · [Poses and art registration](../../../actors/ember_guard/guard_two_handed.gd)
 
 ## Heads and hairstyles
 

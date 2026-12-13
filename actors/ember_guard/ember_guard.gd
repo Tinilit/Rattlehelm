@@ -276,7 +276,7 @@ func set_hand_pose(side: StringName, style: StringName) -> bool:
 	if not _hand_styles[side][style].get(&"fingers", {}).is_empty():
 		return false
 	_empty_styles[side] = style
-	if _held_items[side].is_empty() and two_handed_item().is_empty():
+	if _held_items[side].is_empty():
 		_refresh_hand(side)
 	return true
 
@@ -1190,37 +1190,38 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var target: Vector2 = pose.get(&"two_hand_hilt", TWO_HANDED.GUARD.two_hand_hilt)
 	var angle := deg_to_rad(pose.get(&"two_hand_deg", TWO_HANDED.GUARD.two_hand_deg))
 	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(Vector2.ONE * float(item.units_per_px))
-	var shoulders := PackedVector2Array()
-	var offsets := PackedVector2Array()
-	var grip_axes := PackedFloat32Array()
-	var wrist_angles := PackedFloat32Array()
-	var centers := PackedVector2Array()
-	var wrist_roll: Vector2 = pose.get(&"two_hand_wrist_roll", TWO_HANDED.GUARD.two_hand_wrist_roll)
-	for index in SIDES.size():
-		var side: StringName = SIDES[index]
+	var centers: Array[Vector2] = []
+	var offsets: Array[Vector2] = []
+	for side: StringName in SIDES:
 		var hand: Dictionary = _active_grip_specs[_side_id(side, "hand")]
-		var socket_px: Vector2 = item.grip_px[side]
+		var wrist_to_grip := Vector2.from_angle(angle - deg_to_rad(hand.grip_axis_offset_deg)) * HAND
 		var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
-		var offset := blade_frame * (socket_px - item.pivot_px as Vector2)
-		var grip_axis := angle - deg_to_rad(hand.grip_axis_offset_deg)
-		var wrist_angle := grip_axis + deg_to_rad(wrist_roll[index])
-		shoulders.append(shoulder)
-		offsets.append(offset)
-		grip_axes.append(grip_axis)
-		wrist_angles.append(wrist_angle)
-		centers.append(shoulder + Vector2.from_angle(wrist_angle) * HAND - offset)
-
-	# Constrain one hilt against both wrists, then solve each elbow from its own shoulder.
-	var arm_lengths := Vector2(UPPER_ARM, FOREARM)
-	var hilt := _fit_shared_hilt(waist + target, centers)
+		var socket_px: Vector2 = item.grip_px[side]
+		var socket_bias := blade_frame * (socket_px - item.pivot_px as Vector2)
+		centers.append(shoulder + wrist_to_grip - socket_bias)
+		offsets.append(socket_bias)
+	var hilt := waist + target
+	var min_span := _span_at_flexion(Vector2(UPPER_ARM, FOREARM), ELBOW_FLEXION_LIMIT) + 0.04
+	var max_span := UPPER_ARM + FOREARM - 1.5
+	# Both wrists share a feasible translation. Keep their separation rigid and clamp before IK.
+	for iteration in 18:
+		for center: Vector2 in centers:
+			var offset := hilt - center
+			var length := offset.length()
+			if length < min_span:
+				hilt = center + (offset / length if length > 0.001 else Vector2.DOWN) * min_span
+			elif length > max_span:
+				hilt = center + offset * (max_span / length)
+	var shared := pose.duplicate()
 	for index in SIDES.size():
 		var side: StringName = SIDES[index]
-		var bend: float = TWO_HANDED.ELBOW_BENDS[side]
-		var grip := hilt + offsets[index]
-		var wrist := grip - Vector2.from_angle(wrist_angles[index]) * HAND
-		var chain := _fit_chain(shoulders[index], wrist, arm_lengths, bend, ELBOW_FLEXION_LIMIT)
-		_paint_arm(side, shoulders[index], chain, grip - wrist)
-		_fit_shared_glove(side, angle, grip_axes[index], wrist_angles[index])
+		shared[_side_id(side, "grip")] = hilt + offsets[index]
+		shared[_side_id(side, "weapon_deg")] = rad_to_deg(angle)
+		# The glove follows its painted grip axis. Keep each elbow on the same
+		# side of its own shoulder-to-wrist line throughout the swing.
+		shared[_side_id(side, "wrist_alignment")] = 0.0
+		shared[_side_id(side, "arm_bend")] = -1.0
+		_place_arm(side, waist, turn, shared)
 	# One prop transform drives the painted handle, physical sockets and blade sweep.
 	_attachments[&"near_item"].position = hilt
 	_fit_art(&"near_item", angle, item.units_per_px)
@@ -1230,51 +1231,15 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		_depths[_side_id(side, "thumb")] = 114 if _thumb_order(side) == THUMB_IN_FRONT else 111
 
 
-func _fit_shared_hilt(hilt: Vector2, centers: PackedVector2Array) -> Vector2:
-	# Leave clearance at either limit for the fitted contacts.
-	var minimum := _span_at_flexion(Vector2(UPPER_ARM, FOREARM), ELBOW_FLEXION_LIMIT) + .5
-	var maximum := UPPER_ARM + FOREARM - .25
-	for iteration in 36:
-		var fitted := hilt
-		for center: Vector2 in centers:
-			var offset := hilt - center
-			var length := offset.length()
-			var reach := clampf(length, minimum, maximum)
-			if reach != length:
-				hilt = center + (offset / length if length > 0.001 else Vector2.DOWN) * reach
-		if fitted.distance_squared_to(hilt) < .000001:
-			break
-	return hilt
-
-
-func _fit_shared_glove(side: StringName, blade_angle: float, art_angle: float, wrist_angle: float) -> void:
-	var shaft := Vector2.from_angle(blade_angle)
-	var across := Vector2(-shaft.y, shaft.x)
-	var painted_wrist := -Vector2.from_angle(art_angle) * HAND
-	var fitted_wrist := -Vector2.from_angle(wrist_angle) * HAND
-	# Keep the pixels along the shaft registered and let the cuff follow the bent wrist.
-	var fitted_across := (fitted_wrist - shaft * painted_wrist.dot(shaft)) / painted_wrist.dot(across)
-	var warp := Transform2D(shaft, fitted_across, Vector2.ZERO) * Transform2D(shaft, across, Vector2.ZERO).inverse()
-	var wrist_space := Transform2D(-wrist_angle, Vector2.ZERO) * warp
-	_hand_sockets[side].rotation = angle_difference(wrist_angle, blade_angle)
-	for suffix: String in ["hand", "thumb", "fingers"]:
-		var id := _side_id(side, suffix)
-		if _active_grip_specs.has(id):
-			var axis := _axis(id)
-			var amount := HAND / axis.length()
-			var art := Transform2D(art_angle - axis.angle(), Vector2.ZERO).scaled_local(Vector2.ONE * amount)
-			var mount := _attachments[id]
-			mount.transform = wrist_space * art
-			_sprites[id].global_transform = mount.global_transform
-
-
 func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> void:
+	var upper := _side_id(side, "upper_arm")
+	var lower := _side_id(side, "forearm")
 	var hand := _side_id(side, "hand")
 	var item := _side_id(side, "item")
 	var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
 	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
 	var alignment := 0.0
-	if _active_grip_specs.has(item):
+	if _active_grip_specs.has(item) or not two_handed_item().is_empty():
 		var native_axis: float = _active_grip_specs[hand].grip_axis_offset_deg
 		var weapon_angle: float = pose.get(_side_id(side, "weapon_deg"), pose.weapon_deg)
 		hand_angle = deg_to_rad(weapon_angle - native_axis)
@@ -1292,16 +1257,10 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var hand_offset := Vector2.from_angle(hand_angle) * HAND
 	if chain.is_empty():
 		chain = _fit_chain(shoulder, grip - hand_offset, Vector2(UPPER_ARM, FOREARM), bend, ELBOW_FLEXION_LIMIT)
-	_paint_arm(side, shoulder, chain, hand_offset)
-	_fit_held_paint(side)
-
-
-func _paint_arm(side: StringName, shoulder: Vector2, chain: PackedVector2Array, hand_offset: Vector2) -> void:
-	var upper := _side_id(side, "upper_arm")
-	var lower := _side_id(side, "forearm")
 	_place_link(upper, shoulder, chain[0], UPPER_ARM)
 	_place_link(lower, chain[0], chain[1], FOREARM)
-	_place_link(_side_id(side, "hand"), chain[1], chain[1] + hand_offset, HAND)
+	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
+	_fit_held_paint(side)
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
@@ -1410,7 +1369,8 @@ func _set_bone(id: StringName, at: Vector2, rotation: float) -> void:
 
 func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 	var mount := _attachments[id]
-	mount.transform = Transform2D(rotation, Vector2.ONE * amount, 0.0, mount.position)
+	mount.rotation = rotation
+	mount.scale = Vector2.ONE * amount
 	_sprites[id].global_transform = mount.global_transform
 
 
