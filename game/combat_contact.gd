@@ -52,15 +52,20 @@ static func attack_effect(actor: EmberGuard, side: StringName, attack: StringNam
 
 static func apply_hit(receiver: Motion, health: int, kind: StringName, direction: Vector2,
 		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> Dictionary:
-	if health <= 0 or not direction.is_finite():
+	var raw := health if kind == &"death" else maxi(1, roundi(DAMAGE_BY_REACTION.get(kind, 0) * impact_scale))
+	return apply_damage(receiver, health, kind, direction, raw, weapon_pause)
+
+
+static func apply_damage(receiver: Motion, health: int, kind: StringName, direction: Vector2,
+		damage: int, weapon_pause: float = 0.0) -> Dictionary:
+	if health <= 0 or damage <= 0 or not direction.is_finite():
 		return {}
 	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
 	if profile == null:
 		return {}
 	if weapon_pause > 0.0:
 		profile.hitstop_duration = clampf(profile.hitstop_duration * weapon_pause / REFERENCE_PAUSE, 0.015, 0.11)
-	var raw := health if kind == &"death" else maxi(1, roundi(DAMAGE_BY_REACTION[kind] * impact_scale))
-	var amount := mini(health, raw)
+	var amount := mini(health, damage)
 	var fatal := amount == health
 	if not receiver.receive_hit(profile, direction, fatal):
 		return {}

@@ -63,6 +63,35 @@ static func guard_outlines(guard: EmberGuard) -> Array[PackedVector2Array]:
 	return outlines
 
 
+static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radius: float) -> float:
+	var first := INF
+	for id: StringName in GUARD_REGIONS:
+		var paint := guard.get_part(id)
+		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		# Express the swept radius in the painted region's local coordinates.
+		var scale := paint.global_transform.get_scale().abs()
+		var expanded := ellipse.size + Vector2(radius, radius) / scale
+		var a := (paint.to_local(start) - ellipse.position) / expanded
+		var b := (paint.to_local(end) - ellipse.position) / expanded
+		first = minf(first, circle_fraction(Vector2.ZERO, 1.0, a, b))
+	return first
+
+
+static func circle_fraction(center: Vector2, radius: float, start: Vector2, end: Vector2) -> float:
+	var offset := start - center
+	var outside := offset.length_squared() - radius * radius
+	if outside <= 0.0:
+		return 0.0
+	var ray := end - start
+	var length_squared := ray.length_squared()
+	var along := -offset.dot(ray)
+	var discriminant := along * along - length_squared * outside
+	if length_squared <= 0.0 or along < 0.0 or discriminant < 0.0:
+		return INF
+	var fraction := (along - sqrt(discriminant)) / length_squared
+	return fraction if fraction <= 1.0 else INF
+
+
 static func _guard_ellipse(paint: Sprite2D, region: Vector4) -> Rect2:
 	var canvas := paint.get_rect()
 	return Rect2(canvas.position + canvas.size * Vector2(region.x, region.y),

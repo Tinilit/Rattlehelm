@@ -17,13 +17,16 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Front kick | S + left click | Down + A |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
-| Start getting up while grounded | E | B |
+| Cast selected spell | E | — |
+| Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Use a nearby passage | Enter | RT |
 | Restart the Watch Crypt encounter | R | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
+
+Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. Fire is selected when the game starts. The off hand thrusts forward while the main hand supports its weapon, then returns to the current stance. Fire and ice launch single-hit projectiles. Lightning strikes the first target along its path immediately. Walls stop all three spells, and the caster's lane is fixed at release.
 
 The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger or empty slot independently for each hand. The Greatsword, Battle Axe and Halberd equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop can preview poses, locomotion, both attack inputs, thrusts, air attacks, front kicks and backsteps. Close the panel with **I**, **Esc**, **LB** or **B**.
 

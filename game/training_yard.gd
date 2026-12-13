@@ -11,9 +11,20 @@ const Target := preload("res://game/practice_target.gd")
 const Diagnostics := preload("res://game/training_diagnostics.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Combat := preload("res://game/combat_contact.gd")
+const Sweep := preload("res://game/blade_sweep.gd")
+const SpellBook := preload("res://game/spell_book.gd")
+const SpellEffects := preload("res://game/spell_effects.gd")
 const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
+const SPELL_AUDIO := {
+	&"fire": [preload("res://content/audio/spell_fire_charge.wav"), preload("res://content/audio/spell_fire_release.wav"),
+		preload("res://content/audio/spell_fire_impact.wav")],
+	&"lightning": [preload("res://content/audio/spell_lightning_charge.wav"), preload("res://content/audio/spell_lightning_release.wav"),
+		preload("res://content/audio/spell_lightning_impact.wav")],
+	&"ice": [preload("res://content/audio/spell_ice_charge.wav"), preload("res://content/audio/spell_ice_release.wav"),
+		preload("res://content/audio/spell_ice_impact.wav")],
+}
 const FOOTPRINT_HALF_EXTENT := Vector2(14.0, 7.0)
 const IMPACT_LENGTH := 0.14
 const TRAIL_LENGTH := 0.06
@@ -90,6 +101,7 @@ const REACTION_KEYS := {
 @onready var _debug_panel: PanelContainer = %DebugPanel
 @onready var _debug_toggle: Button = %DebugToggle
 @onready var _attack_picker: OptionButton = %AttackPicker
+@onready var _spell_picker: OptionButton = %SpellPicker
 @onready var _loadout_picker: OptionButton = %LoadoutPicker
 @onready var _target_button: Button = %TargetButton
 @onready var _reaction_picker: OptionButton = %ReactionPicker
@@ -116,6 +128,8 @@ var _opponent_hits := 0
 var _training_target: StringName = &"straw"
 var _reaction_preset: StringName = &"hit_reaction"
 var _attack_selection: StringName = &""
+var _selected_spell: StringName = SpellBook.DEFAULT
+var _magic := SpellEffects.new()
 var _training_speed := 1.0
 var _menu_navigation := false
 var _last_input_was_gamepad := false
@@ -139,6 +153,10 @@ func _ready() -> void:
 		show_controls = false
 	$Overlay.visible = show_controls
 	_effects.draw.connect(_draw_effects)
+	_effects.add_child(_magic)
+	_magic.contact_query = _spell_contact
+	_magic.struck.connect(_on_spell_struck)
+	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
 	motion = Motion.new(guard, &"relaxed")
 	get_window().focus_exited.connect(_clear_direction_chord)
 	opponent.set_facing(-1)
@@ -155,6 +173,7 @@ func _ready() -> void:
 	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
+	motion.spell_released.connect(_on_spell_released)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	equipment_stand.bind(guard)
@@ -210,7 +229,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var direction := Vector2.ZERO if _menu_navigation else Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
 	var axis := direction.x
-	if event.is_action_pressed(&"yard_jump") and not _menu_navigation:
+	if event.is_action_pressed(&"yard_cast"):
+		request_spell()
+	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		_request_jump_input(direction)
 	elif event.is_action_pressed(&"yard_attack"):
 		if Input.is_action_pressed(&"yard_down"):
@@ -246,9 +267,11 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_floor.set_solid_footprints(_encounter.footprints())
 	elif _training_target == &"opponent":
 		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
+	_magic.advance(delta)
 	var facing_before := motion.facing()
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
+	_magic.show_charge(state.spell, guard.spell_origin(), state.facing, state.state_time)
 	if state.facing != facing_before and state.state in [&"walk", &"run"]:
 		_recent_turn_ms = Time.get_ticks_msec()
 		_previous_facing = facing_before
@@ -262,6 +285,72 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
+
+
+func request_spell() -> bool:
+	if equipment_stand.is_open() or not motion.request_cast(_selected_spell):
+		return false
+	_play_spell(_selected_spell, 0, guard.spell_origin())
+	return true
+
+
+func set_spell(kind: StringName) -> bool:
+	if not SpellBook.SPELLS.has(kind):
+		return false
+	_selected_spell = kind
+	_spell_picker.select(SpellBook.SPELLS.keys().find(kind))
+	_refresh_action_hint()
+	return true
+
+
+func _on_spell_released(kind: StringName, palm: Vector2, facing: int, frame_remaining: float) -> void:
+	var wall := to_global(Vector2(_floor.wall_x(facing), guard.position.y)).x
+	if not _in_crypt:
+		var rack := equipment_stand.get_node(^"Rack") as Sprite2D
+		var base: Rect2 = equipment_stand.footprint()
+		var picture := rack.global_transform * rack.get_rect()
+		var blocker := base.position.x if facing > 0 else base.end.x
+		if absf(base.get_center().y - guard.global_position.y) <= base.size.y * 0.5 + 6.0 \
+				and palm.y >= picture.position.y and palm.y <= picture.end.y \
+				and (blocker - guard.global_position.x) * facing > 0.0:
+			wall = minf(wall, blocker) if facing > 0 else maxf(wall, blocker)
+	_play_spell(kind, 1, palm)
+	_magic.release(kind, palm, facing, guard.global_position.y, wall, frame_remaining)
+
+
+func _spell_contact(lane: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+	if _in_crypt:
+		return _encounter.spell_contact(lane, start, end, radius)
+	var fraction := INF
+	if _training_target == &"opponent":
+		if _health[&"opponent"] > 0 and absf(opponent.global_position.y - lane) <= Combat.LANE_REACH:
+			fraction = Sweep.spell_fraction(opponent, start, end, radius)
+	elif absf(practice_target.global_position.y - lane) <= Combat.LANE_REACH:
+		fraction = Sweep.circle_fraction(practice_target.contact_center(), Target.TARGET_RADIUS + radius, start, end)
+	return {&"fraction": fraction, &"target": 0}
+
+
+func _on_spell_struck(target: int, kind: StringName, _point: Vector2, facing: int) -> void:
+	var spec: Dictionary = SpellBook.SPELLS[kind]
+	if _in_crypt:
+		_encounter.spell_hit(target, spec, Vector2(facing, 0))
+	elif _training_target == &"opponent":
+		var direction := Vector2(facing, 0)
+		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, 0.015)
+		if _record_training_hit(&"opponent", spec.reaction, direction, hit) >= 0.0:
+			_opponent_hits += 1
+	else:
+		practice_target.hits += 1
+	_refresh_controls()
+
+
+func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
+	sound_event.emit([&"spell_charge", &"spell_release", &"spell_impact"][phase], point)
+	if effects_enabled:
+		var speaker := _impact_sound if phase == 2 else _sounds
+		speaker.global_position = point
+		speaker.stream = SPELL_AUDIO[kind][phase]
+		speaker.play()
 
 
 func _notification(what: int) -> void:
@@ -345,6 +434,7 @@ func _set_room(crypt: bool) -> void:
 
 func _place_player(point: Vector2, facing: int) -> void:
 	_clear_direction_chord()
+	_magic.clear()
 	guard.position = point
 	motion.reset(facing)
 	guard.reset_physics_interpolation()
@@ -534,6 +624,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	if target != &"opponent":
 		_clear_direction_chord()
 		equipment_stand.close()
+		_magic.clear()
 	for id: StringName in COMBATANTS:
 		if target != &"both" and target != id:
 			continue
@@ -571,6 +662,7 @@ func snapshot() -> Dictionary:
 		&"cleared": _in_crypt and _encounter.cleared(),
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
+		&"selected_spell": _selected_spell,
 		&"leg_set": guard.equipped_leg_set(),
 		&"equipment_open": equipment_stand.is_open(),
 		&"position": guard.global_position,
@@ -657,6 +749,10 @@ func _refresh_loadout_picker() -> void:
 func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2,
 		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> float:
 	var hit := Combat.apply_hit(_combatant_motion(target), _health[target], kind, direction, impact_scale, weapon_pause)
+	return _record_training_hit(target, kind, direction, hit)
+
+
+func _record_training_hit(target: StringName, kind: StringName, direction: Vector2, hit: Dictionary) -> float:
 	if hit.is_empty():
 		return -1.0
 	_health[target] -= hit.amount
@@ -745,6 +841,8 @@ func _setup_training_controls() -> void:
 		_menu_controls.append(node as Control)
 	for label: String in ATTACK_LABELS.values():
 		_attack_picker.add_item(label)
+	for kind: StringName in SpellBook.SPELLS:
+		_spell_picker.add_item(SpellBook.SPELLS[kind].label)
 	for label: String in LOADOUT_LABELS.values():
 		_loadout_picker.add_item(label)
 	_loadout_picker.add_item("Custom kit")
@@ -756,6 +854,7 @@ func _setup_training_controls() -> void:
 	_debug_toggle.toggled.connect(func(enabled: bool) -> void: set_debug_panel_visible(enabled))
 	_attack_picker.item_selected.connect(func(index: int) -> void:
 		set_attack_selection(ATTACK_LABELS.keys()[index]))
+	_spell_picker.item_selected.connect(func(index: int) -> void: set_spell(SpellBook.SPELLS.keys()[index]))
 	_loadout_picker.item_selected.connect(func(index: int) -> void:
 		if index >= LOADOUTS.size() or not set_loadout(LOADOUTS.keys()[index]):
 			_refresh_loadout_picker())
@@ -777,6 +876,7 @@ func _setup_training_controls() -> void:
 	_skeleton_toggle.toggled.connect(set_skeleton_visible)
 	set_debug_panel_visible(false)
 	set_attack_selection(&"")
+	set_spell(SpellBook.DEFAULT)
 	_refresh_loadout_picker()
 	set_training_target(&"straw")
 	set_reaction_preset(&"hit_reaction")
@@ -841,11 +941,16 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
-	_actions.text = ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   Down+A Kick   R3 Main   X Off   Y Thrust   Back Stance"
-		if gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   S+LMB Kick   C Stance")
+	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
 		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
+
+
+func _refresh_action_hint() -> void:
+	var actions := ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   Down+A Kick   R3 Main   X Off   Y Thrust   Back Stance"
+		if _last_input_was_gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   S+LMB Kick   C Stance")
+	_actions.text = "%s   E — каст · %s" % [actions, SpellBook.SPELLS[_selected_spell].label]
 
 
 func _refresh_controls() -> void:

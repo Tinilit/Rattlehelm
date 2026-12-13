@@ -170,10 +170,15 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(900);
   const fallen = await capture('yard-knockdown');
   assert.ok(!fallen.equals(standing), 'A knockdown changes the painted opponent');
-  await page.keyboard.press('KeyE', { delay: 90 });
+  await page.keyboard.press('KeyK', { delay: 90 });
   await page.waitForTimeout(940);
   const recovered = await capture('yard-get-up');
   assert.ok(!recovered.equals(fallen), 'The fallen opponent recovers');
+  await page.keyboard.press('KeyE', { delay: 75 });
+  await page.waitForTimeout(180);
+  const casting = await capture('yard-spell');
+  assert.ok(!casting.equals(recovered), 'E plays the selected spell');
+  await page.waitForTimeout(580);
   const beforePanel = await page.screenshot();
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.waitForTimeout(120);

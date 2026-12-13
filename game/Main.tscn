@@ -252,6 +252,14 @@ custom_minimum_size = Vector2(0, 26)
 size_flags_horizontal = 3
 tooltip_text = "Choose the attack used by the Main and Far controls"
 
+[node name="SpellLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+text = "E — каст"
+
+[node name="SpellPicker" type="OptionButton" parent="Overlay/Controls/DebugPanel/Content/Setup"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+size_flags_horizontal = 3
+
 [node name="LoadoutLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
 text = "Loadout"
 
@@ -323,7 +331,7 @@ text = "Self hit · G"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 26)
 size_flags_horizontal = 3
-text = "Get up · E"
+text = "Get up · K"
 
 [node name="Recovery" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content"]
 theme_override_constants/separation = 5

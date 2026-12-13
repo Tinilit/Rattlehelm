@@ -7,6 +7,7 @@ signal strike_sampled(side: StringName, serial: int, previous: PackedVector2Arra
 signal reaction_started(state: StringName, direction: Vector2, fatal: bool)
 signal ground_impact(world_position: Vector2, fatal: bool)
 signal jump_landed(world_position: Vector2)
+signal spell_released(spell: StringName, palm: Vector2, facing: int, frame_remaining: float)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
 const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
@@ -15,6 +16,7 @@ const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd"
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
+const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const STUMBLE := preload("res://actors/ember_guard/guard_stumble.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
 const REACTIONS := preload("res://actors/ember_guard/guard_reaction_poses.gd")
@@ -94,6 +96,8 @@ var _jump_source: Dictionary = {}
 var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
+var _spell := &""
+var _cast_cooldown := 0.0
 var _front_kick: FRONT_KICK
 var _air_attack := false
 var _air_ground_pose: Dictionary = {}
@@ -245,7 +249,7 @@ func request_backstep(facing: int = 0) -> bool:
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if _damage != null or _state == &"backstep" or (is_jumping() and not _jump_in_flight() and not _air_attack):
+	if _damage != null or _state in [&"backstep", &"cast"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
 	var attacking := not _attack.is_empty()
 	if attacking and (not _queued_attack.is_empty() or _profile.combo == Vector2.ZERO
@@ -281,6 +285,27 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	return _start_attack(attack, side)
 
 
+func request_cast(spell: StringName) -> bool:
+	if spell.is_empty() or _cast_cooldown > EPSILON or not _can_switch_stance():
+		return false
+	_spell = spell
+	_cast_cooldown = CAST.COOLDOWN
+	_state_time = 0.0
+	_speed = 0.0
+	var moving := _state in [&"walk", &"run"]
+	_change_state(&"cast", 0.09)
+	_clear_foot_locks()
+	_settle_from = {}
+	if moving:
+		_settle_from = _pose.duplicate()
+		var feet := _rig.kick_entry()
+		for side: StringName in SIDES:
+			_settle_from[_side_key(side, "sole")] = feet[side].point
+			_settle_from[_side_key(side, "foot_deg")] = rad_to_deg(feet[side].pitch)
+		_settle_time = 0.0
+	return true
+
+
 func hitstop(seconds: float) -> void:
 	if _state != &"dead" and is_finite(seconds) and seconds > 0.0:
 		_hitstop = maxf(_hitstop, seconds)
@@ -291,6 +316,8 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		return false
 	if not fatal and not _can_take_hit(profile):
 		return false
+	var casting := _state == &"cast"
+	_spell = &""
 	var down := _state in [&"knockdown", &"grounded"] \
 		or (_state == &"airborne_knockback" and _impact_sent and _damage.causes_knockdown) \
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
@@ -304,9 +331,10 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	# Recover around the folded wrists when damage interrupts a drawn-back swing.
 	var heavy := _attack == &"heavy" and not _rig.two_handed_item().is_empty()
 	var rear_windup := heavy and cos(deg_to_rad(_pose.get(&"two_hand_deg", 0.0))) < 0.0
-	var reaction_blend := .20 if rear_windup else (.15 if heavy else REACTION_BLEND)
+	var reaction_blend := .20 if rear_windup else (.13 if casting else (.15 if heavy else REACTION_BLEND))
 	var hilt_arc := Vector2(0.0, -26.0) if rear_windup else Vector2.ZERO
-	_stance = COMBAT_STANCE
+	if not casting:
+		_stance = COMBAT_STANCE
 	_clear_jump()
 	_clear_attack()
 	_next_hand = &"near"
@@ -371,6 +399,8 @@ func reset(facing: int = 0) -> void:
 	_clear_jump()
 	_clear_reaction()
 	_clear_foot_locks()
+	_spell = &""
+	_cast_cooldown = 0.0
 	_state = &"idle"
 	_state_time = 0.0
 	_speed = 0.0
@@ -407,6 +437,9 @@ func snapshot() -> Dictionary:
 	elif _state == &"backstep":
 		duration = CLOSE_MOVES.BACKSTEP_DURATION
 		phase = _state_time / duration
+	elif _state == &"cast":
+		duration = CAST.DURATION
+		phase = _state_time / duration
 	var locomotion := _state
 	if jumping:
 		locomotion = &"landing" if _jump_index == JumpStage.LANDING else &"jump"
@@ -418,6 +451,7 @@ func snapshot() -> Dictionary:
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
 		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
+		&"spell": _spell, &"cast_cooldown": _cast_cooldown,
 		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
 		&"trail": attacking and _inside(_profile.trail), &"profile": _profile.duplicate(true),
@@ -430,7 +464,7 @@ func snapshot() -> Dictionary:
 		&"air_plane_velocity": _air_plane_velocity(),
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
-		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and _state != &"backstep",
+		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and _state not in [&"backstep", &"cast"],
 	}
 
 
@@ -441,6 +475,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 	if _in_place != in_place:
 		_in_place = in_place
 		_clear_foot_locks()
+	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
 	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
@@ -480,6 +515,10 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _state == &"backstep":
 			step = minf(step, CLOSE_MOVES.BACKSTEP_DURATION - _state_time)
 			_step_backstep(step, bounds, area)
+		elif _state == &"cast":
+			var boundary := CAST.RELEASE if _state_time < CAST.RELEASE - EPSILON else CAST.DURATION
+			step = minf(step, boundary - _state_time)
+			_step_cast(step, remaining - step)
 		elif _state == &"attack":
 			step = _attack_step(step)
 			_step_attack(step, bounds, area)
@@ -503,8 +542,22 @@ func _resolve_state(axis: Vector2) -> void:
 		if _state_time >= CLOSE_MOVES.BACKSTEP_DURATION - EPSILON:
 			_visual_height = 0.0
 			_change_state(&"idle", MOVEMENT_BLEND)
+	elif _state == &"cast":
+		if _state_time >= CAST.DURATION - EPSILON:
+			_spell = &""
+			_phase = 0.0
+			_change_state(&"idle", MOVEMENT_BLEND)
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
+
+
+func _step_cast(step: float, frame_remaining: float) -> void:
+	var before := _state_time
+	_state_time += step
+	var pose := _idle_pose(_rig.motion_base_pose())
+	_apply_pose(CAST.sample(pose, _state_time, _stance == RELAXED_STANCE), step)
+	if before < CAST.RELEASE - EPSILON and _state_time >= CAST.RELEASE - EPSILON:
+		spell_released.emit(_spell, _rig.spell_origin(), _facing, frame_remaining)
 
 
 func _step_backstep(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
@@ -842,7 +895,7 @@ func _inside(window: Vector2) -> bool:
 
 
 func _can_take_hit(profile: GuardDamageProfile) -> bool:
-	if not _attack.is_empty():
+	if not _attack.is_empty() or _state == &"cast":
 		return profile.interrupts_attack
 	if _damage == null:
 		return true
@@ -1271,6 +1324,8 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		elif field.ends_with("_planted"):
 			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
 		elif field.ends_with("_wrist_alignment"):
+			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
+		elif key == &"cast_weight":
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
 		elif field.ends_with("_floor_y"):
 			var base_floor := 0.0 if field.begins_with("near_") else -2.2

@@ -12,6 +12,7 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Skeleton := preload("res://game/skeleton_swordsman.gd")
 const DeathSmoke := preload("res://game/skeleton_death_smoke.gd")
 const Combat := preload("res://game/combat_contact.gd")
+const Sweep := preload("res://game/blade_sweep.gd")
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const SPAWNS := [Vector2(534, 558), Vector2(777, 493), Vector2(986, 603)]
 const ENEMY_HEALTH := 46
@@ -219,6 +220,29 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		if not first.is_finite():
 			first = point
 	return first
+
+
+func spell_contact(lane: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+	var first := INF
+	var victim := -1
+	for index in _enemies.size():
+		var enemy := _enemies[index]
+		if enemy.health <= 0 or absf(enemy.rig.global_position.y - lane) > Combat.LANE_REACH:
+			continue
+		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius)
+		if fraction < first:
+			first = fraction
+			victim = index
+	return {&"fraction": first, &"target": victim}
+
+
+func spell_hit(index: int, spell: Dictionary, direction: Vector2) -> void:
+	var enemy := _enemies[index]
+	var hit := Combat.apply_damage(enemy.motion, enemy.health, spell.reaction, direction, spell.damage, 0.015)
+	if hit.is_empty():
+		return
+	enemy.health -= hit.amount
+	enemy_hit.emit(_enemy_id(index), spell.reaction, direction, hit.amount, hit.fatal)
 
 
 func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
