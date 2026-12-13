@@ -1,6 +1,8 @@
 extends RefCounted
 ## All item coordinates use the same horizontal atlas axis. One sprite carries both sockets.
 
+# The near elbow folds beside the ribs and the far elbow folds below the grip.
+const ELBOW_BENDS := {&"near": -1.0, &"far": 1.0}
 const SCALE := 0.09
 const ITEMS := {
 	&"greatsword": {
@@ -22,39 +24,48 @@ const GUARD := {
 	&"name": "Greatsword guard",
 	&"reason": "A staggered stance carries the blade above both lowered elbows.",
 	&"pelvis": Vector2(-4, -57.6), &"pelvis_deg": -5.6,
-	&"torso_deg": 8.0, &"neck_deg": -3.0, &"head_deg": -2.1,
+	&"torso_deg": 6.0, &"neck_deg": -2.0, &"head_deg": -2.1,
 	&"near_sole": Vector2(-18, 0), &"far_sole": Vector2(21, -2.2),
 	&"near_foot_deg": -1.5, &"far_foot_deg": 1.0,
 	&"fit_standing_knees": false, &"support": &"both",
-	&"two_hand_hilt": Vector2(45, -17), &"two_hand_deg": -46.0,
-	&"near_weapon_deg": -46.0, &"far_weapon_deg": -46.0,
+	&"two_hand_hilt": Vector2(31, -8), &"two_hand_deg": -42.0,
+	&"two_hand_wrist_roll": Vector2(32, -29),
+	&"near_weapon_deg": -42.0, &"far_weapon_deg": -42.0,
 	&"near_item": &"greatsword", &"far_item": &"",
 }
-# Blade origin relative to the waist, unwrapped blade angle, hips and chest.
-const HEAVY_CLOCK := [0.0, .154, .315, .376, .470, .540, .619, .714, .802, 1.08]
+# Shared hilt, unwrapped blade angle, hips, chest and near/far cuff roll.
+const HEAVY_CLOCK := [0.0, .142, .191, .244, .315, .376, .470, .505, .540, .566, .619, .714, .802, 1.08]
 const HEAVY := [
-	[Vector2(28, -44), -96., Vector2(-7, 4), -13.],
-	[Vector2(-22, -68), -183., Vector2(-13, 7), -22.],
-	[Vector2(-22, -69), -187., Vector2(-11, 7), -20.],
-	[Vector2(10, -64), -145., Vector2(-1, 5), -9.],
-	[Vector2(39, -49), -78., Vector2(8, 5), 7.],
-	[Vector2(49, -25), -10., Vector2(15, 6), 15.],
-	[Vector2(40, -10), 29., Vector2(17, 7), 19.],
-	[Vector2(37, -12), 24., Vector2(13, 5), 13.],
+	[Vector2(30.5, -20.5), -77., Vector2(-6, 4), -6., Vector2(32, -35)],
+	[Vector2(29, -37), -105., Vector2(-9, 5), -10., Vector2(32, -45)],
+	[Vector2(15.5, -52), -140., Vector2(-10, 6), -19., Vector2(35, -45)],
+	[Vector2(-18.5, -70), -183., Vector2(-13, 7), -20., Vector2(35, -45)],
+	[Vector2(-23, -71), -187., Vector2(-11, 7), -20., Vector2(35, -44)],
+	[Vector2(17.5, -58), -145., Vector2(-1, 5), -9., Vector2(35, -45)],
+	[Vector2(33, -42), -112., Vector2(3, 5), -1., Vector2(35, -45)],
+	[Vector2(41, -26), -78., Vector2(8, 5), 7., Vector2(26, -45)],
+	[Vector2(42, -17), -55., Vector2(11, 5.5), 10., Vector2(13, -44)],
+	[Vector2(34, -2.5), -10., Vector2(15, 6), 15., Vector2(12, -40)],
+	[Vector2(19, 0), 29., Vector2(17, 7), 19., Vector2(8, -44)],
+	[Vector2(20, -1), 24., Vector2(13, 5), 13., Vector2(7, -43)],
 ]
 const SWORD := {
-	&"horizontal": [[Vector2(23, -52), -110., Vector2(-6, 2), -10.],
-		[Vector2(42, -30), -20., Vector2(7, 2), 11.], [Vector2(39, -17), 19., Vector2(8, 3), 13.]],
-	&"reverse": [[Vector2(31, -12), 26., Vector2(2, 2), 8.],
-		[Vector2(43, -27), -8., Vector2(7, 2), 8.], [Vector2(31, -44), -77., Vector2(0, 3), -8.]],
-	&"overhead": [[Vector2(22, -60), -112., Vector2(-6, 3), -10.],
-		[Vector2(42, -34), -29., Vector2(8, 3), 11.], [Vector2(38, -14), 24., Vector2(10, 4), 15.]],
-	&"thrust": [[Vector2(28, -29), -11., Vector2(-5, 2), -7.],
-		[Vector2(47, -25), -4., Vector2(11, 3), 10.], [Vector2(43, -25), -4., Vector2(10, 3), 8.]],
-	&"air_cut": [[Vector2(24, -56), -105., Vector2.ZERO, -11.],
-		[Vector2(42, -35), -26., Vector2.ZERO, 9.], [Vector2(39, -16), 22., Vector2.ZERO, 13.]],
+	&"horizontal": [[Vector2(31, -33), -96., Vector2(-6, 2), -10., Vector2(26, -44)],
+		[Vector2(36, -5), -20., Vector2(7, 2), 11., Vector2(19, -44)],
+		[Vector2(22, -1), 19., Vector2(8, 3), 13., Vector2(9, -44)]],
+	&"reverse": [[Vector2(18, -3), 26., Vector2(2, 2), 8., Vector2(1, -44)],
+		[Vector2(32, -4), -8., Vector2(7, 2), 8., Vector2(14, -44)],
+		[Vector2(30, -21), -77., Vector2(0, 3), -8., Vector2(32, -36)]],
+	&"overhead": [[Vector2(32, -35), -101., Vector2(-6, 3), -10., Vector2(27, -44)],
+		[Vector2(38, -8), -29., Vector2(8, 3), 11., Vector2(20, -44)],
+		[Vector2(22, 1), 24., Vector2(10, 4), 15., Vector2(8, -44)]],
+	&"thrust": [[Vector2(24, -10), -11., Vector2(-5, 2), -7., Vector2(12, -44)],
+		[Vector2(32, -3), -4., Vector2(11, 3), 10., Vector2(8, -44)],
+		[Vector2(29, -4), -4., Vector2(10, 3), 8., Vector2(12, -44)]],
+	&"air_cut": [[Vector2(30, -33), -96., Vector2.ZERO, -11., Vector2(27, -44)],
+		[Vector2(37, -7), -26., Vector2.ZERO, 9., Vector2(22, -44)],
+		[Vector2(21, 0), 22., Vector2.ZERO, 13., Vector2(8, -44)]],
 }
-
 
 static func guard_pose(fitting: Dictionary) -> Dictionary:
 	return fitting.merged(GUARD, true)
@@ -71,8 +82,9 @@ static func relaxed(base: Dictionary, seconds: float) -> Dictionary:
 		&"near_sole": Vector2(-12, 0), &"far_sole": Vector2(16, -2.2),
 		&"near_foot_deg": 0.0, &"far_foot_deg": 0.0,
 		&"scarf_tail_deg": breath * 1.3,
-		&"two_hand_hilt": Vector2(41 + breath * .65, -11 - breath * .7),
+		&"two_hand_hilt": Vector2(30 + breath * .65, -4 - breath * .7),
 		&"two_hand_deg": -25.0 + breath * 1.4,
+		&"two_hand_wrist_roll": Vector2(20, -41),
 	}, true)
 
 
@@ -80,13 +92,14 @@ static func gait(pose: Dictionary, phase: float, running: bool, relaxed_stance: 
 	var stride := TAU * phase
 	var reach := sin(stride - .27)
 	var rise := cos(stride * 2.0 - .31)
-	var grip := Vector2(41, -16) if relaxed_stance else Vector2(43, -21)
+	var grip := Vector2(31, -6) if relaxed_stance else Vector2(32, -9)
 	var angle := -34.0 if relaxed_stance else -47.0
 	if running:
-		grip += Vector2(2, -4)
+		grip += Vector2(1, -2)
 		angle -= 7.0
 	pose.two_hand_hilt = grip + Vector2(reach * (2.6 if running else 1.35), rise * (1.7 if running else .8))
 	pose.two_hand_deg = angle + reach * (4.3 if running else 2.2)
+	pose.two_hand_wrist_roll = Vector2(29, -36) if relaxed_stance else Vector2(32, -31)
 	pose.torso_deg = lerpf(float(pose.torso_deg), 7.0 if relaxed_stance else 11.5, .40)
 	pose.neck_deg = float(pose.neck_deg) - 1.4
 	return pose
@@ -110,7 +123,7 @@ static func sample(attack: StringName, seconds: float, timing: Dictionary,
 	var pose := base.duplicate()
 	var duration := float(timing.duration)
 	var active: Vector2 = timing.active
-	var rest := [base.two_hand_hilt, base.two_hand_deg, Vector2.ZERO, 0.0]
+	var rest := [base.two_hand_hilt, base.two_hand_deg, Vector2.ZERO, 0.0, base.two_hand_wrist_roll]
 	var clock := [0.0, active.x - .065 * duration, lerpf(active.x, active.y, .46),
 		active.y + .11 * duration, duration]
 	var rows: Array = [rest] + SWORD.get(attack, HEAVY) + [rest]
@@ -129,6 +142,7 @@ static func sample(attack: StringName, seconds: float, timing: Dictionary,
 	pose.two_hand_hilt = (from[0] as Vector2).lerp(to[0], weight)
 	# These keys retain their signed arc even when they pass -180 degrees.
 	pose.two_hand_deg = lerpf(from[1], to[1], weight)
+	pose.two_hand_wrist_roll = (from[4] as Vector2).lerp(to[4], weight)
 	pose.torso_deg = float(base.torso_deg) + torso
 	pose.head_deg = float(base.head_deg) + torso * .18
 	pose.neck_deg = float(base.neck_deg) - torso * .32

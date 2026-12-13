@@ -123,10 +123,13 @@ func sample(base: Dictionary, time: float) -> Dictionary:
 func _balance_arms(pose: Dictionary, base: Dictionary, entry: float, lower: float, thrust: float) -> void:
 	if base.has(&"two_hand_hilt"):
 		var source: Vector2 = _source.get(&"two_hand_hilt", base.two_hand_hilt)
-		var hilt := Vector2(38.0 + 2.0 * thrust, -23.0 + 5.0 * thrust)
+		var hilt := Vector2(30.0 + 2.0 * thrust, -8.0 + 3.0 * thrust)
 		pose.two_hand_hilt = source.lerp(hilt, entry).lerp(base.two_hand_hilt, lower)
 		pose.two_hand_deg = lerpf(lerpf(_source.get(&"two_hand_deg", base.two_hand_deg),
 			-39.0 + 8.0 * thrust, entry), base.two_hand_deg, lower)
+		var wrist: Vector2 = _source.get(&"two_hand_wrist_roll", base.two_hand_wrist_roll)
+		pose.two_hand_wrist_roll = wrist.lerp(Vector2(30.0 - 9.0 * thrust, -29.0 - 8.0 * thrust), entry) \
+			.lerp(base.two_hand_wrist_roll, lower)
 		return
 	for hand: StringName in [&"near", &"far"]:
 		var grip_key := _key(hand, "grip")

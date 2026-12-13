@@ -52,7 +52,7 @@ A grip style with a separate thumb uses `behind_item` or `in_front_of_item` to s
 
 ## Two-handed weapons and close actions
 
-The Greatsword stays in the near equipment slot and uses a single sprite mounted to the rig. The far left hand grips beside the guard at (370, 150) and the near right hand grips closer to the pommel at (179, 150). These weapon-local sockets share the blade transform. The rig fits the hilt within reach of both wrists and solves each arm from its own shoulder with a consistent elbow bend. The sword paints over every head layer. Both palms and the near thumb sit behind the handle. The curled fingers and the far thumb paint in front.
+The Greatsword stays in the near equipment slot and uses a single sprite mounted to the rig. The far left hand grips beside the guard at (370, 150) and the near right hand grips closer to the pommel at (179, 150). These weapon-local sockets share the blade transform. The rig fits the hilt within reach of both wrists. Each arm solves from its own shoulder with a stable fold. The near elbow rests beside the ribs, and the far elbow drops below the shoulder in guard. The pose keys blend the hilt, blade and separate wrist angles. The glove paint follows each fitted cuff while the fingers and thumb keep their position along the handle. The sword paints over every head layer. Both palms and the near thumb sit behind the handle. The curled fingers and the far thumb paint in front.
 
 The right-click heavy cut winds back past −180°, drives from the planted stance and follows through at +29°. The authored arc spans 216°. The timing uses the real blade segment for swept contact and trail samples while the edge moves through the forward cut. [Weapon profiles and authored poses](guard_two_handed.gd)
 

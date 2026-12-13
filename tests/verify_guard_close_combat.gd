@@ -19,6 +19,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_weapon(&"greatsword")
 	_check_transitions()
+	_check_greatsword_arm_poses()
 	_check_heavy_sweep()
 	_check_backstep()
 	_check_front_kick()
@@ -46,6 +47,7 @@ func _check_weapon(weapon: StringName) -> void:
 	var worst := 0.0
 	var depth_correct := true
 	var arm_error := 0.0
+	var wrist_peak := 0.0
 	var emitted := {}
 	rig.equip_hairstyle(&"long_hair")
 	rig.equip_beard(rig.beard_ids()[1])
@@ -72,6 +74,7 @@ func _check_weapon(weapon: StringName) -> void:
 				worst = maxf(worst, _grip_error(rig))
 				depth_correct = depth_correct and _grip_depth_correct(rig)
 				arm_error = maxf(arm_error, _arm_error(rig))
+				wrist_peak = maxf(wrist_peak, _wrist_flexion(rig.diagnostics()))
 			motion.strike_sampled.disconnect(take_sample)
 		motion.reset(facing)
 		_check(motion.request_jump(), "%s can jump" % weapon)
@@ -82,6 +85,7 @@ func _check_weapon(weapon: StringName) -> void:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
 			depth_correct = depth_correct and _grip_depth_correct(rig)
+			wrist_peak = maxf(wrist_peak, _wrist_flexion(rig.diagnostics()))
 		motion.reset(facing)
 		_check(motion.receive_hit(DAMAGE.preset(&"knockdown"), Vector2(facing, 0)), "%s can be hit" % weapon)
 		for frame in 175:
@@ -90,6 +94,7 @@ func _check_weapon(weapon: StringName) -> void:
 	_check(worst < 0.09 and rig.get_part(&"far_item").texture == null,
 		"%s keeps both palms registered through movement, attacks and falls (max error %.3f)" % [weapon, worst])
 	_check(depth_correct, "The sword stays over the visible headgear, hair and face while fingers wrap around the hilt")
+	_check(wrist_peak < 52.0, "Shared grip stays within the wrist range across complete attacks (peak %.1f)" % wrist_peak)
 	_check(arm_error < .02, "Both shoulder chains keep their arm and wrist lengths (max error %.3f)" % arm_error)
 	_check(emitted.size() == ITEMS.TIMING.size() - 1, "%s samples each real weapon edge only in its strike window" % weapon)
 	motion.reset()
@@ -116,7 +121,9 @@ func _grip_error(rig: EmberGuard) -> float:
 	# Independently trace the physical pixels, including across a mirrored rig.
 	var near := sprite.to_global(sprite.offset + Vector2(179, 150))
 	var far := sprite.to_global(sprite.offset + Vector2(370, 150))
+	var hands: Dictionary = rig.diagnostics().hands
 	return max(near.distance_to(rig.get_grip_point(&"near").global_position),
+		near.distance_to(rig.to_global(hands.near.palm)), far.distance_to(rig.to_global(hands.far.palm)),
 		far.distance_to(rig.get_grip_point(&"far").global_position),
 		near.distance_to(rig.two_hand_socket(&"near")), far.distance_to(rig.two_hand_socket(&"far")))
 
@@ -204,6 +211,54 @@ func _check_transitions() -> void:
 			"Continuous sword motion through stance, braking, backstep, kick, hit, combo and airborne transitions at facing %d (%s)" %
 			[facing, [calm, braking, backstep, kick, hit, chain, jump, air]])
 	rig.free()
+
+
+func _check_greatsword_arm_poses() -> void:
+	var rig := GUARD.instantiate() as EmberGuard
+	root.add_child(rig)
+	rig.equip_hand(&"near", &"greatsword")
+	var motion := MOTION.new(rig)
+	for facing: int in [-1, 1]:
+		motion.reset(facing)
+		var guard := rig.diagnostics()
+		var near: Vector2 = guard.joints.near_forearm - guard.joints.near_upper_arm
+		var far: Vector2 = guard.joints.far_forearm - guard.joints.far_upper_arm
+		var near_forearm: Vector2 = guard.joints.near_hand - guard.joints.near_forearm
+		var near_fold := absf(rad_to_deg(near.angle_to(near_forearm)))
+		var hilt := rig.to_local(rig.two_hand_socket(&"far")) - (guard.joints.torso as Vector2)
+		_check(near.y > 4.0 and far.y > 10.0 and near_fold > 48.0 and near_fold < 97.0
+			and guard.joints.near_forearm.distance_to(guard.joints.far_forearm) > 10.0
+			and hilt.x < 35.0 and hilt.y > -12.0 and _wrist_flexion(guard) < 13.0,
+			"Greatsword guard lowers and separates the elbows with relaxed wrists (facing %d)" % facing)
+
+		motion.set_stance(&"relaxed")
+		var resting_wrist := 0.0
+		for frame in 96:
+			motion.advance_in_place(STEP, frame >= 64)
+			resting_wrist = maxf(resting_wrist, _wrist_flexion(rig.diagnostics()))
+		_check(resting_wrist < 33.0, "Walk and run retain the adjusted wrist alignment (facing %d)" % facing)
+
+		motion.reset(facing)
+		motion.request_attack(&"heavy")
+		motion.advance(.376, 0.0, false)
+		var windup := _wrist_flexion(rig.diagnostics())
+		var windup_error := _grip_error(rig)
+		motion.advance(.261, 0.0, false)
+		var contact := _wrist_flexion(rig.diagnostics())
+		_check(windup < 39.0 and contact < 39.0 and maxf(windup_error, _grip_error(rig)) < .09,
+			"The wrists and painted grip stay aligned at peak windup and contact (facing %d, %.1f / %.1f)" %
+			[facing, windup, contact])
+	rig.free()
+
+
+func _wrist_flexion(pose: Dictionary) -> float:
+	var worst := 0.0
+	for side: String in ["near", "far"]:
+		var wrist: Vector2 = pose.joints[side + "_hand"]
+		var forearm: Vector2 = wrist - pose.joints[side + "_forearm"]
+		var hand: Vector2 = pose.hands[side].grip - wrist
+		worst = maxf(worst, absf(rad_to_deg(forearm.angle_to(hand))))
+	return worst
 
 
 func _check_heavy_sweep() -> void:
