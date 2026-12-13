@@ -299,7 +299,7 @@ func two_hand_socket(side: StringName) -> Vector2:
 		return Vector2.INF
 	var sprite := _sprites[&"near_item"]
 	var item := _part_spec(&"near_item")
-	var pixel: Vector2 = item.pivot_px if side == &"near" else item.support_px
+	var pixel: Vector2 = item.grip_px[side]
 	return sprite.to_global(sprite.offset + pixel)
 
 
@@ -317,7 +317,7 @@ func held_item_info(id: StringName) -> Dictionary:
 		&"label": spec.get(&"label", str(id).capitalize()),
 		&"icon": spec.texture,
 		&"profile": spec.profile,
-		&"two_handed": spec.has(&"support_px"),
+		&"two_handed": spec.has(&"grip_px"),
 	}
 
 
@@ -824,7 +824,15 @@ func _register_hand_paint(side: StringName) -> void:
 	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
 	var gripping := not item.is_empty() or not two_handed_item().is_empty()
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
-	_register_grip_part(_side_id(side, "item"), _item_specs.get(item, {}))
+	var item_layer := _side_id(side, "item")
+	_register_grip_part(item_layer, _item_specs.get(item, {}))
+	if side == &"near":
+		var mount := _attachments[item_layer]
+		var driver: Node2D = _skeleton if not two_handed_item().is_empty() else _grip_points[side]
+		if mount.get_parent() != driver:
+			mount.reparent(driver, false)
+			mount.transform = Transform2D.IDENTITY
+			mount.remote_path = mount.get_path_to(_sprites[item_layer])
 	_register_grip_part(_side_id(side, "fingers"), pose.get(&"fingers", {}) if gripping else {})
 	_register_grip_part(_side_id(side, "thumb"), pose.get(&"thumb", {}) if gripping else {})
 
@@ -1179,45 +1187,48 @@ func _sole_support(art: StringName) -> Vector2:
 func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var item_id := two_handed_item()
 	var item: Dictionary = TWO_HANDED.ITEMS[item_id]
-	var target: Vector2 = pose.get(&"two_hand_grip", TWO_HANDED.GUARD.two_hand_grip)
+	var target: Vector2 = pose.get(&"two_hand_hilt", TWO_HANDED.GUARD.two_hand_hilt)
 	var angle := deg_to_rad(pose.get(&"two_hand_deg", TWO_HANDED.GUARD.two_hand_deg))
-	var support_offset := ((item.support_px - item.pivot_px) as Vector2).rotated(angle) * float(item.units_per_px)
+	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(Vector2.ONE * float(item.units_per_px))
 	var centers: Array[Vector2] = []
 	var offsets: Array[Vector2] = []
 	for side: StringName in SIDES:
 		var hand: Dictionary = _active_grip_specs[_side_id(side, "hand")]
 		var wrist_to_grip := Vector2.from_angle(angle - deg_to_rad(hand.grip_axis_offset_deg)) * HAND
 		var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
-		var socket_bias := support_offset if side == &"far" else Vector2.ZERO
+		var socket_px: Vector2 = item.grip_px[side]
+		var socket_bias := blade_frame * (socket_px - item.pivot_px as Vector2)
 		centers.append(shoulder + wrist_to_grip - socket_bias)
 		offsets.append(socket_bias)
-	var main := waist + target
+	var hilt := waist + target
 	var min_span := _span_at_flexion(Vector2(UPPER_ARM, FOREARM), ELBOW_FLEXION_LIMIT) + 0.04
-	var max_span := UPPER_ARM + FOREARM - 0.08
+	var max_span := UPPER_ARM + FOREARM - 1.5
 	# Both wrists share a feasible translation. Keep their separation rigid and clamp before IK.
 	for iteration in 18:
 		for center: Vector2 in centers:
-			var offset := main - center
+			var offset := hilt - center
 			var length := offset.length()
 			if length < min_span:
-				main = center + (offset / length if length > 0.001 else Vector2.DOWN) * min_span
+				hilt = center + (offset / length if length > 0.001 else Vector2.DOWN) * min_span
 			elif length > max_span:
-				main = center + offset * (max_span / length)
+				hilt = center + offset * (max_span / length)
 	var shared := pose.duplicate()
 	for index in SIDES.size():
 		var side: StringName = SIDES[index]
-		shared[_side_id(side, "grip")] = main + offsets[index]
+		shared[_side_id(side, "grip")] = hilt + offsets[index]
 		shared[_side_id(side, "weapon_deg")] = rad_to_deg(angle)
+		# The glove follows its painted grip axis. Keep each elbow on the same
+		# side of its own shoulder-to-wrist line throughout the swing.
 		shared[_side_id(side, "wrist_alignment")] = 0.0
-		shared[_side_id(side, "arm_bend")] = 1.0 if side == &"near" else -1.0
+		shared[_side_id(side, "arm_bend")] = -1.0
 		_place_arm(side, waist, turn, shared)
-	_depths.merge({&"far_forearm": 82, &"far_bracer": 83, &"far_hand": 96, &"near_hand": 110,
-		&"near_thumb": 111, &"near_item": 112, &"far_fingers": 113, &"far_thumb": 114,
-		&"near_fingers": 115}, true)
-	if angle < -PI * 0.5:
-		# The rear arc passes behind the head before the blade comes through the front.
-		_depths[&"head"] = 116
-		_order_head_layers()
+	# One prop transform drives the painted handle, physical sockets and blade sweep.
+	_attachments[&"near_item"].position = hilt
+	_fit_art(&"near_item", angle, item.units_per_px)
+	_depths.merge({&"far_forearm": 61, &"far_bracer": 62, &"far_hand": 96, &"near_hand": 110,
+		&"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
+	for side: StringName in SIDES:
+		_depths[_side_id(side, "thumb")] = 114 if _thumb_order(side) == THUMB_IN_FRONT else 111
 
 
 func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> void:
@@ -1260,7 +1271,7 @@ func _fit_held_paint(side: StringName) -> void:
 	var palm: Dictionary = _active_grip_specs[_side_id(side, "hand")]
 	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
 	var item := _side_id(side, "item")
-	if _active_grip_specs.has(item):
+	if _active_grip_specs.has(item) and two_handed_item().is_empty():
 		_fit_art(item, -_axis(item).angle(), _scale(item))
 	for suffix: String in ["fingers", "thumb"]:
 		var layer := _side_id(side, suffix)
@@ -1448,6 +1459,8 @@ func diagnostics() -> Dictionary:
 		&"variant": POLISH.FITTINGS[_variant_index].name, &"knees": _knees.duplicate(), &"legs": _leg,
 		&"joints": joints, &"bones": LINKS, &"layers": layers, &"contacts": _contacts.duplicate(true),
 		&"hands": hands, &"hand_contact": hand_contact,
+		&"two_hand_sockets": {} if two_handed_item().is_empty() else {
+			&"near": to_local(two_hand_socket(&"near")), &"far": to_local(two_hand_socket(&"far"))},
 		&"sockets": {&"weapon": _sprites[&"near_item"].position if not _held_items[&"near"].is_empty() else near_grip, &"grip": near_grip,
 			&"near_grip": near_grip, &"far_grip": hands[&"far"].grip,
 			&"back": to_local(_back_mount.global_position), &"front": to_local(_front_mount.global_position),

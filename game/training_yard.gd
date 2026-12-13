@@ -899,6 +899,8 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 		_trail.clear()
 		return
 	_effects.visible = true
+	if not state.reaction.is_empty():
+		_trail.clear()
 	_impact_age += delta
 	_ground_age += delta
 	var shake := maxf(1.0 - _impact_age / IMPACT_LENGTH, 0.72 * (1.0 - _ground_age / GROUND_EFFECT_LENGTH))

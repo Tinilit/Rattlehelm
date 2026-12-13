@@ -31,7 +31,7 @@ Use the east passage in the Training Yard to enter Watch Crypt and fight three s
 
 The guard can walk and run with weapons lowered in Relaxed. An accepted attack takes the guard into Combat and starts anticipation immediately. An accepted hit also readies the guard for combat. With two weapons, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 
-The Greatsword chains a diagonal slash, a reverse slash and an overhead cut. It also has a heavy attack, a thrust and an aerial cut. The front kick steps in and drives the leading boot forward for five damage and strong pushback. The backstep preserves facing, stops at walls and remains vulnerable to damage. Press the directional chord within 110 milliseconds of a turn to step back from the previous facing. Training simulation speed does not affect this window.
+The Greatsword chains a diagonal slash, a reverse slash and an overhead cut. Right click winds up a wide heavy cut. The Greatsword also has a thrust and an aerial cut. The front kick steps in and drives the leading boot forward for five damage and strong pushback. The backstep preserves facing, stops at walls and remains vulnerable to damage. Press the directional chord within 110 milliseconds of a turn to step back from the previous facing. Training simulation speed does not affect this window.
 
 | Training shortcut | Action |
 | --- | --- |

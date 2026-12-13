@@ -55,7 +55,7 @@ const JUMP_PHASES := [&"preparation", &"takeoff", &"rise", &"apex", &"fall", &"l
 const AIR_UPPER_FIELDS := [&"torso_deg", &"neck_deg", &"head_deg", &"scarf_tail_deg", &"expression",
 	&"near_grip", &"far_grip", &"near_hand_deg", &"far_hand_deg", &"weapon_deg", &"near_weapon_deg", &"far_weapon_deg",
 	&"near_arm_bend", &"far_arm_bend", &"near_wrist_alignment", &"far_wrist_alignment", &"layers", &"attack_side",
-	&"two_hand_grip", &"two_hand_deg"]
+	&"two_hand_hilt", &"two_hand_deg"]
 const AIR_IMPULSE_TIME := 0.044
 
 enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
@@ -74,6 +74,7 @@ var _pose: Dictionary
 var _blend_from: Dictionary = {}
 var _blend_time := 0.0
 var _blend_duration := 0.0
+var _hilt_blend_arc := Vector2.ZERO
 var _foot_locks: Dictionary[StringName, Vector2] = {}
 var _foot_offsets: Dictionary[StringName, Vector2] = {}
 var _foot_releases: Dictionary[StringName, Vector3] = {}
@@ -298,6 +299,11 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var inherited_phase := _airborne_phase() if inherited_height > EPSILON and not interrupted_jump else LIFT_POSE_PHASE
 	var inherited_momentum := _air_plane_velocity()
 	var readying := _stance == RELAXED_STANCE or _is_stance_transitioning()
+	# Recover around the folded wrists when damage interrupts a drawn-back swing.
+	var heavy := _attack == &"heavy" and not _rig.two_handed_item().is_empty()
+	var rear_windup := heavy and cos(deg_to_rad(_pose.get(&"two_hand_deg", 0.0))) < 0.0
+	var reaction_blend := .20 if rear_windup else (.15 if heavy else REACTION_BLEND)
+	var hilt_arc := Vector2(0.0, -26.0) if rear_windup else Vector2.ZERO
 	_stance = COMBAT_STANCE
 	_clear_jump()
 	_clear_attack()
@@ -339,7 +345,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		_set_launch(0.0, 0.0, 0.0, _damage.gravity)
 	_hitstop = 0.0
 	hitstop(_damage.hitstop_duration)
-	_enter_reaction(next, REACTION_BLEND)
+	_enter_reaction(next, reaction_blend, hilt_arc)
 	_stance_transition = readying
 	reaction_started.emit(next, _impulse_direction, fatal)
 	return true
@@ -582,9 +588,9 @@ func _apply_jump(step: float = 0.0) -> void:
 	if not _rig.two_handed_item().is_empty():
 		var takeoff := smoothstep(0.0, 1.0, _jump_time / _takeoff_time)
 		var tuck := takeoff * smoothstep(0.0, 24.0, _visual_height)
-		var source: Vector2 = _jump_source.get(&"two_hand_grip", pose.two_hand_grip)
+		var source: Vector2 = _jump_source.get(&"two_hand_hilt", pose.two_hand_hilt)
 		var source_angle: float = _jump_source.get(&"two_hand_deg", pose.two_hand_deg)
-		pose.two_hand_grip = source.lerp(pose.two_hand_grip, takeoff) + Vector2(1.5, -4.5) * tuck
+		pose.two_hand_hilt = source.lerp(pose.two_hand_hilt, takeoff) + Vector2(1.5, -4.5) * tuck
 		pose.two_hand_deg = lerpf(source_angle, pose.two_hand_deg, takeoff) - 6.0 * tuck
 	pose[&"visual_lift"] = _visual_height
 	_apply_air_pose(pose, step)
@@ -836,8 +842,9 @@ func _can_take_hit(profile: GuardDamageProfile) -> bool:
 		and profile.interrupt_priority > _damage.interrupt_priority
 
 
-func _enter_reaction(state: StringName, blend: float) -> void:
+func _enter_reaction(state: StringName, blend: float, hilt_arc := Vector2.ZERO) -> void:
 	_change_state(state, blend)
+	_hilt_blend_arc = hilt_arc
 	_state_time = 0.0
 	_apply_reaction(0.0)
 
@@ -1178,6 +1185,7 @@ func _change_state(state: StringName, duration: float) -> void:
 
 
 func _begin_pose_blend(duration: float) -> void:
+	_hilt_blend_arc = Vector2.ZERO
 	_blend_from = _pose
 	_blend_time = 0.0
 	_blend_duration = duration
@@ -1233,6 +1241,8 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = lerpf(_blend_from.get(key, base_floor), target.get(key, base_floor), weight)
 		elif from is Vector2 and to is Vector2:
 			result[key] = from.lerp(to, weight)
+			if key == &"two_hand_hilt":
+				result[key] += _hilt_blend_arc * sin(PI * weight)
 		elif (from is float or from is int) and (to is float or to is int) and field.ends_with("_deg"):
 			result[key] = rad_to_deg(lerp_angle(deg_to_rad(float(from)), deg_to_rad(float(to)), weight))
 		elif weight < 0.5:

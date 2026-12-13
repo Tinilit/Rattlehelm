@@ -19,6 +19,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_weapon(&"greatsword")
 	_check_transitions()
+	_check_heavy_sweep()
 	_check_backstep()
 	_check_front_kick()
 	await _check_input()
@@ -38,13 +39,19 @@ func _check_weapon(weapon: StringName) -> void:
 	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword"], "The weapon catalog exposes only the two one-handed items and Greatsword")
 	var art: Dictionary = ITEMS.ITEMS[weapon]
 	var pixels: Image = art.texture.get_image()
-	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.support_px)).a > .9
+	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.grip_px.near)).a > .9
 		and pixels.get_pixelv(Vector2i(art.hit_from_px)).a > .9 and pixels.get_pixelv(Vector2i(art.hit_to_px)).a > .9
 		and art.hit_from_px.x > 484.0 and art.hit_to_px.x <= art.end_px.x,
 		"The contacts sit on the painted grip and blade, beyond the quillons")
 	var worst := 0.0
+	var depth_correct := true
+	var arm_error := 0.0
 	var emitted := {}
+	rig.equip_hairstyle(&"long_hair")
+	rig.equip_beard(rig.beard_ids()[1])
+	rig.equip_moustache(rig.moustache_ids()[1])
 	for facing: int in [-1, 1]:
+		rig.equip_helmet(&"" if facing < 0 else &"plate_helmet")
 		motion.reset(facing)
 		for frame in 100:
 			motion.advance_in_place(STEP, frame > 50)
@@ -63,6 +70,8 @@ func _check_weapon(weapon: StringName) -> void:
 			for frame in ceili(float(timeline.profile.duration) / STEP) + 2:
 				motion.advance(STEP, 0.0, false)
 				worst = maxf(worst, _grip_error(rig))
+				depth_correct = depth_correct and _grip_depth_correct(rig)
+				arm_error = maxf(arm_error, _arm_error(rig))
 			motion.strike_sampled.disconnect(take_sample)
 		motion.reset(facing)
 		_check(motion.request_jump(), "%s can jump" % weapon)
@@ -72,6 +81,7 @@ func _check_weapon(weapon: StringName) -> void:
 		for frame in 105:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
+			depth_correct = depth_correct and _grip_depth_correct(rig)
 		motion.reset(facing)
 		_check(motion.receive_hit(DAMAGE.preset(&"knockdown"), Vector2(facing, 0)), "%s can be hit" % weapon)
 		for frame in 175:
@@ -79,6 +89,8 @@ func _check_weapon(weapon: StringName) -> void:
 			worst = maxf(worst, _grip_error(rig))
 	_check(worst < 0.09 and rig.get_part(&"far_item").texture == null,
 		"%s keeps both palms registered through movement, attacks and falls (max error %.3f)" % [weapon, worst])
+	_check(depth_correct, "The sword stays over the visible headgear, hair and face while fingers wrap around the hilt")
+	_check(arm_error < .02, "Both shoulder chains keep their arm and wrist lengths (max error %.3f)" % arm_error)
 	_check(emitted.size() == ITEMS.TIMING.size() - 1, "%s samples each real weapon edge only in its strike window" % weapon)
 	motion.reset()
 	_check(motion.request_attack(&"thrust"), "%s thrust capability" % weapon)
@@ -100,8 +112,37 @@ func _check_weapon(weapon: StringName) -> void:
 
 
 func _grip_error(rig: EmberGuard) -> float:
-	return maxf(rig.two_hand_socket(&"near").distance_to(rig.get_grip_point(&"near").global_position),
-		rig.two_hand_socket(&"far").distance_to(rig.get_grip_point(&"far").global_position))
+	var sprite := rig.get_part(&"near_item")
+	# Independently trace the physical pixels, including across a mirrored rig.
+	var near := sprite.to_global(sprite.offset + Vector2(179, 150))
+	var far := sprite.to_global(sprite.offset + Vector2(370, 150))
+	return max(near.distance_to(rig.get_grip_point(&"near").global_position),
+		far.distance_to(rig.get_grip_point(&"far").global_position),
+		near.distance_to(rig.two_hand_socket(&"near")), far.distance_to(rig.two_hand_socket(&"far")))
+
+
+func _grip_depth_correct(rig: EmberGuard) -> bool:
+	var blade := rig.get_part(&"near_item").get_index()
+	for layer: StringName in [&"head", &"hair_rear", &"hair_front", &"helmet", &"helmet_rear",
+			&"beard", &"moustache", &"near_hand", &"far_hand", &"near_thumb"]:
+		var paint := rig.get_part(layer)
+		if paint.visible and paint.get_index() >= blade:
+			return false
+	return rig.get_part(&"near_fingers").get_index() > blade \
+		and rig.get_part(&"far_fingers").get_index() > blade and rig.get_part(&"far_thumb").get_index() > blade
+
+
+func _arm_error(rig: EmberGuard) -> float:
+	var joints: Dictionary = rig.diagnostics().joints
+	var error := 0.0
+	for hand: StringName in [&"near", &"far"]:
+		var shoulder: Vector2 = joints[StringName(str(hand) + "_upper_arm")]
+		var elbow: Vector2 = joints[StringName(str(hand) + "_forearm")]
+		var wrist: Vector2 = joints[StringName(str(hand) + "_hand")]
+		var contact := rig.to_local(rig.get_grip_point(hand).global_position)
+		error = max(error, absf(shoulder.distance_to(elbow) - 23.0),
+			absf(elbow.distance_to(wrist) - 22.0), absf(wrist.distance_to(contact) - 8.0))
+	return error
 
 
 func _blade_trace(rig: EmberGuard) -> PackedVector2Array:
@@ -163,6 +204,61 @@ func _check_transitions() -> void:
 			"Continuous sword motion through stance, braking, backstep, kick, hit, combo and airborne transitions at facing %d (%s)" %
 			[facing, [calm, braking, backstep, kick, hit, chain, jump, air]])
 	rig.free()
+
+
+func _check_heavy_sweep() -> void:
+	var rig := GUARD.instantiate() as EmberGuard
+	root.add_child(rig)
+	rig.equip_hand(&"near", &"greatsword")
+	var motion := MOTION.new(rig)
+	for facing: int in [-1, 1]:
+		motion.reset(facing)
+		motion.request_attack(&"heavy")
+		var previous: Vector2 = _blade_trace(rig)[-1]
+		var previous_joints: Dictionary = rig.diagnostics().joints
+		var previous_axis := _blade_axis(rig)
+		var unwrapped := rad_to_deg(previous_axis.angle())
+		var extreme := unwrapped
+		var total := unwrapped
+		var continuous := true
+		var heel_positions := rig.kick_entry()
+		var planted := true
+		var above_ground := true
+		for frame in 130:
+			motion.advance(STEP, 0.0, false)
+			var tip := _blade_trace(rig)[-1]
+			var axis := _blade_axis(rig)
+			unwrapped += rad_to_deg(previous_axis.angle_to(axis))
+			extreme = minf(extreme, unwrapped)
+			total = maxf(total, unwrapped - extreme)
+			var legs := rig.kick_entry()
+			planted = planted and legs.near.heel.distance_to(heel_positions.near.heel) < .06 \
+				and legs.far.heel.distance_to(heel_positions.far.heel) < .06
+			var joints: Dictionary = rig.diagnostics().joints
+			continuous = continuous and tip.distance_to(previous) < 22.0 \
+				and joints.near_forearm.distance_to(previous_joints.near_forearm) < 11.0 \
+				and joints.far_forearm.distance_to(previous_joints.far_forearm) < 11.0
+			above_ground = above_ground and tip.y < -12.0
+			previous = tip
+			previous_axis = axis
+			previous_joints = joints
+		_check(total >= 200.0 and total <= 220.0 and continuous and above_ground and planted,
+			"Heavy swing keeps a %.1f-degree signed arc, continuous elbows, an elevated tip and fixed boots (facing %d, motion %s, feet %s, blade %s)" %
+			[total, facing, continuous, planted, above_ground])
+		motion.request_attack(&"heavy")
+		motion.advance(.36, 0.0, false)
+		var interrupted_at := _blade_trace(rig)[-1]
+		_check(motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2(-facing, 0)), "A hit interrupts the heavy windup")
+		var interrupted := _trace(rig, motion, 28)
+		_check(_blade_trace(rig)[-1].distance_to(interrupted_at) > 40.0 and interrupted.y < 24.0
+			and motion.snapshot().attack.is_empty() and not motion.snapshot().trail,
+			"A heavy interruption recovers from the painted sword pose and clears the strike (max tip step %.1f)" % interrupted.y)
+	rig.free()
+
+
+func _blade_axis(rig: EmberGuard) -> Vector2:
+	var blade := rig.weapon_segment(&"near")
+	return rig.to_local(blade[1]) - rig.to_local(blade[0])
 
 
 func _check_backstep() -> void:
@@ -312,6 +408,19 @@ func _check_input() -> void:
 		yard.tick(.91, Vector2.ZERO, false)
 		_check(yard.snapshot().opponent_health == 95,
 			"Greatsword-equipped kick hits once at the extended distance, facing %d" % facing)
+	for facing: int in [1, -1]:
+		yard.reset_training()
+		yard.motion.reset(facing)
+		yard.opponent.position = yard.guard.position + Vector2(101.0 * facing, 0)
+		_mouse(MOUSE_BUTTON_RIGHT)
+		_check(yard.motion.snapshot().attack == &"heavy", "Right click starts a single Greatsword heavy strike")
+		yard.tick(.53, Vector2.ZERO, false)
+		_check(yard.snapshot().opponent_health == 100, "The rear windup does no damage")
+		for frame in 90:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(yard.snapshot().opponent_health == 52 and yard.motion.snapshot().attack.is_empty(),
+			"The active heavy arc cuts the sparring guard once and ends without a chain (facing %d, health %d)" %
+			[facing, yard.snapshot().opponent_health])
 	yard.reset_training()
 	yard.guard.equip_hand(&"near", &"")
 	Input.action_press(&"yard_left")
