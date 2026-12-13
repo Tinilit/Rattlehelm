@@ -47,8 +47,6 @@ func _run() -> void:
 func _capture_diagnostic_run() -> Error:
 	var folder := _folder("diagnostic-run")
 	_mount_lab(Vector2(68.0, FLOOR), 1.45, true)
-	if not _rig.equip_leg_set(&"diagnostic"):
-		return ERR_INVALID_DATA
 	_motion = MOTION.new(_rig)
 	var samples: Array[Dictionary] = []
 	for tick in 244:
@@ -66,8 +64,6 @@ func _capture_diagnostic_run() -> Error:
 
 	folder = _folder("diagnostic-phases")
 	_mount_lab(Vector2(368.0, FLOOR), 1.85, false)
-	if not _rig.equip_leg_set(&"diagnostic"):
-		return ERR_INVALID_DATA
 	var overlay := OVERLAY.new()
 	_viewport.add_child(overlay)
 	var base := _rig.motion_base_pose()
@@ -102,8 +98,6 @@ func _capture_diagnostic_run() -> Error:
 func _capture_depth_run() -> Error:
 	var folder := _folder("depth-run")
 	_mount_lab(Vector2(368.0, FLOOR), 1.9, false)
-	if not _rig.equip_leg_set(&"diagnostic"):
-		return ERR_INVALID_DATA
 	_motion = MOTION.new(_rig)
 	var area := PLANE.new(Rect2(-135.0, -65.0, 270.0, 560.0))
 	var samples: Array[Dictionary] = []
@@ -364,7 +358,7 @@ func _capture_workshop() -> Error:
 		_yard.call(&"tick", YARD_STEP, _axis_to(Vector2(508, 530)), tick < 75)
 	if stand == null or not stand.call(&"try_open"):
 		return ERR_INVALID_DATA
-	for slot: Array in [[&"head", &"veteran"], [&"hairstyle", &"long_hair"], [&"legs", &"forest_scout"],
+	for slot: Array in [[&"head", &"veteran"], [&"hairstyle", &"long_hair"], [&"legs", &"leather"],
 			[&"near", &"falchion"], [&"far", &"dagger"]]:
 		if not stand.call(&"select_item", slot[0], slot[1]):
 			return ERR_INVALID_DATA

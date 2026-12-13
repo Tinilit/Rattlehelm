@@ -93,7 +93,6 @@ func _check_gait_profiles() -> void:
 func _measure_gait(running: bool, input: Vector2, stance: StringName) -> Dictionary:
 	var area := _open_floor()
 	var rig := _actor(Vector2(200, 200))
-	rig.equip_leg_set(&"diagnostic")
 	var motion := MOTION.new(rig, stance)
 	motion.reset(-1)
 	_advance(motion, 65, input, running, area)

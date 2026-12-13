@@ -100,7 +100,7 @@ func _check_motion() -> void:
 		var helmet := HELMETS[index]
 		_guard.equip_helmet(helmet)
 		_guard.equip_armor(ARMOR[index])
-		_guard.equip_leg_set([&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer"][index])
+		_guard.equip_leg_set(ARMOR[index])
 		var registered := true
 		var visited: Dictionary[StringName, bool] = {}
 		var overhead_front := true

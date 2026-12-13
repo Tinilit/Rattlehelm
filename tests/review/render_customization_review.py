@@ -108,8 +108,8 @@ def uniform_crop(folder, key, samples, size):
 def lower_body_sheets(root, destination):
     sources = [root / "before", root / "after"]
     traces = [load(source / "captures.json") for source in sources]
-    board, draw = paper((1434, 1086), "Complete lower-body sets · before and after",
-                        "Guard and Run at matched pose times. All six kits follow the same hips, knees and soles.")
+    board, draw = paper((1434, 769), "Complete lower-body sets · before and after",
+                        "Guard and Run at matched pose times. The four kits follow the same hips, knees and soles.")
     for index, (kit, name) in enumerate(SETS.items()):
         x, y = 29 + index % 2 * 700, 110 + index // 2 * 317
         draw.text((x, y), name, font=CARD_FONT, fill=INK)
@@ -121,7 +121,7 @@ def lower_body_sheets(root, destination):
                 board.paste(uniform_crop(folder, key, entries, (168, 213)), (px, y + 62))
     board.save(destination / "lower-body-comparison.png", optimize=True)
 
-    board, draw = paper((1460, 1175), "Waist fit through movement", "Actual fitted waist and leg art. The belt is hidden in the last row to show the uninterrupted cloth edge.")
+    board, draw = paper((1028, 1175), "Waist fit through movement", "Actual fitted waist and leg art. The belt is hidden in the last row to show the uninterrupted cloth edge.")
     folder, entries = sources[1], traces[1]
     cases = (("three_quarter", "walk", "Walk"), ("profile", "wide", "Wide\nProfile"),
              ("three_quarter", "thrust", "Thrust"), ("profile", "knockdown", "Knockdown\nProfile"),

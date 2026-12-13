@@ -10,8 +10,7 @@ const STEP := 1.0 / 120.0
 const FRAME := 1.0 / 60.0
 const SIDES := [&"near", &"far"]
 const CUTS := [&"horizontal", &"reverse", &"overhead", &"thrust"]
-const KITS := [&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer", &"desert_raider",
-	&"leather", &"chainmail", &"plate", &"diagnostic"]
+const KITS := [&"ember_guard", &"leather", &"chainmail", &"plate"]
 const LOWER_MODULES := [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 
 var _passed := 0
@@ -33,16 +32,16 @@ func _run() -> void:
 
 
 func _check_kit_registration() -> void:
-	var scout := LEG_EQUIPMENT.resolve(&"forest_scout")
-	_expect(scout.size() == 7 and scout.has_all(LOWER_MODULES),
+	var leather := LEG_EQUIPMENT.resolve(&"leather")
+	_expect(leather.size() == 7 and leather.has_all(LOWER_MODULES),
 		"Legwear registers independent trousers and boots in both views")
-	var incomplete := scout.duplicate()
+	var incomplete := leather.duplicate()
 	incomplete.erase(&"pelvis")
 	incomplete.erase(&"profile_pelvis")
 	_expect(LEG_EQUIPMENT.registration_issues(incomplete) == PackedStringArray([
 		"missing pelvis", "missing profile_pelvis"]), "Both pelvis clothing views are required")
-	var misregistered := scout.duplicate()
-	misregistered[&"pelvis"] = scout[&"profile_pelvis"]
+	var misregistered := leather.duplicate()
+	misregistered[&"pelvis"] = leather[&"profile_pelvis"]
 	_expect(LEG_EQUIPMENT.registration_issues(misregistered) == PackedStringArray(["wrong dimensions for pelvis"]),
 		"Registration rejects pants fitted to the other view")
 
@@ -60,9 +59,9 @@ func _check_kits() -> void:
 		var original: Texture2D = LEG_EQUIPMENT.ORIGINAL[id]
 		base_sizes[id] = original.get_size()
 		seen[id] = [original]
-	_expect(guard.leg_set_ids() == KITS and guard.leg_set_info(&"diagnostic").get(&"diagnostic", false)
+	_expect(guard.leg_set_ids() == KITS and guard.leg_set_info(&"unknown_kit").is_empty()
 		and not guard.equip_leg_set(&"unknown_kit"),
-		"The original legwear and diagnostic kit use the rig catalog")
+		"The rig catalog exposes four registered legwear sets")
 	for kit: StringName in KITS:
 		var problems: Array[String] = []
 		var textures := LEG_EQUIPMENT.resolve(kit)
@@ -120,7 +119,7 @@ func _check_kits() -> void:
 		_expect(problems.is_empty(), "%s stays seated over gait, attacks, knockdown, get-up and death" % kit,
 			problems.slice(0, 5))
 	var equipped_texture := guard.get_part(&"pelvis").texture
-	_expect(not guard.equip_leg_set(&"unknown_kit") and guard.equipped_leg_set() == &"diagnostic" \
+	_expect(not guard.equip_leg_set(&"unknown_kit") and guard.equipped_leg_set() == &"plate" \
 		and guard.get_part(&"pelvis").texture == equipped_texture,
 		"A rejected equip leaves the full current kit in place")
 	guard.free()
@@ -233,9 +232,9 @@ func _check_live_yard() -> void:
 	_press_key(KEY_I)
 	_expect(distant and arrived and stand.is_open(), "The true yard route reaches the stand and I opens it only in range")
 	var selected: bool = stand.select_item(&"near", &"dagger") and stand.select_item(&"far", &"falchion") \
-		and stand.select_item(&"legs", &"iron_wanderer")
+		and stand.select_item(&"legs", &"plate")
 	var equipped: Dictionary = yard.snapshot()
-	_expect(selected and equipped.loadout == &"custom" and equipped.leg_set == &"iron_wanderer"
+	_expect(selected and equipped.loadout == &"custom" and equipped.leg_set == &"plate"
 		and guard.held_item(&"near") == &"dagger" and guard.held_item(&"far") == &"falchion",
 		"The equipment menu installs different live weapons and boots in their independent slots")
 	_press_key(KEY_ESCAPE)
@@ -289,7 +288,7 @@ func _check_live_yard() -> void:
 	var refused: bool = not stand.is_open()
 	_travel(yard, Vector2.ZERO, 56)
 	_press_key(KEY_I)
-	var changed: bool = stand.is_open() and stand.select_item(&"near", &"") and stand.select_item(&"legs", &"diagnostic")
+	var changed: bool = stand.is_open() and stand.select_item(&"near", &"") and stand.select_item(&"legs", &"chainmail")
 	stand.close()
 	yard.reset_training()
 	_press_key(KEY_U)

@@ -12,7 +12,7 @@ const STEP := 1.0 / 120.0
 const YARD_STEP := 1.0 / 60.0
 const FLOOR := 358.0
 const SIDES: Array[StringName] = [&"near", &"far"]
-const SETS: Array[StringName] = [&"ember_guard", &"forest_scout", &"crimson_mercenary", &"iron_wanderer", &"desert_raider", &"diagnostic"]
+const LEG_EQUIPMENT := preload("res://actors/ember_guard/guard_leg_equipment.gd")
 const OVERHEAD_TIMES := [0.181, 0.203, 0.221, 0.250, 0.280]
 
 var _viewport: SubViewport
@@ -154,7 +154,7 @@ func _capture_overhead() -> Error:
 
 func _capture_equipment() -> Error:
 	var all_sets := _folder("equipment")
-	for id: StringName in SETS:
+	for id: StringName in LEG_EQUIPMENT.IDS:
 		var folder := all_sets.path_join(String(id))
 		DirAccess.make_dir_recursive_absolute(folder)
 		_mount_lab(Vector2(354.0, FLOOR), 1.9, false)
@@ -259,7 +259,7 @@ func _capture_yard() -> Error:
 					push_error("Guard stopped outside the equipment interaction range at %s." % _rig.position)
 					return ERR_INVALID_DATA
 			28:
-				if not stand.call(&"select_item", &"legs", &"forest_scout"):
+				if not stand.call(&"select_item", &"legs", &"leather"):
 					return ERR_INVALID_DATA
 			46:
 				if not stand.call(&"select_item", &"far", &"dagger"):
@@ -312,7 +312,7 @@ func _capture_yard() -> Error:
 			axis = _axis_to(Vector2(508, 530))
 		if tick == 223 and not stand.call(&"try_open"):
 			return ERR_INVALID_DATA
-		if tick == 245 and not stand.call(&"select_item", &"legs", &"crimson_mercenary"):
+		if tick == 245 and not stand.call(&"select_item", &"legs", &"chainmail"):
 			return ERR_INVALID_DATA
 		_yard.call(&"tick", YARD_STEP, axis, tick >= 140 and tick < 202)
 		var state := String(_motion.call(&"snapshot").state)
@@ -329,7 +329,7 @@ func _capture_yard() -> Error:
 	var moves := attacks.map(func(event: Dictionary) -> String: return event.move)
 	var sides := attacks.map(func(event: Dictionary) -> String: return event.side)
 	if moves != expected_moves or sides != expected_sides or damage.size() < 2 \
-			or not observed_states.has("get_up") or _rig.equipped_leg_set() != &"crimson_mercenary":
+			or not observed_states.has("get_up") or _rig.equipped_leg_set() != &"chainmail":
 		push_error("Incomplete full Training Yard review: %s · %s · %s" % [attacks, damage, observed_states])
 		return ERR_INVALID_DATA
 	_write_json(_output.path_join("yard-proof.json"), {"start": _xy(original), "end": _xy(_rig.position),

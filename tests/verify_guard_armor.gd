@@ -4,7 +4,7 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
-const KITS: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate", &"gambeson", &"iron_wanderer"]
+const KITS: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate"]
 const SIDES: Array[StringName] = [&"near", &"far"]
 const ATTACKS: Array[StringName] = [&"horizontal", &"reverse", &"overhead", &"thrust"]
 const STEP := 1.0 / 60.0
@@ -21,9 +21,9 @@ func _run() -> void:
 	var guard := GUARD.instantiate() as EmberGuard
 	root.add_child(guard)
 	guard.equip_hand(&"far", &"dagger")
-	guard.equip_leg_set(&"desert_raider")
+	guard.equip_leg_set(&"chainmail")
 	guard.equip_helmet(&"ember_guard_helmet")
-	_expect(guard.armor_ids() == KITS, "The catalog lists all six independently fitted armor sets")
+	_expect(guard.armor_ids() == KITS, "The catalog lists all four independently fitted armor sets")
 	_check_registration()
 	for kit in KITS:
 		_check_set(guard, kit)
@@ -55,7 +55,7 @@ func _check_set(guard: EmberGuard, kit: StringName) -> void:
 	var actual := guard.diagnostics()
 	_expect(actual.joints == base.joints and actual.sockets == base.sockets and actual.contacts == base.contacts
 		and guard.held_item(&"near") == &"falchion" and guard.held_item(&"far") == &"dagger"
-		and guard.equipped_leg_set() == &"desert_raider"
+		and guard.equipped_leg_set() == &"chainmail"
 		and guard.get_part(&"helmet").texture == helmet and guard.get_part(&"scarf_tail").texture == scarf,
 		"%s equips without refitting bones, sockets, grips or other equipment" % kit)
 	_expect(_paint_matches(guard, paint), "%s equips all independent modules and optional layers together" % kit)

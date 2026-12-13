@@ -21,6 +21,8 @@ Running toward the camera compressed the projected hip-to-ankle distance enough 
 
 ## Heads, hair and complete clothing
 
+The lower-body images document the wardrobe from this pass. See the [current equipment catalog](../../../../README.md#controls).
+
 Adventurer, Veteran and Rogue register to the shared skull and neck pivot. Each head has Neutral, Effort, Pain and Closed Eyes artwork with aligned ears, skull and hair attachment points. Hairstyles attach to the same head transform, with rear and front paint where the hairstyle needs both. Hair palettes preserve painted creases and highlights. [Head and hairstyle registration](../../../../actors/ember_guard/guard_head_equipment.gd)
 
 | Capture | What to inspect |
@@ -28,12 +30,12 @@ Adventurer, Veteran and Rogue register to the shared skull and neck pivot. Each 
 | [Heads and hairstyles](heads-and-hairstyles.png) | All 21 combinations, with the three bald heads in the first column |
 | [Expressions](expressions.png) | Four expressions on all three heads with the same Long Hair attachment |
 | [Hair colors](hair-colors.png) | Seven palettes on one head and hairstyle |
-| [Lower-body fit before and after](lower-body-comparison.png) | Waist, thighs and integrated boots in guard and Run, across all six sets |
+| [Lower-body fit before and after](lower-body-comparison.png) | Waist, thighs and integrated boots in guard and Run, across the six sets recorded at the time |
 | [Lower-body fit through movement](lower-body-motion.png) | Walk, wide stance, thrust, knockdown, get-up and the waist under the removable belt |
 | [Workshop](workshop.png) | The current head, hairstyle and lower-body kit applied live alongside the weapon slots |
 | [Workshop off-hand preview](workshop-offhand.png) | The selected appearance during the dagger's attack in the preview pane |
 
-Each lower-body set changes five registered modules together. Its waist cloth covers the hip joints and continues into its own two thighs and two integrated lower legs. The belt stays in its own visual slot over the waistband. The same lower-body skeleton and contact markers fit all six sets. [Lower-body equipment registration](../../../../actors/ember_guard/guard_leg_equipment.gd) · [Workshop controls](../../../../README.md)
+Each lower-body set changes five registered modules together. Its waist cloth covers the hip joints and continues into its own two thighs and two integrated lower legs. The belt stays in its own visual slot over the waistband. The recorded sets share the same lower-body skeleton and contacts. [Lower-body equipment registration](../../../../actors/ember_guard/guard_leg_equipment.gd) · [Workshop controls](../../../../README.md)
 
 ## Weapon grips and layer audit
 

@@ -25,11 +25,9 @@ TITLE = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 TEXT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 SETS = {
     "ember_guard": "Ember Guard",
-    "forest_scout": "Forest Scout",
-    "crimson_mercenary": "Crimson Mercenary",
-    "iron_wanderer": "Iron Wanderer",
-    "desert_raider": "Desert Raider",
-    "diagnostic": "Near/Far Diagnostic",
+    "leather": "Leather",
+    "chainmail": "Chainmail",
+    "plate": "Plate",
 }
 SIDES = {"near": "Main hand", "far": "Off hand"}
 
@@ -118,11 +116,11 @@ def trajectory_sheet(before, current, destination):
 
 
 def equipment_board(current, destination):
-    board, draw = paper((1490, 804), "Six fitted leg sets", "Native guard and a matched running phase for each shared skeleton fit")
+    board, draw = paper((1028, 804), "Four fitted leg sets", "Native guard and a matched running phase for each shared skeleton fit")
     label = ImageFont.truetype(TEXT, 20)
     detail = ImageFont.truetype(TEXT, 15)
     for index, (kit, name) in enumerate(SETS.items()):
-        x, y = 28 + index % 3 * 486, 110 + index // 3 * 338
+        x, y = 28 + index % 2 * 486, 110 + index // 2 * 338
         folder = current / "equipment" / kit
         draw.text((x, y), name, fill=INK, font=label)
         for offset, file, tag in ((0, "guard.png", "Guard"), (238, "0024.png", "Run")):
@@ -194,9 +192,9 @@ def equipment_video(current, destination, work):
         inputs.extend(frames(current / "equipment" / kit))
         title = text_filter(work, f"kit-{index}", name, 13, 8, 15)
         filters.append(f"[{index}:v]crop=368:342:182:40,scale=256:238,pad=256:270:0:32:color=0xf2ece1,{title}[k{index}]")
-        positions.append(f"{index % 3 * 256}_{index // 3 * 270}")
+        positions.append(f"{index % 2 * 256}_{index // 2 * 270}")
     streams = "".join(f"[k{index}]" for index in range(len(SETS)))
-    filters.append(f"{streams}xstack=inputs=6:layout={'|'.join(positions)}:shortest=1")
+    filters.append(f"{streams}xstack=inputs={len(SETS)}:layout={'|'.join(positions)}:shortest=1")
     encode([*inputs, "-filter_complex", ";".join(filters)], destination / "equipment-run.mp4")
 
 
@@ -249,9 +247,9 @@ def main():
         ])
         chaptered_clip(current, destination, work, "training-yard-gameplay", [
             ("yard-movement", "Movement · depth, diagonal run and walk"),
-            ("yard-equipment", "Equipment · Forest Scout kit and off-hand dagger"),
+            ("yard-equipment", "Equipment · Leather kit and off-hand dagger"),
             ("yard-combat", "Combat · each hand and a mixed combo against the guard"),
-            ("yard-recovery", "Recovery · knockdown, get up, and Crimson Mercenary rekit"),
+            ("yard-recovery", "Recovery · knockdown, get up, and Chainmail rekit"),
         ], yard=True)
 
 

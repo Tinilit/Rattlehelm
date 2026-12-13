@@ -182,9 +182,14 @@ func _check_live_workshop() -> void:
 	_expect(stand.is_open() and not yard.set_training_stance(&"relaxed")
 		and focused == stand.get_node(^"%MainHand") and root.gui_get_focus_owner() == stand.get_node(^"%OffHand"),
 		"The gamepad opens the Workshop near its stand and navigates independent equipment rows")
+	_expect(_picker_items(stand.get_node(^"%Armor")) == [&"ember_guard", &"leather", &"chainmail", &"plate"]
+		and _picker_items(stand.get_node(^"%LegEquipment")) == [&"ember_guard", &"leather", &"chainmail", &"plate"]
+		and _picker_items(stand.get_node(^"%Helmet")) == [
+			&"", &"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet"],
+		"The Workshop exposes only the four approved armor, legwear and helmet kits")
 	var equipped: bool = stand.select_item(&"head", &"rogue") and stand.select_item(&"hairstyle", &"swept_back") \
 		and stand.select_item(&"beard", &"short_boxed") and stand.select_item(&"moustache", &"trimmed") \
-		and stand.select_item(&"hair_color", &"silver") and stand.select_item(&"legs", &"forest_scout") \
+		and stand.select_item(&"hair_color", &"silver") and stand.select_item(&"legs", &"leather") \
 		and stand.select_item(&"near", &"dagger") and stand.select_item(&"far", &"falchion")
 	var preview: bool = stand.set_preview_mode(&"run")
 	var preview_figure := stand.get_node(^"%PreviewFigure/Viewport/EmberGuard") as EmberGuard
@@ -192,7 +197,7 @@ func _check_live_workshop() -> void:
 		and guard.equipped_hairstyle() == &"swept_back" and guard.equipped_hair_color() == &"silver" \
 		and guard.equipped_beard() == &"short_boxed" and guard.equipped_moustache() == &"trimmed" \
 		and preview_figure.equipped_beard() == &"short_boxed" and preview_figure.equipped_moustache() == &"trimmed" \
-		and guard.equipped_leg_set() == &"forest_scout" and guard.held_item(&"near") == &"dagger" \
+		and guard.equipped_leg_set() == &"leather" and guard.held_item(&"near") == &"dagger" \
 		and guard.held_item(&"far") == &"falchion" and yard.snapshot().state == &"idle",
 		"The Workshop immediately dresses the live guard and previews run without moving the player")
 	var kit_pairs := {&"ember_guard": &"ember_guard_helmet", &"leather": &"leather_cap",
@@ -201,14 +206,20 @@ func _check_live_workshop() -> void:
 	for armor: StringName in kit_pairs:
 		kits_fit = stand.select_item(&"armor", armor) and kits_fit
 		kits_fit = kits_fit and guard.armor_id() == armor and guard.helmet_id() == kit_pairs[armor] \
-			and guard.equipped_leg_set() == &"forest_scout" and preview_figure.armor_id() == armor \
-			and preview_figure.helmet_id() == kit_pairs[armor] and preview_figure.equipped_leg_set() == &"forest_scout" \
+			and guard.equipped_leg_set() == &"leather" and preview_figure.armor_id() == armor \
+			and preview_figure.helmet_id() == kit_pairs[armor] and preview_figure.equipped_leg_set() == &"leather" \
 			and preview_figure.get_part(&"belt").texture == guard.get_part(&"belt").texture
 	_expect(kits_fit, "Body Armor changes its matching helmet and complete belt module while the live and preview pants stay selected")
-	_expect(stand.select_item(&"helmet", &"") and stand.select_item(&"legs", &"forest_scout") \
+	_expect(stand.select_item(&"helmet", &"chainmail_coif") and stand.select_item(&"legs", &"ember_guard")
+		and guard.armor_id() == &"plate" and guard.helmet_id() == &"chainmail_coif"
+		and guard.equipped_leg_set() == &"ember_guard" and preview_figure.helmet_id() == &"chainmail_coif"
+		and preview_figure.equipped_leg_set() == &"ember_guard" and preview_figure.armor_id() == &"plate"
+		and preview_figure.get_part(&"belt").texture == guard.get_part(&"belt").texture,
+		"Plate armor, a Chainmail helmet and Ember Guard legwear can be mixed live and in the preview")
+	_expect(stand.select_item(&"helmet", &"") and stand.select_item(&"legs", &"leather") \
 		and stand.select_item(&"moustache", &"") and not stand.select_item(&"armor", &"unknown_armor") \
 		and guard.armor_id() == &"plate" and guard.helmet_id().is_empty() \
-		and guard.equipped_leg_set() == &"forest_scout" and guard.equipped_beard() == &"short_boxed" \
+		and guard.equipped_leg_set() == &"leather" and guard.equipped_beard() == &"short_boxed" \
 		and guard.equipped_moustache().is_empty() and preview_figure.equipped_moustache().is_empty(),
 		"The Workshop keeps independent armor overrides and facial hair choices")
 	var panel := stand.get_node(^"%EquipmentPanel") as Control
@@ -218,6 +229,13 @@ func _check_live_workshop() -> void:
 		and not stand.select_item(&"head", &"unknown") and guard.equipped_head() == &"rogue",
 		"The gamepad can close the Workshop, and reopening preserves choices and rejects an unknown module")
 	yard.free()
+
+
+func _picker_items(picker: OptionButton) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for index in picker.item_count:
+		ids.append(picker.get_item_metadata(index))
+	return ids
 
 
 func _press_pad(button: JoyButton) -> void:

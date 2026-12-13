@@ -77,7 +77,6 @@ func _capture(output: String, stance: StringName, running: bool) -> Error:
 		view_roots.append(camera_position)
 		var rig := GUARD.instantiate() as EmberGuard
 		camera_position.add_child(rig)
-		rig.equip_leg_set(&"diagnostic")
 		rigs.append(rig)
 		var motion := MOTION.new(rig, stance)
 		motion.reset(1)

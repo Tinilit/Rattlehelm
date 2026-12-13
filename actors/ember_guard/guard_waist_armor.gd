@@ -18,14 +18,6 @@ const ART := {
 		preload("res://actors/ember_guard/art/armor/plate/belt-module.png"),
 		preload("res://actors/ember_guard/art/armor/plate/belt-module-profile.png"),
 	],
-	&"gambeson": [
-		preload("res://actors/ember_guard/art/armor/gambeson/belt-module.png"),
-		preload("res://actors/ember_guard/art/armor/gambeson/belt-module-profile.png"),
-	],
-	&"iron_wanderer": [
-		preload("res://actors/ember_guard/art/armor/iron_wanderer/belt-module.png"),
-		preload("res://actors/ember_guard/art/armor/iron_wanderer/belt-module-profile.png"),
-	],
 }
 
 
