@@ -1,14 +1,18 @@
 extends RefCounted
 
+const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const ID := &"pistol"
 const CADENCE := 0.35
 const RECOVERY := 0.20
 const RAISE := 0.11
+const GRIP_ANGLE: float = GRIP_ART.HANDS[&"near"][&"weapon_grip"].palm.grip_axis_offset_deg
+const HANDLE_CENTER := Vector2(110, 126)
+const HANDLE_AXIS := Vector2(cos(deg_to_rad(GRIP_ANGLE)), sin(deg_to_rad(GRIP_ANGLE)))
 const PAINT := {
 	&"label": "Ember Pistol", &"profile": &"pistol",
 	&"texture": preload("res://actors/ember_guard/art/props/pistol.png"),
-	&"units_per_px": 0.108, &"pivot_px": Vector2(114, 126),
-	&"end_px": Vector2(387, 126), &"muzzle_px": Vector2(387, 74),
+	&"units_per_px": 0.108, &"pivot_px": HANDLE_CENTER,
+	&"end_px": HANDLE_CENTER + HANDLE_AXIS * 68.0, &"muzzle_px": Vector2(387, 74),
 }
 const MUZZLE: Vector2 = (PAINT.muzzle_px - PAINT.pivot_px) * PAINT.units_per_px
 

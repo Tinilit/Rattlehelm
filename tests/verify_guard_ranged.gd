@@ -4,6 +4,7 @@ const MAIN := preload("res://game/Main.tscn")
 const BOOK := preload("res://game/spell_book.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const STEP := 1.0 / 120.0
 
 var _failures := 0
@@ -29,8 +30,16 @@ func _run() -> void:
 
 	_reset()
 	var rig: EmberGuard = _yard.guard
+	rig.equip_hand(&"near", &"falchion")
+	var hand_layers := [&"near_hand", &"near_thumb", &"near_fingers"]
+	var blade_grip := _hand_paint(rig, hand_layers)
+	var grip_rotation: float = rig.get_grip_point(&"near").get_parent().rotation
+	rig.equip_hand(&"near", &"pistol")
 	_check(rig.held_item(&"far").is_empty() and not rig.equip_hand(&"far", &"pistol")
 		and not rig.equip_hand(&"far", &"dagger"), "The pistol is a main-hand item with a free casting hand")
+	_check(_hand_paint(rig, hand_layers) == blade_grip
+		and is_equal_approx(rig.get_grip_point(&"near").get_parent().rotation, grip_rotation),
+		"The pistol uses the same palm, thumb, fingers and socket rotation as the falchion")
 	for offset: Vector2 in [Vector2(250, -150), Vector2(240, -45), Vector2(-240, -151),
 			Vector2(3, -230), Vector2(-3, 85), Vector2(60, -83)]:
 		var target := rig.global_position + offset
@@ -38,6 +47,7 @@ func _run() -> void:
 		_yard.tick(0.17, Vector2.ZERO, false)
 		_check(_crosshair_hit(rig.pistol_origin(), rig.pistol_direction(), target, 0.6),
 			"The muzzle points through the cursor at %s" % offset)
+		_check(_registered_grip(rig), "The pistol handle stays on the one-handed grip axis at %s" % offset)
 	_check(_yard.motion.facing() == 1, "The aim turns the actor only when the cursor clears the margin")
 	var direction := rig.pistol_direction()
 	_yard.motion.aim_at(rig.pistol_origin() + Vector2(1, 0))
@@ -201,6 +211,25 @@ func _record(kind: StringName, from: Vector2, facing: int, _remaining: float) ->
 func _crosshair_hit(origin: Vector2, axis: Vector2, target: Vector2, tolerance: float) -> bool:
 	var offset := target - origin
 	return absf(axis.cross(offset)) <= tolerance and axis.dot(offset) >= 0.0
+
+
+func _hand_paint(rig: EmberGuard, layers: Array) -> Array:
+	var paint: Array = []
+	for id: StringName in layers:
+		var part := rig.get_part(id)
+		paint.append([part.texture, part.offset])
+	return paint
+
+
+func _registered_grip(rig: EmberGuard) -> bool:
+	var socket := rig.get_grip_point(&"near")
+	var item := rig.get_part(&"near_item")
+	var center := item.to_global(item.offset + PISTOL.PAINT.pivot_px)
+	var axis := (item.to_global(item.offset + PISTOL.PAINT.end_px) - center).normalized()
+	var thumb := rig.get_part(&"near_thumb")
+	var fingers := rig.get_part(&"near_fingers")
+	return center.distance_to(socket.global_position) < 0.04 and axis.dot(socket.global_transform.x.normalized()) > 0.9999 \
+		and thumb.get_index() < item.get_index() and item.get_index() < fingers.get_index()
 
 
 func _click(at: Vector2, button: MouseButton) -> void:

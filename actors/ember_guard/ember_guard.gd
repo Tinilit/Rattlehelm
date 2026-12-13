@@ -858,10 +858,7 @@ func _register_hand_paint(side: StringName) -> void:
 	var item := _held_items[side]
 	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
 	var gripping := not _open_cast_palm(side) and (not item.is_empty() or not two_handed_item().is_empty())
-	var palm: Dictionary = pose.palm
-	if item == PISTOL.ID:
-		palm = palm.merged({&"grip_axis_offset_deg": 0.0}, true)
-	_register_grip_part(_side_id(side, "hand"), palm)
+	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	var item_layer := _side_id(side, "item")
 	_register_grip_part(item_layer, _item_specs.get(item, {}))
 	if side == &"near":
@@ -1122,8 +1119,9 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	for side: StringName in SIDES:
 		_place_leg(side, pelvis + hip_offsets[side], ankles[side], pitches[side], pose)
 	if two_handed_item().is_empty():
+		var aimed := _aim_pistol(waist, torso_turn, pose) if pose.has(&"pistol_target") else pose
 		for side: StringName in SIDES:
-			_place_arm(side, waist, torso_turn, pose)
+			_place_arm(side, waist, torso_turn, aimed)
 	else:
 		_place_two_handed(waist, torso_turn, pose)
 
@@ -1309,6 +1307,27 @@ func _update_far_grip_occlusion() -> void:
 		mask.set_shader_parameter(&"torso_uv_origin", (to_torso.origin - rect.position) / rect.size)
 
 
+func _aim_pistol(waist: Vector2, turn: float, pose: Dictionary) -> Dictionary:
+	var aimed := pose.duplicate()
+	var shoulder := waist + _socket_offset(&"torso", &"near_shoulder").rotated(turn)
+	var target: Vector2 = pose.pistol_target
+	var weight: float = pose.pistol_weight
+	var recoil: float = pose.pistol_recoil
+	var delta := target - shoulder
+	var tuck := 15.0 * (1.0 - smoothstep(25.0, 58.0, delta.length()))
+	var angle := PISTOL.aim_angle(delta, PISTOL.MUZZLE.y + tuck, 0.0)
+	var extension := clampf(delta.dot(Vector2.from_angle(angle)) - PISTOL.MUZZLE.x - 2.0, -6.0, 50.0)
+	angle -= recoil * 0.085
+	aimed.near_grip = (pose.near_grip as Vector2).lerp(
+		shoulder + Vector2(extension - 5.5 * recoil, tuck).rotated(angle), weight)
+	# The gun is aimed by its barrel, then posed through the standard
+	# one-handed grip axis, wrist solver, and paint order.
+	var held_angle := deg_to_rad(pose.get(&"near_weapon_deg", pose.weapon_deg))
+	aimed.near_weapon_deg = rad_to_deg(lerp_angle(held_angle, angle + deg_to_rad(PISTOL.GRIP_ANGLE), weight))
+	aimed.near_wrist_alignment = lerpf(pose.get(&"near_wrist_alignment", 0.0), 0.0, weight)
+	return aimed
+
+
 func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var upper := _side_id(side, "upper_arm")
 	var lower := _side_id(side, "forearm")
@@ -1342,18 +1361,6 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		grip = grip.lerp(shoulder + reach, free)
 		hand_angle = lerp_angle(hand_angle, angle, free)
 		alignment = lerpf(alignment, 1.0 - thrust if aim.is_finite() else 1.0, free)
-	if side == &"near" and held_item(side) == PISTOL.ID and pose.has(&"pistol_target"):
-		var aim: Vector2 = pose.pistol_target
-		var weight: float = pose.pistol_weight
-		var kick: float = pose.pistol_recoil
-		var delta := aim - shoulder
-		var tuck := 15.0 * (1.0 - smoothstep(25.0, 58.0, delta.length()))
-		var angle := PISTOL.aim_angle(delta, PISTOL.MUZZLE.y + tuck, 0.0)
-		var extension := clampf(delta.dot(Vector2.from_angle(angle)) - PISTOL.MUZZLE.x - 2.0, -6.0, 50.0)
-		angle -= kick * 0.085
-		grip = grip.lerp(shoulder + Vector2(extension - 5.5 * kick, tuck).rotated(angle), weight)
-		hand_angle = lerp_angle(hand_angle, angle, weight)
-		alignment = lerpf(alignment, 0.0, weight)
 	var bend: float = pose.get(_side_id(side, "arm_bend"), 1.0)
 	var chain := PackedVector2Array()
 	if alignment > 0.0:
