@@ -220,7 +220,7 @@ async function changeEquipment(page, y, item, label, proof) {
 }
 
 async function attackClick(page, button, delay) {
-  await page.mouse.click(645, 480, { button, delay });
+  await page.mouse.click(750, 475, { button, delay });
 }
 
 async function checkSwing(page, hitCounter, button, file, output) {

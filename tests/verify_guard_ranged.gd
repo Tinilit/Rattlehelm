@@ -45,14 +45,28 @@ func _run() -> void:
 		var target := rig.global_position + offset
 		_yard.motion.aim_at(target)
 		_yard.tick(0.17, Vector2.ZERO, false)
-		_check(_crosshair_hit(rig.pistol_origin(), rig.pistol_direction(), target, 0.6),
-			"The muzzle points through the cursor at %s" % offset)
+		var origin := rig.to_global(PISTOL.AIM_ORIGIN)
+		var expected := Vector2(origin.x, target.y) if offset.x * _yard.motion.facing() < 0.0 else target
+		_check(_follows_aim(rig.pistol_direction(), origin, expected),
+			"The muzzle follows the aim direction at %s" % offset)
 		_check(_registered_grip(rig), "The pistol handle stays on the one-handed grip axis at %s" % offset)
+		_check(_pistol_offhand_behind_torso(rig), "The pistol offhand stays behind the torso at %s" % offset)
 	_check(_yard.motion.facing() == 1, "The aim turns the actor only when the cursor clears the margin")
-	var direction := rig.pistol_direction()
-	_yard.motion.aim_at(rig.pistol_origin() + Vector2(1, 0))
+	var aim_origin := rig.to_global(PISTOL.AIM_ORIGIN)
+	var direction := Vector2(1.0, -0.2).normalized()
+	_yard.motion.aim_at(aim_origin + direction * 180.0)
+	_yard.tick(0.17, Vector2.ZERO, false)
+	var wrist: Vector2 = rig.diagnostics().joints.near_hand
+	for distance: float in [100.0, 75.0, 50.0, 22.0, 8.0, 0.0, 1.0, 18.0]:
+		_yard.motion.aim_at(aim_origin + direction * distance)
+		_yard.tick(STEP, Vector2.ZERO, false)
+		var current_wrist: Vector2 = rig.diagnostics().joints.near_hand
+		_check(wrist.distance_to(current_wrist) < 0.06 and direction.dot(rig.pistol_direction()) > 0.9999,
+			"Moving the cursor along the aim to %.0f pixels keeps the wrist steady" % distance)
+	_yard.motion.aim_at(aim_origin + Vector2(-5.0, 3.0))
 	_yard.tick(STEP, Vector2.ZERO, false)
-	_check(direction.dot(rig.pistol_direction()) > 0.999, "A cursor beside the muzzle keeps the last aim")
+	_check(direction.dot(rig.pistol_direction()) > 0.9999 and _yard.motion.facing() == 1,
+		"Crossing the aim origin inside the dead zone keeps the last direction")
 
 	_reset()
 	_yard.opponent.position = rig.position + Vector2(184, 52)
@@ -68,9 +82,9 @@ func _run() -> void:
 	var viewport_position := _yard.get_canvas_transform() * target
 	_click(viewport_position, MOUSE_BUTTON_LEFT)
 	_yard.tick(0.58, Vector2.ZERO, false)
-	_check(_released.size() == 1 and _crosshair_hit(_released[0].from, _released[0].direction, target, 0.6)
+	_check(_released.size() == 1 and _follows_aim(_released[0].direction, _released[0].aim_origin, target)
 		and _yard.snapshot().opponent_health == 81,
-		"A low-FPS click passes through the camera-transformed cursor and hits a new depth")
+		"A low-FPS click uses the camera-transformed aim direction and hits a new depth")
 	root.canvas_transform = view
 	root.size = window_size
 
@@ -86,10 +100,27 @@ func _run() -> void:
 		_yard.tick(STEP, Vector2.LEFT, false)
 	var during: Dictionary = _yard.motion.snapshot()
 	var muzzle_rises: bool = not _released.is_empty() and rig.pistol_direction().y < _released[0].direction.y
+	_check(_pistol_offhand_behind_torso(rig), "The pistol offhand stays behind the torso during recoil")
 	_yard.tick(0.25, Vector2.LEFT, false)
 	_check(ready and duplicate_blocked and muzzle_rises and during.pistol_recoil > 0.0 and during.facing == 1
-		and rig.position.x < before.x - 12.0 and _crosshair_hit(rig.pistol_origin(), rig.pistol_direction(), backward_target, 0.6),
+		and rig.position.x < before.x - 12.0 and _follows_aim(rig.pistol_direction(), rig.to_global(PISTOL.AIM_ORIGIN), backward_target),
 		"The player backpedals, fires once, recoils and returns to the moving aim")
+
+	for loadout: StringName in [&"near", &"greatsword"]:
+		for side: float in [1.0, -1.0]:
+			_reset()
+			_yard.set_loadout(loadout)
+			var walk_target := rig.global_position + Vector2(250.0 * side, -105.0)
+			_yard.motion.aim_at(walk_target)
+			_yard.tick(0.16, Vector2.ZERO, false)
+			var idle_facing: int = _yard.motion.facing()
+			var start_x := rig.position.x
+			_yard.tick(0.24, Vector2(-side, 0.0), false)
+			var walking: Dictionary = _yard.motion.snapshot()
+			var started_attack: bool = _yard.request_attack(&"", &"", -side)
+			_check(idle_facing == int(side) and walking.state == &"walk" and walking.facing == int(side)
+				and (start_x - rig.position.x) * side > 12.0 and started_attack and _yard.motion.facing() == int(side),
+				"%s faces the cursor while idle, backpedaling and starting a melee attack" % loadout)
 
 	for kind: StringName in [&"pistol", &"fire", &"ice", &"lightning"]:
 		_reset()
@@ -99,14 +130,18 @@ func _run() -> void:
 		var normal_view := root.canvas_transform
 		root.canvas_transform = Transform2D(Vector2(2, 0), Vector2(0, 2), Vector2(-200, -600))
 		var outside := not root.get_visible_rect().has_point(_yard.get_canvas_transform() * _yard.opponent.position)
-		var cursor := rig.global_position + Vector2(162, -102 if kind == &"pistol" else -93)
+		var cursor := rig.global_position + Vector2(162, -93)
+		if kind == &"pistol":
+			chest = _yard.opponent.get_part(&"torso")
+			var origin := rig.to_global(PISTOL.AIM_ORIGIN)
+			cursor = origin + origin.direction_to(chest.to_global(chest.get_rect().get_center())) * 162.0
 		_yard.motion.aim_at(cursor)
 		var started: bool = _yard.request_pistol() if kind == &"pistol" else _yard.set_spell(kind) and _yard.request_spell()
 		_yard.tick(0.28, Vector2.ZERO, false)
 		_yard.motion.aim_at(rig.global_position + Vector2(-140, -204))
 		_yard.tick(3.4, Vector2.ZERO, false)
 		var damage: int = BOOK.projectile(kind).damage
-		_check(outside and started and _released.size() == 1 and _crosshair_hit(_released[0].from, _released[0].direction, cursor, 0.8)
+		_check(outside and started and _released.size() == 1 and _release_matches_aim(kind, cursor)
 			and _yard.snapshot().opponent_health == 100 - damage,
 			"%s travels beyond the cursor, camera and old range with its release aim fixed" % kind)
 		root.canvas_transform = normal_view
@@ -133,7 +168,7 @@ func _run() -> void:
 			_yard.set_spell(kind)
 			_yard.request_spell()
 		_yard.tick(1.05, Vector2.ZERO, false)
-		_check(_released.size() == 1 and _crosshair_hit(_released[0].from, _released[0].direction, target, 0.8)
+		_check(_released.size() == 1 and _release_matches_aim(kind, target)
 			and _yard.snapshot().opponent_health == 100 - damage,
 			"%s follows the cursor into depth and hits the aimed chest" % kind)
 
@@ -158,6 +193,9 @@ func _run() -> void:
 	_check(not _yard.motion.snapshot().attacking and not _yard.motion.snapshot().shot_pending, "RMB leaves the pistol at ready")
 	_yard.request_spell()
 	_check(not _yard.request_pistol() and not _yard.request_attack(&"kick"), "A cast blocks simultaneous firing and kicking")
+	_yard.tick(0.15, Vector2.ZERO, false)
+	_check(rig.get_part(&"far_hand").get_index() > rig.get_part(&"torso").get_index(),
+		"Casting with a pistol brings the open casting palm in front of the torso")
 
 	_reset()
 	_yard.set_training_stance(&"relaxed")
@@ -205,7 +243,19 @@ func _reset() -> void:
 
 
 func _record(kind: StringName, from: Vector2, facing: int, _remaining: float) -> void:
-	_released.append({&"kind": kind, &"from": from, &"facing": facing, &"direction": _yard.motion.ranged_direction(kind)})
+	_released.append({&"kind": kind, &"from": from, &"facing": facing, &"direction": _yard.motion.ranged_direction(kind),
+		&"aim_origin": _yard.guard.to_global(PISTOL.AIM_ORIGIN)})
+
+
+func _release_matches_aim(kind: StringName, target: Vector2) -> bool:
+	var shot := _released[0]
+	if kind == &"pistol":
+		return _follows_aim(shot.direction, shot.aim_origin, target)
+	return _crosshair_hit(shot.from, shot.direction, target, 0.8)
+
+
+func _follows_aim(direction: Vector2, origin: Vector2, target: Vector2) -> bool:
+	return direction.dot(origin.direction_to(target)) > 0.9998
 
 
 func _crosshair_hit(origin: Vector2, axis: Vector2, target: Vector2, tolerance: float) -> bool:
@@ -219,6 +269,14 @@ func _hand_paint(rig: EmberGuard, layers: Array) -> Array:
 		var part := rig.get_part(id)
 		paint.append([part.texture, part.offset])
 	return paint
+
+
+func _pistol_offhand_behind_torso(rig: EmberGuard) -> bool:
+	var torso := rig.get_part(&"torso").get_index()
+	for id: StringName in [&"far_upper_arm", &"far_pauldron", &"far_forearm", &"far_bracer", &"far_hand"]:
+		if rig.get_part(id).get_index() >= torso:
+			return false
+	return true
 
 
 func _registered_grip(rig: EmberGuard) -> bool:

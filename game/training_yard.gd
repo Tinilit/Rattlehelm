@@ -307,8 +307,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
 	_magic.show_charge(state.spell, guard.spell_origin(), motion.ranged_direction(state.spell), state.state_time)
-	if state.facing != facing_before and state.state in [&"walk", &"run"] \
-			and (guard.held_item(&"near") != Pistol.ID or state.stance == &"relaxed"):
+	if not motion.has_aim() and state.facing != facing_before and state.state in [&"walk", &"run"]:
 		_recent_turn_ms = Time.get_ticks_msec()
 		_previous_facing = facing_before
 	_update_effects(delta, state)
@@ -415,7 +414,7 @@ func _request_jump_input(direction: Vector2) -> void:
 	if absf(direction.x) > 0.26:
 		if direction.x * facing < 0.0:
 			backstep_facing = facing
-		elif _recent_turn_ms >= 0 and Time.get_ticks_msec() - _recent_turn_ms <= DIRECTION_CHORD_MS \
+		elif not motion.has_aim() and _recent_turn_ms >= 0 and Time.get_ticks_msec() - _recent_turn_ms <= DIRECTION_CHORD_MS \
 				and direction.x * _previous_facing < 0.0:
 			backstep_facing = _previous_facing
 	_clear_direction_chord()
@@ -992,6 +991,9 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
+	if gamepad:
+		motion.clear_aim()
+		_clear_direction_chord()
 	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"

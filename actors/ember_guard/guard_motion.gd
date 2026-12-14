@@ -27,6 +27,7 @@ const SIDES := [&"near", &"far"]
 const GROUND_PROJECTION := WALKABLE_AREA.GROUND_PROJECTION
 const STEP := 1.0 / 120.0
 const EPSILON := 0.0000001
+const AIM_DEAD_ZONE := 14.0
 const MOVEMENT_BLEND := 0.10
 const STANCE_BLEND := 0.18
 const ATTACK_BLEND := 0.048
@@ -100,6 +101,7 @@ var _attack := &""
 var _spell := &""
 var _cast_cooldown := 0.0
 var _aim_world := Vector2.INF
+var _pistol_aim := Vector2.ZERO
 var _shot_delay := -1.0
 var _shot_cooldown := 0.0
 var _gun_lift := 0.0
@@ -212,8 +214,10 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	var stride_speed := LOCOMOTION.speed(running or _state == &"run")
 	_jump_speed = stride_speed if not axis.is_zero_approx() or not current_speed.is_zero_approx() else LOCOMOTION.speed(false)
 	_jump_velocity = current_speed.limit_length(_jump_speed)
+	if has_aim():
+		_face_aim()
 	if not axis.is_zero_approx():
-		if not is_zero_approx(axis.x):
+		if not has_aim() and not is_zero_approx(axis.x):
 			_face(1 if axis.x > 0.0 else -1)
 		var momentum := maxf(_jump_velocity.dot(axis.normalized()), 0.83 * _jump_speed) * axis.length()
 		_jump_velocity = axis.normalized() * momentum
@@ -289,8 +293,11 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 		_queued_attack = attack
 		_queued_side = side
 		return true
-	if attack != &"kick" and not is_jumping() and is_finite(move_axis) and not is_zero_approx(move_axis):
-		_face(1 if move_axis > 0.0 else -1)
+	if not is_jumping():
+		if has_aim():
+			_face_aim()
+		elif attack != &"kick" and is_finite(move_axis) and not is_zero_approx(move_axis):
+			_face(1 if move_axis > 0.0 else -1)
 	return _start_attack(attack, side)
 
 
@@ -318,12 +325,17 @@ func request_cast(spell: StringName) -> bool:
 
 
 func aim_at(target: Vector2) -> void:
-	if not target.is_finite():
-		return
-	var gun := _rig.held_item(&"near") == PISTOL.ID and _state != &"cast"
-	var origin := _rig.pistol_origin() if gun else _rig.spell_origin()
-	var direction := _rig.pistol_direction() if gun else _rig.spell_direction()
-	_aim_world = origin + direction * 1024.0 if origin.distance_squared_to(target) < 16.0 else target
+	if target.is_finite():
+		_aim_world = target
+
+
+func has_aim() -> bool:
+	return _aim_world.is_finite()
+
+
+func clear_aim() -> void:
+	_aim_world = Vector2.INF
+	_pistol_aim = Vector2.ZERO
 
 
 func ranged_direction(kind: StringName) -> Vector2:
@@ -439,7 +451,7 @@ func reset(facing: int = 0) -> void:
 	_clear_foot_locks()
 	_spell = &""
 	_cast_cooldown = 0.0
-	_aim_world = Vector2.INF
+	clear_aim()
 	_shot_delay = -1.0
 	_shot_cooldown = 0.0
 	_gun_lift = 0.0
@@ -1177,7 +1189,7 @@ func _clear_reaction() -> void:
 
 func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var base := _rig.motion_base_pose()
-	var aims := _rig.held_item(&"near") == PISTOL.ID and _stance == COMBAT_STANCE and _aim_world.is_finite()
+	var aims := has_aim()
 	if aims:
 		_face_aim()
 	if axis.is_zero_approx():
@@ -1302,8 +1314,21 @@ func _face(direction: int) -> void:
 
 func _face_aim() -> void:
 	var horizontal := _aim_world.x - _rig.global_position.x
-	if absf(horizontal) > 10.0 * _body_scale():
+	if absf(horizontal) > AIM_DEAD_ZONE * _body_scale():
 		_face(1 if horizontal > 0.0 else -1)
+
+
+func _pistol_aim_direction() -> Vector2:
+	if not has_aim():
+		return Vector2.RIGHT
+	# Aim from a point fixed to the actor, clear of the moving hand and muzzle.
+	var offset := _aim_world - _rig.to_global(PISTOL.AIM_ORIGIN)
+	if offset.length() > AIM_DEAD_ZONE * _body_scale():
+		_pistol_aim = offset.normalized()
+	var local := _rig.to_local(_rig.global_position + _pistol_aim)
+	# Inside the facing margin, aim vertically without swinging across the body.
+	local.x = maxf(0.0, local.x)
+	return local.normalized() if not local.is_zero_approx() else Vector2.RIGHT
 
 
 func _stop_movement(base: Dictionary, step: float) -> void:
@@ -1369,12 +1394,14 @@ func _set_pose(pose: Dictionary) -> void:
 	var painted := pose
 	if _state == &"cast" and _aim_world.is_finite():
 		painted = painted.duplicate()
-		painted[&"cast_target"] = _rig.to_local(_aim_world)
+		var palm := _rig.spell_origin()
+		var target := palm + _rig.spell_direction() * 1024.0 if palm.distance_squared_to(_aim_world) < 16.0 else _aim_world
+		painted[&"cast_target"] = _rig.to_local(target)
 	if _rig.held_item(&"near") == PISTOL.ID and _damage == null and _gun_lift > 0.0 \
 			and _state in [&"idle", &"walk", &"run", &"cast"]:
 		if painted == pose:
 			painted = painted.duplicate()
-		painted[&"pistol_target"] = _rig.to_local(_aim_world) if _aim_world.is_finite() else Vector2(1024, -92)
+		painted[&"pistol_direction"] = _pistol_aim_direction()
 		painted[&"pistol_weight"] = smoothstep(0.0, 1.0, _gun_lift) \
 			* (1.0 - float(pose.get(&"cast_weight", 0.0)))
 		painted[&"pistol_recoil"] = pow(_recoil / PISTOL.RECOVERY, 1.65)
