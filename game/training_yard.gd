@@ -811,7 +811,7 @@ func _can_equip() -> bool:
 
 func _refresh_stand() -> void:
 	equipment_stand.update_context(guard.global_position, not _in_crypt and _can_equip(),
-		show_controls and not _in_crypt, _last_input_was_gamepad)
+		show_controls and not _in_crypt and not chest.in_reach(guard.global_position), _last_input_was_gamepad)
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:

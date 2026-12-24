@@ -236,6 +236,11 @@ func _check_both_hands(rig: EmberGuard) -> void:
 	for facing: int in [1, -1]:
 		_reset()
 		_yard.set_loadout(&"dual_pistols")
+		_yard.motion.aim_at(rig.to_global(PISTOL.AIM_ORIGIN) + Vector2(250 * facing, 0))
+		_yard.tick(0.2, Vector2.ZERO, false)
+		_check(absf(rig.pistol_origin(&"far").y - rig.pistol_origin().y) > 9.0
+			and rig.pistol_direction(&"far").dot(rig.pistol_direction()) > 0.9999,
+			"Level aim separates both barrels while keeping their shots parallel")
 		var target := rig.global_position + Vector2(200 * facing, -136)
 		_yard.motion.aim_at(target)
 		_yard.tick(0.2, Vector2.ZERO, false)
@@ -310,6 +315,8 @@ func _check_chest(rig: EmberGuard) -> void:
 		enter.pressed = false
 		root.push_input(enter, true)
 		_yard.tick(0.40, Vector2.ZERO, false)
+		_check(not _yard.equipment_stand.get_node(^"Interaction").visible,
+			"The Workshop prompt stays clear of the chest animation")
 		_check(_yard.motion.snapshot().state == &"loot" and _yard.motion.facing() == facing and not chest.is_open()
 			and rig.diagnostics().joints.near_shin.y > -16.0 and not _yard.request_spell()
 			and not _yard.request_attack() and not _yard.request_chest(), "Enter kneels before opening, facing %d" % facing)

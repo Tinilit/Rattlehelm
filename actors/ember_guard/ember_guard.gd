@@ -1343,7 +1343,13 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		if held_item(side) == PISTOL.ID:
 			var recoil: float = pose[_side_id(side, "recoil")]
 			var angle := (pose.aim_direction as Vector2).angle() - recoil * 0.085
-			grip = grip.lerp(shoulder + Vector2.from_angle(angle) * full_reach, weight)
+			# Stagger parallel pistols at the shoulders so both barrels read
+			# in profile. Leave the hand on the same firing axis.
+			var offset := 0.0
+			if side == &"far" and held_item(&"near") == PISTOL.ID:
+				offset = deg_to_rad(13.0) * (1.0 - float(pose.get(&"cast_weight", 0.0)))
+			var reach := Vector2.from_angle(angle + offset) * (full_reach - HAND)
+			grip = grip.lerp(shoulder + reach + Vector2.from_angle(angle) * HAND, weight)
 			hand_angle = lerp_angle(hand_angle, angle, weight)
 			alignment = lerpf(alignment, 0.0, weight)
 		elif held_item(side).is_empty():
