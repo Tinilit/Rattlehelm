@@ -228,7 +228,43 @@ func _check_live_workshop() -> void:
 	_expect(not stand.is_open() and stand.try_open() and stand.preview_mode() == &"run" and guard.equipped_head() == &"rogue" \
 		and not stand.select_item(&"head", &"unknown") and guard.equipped_head() == &"rogue",
 		"The gamepad can close the Workshop, and reopening preserves choices and rejects an unknown module")
+	_check_workshop_weapons(stand, guard, preview_figure)
 	yard.free()
+
+
+func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard) -> void:
+	var main := stand.get_node(^"%MainHand") as OptionButton
+	var off := stand.get_node(^"%OffHand") as OptionButton
+	var modes := stand.get_node(^"%PreviewMode") as OptionButton
+	_expect(&"pistol" in _picker_items(main) and &"pistol" in _picker_items(off),
+		"Both Workshop weapon lists include the Ember Pistol")
+	for near: StringName in [&"pistol", &"falchion", &"dagger", &""]:
+		for far: StringName in [&"falchion", &"dagger", &"pistol", &""]:
+			var equipped: bool = stand.select_item(&"near", near) and not off.disabled and stand.select_item(&"far", far)
+			_expect(equipped and guard.held_item(&"near") == near and guard.held_item(&"far") == far
+				and figure.held_item(&"near") == near and figure.held_item(&"far") == far
+				and main.get_selected_metadata() == near and off.get_selected_metadata() == far,
+				"Workshop slots, player and preview agree for main '%s' and off '%s'" % [near, far])
+	stand.select_item(&"far", &"falchion")
+	stand.select_item(&"near", &"pistol")
+	_expect(figure.held_item(&"far") == &"falchion" and stand.set_preview_mode(&"off_attack")
+		and modes.text == "Off-hand Attack" and stand.set_preview_mode(&"thrust"),
+		"A main pistol preserves the off-hand blade and its attack previews")
+	stand.select_item(&"far", &"pistol")
+	_expect(stand.preview_mode() == &"relaxed_idle" and not stand.set_preview_mode(&"air_attack")
+		and not stand.set_preview_mode(&"thrust"), "Dual pistols clear melee-only preview modes")
+	var preview := stand.get_node(^"%PreviewFigure")
+	var shots: Array[StringName] = []
+	preview._motion.spell_released.connect(func(kind: StringName, point: Vector2, _facing: int, _time: float) -> void:
+		for side: StringName in [&"near", &"far"]:
+			if kind == &"pistol" and figure.pistol_origin(side).is_equal_approx(point):
+				shots.append(side))
+	for mode: StringName in [&"main_attack", &"off_attack"]:
+		var label := "Main-hand Shot" if mode == &"main_attack" else "Off-hand Shot"
+		_expect(stand.set_preview_mode(mode) and modes.text == label, "Dual pistols offer a %s preview" % label)
+		preview._physics_process(0.01)
+		preview._physics_process(0.15)
+	_expect(shots == [&"near", &"far"], "Each shot preview fires from its own muzzle")
 
 
 func _picker_items(picker: OptionButton) -> Array[StringName]:

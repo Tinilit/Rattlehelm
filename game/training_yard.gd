@@ -15,6 +15,7 @@ const Sweep := preload("res://game/blade_sweep.gd")
 const SpellBook := preload("res://game/spell_book.gd")
 const SpellEffects := preload("res://game/spell_effects.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
+const LootChest := preload("res://game/loot_chest.gd")
 const Pistol := preload("res://actors/ember_guard/guard_pistol.gd")
 const PISTOL_SHOT := preload("res://content/audio/pistol_shot.wav")
 const PISTOL_IMPACT := preload("res://content/audio/pistol_impact.wav")
@@ -52,6 +53,10 @@ const LOADOUTS := {
 	&"battle_axe": [&"battle_axe", &""],
 	&"halberd": [&"halberd", &""],
 	&"pistol": [&"pistol", &""],
+	&"far_pistol": [&"", &"pistol"],
+	&"dual_pistols": [&"pistol", &"pistol"],
+	&"falchion_pistol": [&"falchion", &"pistol"],
+	&"pistol_falchion": [&"pistol", &"falchion"],
 }
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
@@ -61,6 +66,8 @@ const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
 	&"dagger": "Main dagger", &"dual_daggers": "Dual daggers", &"mixed": "Falchion and dagger",
 	&"greatsword": "Greatsword", &"battle_axe": "Battle Axe", &"halberd": "Halberd", &"pistol": "Ember Pistol",
+	&"far_pistol": "Off-hand pistol", &"dual_pistols": "Dual pistols",
+	&"falchion_pistol": "Falchion and pistol", &"pistol_falchion": "Pistol and falchion",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -91,6 +98,7 @@ const REACTION_KEYS := {
 
 @onready var guard: EmberGuard = $EmberGuard
 @onready var opponent: EmberGuard = $TrainingOpponent
+@onready var chest: LootChest = $TrainingYard/LootChest
 @onready var practice_target: Target = $PracticeTarget
 @onready var equipment_stand = $EquipmentStand
 @onready var _crypt: Node2D = $WatchCrypt
@@ -181,6 +189,8 @@ func _ready() -> void:
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
 	motion.spell_released.connect(_on_spell_released)
+	motion.loot_opened.connect(chest.open)
+	motion.loot_taken.connect(_take_chest_weapon)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	equipment_stand.bind(guard)
@@ -228,7 +238,7 @@ func _input(event: InputEvent) -> void:
 		_set_controls_hint(false)
 	if not show_controls or event.is_echo():
 		return
-	if event.is_action_pressed(&"yard_passage") and request_passage():
+	if event.is_action_pressed(&"yard_passage") and (request_chest() or request_passage()):
 		get_viewport().set_input_as_handled()
 	elif not _in_crypt and event.is_action_pressed(&"yard_equipment"):
 		if equipment_stand.is_open():
@@ -256,6 +266,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var direction := Vector2.ZERO if _menu_navigation else Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
 	var axis := direction.x
+	if event is InputEventMouseButton and event.pressed and guard.has_pistol():
+		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
 	if event.is_action_pressed(&"yard_cast"):
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
@@ -265,18 +277,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_attack"):
 		if Input.is_action_pressed(&"yard_down"):
 			request_attack(&"kick")
-		elif guard.held_item(&"near") == Pistol.ID:
-			if event is InputEventMouseButton:
-				motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
-			motion.request_shot()
 		else:
 			request_selected_attack(&"", axis)
 	elif event.is_action_pressed(&"yard_main_attack"):
 		request_selected_attack(&"near", axis)
 	elif event.is_action_pressed(&"yard_far_attack"):
-		if guard.held_item(&"near") == Pistol.ID:
-			return
-		elif guard.two_handed_item().is_empty():
+		if guard.two_handed_item().is_empty():
 			request_selected_attack(&"far", axis)
 		else:
 			request_attack(&"heavy", &"near", axis)
@@ -306,6 +312,10 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	var facing_before := motion.facing()
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
+	if not _in_crypt:
+		chest.advance(delta)
+		chest.update_context(guard.global_position, show_controls and state.can_switch_stance
+			and not equipment_stand.is_open() and not _menu_navigation, _last_input_was_gamepad)
 	_magic.show_charge(state.spell, guard.spell_origin(), motion.ranged_direction(state.spell), state.state_time)
 	if not motion.has_aim() and state.facing != facing_before and state.state in [&"walk", &"run"]:
 		_recent_turn_ms = Time.get_ticks_msec()
@@ -329,8 +339,8 @@ func request_spell() -> bool:
 	return true
 
 
-func request_pistol() -> bool:
-	return not equipment_stand.is_open() and motion.request_shot()
+func request_pistol(side: StringName = &"near") -> bool:
+	return not equipment_stand.is_open() and motion.request_shot(side)
 
 
 func set_spell(kind: StringName) -> bool:
@@ -428,6 +438,26 @@ func request_jump(axis := Vector2.ZERO, running := false) -> bool:
 	return not equipment_stand.is_open() and not _menu_navigation and motion.request_jump(axis, running)
 
 
+func request_chest() -> bool:
+	if _in_crypt or _menu_navigation or equipment_stand.is_open() or not chest.in_reach(guard.global_position):
+		return false
+	if not chest.has_loot():
+		return false
+	var facing := 1 if guard.global_position.x < chest.global_position.x else -1
+	var spot := to_local(chest.global_position) + Vector2(-66.0 * facing, 4.0)
+	return motion.request_loot(spot, facing)
+
+
+func _take_chest_weapon() -> void:
+	if not chest.in_reach(guard.global_position) or not chest.take_loot():
+		return
+	var side := &"far"
+	if guard.held_item(&"near").is_empty() or not guard.two_handed_item().is_empty() or guard.held_item(&"far") == Pistol.ID:
+		side = &"near"
+	guard.equip_hand(side, Pistol.ID)
+	_on_equipment_changed(side, Pistol.ID)
+
+
 func request_passage() -> bool:
 	if _menu_navigation or equipment_stand.is_open() or not _can_equip() or not _near_passage():
 		return false
@@ -447,6 +477,7 @@ func restart_encounter() -> bool:
 
 
 func _set_room(crypt: bool) -> void:
+	chest.close()
 	set_debug_panel_visible(false)
 	_in_crypt = crypt
 	_floor = _crypt_floor if crypt else _yard_floor
@@ -523,9 +554,13 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0) -> bool:
 	if _attack_selection == &"kick":
 		return request_attack(&"kick")
-	if guard.held_item(&"near") == Pistol.ID:
-		return side != &"far" and request_pistol()
-	var selected_side := &"near" if side.is_empty() and not _attack_selection.is_empty() else side
+	var selected_side := side
+	if side.is_empty():
+		selected_side = &"far" if guard.held_item(&"near").is_empty() else &"near"
+	if guard.held_item(selected_side) == Pistol.ID:
+		return request_pistol(selected_side)
+	if side.is_empty() and _attack_selection.is_empty():
+		selected_side = &""
 	return request_attack(_attack_selection, selected_side, move_axis)
 
 
@@ -673,6 +708,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	if target != &"opponent":
 		_clear_direction_chord()
 		equipment_stand.close()
+		chest.close()
 		_magic.clear()
 	for id: StringName in COMBATANTS:
 		if target != &"both" and target != id:
@@ -762,7 +798,7 @@ func _refresh_solids() -> void:
 	if _in_crypt:
 		return
 	var world_to_floor := global_transform.affine_inverse()
-	var solids: Array[Rect2] = [world_to_floor * equipment_stand.footprint()]
+	var solids: Array[Rect2] = [world_to_floor * equipment_stand.footprint(), world_to_floor * chest.footprint()]
 	if practice_target.visible:
 		solids.append(world_to_floor * practice_target.footprint())
 	_floor.set_solid_footprints(solids)
@@ -770,8 +806,7 @@ func _refresh_solids() -> void:
 
 func _can_equip() -> bool:
 	var state := motion.snapshot()
-	return state.state in [&"idle", &"walk", &"run"] and not state.attacking \
-		and not state.shot_pending and state.pistol_recoil <= 0.0
+	return state.can_switch_stance
 
 
 func _refresh_stand() -> void:
@@ -1003,9 +1038,16 @@ func _set_controls_hint(gamepad: bool) -> void:
 func _refresh_action_hint() -> void:
 	var actions := ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   Down+A Kick   R3 Main   X Off   Y Thrust   Back Stance"
 		if _last_input_was_gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   S+LMB Kick   C Stance")
-	if guard.held_item(&"near") == Pistol.ID:
-		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB Shoot")
-		actions = actions.replace("A Combo   Down+A Kick   R3 Main   X Off   Y Thrust", "A Shoot   Down+A Kick   R3 Shoot")
+	if guard.has_pistol():
+		var main := "Shoot" if guard.held_item(&"near") in [&"", Pistol.ID] else "Slash"
+		var off := "Shoot" if guard.held_item(&"far") == Pistol.ID else "Slash"
+		var buttons := "A %s   Down+A Kick" % main if _last_input_was_gamepad else "LMB %s" % main
+		if not guard.held_item(&"far").is_empty():
+			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + off
+		if motion.attack_available(&"thrust"):
+			buttons += "   Y Thrust" if _last_input_was_gamepad else "   MMB Thrust"
+		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", buttons)
+		actions = actions.replace("A Combo   Down+A Kick   R3 Main   X Off   Y Thrust", buttons)
 	_actions.text = "%s   E — каст · %s" % [actions, SpellBook.SPELLS[_selected_spell].label]
 
 

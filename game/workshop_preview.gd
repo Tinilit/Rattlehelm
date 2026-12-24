@@ -4,6 +4,7 @@ extends SubViewportContainer
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const REPEAT_PAUSE := 0.42
+const ATTACK_SIDES := {&"main_attack": &"near", &"off_attack": &"far"}
 const OPTIONS := {
 	&"relaxed_idle": "Relaxed Idle",
 	&"combat_idle": "Combat Idle",
@@ -50,7 +51,8 @@ func close() -> void:
 
 
 func sync_appearance(source: EmberGuard) -> void:
-	var previous := _figure.two_handed_item()
+	var weapons_changed := _figure.held_item(&"near") != source.held_item(&"near") \
+		or _figure.held_item(&"far") != source.held_item(&"far")
 	_figure.equip_hand(&"near", source.held_item(&"near"))
 	_figure.equip_hand(&"far", source.held_item(&"far"))
 	_figure.equip_leg_set(source.equipped_leg_set())
@@ -61,7 +63,7 @@ func sync_appearance(source: EmberGuard) -> void:
 	_figure.equip_hair_color(source.equipped_hair_color())
 	_figure.equip_helmet(source.helmet_id())
 	_figure.equip_armor(source.armor_id())
-	if previous != _figure.two_handed_item() or not mode_available(_mode):
+	if weapons_changed or not mode_available(_mode):
 		set_mode(_mode if mode_available(_mode) else &"relaxed_idle")
 	_place_figure()
 
@@ -69,10 +71,11 @@ func sync_appearance(source: EmberGuard) -> void:
 func mode_available(mode: StringName) -> bool:
 	var shared := not _figure.two_handed_item().is_empty()
 	match mode:
-		&"main_attack":
-			return _figure.held_item(&"near") == &"pistol" or _motion.attack_available(&"horizontal", &"near")
-		&"off_attack":
-			return _motion.attack_available(&"heavy", &"near") if shared else _motion.attack_available(&"horizontal", &"far")
+		&"main_attack", &"off_attack":
+			if shared and mode == &"off_attack":
+				return _motion.attack_available(&"heavy", &"near")
+			var side: StringName = ATTACK_SIDES[mode]
+			return _figure.held_item(side) == &"pistol" or _motion.attack_available(&"horizontal", side)
 		&"thrust":
 			return _motion.attack_available(&"thrust")
 		&"air_attack":
@@ -81,8 +84,8 @@ func mode_available(mode: StringName) -> bool:
 
 
 func mode_label(mode: StringName) -> String:
-	if mode == &"main_attack" and _figure.held_item(&"near") == &"pistol":
-		return "Pistol Shot"
+	if ATTACK_SIDES.has(mode) and _figure.held_item(ATTACK_SIDES[mode]) == &"pistol":
+		return "Main-hand Shot" if mode == &"main_attack" else "Off-hand Shot"
 	return "Heavy Attack" if mode == &"off_attack" and not _figure.two_handed_item().is_empty() else OPTIONS[mode]
 
 
@@ -129,12 +132,12 @@ func _physics_process(delta: float) -> void:
 						_place_figure()
 						_motion.request_attack(_mode)
 					&"thrust": _motion.request_attack(_mode)
-					&"main_attack":
-						if _figure.held_item(&"near") == &"pistol":
-							_motion.request_shot()
+					&"main_attack", &"off_attack":
+						var side: StringName = ATTACK_SIDES[_mode]
+						if _figure.held_item(side) == &"pistol":
+							_motion.request_shot(side)
 						else:
-							_motion.request_attack(&"horizontal", &"near")
-					&"off_attack": _motion.request_attack(&"", &"far")
+							_motion.request_attack(&"", side)
 				_repeat = REPEAT_PAUSE
 		_:
 			_motion.advance(delta, 0.0, false)

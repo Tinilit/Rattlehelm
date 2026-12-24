@@ -35,8 +35,9 @@ func _run() -> void:
 	var blade_grip := _hand_paint(rig, hand_layers)
 	var grip_rotation: float = rig.get_grip_point(&"near").get_parent().rotation
 	rig.equip_hand(&"near", &"pistol")
-	_check(rig.held_item(&"far").is_empty() and not rig.equip_hand(&"far", &"pistol")
-		and not rig.equip_hand(&"far", &"dagger"), "The pistol is a main-hand item with a free casting hand")
+	_check(rig.equip_hand(&"far", &"pistol") and rig.equip_hand(&"far", &"dagger")
+		and rig.held_item(&"near") == &"pistol" and rig.equip_hand(&"far", &""),
+		"The offhand can swap between a pistol, blade and empty hand without disturbing the main pistol")
 	_check(_hand_paint(rig, hand_layers) == blade_grip
 		and is_equal_approx(rig.get_grip_point(&"near").get_parent().rotation, grip_rotation),
 		"The pistol uses the same palm, thumb, fingers and socket rotation as the falchion")
@@ -217,6 +218,8 @@ func _run() -> void:
 	_check(_released.size() == 1 and _yard.snapshot().opponent_health == 81,
 		"An interruption after release leaves the existing round in flight")
 
+	_check_both_hands(rig)
+	_check_chest(rig)
 	_reset()
 	_yard.set_debug_panel_visible(true)
 	await process_frame
@@ -227,6 +230,121 @@ func _run() -> void:
 	_yard.free()
 	print("Ranged combat verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_both_hands(rig: EmberGuard) -> void:
+	for facing: int in [1, -1]:
+		_reset()
+		_yard.set_loadout(&"dual_pistols")
+		var target := rig.global_position + Vector2(200 * facing, -136)
+		_yard.motion.aim_at(target)
+		_yard.tick(0.2, Vector2.ZERO, false)
+		var direction := rig.pistol_direction()
+		var steady := true
+		for offset: Vector2 in [Vector2(30, -158), Vector2(-21, -60), Vector2(37, -2), Vector2(-37, -2), Vector2(0, -104), Vector2(-19, -106)]:
+			_yard.motion.aim_at(rig.global_position + offset)
+			_yard.tick(STEP, Vector2.ZERO, false)
+			for side: StringName in EmberGuard.SIDES:
+				steady = steady and _extended(rig, side) and rig.pistol_direction(side).dot(direction) > 0.9999
+		_check(steady and _yard.motion.facing() == facing, "Both arms keep full extension and heading over the body facing %d" % facing)
+		var mouse := _yard.get_canvas_transform() * target
+		_click(mouse, MOUSE_BUTTON_RIGHT)
+		_click(mouse, MOUSE_BUTTON_LEFT)
+		_yard.tick(STEP, Vector2.ZERO, false)
+		_check(_released.size() == 2 and _released[0].from.distance_to(rig.pistol_origin(&"far")) < 0.04
+			and _released[1].from.distance_to(rig.pistol_origin(&"near")) < 0.04
+			and not _yard.request_pistol(&"near") and not _yard.request_pistol(&"far"),
+			"RMB and LMB fire independently from the two actual muzzles facing %d" % facing)
+		_yard.tick(0.04, Vector2.ZERO, false)
+		_check(_extended(rig, &"near") and _extended(rig, &"far"), "Recoil keeps both elbows extended")
+		_yard.tick(0.36, Vector2.ZERO, false)
+		_yard.set_spell(&"fire")
+		_yard.request_spell()
+		_yard.tick(0.18, Vector2.ZERO, false)
+		var cast_heading := rig.spell_direction()
+		_yard.motion.aim_at(rig.global_position + Vector2(36 * facing, -4))
+		_yard.tick(0.05, Vector2.ZERO, false)
+		_check(_extended(rig, &"far") and rig.spell_direction().dot(direction) > 0.9999,
+			"Moving the cursor to the front boot keeps the casting arm steady")
+		_yard.motion.aim_at(rig.global_position + Vector2(-17 * facing, -91))
+		_yard.tick(0.04, Vector2.ZERO, false)
+		_check(_extended(rig, &"far") and _extended(rig, &"near")
+			and _released.size() == 3 and _released[2].kind == &"fire"
+			and rig.spell_direction().dot(direction) > 0.9999 and cast_heading.dot(direction) > 0.99,
+			"Casting from dual pistols holds a steady open hand over a close cursor")
+		_yard.tick(0.39, Vector2.ZERO, false)
+		_check(rig.get_part(&"far_item").global_position.distance_to(rig.get_grip_point(&"far").global_position) < 0.05,
+			"The casting hand regrips its own pistol")
+	for side: StringName in EmberGuard.SIDES:
+		_reset()
+		var main := side == &"near"
+		_yard.set_loadout(&"pistol_falchion" if main else &"falchion_pistol")
+		var blade := &"far" if main else &"near"
+		_click(Vector2(846, 450), MOUSE_BUTTON_LEFT if main else MOUSE_BUTTON_RIGHT)
+		_yard.tick(0.36, Vector2.ZERO, false)
+		_click(Vector2(846, 450), MOUSE_BUTTON_RIGHT if main else MOUSE_BUTTON_LEFT)
+		_yard.tick(0.09, Vector2.ZERO, false)
+		_check(_released.size() == 1 and _yard.motion.snapshot().attack_side == blade
+			and rig.weapon_segment(side).is_empty() and _extended(rig, side),
+			"Mixed loadout fires the %s pistol and swings the %s falchion" % [side, blade])
+
+
+func _extended(rig: EmberGuard, side: StringName) -> bool:
+	var joints: Dictionary = rig.diagnostics().joints
+	var shoulder: Vector2 = joints[str(side) + "_upper_arm"]
+	var wrist: Vector2 = joints[str(side) + "_hand"]
+	return shoulder.distance_to(wrist) > EmberGuard.UPPER_ARM + EmberGuard.FOREARM - 0.06
+
+
+func _check_chest(rig: EmberGuard) -> void:
+	var chest: Node2D = _yard.chest
+	for facing: int in [1, -1]:
+		_reset()
+		_yard.set_loadout(&"near")
+		_check(not _yard.request_chest(), "Out of reach the chest stays closed")
+		rig.position = chest.global_position + Vector2(-66 * facing, 4)
+		var enter := InputEventAction.new()
+		enter.action = &"yard_passage"
+		enter.pressed = true
+		root.push_input(enter, true)
+		enter.pressed = false
+		root.push_input(enter, true)
+		_yard.tick(0.40, Vector2.ZERO, false)
+		_check(_yard.motion.snapshot().state == &"loot" and _yard.motion.facing() == facing and not chest.is_open()
+			and rig.diagnostics().joints.near_shin.y > -16.0 and not _yard.request_spell()
+			and not _yard.request_attack() and not _yard.request_chest(), "Enter kneels before opening, facing %d" % facing)
+		_yard.tick(0.19, Vector2.ZERO, false)
+		_check(chest.is_open() and chest.has_loot() and rig.held_item(&"far").is_empty(), "The lid opens before the weapon leaves")
+		_yard.tick(0.25, Vector2.ZERO, false)
+		_check(not chest.has_loot() and rig.held_item(&"far") == &"pistol"
+			and rig.get_part(&"far_item").visible, "The pistol follows the grasping hand")
+		_yard.tick(0.60, Vector2.ZERO, false)
+		_check(_yard.motion.snapshot().state == &"idle" and rig.held_item(&"near") == &"falchion"
+			and not _yard.request_chest(), "Standing up preserves the sword and prevents a second claim")
+		_yard.tick(0.31, Vector2(-facing, 0), false)
+		_check(not chest.is_open() and chest.has_loot(), "Walking out of reach closes and refills the test chest")
+		_yard.tick(0.27, Vector2(facing, 0), false)
+		var reopened: bool = _yard.request_chest()
+		_yard.tick(1.6, Vector2.ZERO, false)
+		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == &"dual_pistols",
+			"Returning for another pistol fills the other hand")
+	_reset()
+	_yard.set_loadout(&"greatsword")
+	rig.position = chest.global_position + Vector2(0, 30)
+	_yard.request_chest()
+	_yard.tick(2.65, Vector2.ZERO, false)
+	_check(_yard.motion.snapshot().state == &"idle" and _yard._floor.contains(rig.position)
+		and rig.held_item(&"near") == &"pistol" and rig.held_item(&"far").is_empty(),
+		"An approach from the front navigates around the chest and replaces a two-handed weapon")
+	_reset()
+	_yard.set_loadout(&"dual")
+	rig.position = chest.global_position + Vector2(66, 4)
+	_yard.request_chest()
+	_yard.tick(0.55, Vector2.ZERO, false)
+	_yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
+	_yard.tick(0.81, Vector2.ZERO, false)
+	_check(chest.has_loot() and rig.held_item(&"far") == &"falchion" and rig.get_part(&"far_item").visible,
+		"An interrupted pickup restores the weapons and leaves the loot available")
 
 
 func _reset() -> void:

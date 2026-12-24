@@ -11,7 +11,7 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Jump | Space | L3 |
 | Backstep | Opposite horizontal direction + Space | Opposite horizontal direction + L3 |
 | Start or continue the combo | Left click | A |
-| Fire the equipped pistol | Left click | A |
+| Fire a main-hand or off-hand pistol | Left click or right click, respectively | A or X, respectively |
 | Direct main-hand attack | Left click opens with the main hand when equipped | R3 |
 | Off-hand attack or two-handed heavy attack | Right click | X |
 | Thrust with a compatible weapon | Middle click | Y |
@@ -21,17 +21,19 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Cast selected spell | E | — |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
-| Use a nearby passage | Enter | RT |
+| Open the nearby training chest or use a passage | Enter | RT |
 | Restart the Watch Crypt encounter | R | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
 
-Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. Fire is selected when the game starts. Equip the **Ember Pistol** through Training Tools or the Workshop to shoot with **LMB**. **S+LMB** front kicks and the second hand stays available for casting. Use the cursor to aim both the pistol and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. Fire is selected when the game starts. Equip an **Ember Pistol** in either or both hands. **LMB** uses the main hand and **RMB** uses the off hand. If the main hand is empty, **LMB** also uses the off hand. Each pistol has its own cooldown. **S+LMB** front kicks. Casting briefly frees the off hand, then restores its grip. Use the cursor to aim both the pistol and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
-With mouse input the guard faces the cursor and backpedals when moving away from it, including with melee weapons. The pistol arm keeps the same reach at every cursor distance. Bullets start at the muzzle and follow the aim direction.
+With mouse input the guard faces the cursor and backpedals when moving away from it, including with melee weapons. Pistol and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger or empty slot independently for each hand. The Greatsword, Battle Axe and Halberd equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop can preview poses, locomotion, both attack inputs, thrusts, air attacks, front kicks and backsteps. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol or empty slot independently for each hand. The Greatsword, Battle Axe and Halberd equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop can preview poses, locomotion, both attack inputs, thrusts, air attacks, front kicks and backsteps. Close the panel with **I**, **Esc**, **LB** or **B**.
+
+Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and take a pistol. With the starting falchion you get a pistol in the off hand. Return after leaving the chest’s reach to take a second one. The chest closes and refills as soon as you walk away.
 
 Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen in leather, chainmail and plate. Each defeated skeleton vanishes in a flash of smoke after falling. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
 

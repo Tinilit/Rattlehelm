@@ -7,6 +7,8 @@ signal strike_sampled(side: StringName, serial: int, previous: PackedVector2Arra
 signal reaction_started(state: StringName, direction: Vector2, fatal: bool)
 signal ground_impact(world_position: Vector2, fatal: bool)
 signal jump_landed(world_position: Vector2)
+signal loot_opened
+signal loot_taken
 signal spell_released(spell: StringName, palm: Vector2, facing: int, frame_remaining: float)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
@@ -16,6 +18,7 @@ const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd"
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
+const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const STUMBLE := preload("res://actors/ember_guard/guard_stumble.gd")
@@ -27,7 +30,9 @@ const SIDES := [&"near", &"far"]
 const GROUND_PROJECTION := WALKABLE_AREA.GROUND_PROJECTION
 const STEP := 1.0 / 120.0
 const EPSILON := 0.0000001
-const AIM_DEAD_ZONE := 14.0
+const TURN_MARGIN := 14.0
+const AIM_BODY := Rect2(-42.0, -181.0, 84.0, 188.0)
+const AIM_SPEED := 20.0
 const MOVEMENT_BLEND := 0.10
 const STANCE_BLEND := 0.18
 const ATTACK_BLEND := 0.048
@@ -98,14 +103,17 @@ var _jump_source: Dictionary = {}
 var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
+var _loot_spot := Vector2.INF
+var _loot_facing := 1
 var _spell := &""
 var _cast_cooldown := 0.0
 var _aim_world := Vector2.INF
-var _pistol_aim := Vector2.ZERO
-var _shot_delay := -1.0
-var _shot_cooldown := 0.0
+var _aim_direction := Vector2.ZERO
+var _pending_shots: Array[StringName] = []
+var _shot_cooldown: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
+var _recoil: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _gun_lift := 0.0
-var _recoil := 0.0
+var _firing_side := &"near"
 var _front_kick: FRONT_KICK
 var _air_attack := false
 var _air_ground_pose: Dictionary = {}
@@ -176,9 +184,16 @@ func toggle_stance() -> bool:
 	return set_stance(RELAXED_STANCE if _stance == COMBAT_STANCE else COMBAT_STANCE)
 
 
+func _free_on_ground() -> bool:
+	return _state in [&"idle", &"walk", &"run"] and _damage == null and _hitstop <= EPSILON and not _loot_spot.is_finite()
+
+
 func _can_switch_stance() -> bool:
-	return _state in [&"idle", &"walk", &"run"] and _damage == null and _hitstop <= EPSILON \
-		and _shot_delay < 0.0 and _recoil <= EPSILON
+	return _free_on_ground() and _pending_shots.is_empty() and _recoil_time() <= EPSILON
+
+
+func _recoil_time() -> float:
+	return maxf(_recoil.near, _recoil.far)
 
 
 func _is_stance_transitioning() -> bool:
@@ -260,9 +275,9 @@ func request_backstep(facing: int = 0) -> bool:
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if _damage != null or _state in [&"backstep", &"cast"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
+	if _looting() or _damage != null or _state in [&"backstep", &"cast"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
-	if _rig.held_item(&"near") == PISTOL.ID and attack != &"kick":
+	if not _pending_shots.is_empty() or _recoil_time() > EPSILON:
 		return false
 	var attacking := not _attack.is_empty()
 	if attacking and (not _queued_attack.is_empty() or _profile.combo == Vector2.ZERO
@@ -301,6 +316,20 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	return _start_attack(attack, side)
 
 
+func _looting() -> bool:
+	return _loot_spot.is_finite() or _state == &"loot"
+
+
+func request_loot(spot: Vector2, facing_direction: int) -> bool:
+	if not _can_switch_stance() or not spot.is_finite():
+		return false
+	_loot_spot = spot
+	_loot_facing = facing_direction
+	_face(_loot_facing)
+	_lower_pistols()
+	return true
+
+
 func request_cast(spell: StringName) -> bool:
 	if spell.is_empty() or _cast_cooldown > EPSILON or not _can_switch_stance():
 		return false
@@ -335,22 +364,41 @@ func has_aim() -> bool:
 
 func clear_aim() -> void:
 	_aim_world = Vector2.INF
-	_pistol_aim = Vector2.ZERO
+	_aim_direction = Vector2.ZERO
 
 
 func ranged_direction(kind: StringName) -> Vector2:
 	if kind == PISTOL.ID:
-		return _rig.pistol_direction()
+		return _rig.pistol_direction(_firing_side)
 	return _rig.spell_direction() if _aim_world.is_finite() else Vector2(_facing, 0)
 
 
-func request_shot() -> bool:
-	if _rig.held_item(&"near") != PISTOL.ID or _shot_cooldown > EPSILON or not _can_switch_stance():
+func request_shot(side: StringName = &"near") -> bool:
+	if _rig.held_item(side) != PISTOL.ID or not _free_on_ground():
 		return false
-	_shot_cooldown = PISTOL.CADENCE
-	_shot_delay = maxf(STEP, (1.0 - _gun_lift) * PISTOL.RAISE)
+	if side in _pending_shots or _shot_cooldown[side] > EPSILON:
+		return false
+	_pending_shots.append(side)
+	_shot_cooldown[side] = PISTOL.CADENCE
 	_stance = COMBAT_STANCE
 	return true
+
+
+func _lower_pistols() -> void:
+	_pending_shots.clear()
+	_gun_lift = 0.0
+	for side: StringName in SIDES:
+		_recoil[side] = 0.0
+
+
+func _release_shots(frame_remaining: float) -> void:
+	# Both triggers can fire in the same tick, each from its own painted muzzle.
+	for side: StringName in _pending_shots:
+		if _rig.held_item(side) == PISTOL.ID:
+			_firing_side = side
+			spell_released.emit(PISTOL.ID, _rig.pistol_origin(side), _facing, frame_remaining)
+			_recoil[side] = PISTOL.RECOVERY
+	_pending_shots.clear()
 
 
 func hitstop(seconds: float) -> void:
@@ -365,9 +413,8 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		return false
 	var casting := _state == &"cast"
 	_spell = &""
-	_shot_delay = -1.0
-	_recoil = 0.0
-	_gun_lift = 0.0
+	_loot_spot = Vector2.INF
+	_lower_pistols()
 	var down := _state in [&"knockdown", &"grounded"] \
 		or (_state == &"airborne_knockback" and _impact_sent and _damage.causes_knockdown) \
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
@@ -450,12 +497,13 @@ func reset(facing: int = 0) -> void:
 	_clear_reaction()
 	_clear_foot_locks()
 	_spell = &""
+	_loot_spot = Vector2.INF
 	_cast_cooldown = 0.0
 	clear_aim()
-	_shot_delay = -1.0
-	_shot_cooldown = 0.0
-	_gun_lift = 0.0
-	_recoil = 0.0
+	_lower_pistols()
+	_firing_side = &"near"
+	for side: StringName in SIDES:
+		_shot_cooldown[side] = 0.0
 	_state = &"idle"
 	_state_time = 0.0
 	_speed = 0.0
@@ -492,8 +540,8 @@ func snapshot() -> Dictionary:
 	elif _state == &"backstep":
 		duration = CLOSE_MOVES.BACKSTEP_DURATION
 		phase = _state_time / duration
-	elif _state == &"cast":
-		duration = CAST.DURATION
+	elif _state in [&"cast", &"loot"]:
+		duration = CAST.DURATION if _state == &"cast" else LOOT.DURATION
 		phase = _state_time / duration
 	var locomotion := _state
 	if jumping:
@@ -507,7 +555,7 @@ func snapshot() -> Dictionary:
 		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
 		&"spell": _spell, &"cast_cooldown": _cast_cooldown,
-		&"shot_pending": _shot_delay >= 0.0, &"pistol_recoil": _recoil,
+		&"shot_pending": not _pending_shots.is_empty(), &"pistol_recoil": _recoil_time(),
 		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
 		&"trail": attacking and _inside(_profile.trail), &"profile": _profile.duplicate(true),
@@ -520,7 +568,7 @@ func snapshot() -> Dictionary:
 		&"air_plane_velocity": _air_plane_velocity(),
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
-		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and _state not in [&"backstep", &"cast"],
+		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and not _looting() and _state not in [&"backstep", &"cast"],
 	}
 
 
@@ -532,7 +580,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		_in_place = in_place
 		_clear_foot_locks()
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
-	_shot_cooldown = maxf(0.0, _shot_cooldown - delta)
+	for side: StringName in SIDES:
+		_shot_cooldown[side] = maxf(0.0, _shot_cooldown[side] - delta)
 	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
@@ -572,6 +621,11 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _state == &"backstep":
 			step = minf(step, CLOSE_MOVES.BACKSTEP_DURATION - _state_time)
 			_step_backstep(step, bounds, area)
+		elif _loot_spot.is_finite():
+			_approach_loot(step, bounds, area)
+		elif _state == &"loot":
+			step = minf(step, LOOT.DURATION - _state_time)
+			_step_loot(step)
 		elif _state == &"cast":
 			var boundary := CAST.RELEASE if _state_time < CAST.RELEASE - EPSILON else CAST.DURATION
 			step = minf(step, boundary - _state_time)
@@ -580,21 +634,15 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _attack_step(step)
 			_step_attack(step, bounds, area)
 		else:
-			if _shot_delay > EPSILON:
-				step = minf(step, _shot_delay)
 			if _stance == RELAXED_STANCE:
 				_relaxed_clock += step
-			var raised := _rig.held_item(&"near") == PISTOL.ID and _stance == COMBAT_STANCE
+			var raised := _rig.has_pistol() and _stance == COMBAT_STANCE
 			_gun_lift = move_toward(_gun_lift, float(raised), step / PISTOL.RAISE)
-			_recoil = maxf(0.0, _recoil - step)
+			for side: StringName in SIDES:
+				_recoil[side] = maxf(0.0, _recoil[side] - step)
 			_step_movement(step, axis, running, bounds, area)
-			if _shot_delay >= 0.0:
-				_shot_delay = maxf(0.0, _shot_delay - step)
-				if _shot_delay <= EPSILON:
-					_shot_delay = -1.0
-					if raised:
-						spell_released.emit(PISTOL.ID, _rig.pistol_origin(), _facing, remaining - step)
-						_recoil = PISTOL.RECOVERY
+			if not _pending_shots.is_empty() and _gun_lift >= 1.0 - EPSILON:
+				_release_shots(remaining - step)
 		_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
 		remaining -= step
 		_tick_remaining -= step
@@ -611,6 +659,10 @@ func _resolve_state(axis: Vector2) -> void:
 		if _state_time >= CLOSE_MOVES.BACKSTEP_DURATION - EPSILON:
 			_visual_height = 0.0
 			_change_state(&"idle", MOVEMENT_BLEND)
+	elif _state == &"loot":
+		if _state_time >= LOOT.DURATION - EPSILON:
+			_phase = 0.0
+			_change_state(&"idle", MOVEMENT_BLEND)
 	elif _state == &"cast":
 		if _state_time >= CAST.DURATION - EPSILON:
 			_spell = &""
@@ -620,7 +672,38 @@ func _resolve_state(axis: Vector2) -> void:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
 
 
+func _approach_loot(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	var travel := (_loot_spot - _rig.position) / GROUND_PROJECTION
+	if travel.length() > 1.0:
+		var before := _rig.position
+		_step_movement(step, travel.normalized(), false, bounds, area)
+		if before.is_equal_approx(_rig.position):
+			_loot_spot = Vector2.INF
+		return
+	_loot_spot = Vector2.INF
+	_state_time = 0.0
+	_speed = 0.0
+	_clear_foot_locks()
+	_settle_from = {}
+	_change_state(&"loot", 0.10)
+	_step_loot(step)
+
+
+func _step_loot(step: float) -> void:
+	var before := _state_time
+	_state_time += step
+	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time)
+	pose[&"looting"] = true
+	pose[&"pickup"] = _state_time >= LOOT.TAKE
+	_apply_pose(pose, step)
+	if before < LOOT.OPEN and _state_time >= LOOT.OPEN:
+		loot_opened.emit()
+	if before < LOOT.TAKE and _state_time >= LOOT.TAKE:
+		loot_taken.emit()
+
+
 func _step_cast(step: float, frame_remaining: float) -> void:
+	_track_aim(step)
 	var before := _state_time
 	_state_time += step
 	var pose := _idle_pose(_rig.motion_base_pose())
@@ -776,8 +859,6 @@ func _automatic_hand(attack: StringName) -> StringName:
 
 
 func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
-	if _rig.held_item(&"near") == PISTOL.ID and attack != &"kick":
-		return {}
 	if attack == &"kick":
 		return FRONT_KICK.TIMING
 	var shared := _rig.two_handed_item()
@@ -786,7 +867,7 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 	if side not in SIDES or _rig.held_item(side).is_empty():
 		return {}
 	var weapon := _rig.held_profile(side)
-	if weapon == &"none":
+	if weapon in [&"none", &"pistol"]:
 		return {}
 	var timing := ATTACKS.profile(attack, side, weapon, _rig.held_tempo(side))
 	return timing if attack != &"thrust" or timing.get(&"supports_thrust", true) else {}
@@ -1189,9 +1270,12 @@ func _clear_reaction() -> void:
 
 func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var base := _rig.motion_base_pose()
-	var aims := has_aim()
-	if aims:
+	var aims := has_aim() or _loot_spot.is_finite()
+	if _loot_spot.is_finite():
+		_face(_loot_facing)
+	elif aims:
 		_face_aim()
+		_track_aim(step)
 	if axis.is_zero_approx():
 		_stop_movement(base, step)
 		return
@@ -1201,6 +1285,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2, 
 	_speed = move_toward(_speed, speed * axis.length(), ACCELERATION * step)
 	var scale_factor := _body_scale()
 	var displacement := axis.normalized() * (_speed * step * scale_factor)
+	if _loot_spot.is_finite():
+		displacement = displacement.limit_length(((_loot_spot - _rig.position) / GROUND_PROJECTION).length())
 	if not _in_place:
 		var previous := _rig.position
 		_move_on_plane(displacement * GROUND_PROJECTION, bounds, area)
@@ -1313,22 +1399,27 @@ func _face(direction: int) -> void:
 
 
 func _face_aim() -> void:
-	var horizontal := _aim_world.x - _rig.global_position.x
-	if absf(horizontal) > AIM_DEAD_ZONE * _body_scale():
-		_face(1 if horizontal > 0.0 else -1)
+	var local := _rig.to_local(_aim_world)
+	if local.x < -TURN_MARGIN and not AIM_BODY.has_point(local):
+		_face(-_facing)
 
 
-func _pistol_aim_direction() -> Vector2:
+func _track_aim(step: float) -> void:
 	if not has_aim():
-		return Vector2.RIGHT
-	# Aim from a point fixed to the actor, clear of the moving hand and muzzle.
-	var offset := _aim_world - _rig.to_global(PISTOL.AIM_ORIGIN)
-	if offset.length() > AIM_DEAD_ZONE * _body_scale():
-		_pistol_aim = offset.normalized()
-	var local := _rig.to_local(_rig.global_position + _pistol_aim)
-	# Inside the facing margin, aim vertically without swinging across the body.
-	local.x = maxf(0.0, local.x)
-	return local.normalized() if not local.is_zero_approx() else Vector2.RIGHT
+		return
+	# Ignore the whole actor silhouette, including crossings of the turn axis.
+	# Store the heading in facing space, independent of arm motion and recoil.
+	var local := _rig.to_local(_aim_world)
+	if AIM_BODY.has_point(local):
+		return
+	var offset := local - PISTOL.AIM_ORIGIN
+	if offset.x < -TURN_MARGIN:
+		return
+	offset.x = maxf(0.0, offset.x)
+	var angle := offset.angle()
+	if not _aim_direction.is_zero_approx():
+		angle = move_toward(_aim_direction.angle(), angle, AIM_SPEED * step)
+	_aim_direction = Vector2.from_angle(angle)
 
 
 func _stop_movement(base: Dictionary, step: float) -> void:
@@ -1392,20 +1483,17 @@ func _apply_pose(target: Dictionary, step: float) -> void:
 func _set_pose(pose: Dictionary) -> void:
 	_pose = pose
 	var painted := pose
-	if _state == &"cast" and _aim_world.is_finite():
-		painted = painted.duplicate()
-		var palm := _rig.spell_origin()
-		var target := palm + _rig.spell_direction() * 1024.0 if palm.distance_squared_to(_aim_world) < 16.0 else _aim_world
-		painted[&"cast_target"] = _rig.to_local(target)
-	if _rig.held_item(&"near") == PISTOL.ID and _damage == null and _gun_lift > 0.0 \
-			and _state in [&"idle", &"walk", &"run", &"cast"]:
-		if painted == pose:
-			painted = painted.duplicate()
-		painted[&"pistol_direction"] = _pistol_aim_direction()
-		painted[&"pistol_weight"] = smoothstep(0.0, 1.0, _gun_lift) \
-			* (1.0 - float(pose.get(&"cast_weight", 0.0)))
-		painted[&"pistol_recoil"] = pow(_recoil / PISTOL.RECOVERY, 1.65)
-		painted[&"torso_deg"] -= 2.0 * painted.pistol_recoil
+	var aiming := _rig.has_pistol() and _gun_lift > 0.0 and _damage == null and not _looting()
+	if aiming or _state == &"cast":
+		painted = pose.duplicate()
+		painted[&"aim_direction"] = _aim_direction if has_aim() and not _aim_direction.is_zero_approx() else Vector2.RIGHT
+	if _state == &"cast" and has_aim():
+		painted[&"cast_cursor"] = _rig.to_local(_aim_world)
+	if aiming:
+		painted[&"pistol_weight"] = smoothstep(0.0, 1.0, _gun_lift)
+		for side: StringName in SIDES:
+			painted[_side_key(side, "recoil")] = pow(_recoil[side] / PISTOL.RECOVERY, 1.65)
+		painted[&"torso_deg"] -= 2.0 * maxf(painted.near_recoil, painted.far_recoil)
 	_rig.apply_motion_pose(painted)
 
 
@@ -1427,7 +1515,10 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		var field := str(key)
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
 		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
-		if field == "layers" or field == "attack_side":
+		if key in [&"looting", &"pickup"]:
+			if not target.has(key):
+				result.erase(key)
+		elif field == "layers" or field == "attack_side":
 			if layer_pose.has(key):
 				result[key] = layer_pose[key]
 			else:

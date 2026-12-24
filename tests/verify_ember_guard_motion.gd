@@ -359,7 +359,7 @@ func _check_dual_attack_clearance(rig: EmberGuard, attack_script: Script) -> voi
 	var errors := []
 	var one_handed := rig.held_item_ids().filter(func(id: StringName) -> bool:
 		var info := rig.held_item_info(id)
-		return not info.two_handed and not info.main_only)
+		return not info.two_handed and info.profile != &"pistol")
 	for near: StringName in one_handed:
 		for far: StringName in one_handed:
 			rig.equip_hand(&"near", near)
