@@ -1,4 +1,4 @@
-extends Polygon2D
+extends MeshInstance2D
 ## A continuous lower leg with a stable knee cap and a rigid boot.
 
 const GRID_COLUMNS := 12
@@ -37,11 +37,24 @@ class Grid:
 	var offsets := PackedVector2Array()
 	var depths := PackedFloat32Array()
 	var faces: Array[PackedInt32Array] = []
+	var indices := PackedInt32Array()
+	var normalized_uv := PackedVector2Array()
 
 
 # Cache only immutable registration data. Posed vertices belong to each leg.
 static var _grids: Dictionary[Texture2D, Grid] = {}
 
+var polygon := PackedVector2Array()
+var uv: PackedVector2Array:
+	get: return _grid.points
+var polygons: Array[PackedInt32Array]:
+	get: return _grid.faces
+var indices: PackedInt32Array:
+	get: return _grid.indices
+var normalized_uv: PackedVector2Array:
+	get: return _grid.normalized_uv
+
+var _surface := ArrayMesh.new()
 var _grid: Grid
 var _knee_px := Vector2.ZERO
 var _ankle_px := Vector2.ZERO
@@ -71,14 +84,11 @@ func register_art(spec: Dictionary, image: Texture2D) -> void:
 	if not _grids.has(spec.texture):
 		_grids[spec.texture] = _build_grid(spec)
 	_grid = _grids[spec.texture]
-	uv = _grid.points
-	polygon = _grid.points
-	polygons = _grid.faces
+	_surface.clear_surfaces()
 	_last_pitch = INF
 
 
 func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
-	# Reassigning Polygon2D.polygon also invalidates the GPU geometry.
 	if pitch == _last_pitch and knee == _last_knee and ankle == _last_ankle:
 		return
 	_last_knee = knee
@@ -130,6 +140,22 @@ func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
 					along * retained_scale + edge_y * edge_fade, ankle + cuff_center * edge_fade)
 		vertices[index] = strip * offsets[index]
 	polygon = vertices
+	if _surface.get_surface_count() == 0:
+		# Only a change of view needs new UVs and indices. Streaming the
+		# vertex buffer alone also avoids WebGL rebinding an index buffer
+		# as an array buffer during a Polygon2D redraw.
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_TEX_UV] = normalized_uv
+		arrays[Mesh.ARRAY_INDEX] = indices
+		_surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			Mesh.ARRAY_FLAG_USE_2D_VERTICES | Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE)
+		# Culling must cover the full stride and raised boots in actor space.
+		_surface.custom_aabb = AABB(Vector3(-192, -192, -1), Vector3(384, 384, 2))
+		mesh = _surface
+	else:
+		_surface.surface_update_vertex_region(0, 0, vertices.to_byte_array())
 
 
 func painted_point(pixel: Vector2) -> Vector2:
@@ -186,6 +212,7 @@ func _build_grid(spec: Dictionary) -> Grid:
 			var point := Vector2(x, y)
 			var offset := point - _ankle_px
 			grid.points.append(point)
+			grid.normalized_uv.append(point / size)
 			grid.offsets.append(offset)
 			grid.depths.append(offset.dot(_rest_axis))
 
@@ -201,6 +228,8 @@ func _build_grid(spec: Dictionary) -> Grid:
 				grid.faces.append(PackedInt32Array([corner, corner + 1, corner + stride + 1]))
 			if column * 2 >= start and column * 2 < end:
 				grid.faces.append(PackedInt32Array([corner, corner + stride + 1, corner + stride]))
+	for face in grid.faces:
+		grid.indices.append_array(face)
 	return grid
 
 

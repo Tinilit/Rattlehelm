@@ -24,7 +24,12 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('console', message => {
     messages.push(`${message.type()} ${message.text()}`);
-    if (message.type() === 'error' || /^(?:ERROR:|SCRIPT ERROR:)/m.test(message.text())) errors.push(message.text());
+    // Chromium reports invalid WebGL buffer bindings as warnings, even
+    // when an animated mesh triggers one on every frame.
+    if (message.type() === 'error' || /^(?:ERROR:|SCRIPT ERROR:)/m.test(message.text())
+        || message.text().includes('WebGL: INVALID_OPERATION: bindBuffer:')) {
+      errors.push(message.text());
+    }
   });
   page.on('pageerror', error => errors.push(error.message));
   page.on('requestfailed', request => errors.push(`${request.url()} ${request.failure()?.errorText}`));

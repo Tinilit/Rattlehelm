@@ -1,5 +1,6 @@
 extends SceneTree
 
+const LowerLeg := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const YARD := preload("res://game/Main.tscn")
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
@@ -48,7 +49,7 @@ func _check_kit_registration() -> void:
 
 # Keep texture readback in tests. Reconstruct the minimum row ranges so
 # changed artwork reports which triangles would be clipped at runtime.
-func _check_boot_grid(leg: Polygon2D, label: String) -> void:
+func _check_boot_grid(leg: LowerLeg, label: String) -> void:
 	var image := leg.texture.get_image()
 	if image == null or (image.is_compressed() and image.decompress() != OK):
 		_expect(false, "%s texture is readable" % label)
@@ -197,7 +198,9 @@ func _check_pose(guard: EmberGuard, reference: PackedFloat32Array, problems: Arr
 			break
 	for side: StringName in SIDES:
 		var leg := guard.get_lower_leg(side)
-		if leg == null or leg.polygon.size() < 4 or leg.texture == null:
+		if leg == null or leg.polygon.size() < 4 or leg.texture == null \
+				or leg.mesh == null or leg.mesh.get_surface_count() != 1 \
+				or leg.normalized_uv.size() != leg.polygon.size() or leg.indices.size() != leg.polygons.size() * 3:
 			problems.append("unpainted integrated leg at %s" % phase)
 
 

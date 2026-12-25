@@ -1,5 +1,6 @@
 extends SceneTree
 
+const LowerLeg := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const SCENE_PATH := "res://actors/ember_guard/EmberGuard.tscn"
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GRIP_CHECKS := preload("res://tests/ember_guard_grip_checks.gd")
@@ -311,8 +312,8 @@ func _check_texture_swap(rig: Node2D, parts: Dictionary) -> void:
 
 
 func _check_lower_leg_module(rig: Node2D) -> void:
-	var near := rig.call(&"get_lower_leg", &"near") as Polygon2D
-	var far := rig.call(&"get_lower_leg", &"far") as Polygon2D
+	var near := rig.call(&"get_lower_leg", &"near") as LowerLeg
+	var far := rig.call(&"get_lower_leg", &"far") as LowerLeg
 	if near == null or far == null:
 		_expect(false, "Integrated lower leg modules can be replaced independently")
 		return

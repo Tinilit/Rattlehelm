@@ -1,5 +1,6 @@
 extends RefCounted
 
+const LowerLeg := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const SIDES: Array[StringName] = [&"near", &"far"]
 const TOLERANCE := 0.025
 
@@ -12,8 +13,8 @@ static func source_issues(rig: Node2D) -> Array[String]:
 	var issues: Array[String] = []
 	var textures: Array[Texture2D] = []
 	for side: StringName in SIDES:
-		var mesh := rig.call(&"get_lower_leg", side) as Polygon2D
-		var primary_paint := rig.call(&"get_painted_part", part_id(side)) as Polygon2D
+		var mesh := rig.call(&"get_lower_leg", side) as LowerLeg
+		var primary_paint := rig.call(&"get_painted_part", part_id(side)) as LowerLeg
 		var spec: Dictionary = rig.call(&"module_spec", part_id(side))
 		if mesh == null or mesh != primary_paint or not mesh.is_visible_in_tree() \
 				or mesh.texture == null or mesh.texture != spec.get("texture") or textures.has(mesh.texture):
@@ -80,7 +81,7 @@ static func pose_issues(rig: Node2D, view: Dictionary) -> Array[String]:
 			issues.append("invalid ground contact side")
 			continue
 		seen.append(side)
-		var mesh := rig.call(&"get_lower_leg", side) as Polygon2D
+		var mesh := rig.call(&"get_lower_leg", side) as LowerLeg
 		if mesh == null or not mesh.is_visible_in_tree() or not _mesh_stays_continuous(mesh):
 			issues.append("%s mesh has a missing or folded triangle" % side)
 			continue
@@ -99,7 +100,7 @@ static func pose_issues(rig: Node2D, view: Dictionary) -> Array[String]:
 	return issues
 
 
-static func _mesh_stays_continuous(mesh: Polygon2D) -> bool:
+static func _mesh_stays_continuous(mesh: LowerLeg) -> bool:
 	var pixels := mesh.uv
 	var posed := mesh.polygon
 	if pixels.size() != posed.size() or mesh.polygons.is_empty():
@@ -120,7 +121,7 @@ static func _mesh_stays_continuous(mesh: Polygon2D) -> bool:
 	return true
 
 
-static func _contact_matches_mesh(rig: Node2D, mesh: Polygon2D, spec: Dictionary, contact: Dictionary) -> bool:
+static func _contact_matches_mesh(rig: Node2D, mesh: LowerLeg, spec: Dictionary, contact: Dictionary) -> bool:
 	var heel := _project_pixel(rig, mesh, spec.heel_px)
 	var toe := _project_pixel(rig, mesh, spec.toe_px)
 	if not _matches(heel, contact.heel) or not _matches(toe, contact.toe):
@@ -144,7 +145,7 @@ static func _contact_matches_mesh(rig: Node2D, mesh: Polygon2D, spec: Dictionary
 		and (not contact.planted or (absf(lowest - floor_y) <= TOLERANCE and absf(point.y - floor_y) <= TOLERANCE))
 
 
-static func _instep_moves_with_boot(rig: Node2D, mesh: Polygon2D, spec: Dictionary, pitch: float) -> bool:
+static func _instep_moves_with_boot(rig: Node2D, mesh: LowerLeg, spec: Dictionary, pitch: float) -> bool:
 	var ankle_px: Vector2 = spec.end_px
 	var instep_offset := ((spec.sole_px as Vector2) - ankle_px) * 0.2
 	var ankle := _project_pixel(rig, mesh, ankle_px)
@@ -152,8 +153,8 @@ static func _instep_moves_with_boot(rig: Node2D, mesh: Polygon2D, spec: Dictiona
 	return _matches(_project_pixel(rig, mesh, ankle_px + instep_offset), expected)
 
 
-static func _project_pixel(rig: Node2D, mesh: Polygon2D, texel: Vector2) -> Vector2:
-	# Read the Polygon2D triangles rather than reusing the contact solver's projection.
+static func _project_pixel(rig: Node2D, mesh: LowerLeg, texel: Vector2) -> Vector2:
+	# Check the actual mesh triangles independently of the contact solver.
 	var pixels := mesh.uv
 	var posed := mesh.polygon
 	for triangle: PackedInt32Array in mesh.polygons:

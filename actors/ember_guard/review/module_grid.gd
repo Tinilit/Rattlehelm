@@ -18,7 +18,7 @@ func display(actor: Node2D, ordered_layers: Array, tile_size: Vector2) -> void:
 		var spec: Dictionary = actor.call(&"module_spec", id)
 		var texture := spec.get("texture") as Texture2D
 		var part := actor.call(&"get_painted_part", id) as CanvasItem
-		if part is Sprite2D or part is Polygon2D:
+		if part is Sprite2D or part is MeshInstance2D:
 			texture = part.get("texture") as Texture2D
 		if texture != null:
 			_add_part(id, texture, tile_size)

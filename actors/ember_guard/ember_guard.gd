@@ -551,7 +551,7 @@ func get_painted_part(id: StringName) -> Node2D:
 	return _lower_legs[id] if _lower_legs.has(id) else _sprites.get(id)
 
 
-func get_lower_leg(side: StringName) -> Polygon2D:
+func get_lower_leg(side: StringName) -> LOWER_LEG_PAINT:
 	return _lower_legs.get(_side_id(side, "lower_leg"))
 
 

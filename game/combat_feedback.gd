@@ -2,6 +2,7 @@ extends Node2D
 ## All particles share one draw list. Short-lived pictures of the player
 ## reference the equipped textures, never a second animated character.
 
+const LowerLeg := preload("res://actors/ember_guard/guard_lower_leg.gd")
 const MAX_FLECKS := 240
 const GHOST_LIFE := 0.13
 const PALETTE := {
@@ -221,7 +222,7 @@ func _record_pose(actor: EmberGuard) -> void:
 	var layers: Array[Dictionary] = []
 	var canvas_inverse := global_transform.affine_inverse()
 	for part: Node2D in actor.get_node(^"PaintedParts").get_children():
-		if not part.visible or not (part is Sprite2D or part is Polygon2D) or not part.texture:
+		if not part.visible or not (part is Sprite2D or part is LowerLeg) or not part.texture:
 			continue
 		var layer := {&"matrix": canvas_inverse * part.global_transform, &"texture": part.texture}
 		if part is Sprite2D:
@@ -229,15 +230,8 @@ func _record_pose(actor: EmberGuard) -> void:
 		else:
 			# Preserve the actual skinned boot mesh and texture coordinates.
 			layer.points = part.polygon
-			var coords: PackedVector2Array = part.uv
-			var size: Vector2 = part.texture.get_size()
-			for i in coords.size():
-				coords[i] /= size
-			layer.uv = coords
-			var indices := PackedInt32Array()
-			for triangle: PackedInt32Array in part.polygons:
-				indices.append_array(triangle)
-			layer.triangles = indices
+			layer.uv = part.normalized_uv
+			layer.triangles = part.indices
 		layers.append(layer)
 	_ghosts.append({&"left": GHOST_LIFE, &"layers": layers})
 
