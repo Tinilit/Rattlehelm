@@ -174,6 +174,8 @@ var _crypt_floor: WalkableArea
 var _in_crypt := false
 var _loadout: StringName = &"near"
 var _last_swing := -1
+var _swing_paused := false
+var _swing_impacted := false
 var _last_opponent_attack := -1
 var _opponent_hits := 0
 var _training_target: StringName = &"straw"
@@ -1093,18 +1095,27 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if current.size() != 2:
 		return
 	_diagnostics.record_sweep(previous, current)
+	var attack: StringName = motion.combat_snapshot().attack
 	if attack_id != _last_swing:
 		_last_swing = attack_id
-		_play_swing(guard, side, current[0], motion.snapshot().attack)
-	var attack: StringName = motion.snapshot().attack
+		_swing_paused = false
+		_swing_impacted = false
+		_play_swing(guard, side, current[0], attack)
 	var pause := _strike_pause(attack)
 	if _in_crypt:
-		if _props.sweep(guard.global_position, previous, current):
-			motion.hitstop(pause)
+		# A single arc can reach new targets on successive samples. Each
+		# target still reacts once, but the attacker freezes only once.
+		var prop_hit := _props.sweep(guard.global_position, previous, current)
 		var crypt_hit := _encounter.player_sweep(side, attack_id, previous, current, pause)
+		if not _swing_paused and (prop_hit or crypt_hit.is_finite()):
+			_swing_paused = true
+			motion.hitstop(pause)
 		if crypt_hit.is_finite():
 			strike_contact.emit(side, attack_id, crypt_hit)
-			_strike_feedback(attack, crypt_hit)
+			if not _swing_impacted:
+				_swing_impacted = true
+				_show_impact(crypt_hit, GUARD_SOUND)
+				_strike_feedback(attack, crypt_hit)
 		return
 	var target: Node2D = opponent if _training_target == &"opponent" else practice_target
 	if not Combat.lane_ok(guard, target):

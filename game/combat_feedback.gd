@@ -46,8 +46,14 @@ class Fleck:
 var _random := RandomNumberGenerator.new()
 var _live: Array[Fleck] = []
 var _free: Array[Fleck] = []
+var _points := PackedVector2Array()
+var _colors := PackedColorArray()
+var _uv := PackedVector2Array()
+var _indices := PackedInt32Array()
+var _brush := GradientTexture2D.new()
 var _voices: Array[AudioStreamPlayer2D] = []
 var _next_voice := 0
+var _sounds: Dictionary[StringName, Vector3] = {}
 var _ghosts: Array[Dictionary] = []
 var _next_ghost := 0.0
 var _dash_start := Vector2.ZERO
@@ -56,6 +62,20 @@ var _dash_fade := 0.0
 
 
 func _ready() -> void:
+	# A single white brush gives the dust a soft rim. Streaks sample its
+	# centre strip and solid shards sample just the opaque centre pixel.
+	_brush.width = 64
+	_brush.height = 64
+	_brush.fill = GradientTexture2D.FILL_RADIAL
+	_brush.fill_from = Vector2(0.5, 0.5)
+	_brush.fill_to = Vector2(1.0, 0.5)
+	_brush.gradient = Gradient.new()
+	_brush.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	_brush.gradient.offsets = PackedFloat32Array([0.74, 1.0])
+	for i in MAX_FLECKS:
+		var base := 4 * i
+		for corner in [0, 1, 2, 0, 2, 3]:
+			_indices.append(base + corner)
 	for i in 10:
 		var player := AudioStreamPlayer2D.new()
 		player.volume_db = -13
@@ -97,19 +117,30 @@ func clear() -> void:
 	_live.clear()
 	_ghosts.clear()
 	_dash_fade = 0
+	_sounds.clear()
 	for voice in _voices:
 		voice.stop()
 	queue_redraw()
 
 
-func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
-	if _clips.has(kind):
+func _play_sounds() -> void:
+	# Simultaneous contacts of one material share a spatial voice.
+	for kind: StringName in _sounds:
+		var sum := _sounds[kind]
 		var voice := _voices[_next_voice]
 		_next_voice = (_next_voice + 1) % _voices.size()
-		voice.global_position = point
+		voice.global_position = Vector2(sum.x, sum.y) / sum.z
 		voice.stream = _clips[kind]
 		voice.pitch_scale = _random.randf_range(0.88, 1.12)
 		voice.play()
+	_sounds.clear()
+
+
+func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
+	if _clips.has(kind):
+		_sounds[kind] = _sounds.get(kind, Vector3.ZERO) + Vector3(point.x, point.y, 1.0)
+	if _live.size() == MAX_FLECKS and kind != &"dash":
+		return
 	var center := to_local(point)
 	match kind:
 		&"dash":
@@ -137,6 +168,7 @@ func _emit(kind: StringName, at: Vector2, axis: Vector2, count: int) -> void:
 	var colors: Array = PALETTE[kind]
 	var debris := kind in [&"wood", &"ceramic"]
 	var dust := kind == &"dust"
+	var impulse := axis.normalized() * 0.68
 	for i in mini(count, MAX_FLECKS - _live.size()):
 		var f: Fleck = _free.pop_back() if not _free.is_empty() else Fleck.new()
 		f.material = kind
@@ -144,7 +176,7 @@ func _emit(kind: StringName, at: Vector2, axis: Vector2, count: int) -> void:
 		f.size = _random.randf_range(1.1, 2.6) * (3.1 if debris or dust else 1.0)
 		var scatter := Vector2.from_angle(_random.randf() * TAU)
 		f.position = at + scatter * _random.randf_range(0, 10)
-		f.velocity = (scatter + axis.normalized() * 0.68) * _random.randf_range(72, 260)
+		f.velocity = (scatter + impulse) * _random.randf_range(72, 260)
 		f.velocity.y -= 105 if debris else 35
 		f.duration = _random.randf_range(0.13, 0.31) * (1.85 if debris else 1.0)
 		if dust:
@@ -154,6 +186,8 @@ func _emit(kind: StringName, at: Vector2, axis: Vector2, count: int) -> void:
 
 
 func advance(delta: float, actor: EmberGuard, dashing: bool) -> void:
+	if not _sounds.is_empty():
+		_play_sounds()
 	if not dashing and _live.is_empty() and _ghosts.is_empty() and _dash_fade <= 0:
 		return
 	for i in range(_live.size() - 1, -1, -1):
@@ -185,18 +219,20 @@ func advance(delta: float, actor: EmberGuard, dashing: bool) -> void:
 
 func _record_pose(actor: EmberGuard) -> void:
 	var layers: Array[Dictionary] = []
+	var canvas_inverse := global_transform.affine_inverse()
 	for part: Node2D in actor.get_node(^"PaintedParts").get_children():
 		if not part.visible or not (part is Sprite2D or part is Polygon2D) or not part.texture:
 			continue
-		var layer := {&"matrix": global_transform.affine_inverse() * part.global_transform, &"texture": part.texture}
+		var layer := {&"matrix": canvas_inverse * part.global_transform, &"texture": part.texture}
 		if part is Sprite2D:
 			layer.rect = part.get_rect()
 		else:
 			# Preserve the actual skinned boot mesh and texture coordinates.
 			layer.points = part.polygon
 			var coords: PackedVector2Array = part.uv
+			var size: Vector2 = part.texture.get_size()
 			for i in coords.size():
-				coords[i] /= part.texture.get_size()
+				coords[i] /= size
 			layer.uv = coords
 			var indices := PackedInt32Array()
 			for triangle: PackedInt32Array in part.polygons:
@@ -222,17 +258,62 @@ func _draw() -> void:
 				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), layer.triangles,
 					layer.points, PackedColorArray([tint]), layer.uv, PackedInt32Array(), PackedFloat32Array(),
 					layer.texture.get_rid())
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if not _ghosts.is_empty():
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+	if not _live.is_empty():
+		_draw_flecks()
+
+
+func _draw_flecks() -> void:
+	# One quad per live fleck, in the same order as the simulation.
+	var vertices := _live.size() * 4
+	_points.resize(vertices)
+	_colors.resize(vertices)
+	_uv.resize(vertices)
+	var i := 0
 	for f in _live:
 		var fade := f.left / f.duration
 		var color := Color(f.color, minf(1.0, 2.0 * fade))
 		var pos := f.position
 		match f.material:
 			&"dust":
-				draw_circle(pos, f.size * (1.5 - fade), Color(color, 0.52 * fade), true, -1, true)
+				var radius := f.size * (1.5 - fade) * 1.2
+				var diagonal := Vector2(radius, radius)
+				var other := Vector2(radius, -radius)
+				_points[i] = pos - diagonal
+				_points[i + 1] = pos + other
+				_points[i + 2] = pos + diagonal
+				_points[i + 3] = pos - other
+				_uv[i] = Vector2.ZERO
+				_uv[i + 1] = Vector2.RIGHT
+				_uv[i + 2] = Vector2.ONE
+				_uv[i + 3] = Vector2.DOWN
+				color.a = 0.52 * fade
 			&"wood", &"ceramic":
 				var axis := Vector2.from_angle(f.left * 18.0) * f.size
 				var across := axis.orthogonal() * (0.28 if f.material == &"wood" else 0.6)
-				draw_colored_polygon(PackedVector2Array([pos - axis, pos + across, pos + axis, pos - across]), color)
+				_points[i] = pos - axis
+				_points[i + 1] = pos + across
+				_points[i + 2] = pos + axis
+				_points[i + 3] = pos - across
+				for j in 4:
+					_uv[i + j] = Vector2(0.5, 0.5)
 			_:
-				draw_line(pos, pos - f.velocity * (0.032 * fade), color, f.size, true)
+				# Include the antialiased ends of the original line.
+				var axis := f.velocity.normalized()
+				var start := pos + axis * 0.4
+				var end := pos - f.velocity * (0.032 * fade) - axis * 0.4
+				var side := axis.orthogonal() * f.size * 0.72
+				_points[i] = start - side
+				_points[i + 1] = start + side
+				_points[i + 2] = end + side
+				_points[i + 3] = end - side
+				_uv[i] = Vector2(0.33, 0)
+				_uv[i + 1] = Vector2(0.33, 1)
+				_uv[i + 2] = Vector2(0.67, 1)
+				_uv[i + 3] = Vector2(0.67, 0)
+		for j in 4:
+			_colors[i + j] = color
+		i += 4
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices.slice(0, _live.size() * 6),
+		_points, _colors, _uv, PackedInt32Array(), PackedFloat32Array(), _brush.get_rid())

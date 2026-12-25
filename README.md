@@ -50,7 +50,7 @@ Find the closed chest by the back wall to the left of the Workshop. Press **Ente
 
 ## Endless Demon Arena
 
-Walk past the target to the east passage and press **Enter**. The portal starts immediately. Fiends, fast imps and heavier brutes emerge every 1.5 seconds while fewer than 20 are alive. Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. The portal stays open indefinitely.
+Walk past the target to the east passage and press **Enter**. The portal starts immediately. Fiends, fast imps and heavier brutes emerge every 1.5 seconds while fewer than 20 are alive. Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. The portal stays open indefinitely. A single swing can damage several demons and break props. Only the first contact briefly pauses the attacker, even when the blade reaches more enemies later in the same arc.
 
 | Arena key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

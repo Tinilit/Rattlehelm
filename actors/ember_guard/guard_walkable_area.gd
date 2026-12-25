@@ -27,11 +27,18 @@ func set_solid_footprints(rectangles: Array[Rect2]) -> void:
 			_obstacles.append(Rect2(solid.position - _half_extent, solid.size + 2.0 * _half_extent))
 
 
+# Update one slot in a shared movement pass. An empty footprint temporarily
+# excludes its owner while leaving every other obstacle in the same order.
+func update_footprint(index: int, solid: Rect2 = Rect2()) -> void:
+	_obstacles[index] = Rect2(solid.position - _half_extent, solid.size + 2.0 * _half_extent) \
+		if solid.has_area() else Rect2()
+
+
 func contains(center: Vector2) -> bool:
 	if center != _bounded(center):
 		return false
 	for obstacle: Rect2 in _obstacles:
-		if _inside(center, obstacle):
+		if obstacle.has_point(center) and _inside(center, obstacle):
 			return false
 	return true
 
@@ -39,7 +46,7 @@ func contains(center: Vector2) -> bool:
 func move(start: Vector2, displacement: Vector2) -> Vector2:
 	var center := _bounded(start)
 	for obstacle: Rect2 in _obstacles:
-		if _inside(center, obstacle):
+		if obstacle.has_point(center) and _inside(center, obstacle):
 			center = _clear_overlap(center, obstacle)
 	var remaining := _bounded(center + displacement) - center
 	# Each contact can remove a remaining axis. The next sweep preserves wall sliding.
@@ -47,7 +54,12 @@ func move(start: Vector2, displacement: Vector2) -> Vector2:
 		if remaining.length_squared() <= EPSILON * EPSILON:
 			break
 		var hit := NO_COLLISION
+		# Reject distant bodies before the slab test. Include its entry
+		# tolerance and a rounding margin even for a horizontal/vertical sweep.
+		var swept := Rect2(center, remaining).abs().grow(0.001 + remaining.length() * EPSILON)
 		for obstacle: Rect2 in _obstacles:
+			if not swept.intersects(obstacle):
+				continue
 			var candidate := _contact(center, remaining, obstacle)
 			if candidate.x < hit.x:
 				hit = candidate

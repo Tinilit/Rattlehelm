@@ -50,7 +50,8 @@ class Demon:
 	var rig: EmberGuard
 	var marker: Marker
 	var motion: Motion
-	var floor: WalkableArea
+	var solid_index := -1
+	var painted_bounds := Rect2()
 	var health := 0
 	var health_max := 0
 	var last_received := -1
@@ -63,6 +64,7 @@ class Demon:
 	var flash := 0.0
 	var emerging := 0.0
 	var pending_time := 0.0
+	var last_paint_frame := -1
 	var propelled := false
 	var dispersed := true
 
@@ -75,6 +77,12 @@ var _player_health := 100
 var _portal: Portal
 var _bounds: Rect2
 var _obstacles: Array[Rect2] = []
+var _prop_bounds: Array[Rect2] = []
+var _floor: WalkableArea
+var _floor_dirty := true
+var _centers := PackedVector2Array()
+var _spacing: Vector2
+var _separation: float
 var _next_spawn := 0.0
 var _spawned := 0
 var _reserved := -1
@@ -88,6 +96,7 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
 	_player = actor
 	_player_motion = controller
 	_bounds = bounds
+	_floor = WalkableArea.new(bounds, [], HALF_EXTENT)
 	_portal = Portal.new()
 	_portal.name = "DemonPortal"
 	_portal.position = portal_position
@@ -97,6 +106,10 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
 
 func set_obstacles(boxes: Array[Rect2]) -> void:
 	_obstacles = boxes.duplicate()
+	_prop_bounds.clear()
+	for box in boxes:
+		_prop_bounds.append(Rect2(box.position - HALF_EXTENT, box.size + HALF_EXTENT * 2.0))
+	_floor_dirty = true
 
 
 func reset() -> void:
@@ -157,9 +170,9 @@ func _acquire_slot() -> int:
 	get_parent().add_child(enemy.marker)
 	enemy.motion = Motion.new(enemy.rig)
 	enemy.motion.simulation_step = 1.0 / 30.0
+	enemy.motion.defer_paint = true
 	enemy.motion.strike_sampled.connect(_enemy_strike.bind(index))
 	enemy.motion.ground_impact.connect(_enemy_landed.bind(index))
-	enemy.floor = WalkableArea.new(_bounds, [], HALF_EXTENT)
 	_enemies.append(enemy)
 	return index
 
@@ -207,6 +220,7 @@ func _try_spawn() -> void:
 		enemy.dispersed = false
 		enemy.emerging = 0.18
 		enemy.pending_time = 0.0
+		enemy.last_paint_frame = -1
 		enemy.rig.modulate = Color(1.8, 0.65, 0.45, 0.55)
 		enemy.rig.show()
 		_next_spawn = spawn_interval
@@ -226,6 +240,26 @@ func _occupied(point: Vector2) -> bool:
 	return false
 
 
+# Build the floor once per tick. Preserve sequential movement by replacing
+# each actor's recorded position as soon as its own move has resolved.
+func _prepare_floor() -> void:
+	var solids: Array[Rect2] = []
+	_centers.clear()
+	for enemy in _enemies:
+		enemy.solid_index = -1
+		if enemy.health <= 0:
+			continue
+		enemy.solid_index = _centers.size()
+		var center := enemy.rig.position
+		_centers.append(center)
+		solids.append(Rect2(center - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
+	solids.append_array(_obstacles)
+	if _player_health > 0 and not _player_motion.is_dashing():
+		solids.append(Rect2(_player.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
+	_floor.set_solid_footprints(solids)
+	_floor_dirty = false
+
+
 func tick(delta: float) -> void:
 	if not _active or delta <= 0.0:
 		return
@@ -234,31 +268,49 @@ func tick(delta: float) -> void:
 	if _next_spawn < 0.00001:
 		_try_spawn()
 	var player := _player_motion.combat_snapshot()
-	var count := living_count()
+	_prepare_floor()
+	var count := _centers.size()
 	var density := clampf(float(count - 3) / 15.0, 0.0, 1.0)
+	_spacing = Vector2(69, 32).lerp(CROWD_SPACING, density)
+	_separation = lerpf(1.35, 3.2, density)
 	_tick += 1
+	var frame := Engine.get_process_frames() if Engine.is_in_physics_frame() else _tick
 	for index in _enemies.size():
 		var enemy := _enemies[index]
+		enemy.painted_bounds = Rect2()
 		if enemy.dispersed or index == _reserved:
 			continue
 		var action := enemy.motion.combat_snapshot()
-		# Stagger the expensive animated pursuit poses across two frames in
-		# crowds. Contact, reaction and nearby telegraphs stay at physics rate.
+		# Keep the movement and attack clocks independent of the paint budget.
+		# Spread IK over ticks and avoid rebuilding an unseen intermediate
+		# skeleton when the browser runs multiple ticks for one video frame.
 		enemy.pending_time += delta
 		var distance := enemy.rig.position.distance_to(_player.position)
+		var stride := 1 if count < 8 else (3 if count >= 14 and distance > 115.0 else 2)
+		var paint := (_tick + index) % stride == stride - 1 and frame != enemy.last_paint_frame
 		if count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
 				and distance > 90.0 and action.state in [&"idle", &"walk", &"run"]:
+			if paint:
+				enemy.motion.flush_paint()
+				enemy.last_paint_frame = frame
 			continue
 		var step := enemy.pending_time
 		enemy.pending_time = 0.0
+		if _floor_dirty:
+			_prepare_floor()
 		var movement := _intent(enemy, step, action, player.visual_height, density)
-		var solids := footprints(enemy)
-		solids.append_array(_obstacles)
-		if _player_health > 0 and not _player_motion.is_dashing():
-			solids.append(Rect2(_player.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
-		enemy.floor.set_solid_footprints(solids)
+		var body := enemy.solid_index
+		if body >= 0:
+			_floor.update_footprint(body)
 		var running := enemy.intent == &"flank" or distance > 115
-		enemy.motion.advance_2d(step, movement, running, enemy.floor)
+		enemy.motion.advance_2d(step, movement, running, _floor)
+		if paint:
+			enemy.motion.flush_paint()
+			enemy.last_paint_frame = frame
+		if body >= 0:
+			var center := enemy.rig.position
+			_centers[body] = center
+			_floor.update_footprint(body, Rect2(center - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 		if enemy.propelled:
 			_check_collision(enemy, action.plane_knockback_velocity)
 		var pose := enemy.motion.combat_snapshot()
@@ -283,6 +335,7 @@ func tick(delta: float) -> void:
 
 func _disperse(enemy: Demon) -> void:
 	enemy.dispersed = true
+	enemy.painted_bounds = Rect2()
 	enemy.marker.hide()
 	enemy.rig.hide()
 
@@ -295,7 +348,8 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 		enemy.intent = &"attack" if action.state == &"attack" else &"damage_reaction"
 		return Vector2.ZERO
 	enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
-	var offset := _player.position - enemy.rig.position
+	var center := enemy.rig.position
+	var offset := _player.position - center
 	var facing := signf(offset.x)
 	enemy.motion.aim_at(_player.position)
 	var side := 1.0 if enemy.formation % 2 == 0 else -1.0
@@ -314,7 +368,7 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 			turn *= -1.0
 		goal.y = _player.position.y + turn * 52.0
 		if absf(offset.x) < 65 and absf(offset.y) < 32:
-			goal.x = enemy.rig.position.x
+			goal.x = center.x
 	if not flank and absf(offset.x) <= 74 and absf(offset.x) > 24 and absf(offset.y) <= 19:
 		if enemy.cooldown <= 0 and target_height < 29.0:
 			var heavy: bool = enemy.kind == 2 or (action.attack_id + enemy.formation) % 4 == 2
@@ -326,29 +380,27 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 		enemy.intent = &"recover"
 		return Vector2.ZERO
 	enemy.intent = &"flank" if flank else &"approach"
-	var desired := goal - enemy.rig.position
+	var desired := goal - center
 	# Steer around the sides of solid props.
-	for box in _obstacles:
-		var solid := Rect2(box.position - HALF_EXTENT, box.size + HALF_EXTENT * 2.0)
-		if solid.has_point(enemy.rig.position + desired.limit_length(36)):
+	var probe := center + desired.limit_length(36)
+	for solid in _prop_bounds:
+		if solid.has_point(probe):
 			var above := solid.position.y - 8.0
 			var below := solid.end.y + 8.0
-			desired.y = (above if above >= room.position.y and (goal.y < solid.get_center().y or below > room.end.y) else below) - enemy.rig.position.y
+			desired.y = (above if above >= room.position.y and (goal.y < solid.get_center().y or below > room.end.y) else below) - center.y
 			desired.x *= 0.15
+			probe = center + desired.limit_length(36)
 	# A tighter cluster increases the separation force. Keep room for the
 	# player in the middle even when several flankers approach together.
 	var push := Vector2.ZERO
-	var spacing := Vector2(69, 32).lerp(CROWD_SPACING, density)
 	var from_player := -offset / Vector2(92, 97)
 	if from_player.length_squared() < 1.0:
 		push += from_player.normalized() * (1.0 - from_player.length()) * density * 1.4
-	for other in _enemies:
-		if other == enemy or other.health == 0:
-			continue
-		var away := (enemy.rig.position - other.rig.position) / spacing
-		if away.length_squared() < 1.0:
+	for other in _centers:
+		var away := (center - other) / _spacing
+		if away != Vector2.ZERO and away.length_squared() < 1.0:
 			push += away.normalized() * (1.0 - away.length())
-	var drive := desired.normalized() + push.limit_length(1.2) * lerpf(1.35, 3.2, density)
+	var drive := desired.normalized() + push.limit_length(1.2) * _separation
 	return drive.limit_length()
 
 
@@ -436,8 +488,23 @@ func execute(index: int, pause := 0.1) -> bool:
 	return _hit(index, &"knockdown", direction, enemy.health, pause, point, &"execution")
 
 
+# Broad phase for repeated weapon samples between poses. All three damage
+# ellipses lie inside the actual transformed sprite rectangles, even in a fall.
+func _paint_bounds(enemy: Demon) -> Rect2:
+	if not enemy.painted_bounds.has_area():
+		var bounds := Rect2(enemy.rig.global_position, Vector2.ZERO)
+		for id: StringName in Sweep.GUARD_REGIONS:
+			var paint := enemy.rig.get_part(id)
+			bounds = bounds.merge(paint.global_transform * paint.get_rect())
+		enemy.painted_bounds = bounds
+	return enemy.painted_bounds
+
+
 func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		current: PackedVector2Array, pause := 0.0) -> Vector2:
+	if previous.size() != 2 or current.size() != 2:
+		return Vector2.INF
+	var swing_bounds := Rect2(previous[0], Vector2.ZERO).expand(previous[1]).expand(current[0]).expand(current[1])
 	var first := Vector2.INF
 	var attack: StringName = _player_motion.combat_snapshot().attack
 	var effect := Combat.attack_effect(_player, side, attack, Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction"))
@@ -447,26 +514,34 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		var enemy := _enemies[index]
 		if enemy.health == 0 or enemy.last_received == serial or index == _reserved:
 			continue
-		var point := Combat.guard_contact(_player, enemy.rig, previous, current)
+		if not Combat.lane_ok(_player, enemy.rig) or not swing_bounds.intersects(_paint_bounds(enemy), true):
+			continue
+		var point := Sweep.guard_contact(enemy.rig, previous, current)
 		if not point.is_finite():
 			continue
 		var direction := _away(_player, enemy.rig, current)
 		if not _hit(index, effect.kind, direction, damage, stop, point):
 			continue
 		enemy.last_received = serial
-		_player_motion.hitstop(stop)
-		impact.emit(point)
 		if not first.is_finite():
 			first = point
 	return first
 
 
 func spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+	# The narrow phase expands each rotated local axis by the projectile
+	# radius. Two radii conservatively cover both projections together.
+	var sweep_bounds := Rect2(start, end - start).abs().grow(radius * 2.0 + 0.001)
+	var min_lane := minf(start.y, end.y) + height - Combat.LANE_REACH - 0.001
+	var max_lane := maxf(start.y, end.y) + height + Combat.LANE_REACH + 0.001
 	var first := INF
 	var victim := -1
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		if enemy.health <= 0 or index == _reserved:
+			continue
+		var lane := enemy.rig.global_position.y
+		if lane < min_lane or lane > max_lane or not sweep_bounds.intersects(_paint_bounds(enemy), true):
 			continue
 		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH)
 		if fraction < first:
@@ -503,6 +578,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
 	if enemy.motion.receive_hit(profile, direction, fatal):
+		enemy.painted_bounds = Rect2()
 		enemy.pending_time = 0.0
 		enemy.propelled = profile.knockback_velocity > 0
 	elif fatal:
@@ -587,6 +663,8 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 		return
 	enemy.last_dealt = serial
 	_player_health -= hit.amount
+	if hit.fatal:
+		_floor_dirty = true
 	enemy.motion.hitstop(hit.pause)
 	player_hit.emit(kind, direction, hit.amount, hit.fatal)
 	impact.emit(point)

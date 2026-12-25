@@ -24,6 +24,7 @@ func _run() -> void:
 	_check_transitions()
 	_check_props()
 	_check_feedback()
+	_check_crowd_hits()
 	_yard.set_combat_effects(false)
 	_yard.free()
 	print("Combat integration failures: %d" % _failed)
@@ -184,16 +185,60 @@ func _check_props() -> void:
 
 func _check_feedback() -> void:
 	var fx = _yard._feedback
+	var voice: int = fx._next_voice
 	for i in 60:
 		_yard._feedback_event(&"wood", Vector2(300, 486), Vector2.RIGHT)
 	_expect(fx._live.size() == fx.MAX_FLECKS and fx._voices.size() == 10, "Debris and spatial audio stay bounded")
-	_step(9)
+	_step(1)
+	_expect(fx._next_voice == (voice + 1) % fx._voices.size(), "Simultaneous wood impacts share one voice")
+	_step(8)
 	_expect(_yard._camera.offset == Vector2.ZERO, "Camera rests after the configured shake")
 	_step(42)
 	_expect(fx._live.is_empty() and fx._free.size() == fx.MAX_FLECKS, "All debris returns to the pool")
 	_yard.motion.hitstop(0.08)
 	_yard.motion.hitstop(0.025)
 	_expect(is_equal_approx(_yard.snapshot().hitstop, 0.08), "Multiple contacts keep only the longest pause")
+
+
+func _check_crowd_hits() -> void:
+	var arena = _yard._encounter
+	arena.demon_types = 7
+	arena.max_demons = 20
+	arena.spawn_interval = 0.1
+	_yard.restart_encounter()
+	_yard.set_loadout(&"greatsword")
+	_yard.motion.execution_invulnerable = true
+	_yard.guard.position = Vector2(355, 554)
+	_step(138)
+	_expect(arena.living_count() == 20, "The portal can still fill all 20 slots")
+	if arena.living_count() != 20:
+		return
+	# Three in one sample, a fourth after the pause, all others outside
+	# the lane. Repeat the sweep across the first three on both samples.
+	_yard.guard.position = Vector2(430, 550)
+	for i in 20:
+		var demon = arena._enemies[i]
+		demon.motion.reset(-1)
+		demon.rig.position = Vector2(480 + 42 * i, 550) if i < 4 else Vector2(500 + i * 20, 610)
+	var impacts: Array[Vector2] = []
+	var hits: Array[StringName] = []
+	_yard.sound_event.connect(func(id, point):
+		if id == &"attack_impact":
+			impacts.append(point))
+	arena.enemy_hit.connect(func(id, _kind, _direction, _amount, _fatal): hits.append(id))
+	var first := PackedVector2Array([Vector2(442, 461), Vector2(575, 461)])
+	var last := PackedVector2Array([first[0], Vector2(635, 461)])
+	_yard._on_strike_sampled(&"near", 700, first, first)
+	_expect(hits.size() == 3 and is_equal_approx(_yard.motion.snapshot().hitstop, _yard.two_hand_pause),
+		"Three simultaneous hits apply the configured pause once")
+	_yard.motion.advance(_yard.two_hand_pause, 0.0, false)
+	_yard._on_strike_sampled(&"near", 700, first, last)
+	_yard._on_strike_sampled(&"near", 700, last, last)
+	_expect(hits.size() == 4 and impacts.size() == 1 and is_zero_approx(_yard.motion.snapshot().hitstop),
+		"A later target takes damage without restarting hitstop, feedback or previous hits")
+	_yard._on_strike_sampled(&"near", 701, first, first)
+	_expect(hits.size() == 7 and impacts.size() == 2 and _yard.motion.snapshot().hitstop > 0,
+		"The next swing has its own target list and impact pause")
 
 
 func _expect(ok: bool, message: String) -> void:

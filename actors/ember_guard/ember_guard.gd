@@ -77,12 +77,17 @@ const DETACHABLE: Array[StringName] = [
 @onready var _front_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/FrontMount
 @onready var _helmet_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/Neck/Head/HelmetMount
 
+# All rigs use the same finite set of socket, layer and pose keys.
+static var _side_keys := {&"near": {}, &"far": {}}
+
 var _bones: Dictionary[StringName, Bone2D] = {}
 var _sprites: Dictionary[StringName, Sprite2D] = {}
 var _lower_legs: Dictionary[StringName, LOWER_LEG_PAINT] = {}
 var _attachments: Dictionary[StringName, RemoteTransform2D] = {}
 var _swapped: Dictionary[StringName, Dictionary] = {}
 var _depths: Dictionary = DRAW_DEPTHS.duplicate()
+var _sorted_depths: Dictionary = {}
+var _registered_view: Dictionary = {}
 var _contacts: Array[Dictionary] = []
 var _knees: Dictionary[StringName, float] = {}
 var _pose: Dictionary = {}
@@ -850,6 +855,7 @@ func set_silhouette(enabled: bool) -> void:
 
 
 func _add_paint(id: StringName, driver: Node2D) -> void:
+	_sorted_depths.clear()
 	var sprite := Sprite2D.new()
 	sprite.name = id
 	sprite.centered = false
@@ -875,9 +881,15 @@ func _register_view(profile: bool) -> void:
 	_parts = _profile_parts if profile else ART.PARTS
 	for leg: LOWER_LEG_PAINT in _lower_legs.values():
 		leg.transform = Transform2D.IDENTITY
-	for id: StringName in _parts:
-		_register_texture(id, _parts[id])
-	_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
+	# Equipment changes register their own textures. Within one view only
+	# expression and grip art depend on the current animation sample.
+	if not is_same(_parts, _registered_view):
+		for id: StringName in _parts:
+			_register_texture(id, _parts[id])
+		_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
+		_registered_view = _parts
+	else:
+		_register_texture(&"head", _parts[&"head"])
 	for side: StringName in SIDES:
 		_register_hand_paint(side)
 
@@ -923,6 +935,8 @@ func _open_cast_palm(side: StringName) -> bool:
 
 func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 	_sprites[id].visible = not spec.is_empty()
+	if is_same(_active_grip_specs.get(id), spec):
+		return
 	if spec.is_empty():
 		_active_grip_specs.erase(id)
 		_sprites[id].texture = null
@@ -1120,7 +1134,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_set_module(&"torso", waist, torso_turn)
 	_set_module(&"neck", collar, neck_turn)
 	_set_module(&"head", skull, head_turn)
-	_fit_scalp()
+	if _sprites[&"hair_rear"].visible or _sprites[&"hair_front"].visible:
+		_fit_scalp()
 	for layer: StringName in FACIAL_HAIR.SLOTS:
 		if _sprites[layer].visible:
 			_fit_art(layer, 0.0, _scale(&"head"))
@@ -1512,7 +1527,10 @@ func _contact_outline(id: StringName) -> Array:
 
 
 func _side_id(side: StringName, suffix: String) -> StringName:
-	return StringName(str(side) + "_" + suffix)
+	var keys: Dictionary = _side_keys[side]
+	if not keys.has(suffix):
+		keys[suffix] = StringName(str(side) + "_" + suffix)
+	return keys[suffix]
 
 
 func _paint_id(id: StringName) -> StringName:
@@ -1582,6 +1600,9 @@ func _scale(id: StringName) -> float:
 
 
 func _sort_paint() -> void:
+	if _depths == _sorted_depths:
+		return
+	_sorted_depths = _depths.duplicate()
 	var ids := _sprites.keys()
 	ids.append_array(_lower_legs.keys())
 	ids.sort_custom(func(a: StringName, b: StringName) -> bool:

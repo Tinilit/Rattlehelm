@@ -78,6 +78,10 @@ var auto_relax_after := 0.0
 var movement_multiplier := 1.0
 # Crowds may sample locomotion less often without skipping attack boundaries.
 var simulation_step := STEP
+# The arena can coalesce visual samples. Collision-critical samples always
+# reach the skeleton immediately, even within a single physics step.
+var defer_paint := false
+var _pending_paint: Dictionary = {}
 var execution_invulnerable := false
 var combo_kick_chance := 0.05
 
@@ -782,6 +786,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	if next == &"stumbling_back":
 		if not is_zero_approx(_impulse_direction.x):
 			_face(-1 if _impulse_direction.x > 0.0 else 1)
+		flush_paint()
 		_stumble = STUMBLE.new(_rig.position, _rig.kick_entry())
 		reaction_blend = minf(reaction_blend, 0.115)
 	_hitstop = 0.0
@@ -840,6 +845,7 @@ func reset(facing: int = 0) -> void:
 		_face(signi(facing))
 	_phase = 0.0
 	_set_pose(_idle_pose(_rig.motion_base_pose()))
+	flush_paint()
 
 
 func snapshot() -> Dictionary:
@@ -1469,6 +1475,7 @@ func _sample_attack_blade(previous: PackedVector2Array) -> void:
 
 
 func _strike_segment() -> PackedVector2Array:
+	flush_paint()
 	return _rig.kick_segment(_attack_side) if _attack == &"kick" else _rig.weapon_segment(_attack_side, _attack)
 
 
@@ -1498,7 +1505,12 @@ func _enter_reaction(state: StringName, blend: float, hilt_arc := Vector2.ZERO) 
 	_change_state(state, blend)
 	_hilt_blend_arc = hilt_arc
 	_state_time = 0.0
-	_apply_reaction(0.0)
+	if defer_paint and blend > 0.0:
+		# A zero-weight blend is the frame already on screen. Keep it
+		# through hitstop, then sample the reaction when its clock moves.
+		_pending_paint = {}
+	else:
+		_apply_reaction(0.0)
 
 
 func _reaction_duration() -> float:
@@ -1578,6 +1590,7 @@ func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 		_impact_sent = true
 		_air_impulse = Vector2.ZERO
 		_knockback *= 0.23
+		flush_paint()
 		ground_impact.emit(_rig.ground_impact_position(), _fatal)
 
 
@@ -1922,6 +1935,10 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	_speed = 0.0
 	_phase = 0.0
 	_gait_direction = Vector2.ZERO
+	# A settled melee guard is static. Facing still updates on the parent.
+	if _stance == COMBAT_STANCE and _blend_time >= _blend_duration and _settle_from.is_empty() \
+			and not _rig.has_firearm() and _pose == base:
+		return
 	_apply_pose(_idle_pose(base), step)
 
 
@@ -2011,7 +2028,16 @@ func _set_pose(pose: Dictionary) -> void:
 		else:
 			painted[&"pistol_weight"] = weight
 			painted[&"torso_deg"] -= 2.0 * maxf(painted.near_recoil, painted.far_recoil)
-	_rig.apply_motion_pose(painted)
+	if defer_paint:
+		_pending_paint = painted
+	else:
+		_rig.apply_motion_pose(painted)
+
+
+func flush_paint() -> void:
+	if not _pending_paint.is_empty():
+		_rig.apply_motion_pose(_pending_paint)
+		_pending_paint = {}
 
 
 func _mixed_pose(target: Dictionary, step: float) -> Dictionary:

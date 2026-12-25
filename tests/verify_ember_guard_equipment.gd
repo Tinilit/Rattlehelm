@@ -46,6 +46,39 @@ func _check_kit_registration() -> void:
 		"Registration rejects pants fitted to the other view")
 
 
+# Keep texture readback in tests. Reconstruct the minimum row ranges so
+# changed artwork reports which triangles would be clipped at runtime.
+func _check_boot_grid(leg: Polygon2D, label: String) -> void:
+	var image := leg.texture.get_image()
+	if image == null or (image.is_compressed() and image.decompress() != OK):
+		_expect(false, "%s texture is readable" % label)
+		return
+	var bands: Array = []
+	var grid = leg._grid
+	var width := image.get_width()
+	for row in grid.rows.size() - 1:
+		var top: float = grid.rows[row]
+		var bottom: float = grid.rows[row + 1]
+		var first: int = 2 * (grid.columns.size() - 1)
+		var end := 0
+		for y in range(maxi(0, floori(top) - 1), mini(image.get_height(), ceili(bottom) + 2)):
+			var span := image.get_region(Rect2i(0, y, width, 1)).get_used_rect()
+			if not span.has_area():
+				continue
+			var weight := clampf(inverse_lerp(top, bottom, y), 0.0, 1.0)
+			for col in grid.columns.size() - 1:
+				var left: float = grid.columns[col]
+				var right: float = grid.columns[col + 1]
+				if span.position.x > right + 1 or span.end.x < left:
+					continue
+				var diagonal := lerpf(left, right, weight)
+				first = mini(first, 2 * col + int(span.position.x > diagonal + 1))
+				end = maxi(end, 2 * col + 1 + int(span.end.x >= diagonal))
+		bands.append([first, end])
+	_expect(leg.PAINTED_ROWS.get(leg.texture.get_size()) == bands,
+		"%s uses the shared mesh with a one-pixel filtering margin" % label, bands)
+
+
 func _check_kits() -> void:
 	var guard := GUARD.instantiate() as EmberGuard
 	root.add_child(guard)
@@ -79,8 +112,11 @@ func _check_kits() -> void:
 			var painted := guard.get_painted_part(id)
 			if painted.get(&"texture") != texture or not painted.visible:
 				problems.append("live paint did not swap: %s" % id)
+		for side: StringName in SIDES:
+			_check_boot_grid(guard.get_lower_leg(side), "%s %s" % [kit, side])
 		var stage_texture := guard.get_part(&"pelvis").texture
 		guard.set_polish_variant(2)
+		_check_boot_grid(guard.get_lower_leg(&"near"), "%s profile" % kit)
 		if guard.get_part(&"pelvis").texture != textures[&"profile_pelvis"] \
 				or guard.get_part(&"pelvis").texture == stage_texture:
 			problems.append("kit did not provide registered profile waist clothing")
