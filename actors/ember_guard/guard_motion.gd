@@ -176,7 +176,8 @@ var _weapon_profile := &""
 var _profile: Dictionary = {}
 var _attack_time := 0.0
 var _serial := 0
-var _strike_emitted := false
+# Zero until first contact, then the facing of the last sampled blade.
+var _strike_facing := 0
 var _queued_attack := &""
 var _queued_side := &""
 var _queued_default := false
@@ -1185,6 +1186,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		var previous_position := _rig.position
 		var step := minf(remaining, _tick_remaining)
 		if not _attack.is_empty():
+			if _player and not paused and _front_kick == null and has_aim():
+				_face_aim()
 			step = minf(step, 1.0 / 60.0)
 		if paused:
 			step = minf(step, _hitstop)
@@ -1573,7 +1576,7 @@ func _start_attack(attack: StringName, side: StringName, automatic := false) -> 
 	_profile = timing
 	_attack_time = 0.0
 	_serial += 1
-	_strike_emitted = false
+	_strike_facing = 0
 	if _front_kick != null:
 		# Keep the painted entry frame until the authored motion takes over on the first tick.
 		_settle_from = {}
@@ -1654,7 +1657,7 @@ func _clear_attack() -> void:
 	_weapon_profile = &""
 	_profile = {}
 	_attack_time = 0.0
-	_strike_emitted = false
+	_strike_facing = 0
 	_queued_attack = &""
 	_queued_side = &""
 	_queued_default = false
@@ -1692,16 +1695,16 @@ func _step_attack(step: float, axis: Vector2, running: bool, bounds: Vector2, ar
 
 
 func _previous_attack_blade() -> PackedVector2Array:
-	if _strike_emitted and _attack_time < _profile.active.y - EPSILON:
+	if _strike_facing != 0 and _attack_time < _profile.active.y - EPSILON:
 		return _strike_segment()
 	return PackedVector2Array()
 
 
 func _sample_attack_blade(previous: PackedVector2Array) -> void:
 	var active: Vector2 = _profile.active
-	if not _strike_emitted and _attack_time >= active.x - EPSILON:
+	if _strike_facing == 0 and _attack_time >= active.x - EPSILON:
 		var serial := _serial
-		_strike_emitted = true
+		_strike_facing = _facing
 		strike_started.emit(_attack, _attack_side, _serial)
 		if _attack.is_empty() or _serial != serial:
 			return
@@ -1711,6 +1714,11 @@ func _sample_attack_blade(previous: PackedVector2Array) -> void:
 	elif previous.size() == 2:
 		var current := _strike_segment()
 		if current.size() == 2:
+			# A turn mirrors the whole rig instantly. Restart the sweep at
+			# the painted edge without starting another strike or hit list.
+			if _strike_facing != _facing:
+				previous = current
+				_strike_facing = _facing
 			strike_sampled.emit(_attack_side, _serial, previous, current)
 
 
@@ -2148,7 +2156,7 @@ func _face(direction: int) -> void:
 
 
 func _face_aim() -> void:
-	var local := _rig.to_local(_aim_world)
+	var local := _rig.to_local(_aim_world) + Vector2(0, _visual_height)
 	if local.x < -TURN_MARGIN and not AIM_BODY.has_point(local):
 		_face(-_facing)
 

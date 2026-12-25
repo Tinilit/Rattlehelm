@@ -71,6 +71,8 @@ const LOADOUTS := {
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
 	&"falchion_pistol", &"smg", Guns.TESLA, &"dual"]
+const HOTBAR_NAMES := ["Sword", "Axe", "Pistol", "Rifle", "Shotgun", "Greatsword",
+	"Sword+Pistol", "SMG", "Tesla", "Dual"]
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
 	&"yard_dagger": &"dagger", &"yard_dual_daggers": &"dual_daggers", &"yard_mixed": &"mixed",
@@ -405,15 +407,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_thrust"):
 		_submit(&"thrust", &"", direction)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		var order := HOTBAR.duplicate()
-		for item: StringName in LOADOUTS:
-			if item not in HOTBAR:
-				order.append(item)
-		var previous := _loadout
-		if not _inputs.is_empty() and _inputs.back().action == &"equip":
-			previous = _inputs.back().item
-		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-		_submit(&"equip", order[posmod(order.find(previous) + step, order.size())])
+		_cycle_weapon(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 	elif _in_crypt and event is InputEventKey and event.pressed and event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9:
 		_submit(&"equip", HOTBAR[posmod(event.physical_keycode - KEY_1, 10)])
 	elif not _in_crypt:
@@ -428,6 +422,37 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _owns_loadout(id: StringName) -> bool:
+	if not LOADOUTS.has(id):
+		return false
+	var pair: Array = LOADOUTS[id]
+	return inventory.pack.owns_weapons(pair[0], pair[1])
+
+
+func _cycle_weapon(step: int) -> void:
+	var previous := _loadout
+	if not _inputs.is_empty() and _inputs.back().action == &"equip":
+		previous = _inputs.back().item
+	# The same lone weapon in the other hand is not another weapon.
+	# Keep explicit off-hand selection on the Yard keys and in inventory.
+	var order := HOTBAR.duplicate()
+	for id: StringName in LOADOUTS:
+		if id not in HOTBAR and not LOADOUTS[id][0].is_empty():
+			order.append(id)
+	if previous == &"far":
+		previous = &"near"
+	elif previous == &"far_pistol":
+		previous = &"pistol"
+	var start := order.find(previous)
+	if start < 0 and step < 0:
+		start = 0
+	for distance in range(1, order.size() + 1):
+		var candidate: StringName = order[posmod(start + step * distance, order.size())]
+		if candidate != previous and _owns_loadout(candidate):
+			_submit(&"equip", candidate)
+			return
+
+
 # Keep intent in order (including swap → attack). Dash always takes priority.
 # Accepted commands leave this queue immediately, even if Motion queues a combo.
 func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -> void:
@@ -437,8 +462,12 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 		_inputs.clear()
 	if action == &"execute" and _encounter.execution_target(execution_reach) < 0:
 		return
-	if action == &"equip" and not _inputs.is_empty() and _inputs.back().action == &"equip":
-		_inputs.pop_back()
+	if action == &"equip":
+		# Reject missing copies before touching a buffered switch or recovery.
+		if not _owns_loadout(item):
+			return
+		if not _inputs.is_empty() and _inputs.back().action == &"equip":
+			_inputs.pop_back()
 	if _inputs.size() >= 3 or _health[&"player"] == 0:
 		return
 	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"] \
@@ -475,7 +504,7 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 				return true
 			return _cast(item, held)
 		&"equip":
-			return set_loadout(item)
+			return not _owns_loadout(item) or set_loadout(item)
 		&"thrust":
 			return not motion.attack_available(&"thrust") or request_attack(action, &"", axis.x)
 		&"yard_far_attack":
@@ -1673,8 +1702,13 @@ func _refresh_action_hint() -> void:
 	var cast_key := "Hold E" if _selected_spell == &"lightning" else "E"
 	_actions.text = "%s   %s · %s   Z Cycle" % [actions, cast_key, SpellBook.SPELLS[_selected_spell].label]
 	if _in_crypt:
-		_actions.text += "\n" + ("LB Execute" if _last_input_was_gamepad else
-			"F Execute   Wheel Weapons   1 Sword   2 Axe   3 Pistol   4 Rifle   5 Shotgun   6 Greatsword")
+		var shortcuts := PackedStringArray(["LB Execute" if _last_input_was_gamepad else "F Execute"])
+		if not _last_input_was_gamepad:
+			shortcuts.append("Wheel Weapons")
+			for i in HOTBAR.size():
+				if _owns_loadout(HOTBAR[i]):
+					shortcuts.append("%d %s" % [(i + 1) % 10, HOTBAR_NAMES[i]])
+		_actions.text += "\n" + "   ".join(shortcuts)
 
 
 func _refresh_controls() -> void:
@@ -1760,7 +1794,9 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 		_trail.clear()
 		return
 	_effects.visible = true
-	if not state.reaction.is_empty():
+	# A turn mirrors the blade instantly. Never bridge the two sides with
+	# a stripe across the player, even if the attack serial is unchanged.
+	if not state.reaction.is_empty() or (not _trail.is_empty() and _trail.back().facing != state.facing):
 		_trail.clear()
 	_impact_age += delta
 	_ground_age += delta
@@ -1781,7 +1817,8 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 			if not _trail.is_empty() and _trail.back().attack_id != state.attack_id:
 				_trail.clear()
 			if _trail.is_empty() or (_trail.back().tip as Vector2).distance_squared_to(segment[1]) > 0.04:
-				_trail.append({&"root": segment[0], &"tip": segment[1], &"age": 0.0, &"attack_id": state.attack_id})
+				_trail.append({&"root": segment[0], &"tip": segment[1], &"age": 0.0,
+					&"attack_id": state.attack_id, &"facing": state.facing})
 	# Redraw once after expiry or an interrupted attack to clear the canvas.
 	if _effects_drawn or not _trail.is_empty() or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH:
 		_effects.queue_redraw()

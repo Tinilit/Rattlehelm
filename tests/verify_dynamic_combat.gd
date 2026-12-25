@@ -27,6 +27,7 @@ func _run() -> void:
 	_check_feedback()
 	_check_crowd_hits()
 	_check_reward()
+	_check_mid_swing_turn()
 	_yard.set_combat_effects(false)
 	_yard.free()
 	print("Combat integration failures: %d" % _failed)
@@ -134,12 +135,22 @@ func _check_input() -> void:
 	_step(21)
 	_expect(_yard._feedback._ghosts.is_empty(), "Ghosts expire without changing the player rig")
 	_yard.reset_training()
+	# Earlier training checks equipped a pistol and Tesla. Supply only the
+	# axe here, then explicitly stock the rest for the full hotbar test.
+	_yard.inventory.pack.collect(&"battle_axe")
 	_click(MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(_yard.snapshot().loadout == &"battle_axe", "Mouse wheel selects a combat weapon")
+	_expect(_yard.snapshot().loadout == &"battle_axe", "Mouse wheel selects an owned combat weapon")
 	_yard.guard.position = _yard.YARD_DOOR
 	_expect(_yard.request_passage(), "Enter the second room")
 	_yard._encounter.demon_types = 0
 	_yard.restart_encounter()
+	_key(KEY_4)
+	_key(KEY_0)
+	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.snapshot().buffered_inputs == 0
+		and "4 Rifle" not in _yard._actions.text and "0 Dual" not in _yard._actions.text,
+		"A missing rifle and second falchion are absent from shortcuts and the input buffer")
+	for weapon in [&"rifle", &"shotgun", &"greatsword", &"smg", &"falchion"]:
+		_yard.inventory.pack.collect(weapon)
 	for i in 10:
 		_key(KEY_1 + i if i < 9 else KEY_0)
 		_expect(_yard.snapshot().loadout == _yard.HOTBAR[i], "Arena hotbar slot %d" % (i + 1))
@@ -158,6 +169,7 @@ func _check_buffer() -> void:
 	_step(roundi((active.x + active.y) * 0.5 / STEP))
 	_yard.motion.hitstop(0.035)
 	_key(KEY_4)
+	_yard._submit(&"equip", &"dual_daggers")
 	_click()
 	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.snapshot().buffered_inputs == 2,
 		"Switch and tap remain ordered through impact pause")
@@ -376,3 +388,66 @@ func _expect(ok: bool, message: String) -> void:
 	else:
 		_failed += 1
 		push_error(message)
+
+
+func _check_mid_swing_turn() -> void:
+	var yard = MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_training_target(&"opponent")
+	yard.set_combat_effects(true)
+	for direction in [-1, 1]:
+		yard.reset_training()
+		yard.set_loadout(&"near")
+		yard.set_training_stance(&"combat")
+		yard.guard.position = Vector2(570, 548)
+		yard.opponent.position = yard.guard.position - Vector2(direction * 92, 0)
+		var origin: Vector2 = yard.guard.global_position - Vector2(0, 95)
+		yard.motion.aim_at(origin + Vector2(direction * 210, 0))
+		yard.tick(STEP, Vector2.ZERO, false)
+		var started: bool = yard.request_attack(&"horizontal", &"near")
+		var serial: int = yard.motion.attack_id()
+		var active: Vector2 = yard.motion.snapshot().profile.active
+		for frame in floori(active.x * 0.5 / STEP):
+			yard.tick(STEP, Vector2.ZERO, false)
+		var away: bool = yard.motion.facing() == direction and yard.snapshot().impact_count == 0
+		yard.motion.aim_at(yard.opponent.global_position - Vector2(0, 95))
+		yard.tick(STEP, Vector2.ZERO, false)
+		var turned: bool = yard.motion.facing() == -direction and yard.motion.attack_id() == serial
+		for frame in 54:
+			yard.tick(STEP, Vector2.ZERO, false)
+		var result: Dictionary = yard.snapshot()
+		_expect(started and away and turned and result.impact_count == 1
+			and result.last_impact_attack == serial and result.opponent_health < 100,
+			"Turning in windup from facing %d strikes the guard behind exactly once" % direction)
+
+	# Turn again with a blade already in flight. The collision sweep and
+	# visible trail must both restart on the new side of the same attack.
+	yard.reset_training()
+	yard.set_loadout(&"greatsword")
+	yard.set_training_stance(&"combat")
+	yard.guard.position = Vector2(570, 548)
+	yard.opponent.position = Vector2(940, 548)
+	yard.motion.aim_at(Vector2(900, 450))
+	yard.tick(STEP, Vector2.ZERO, false)
+	var spans: Array[float] = []
+	yard.motion.strike_sampled.connect(func(_side, _id, previous, current):
+		spans.append(previous[1].distance_to(current[1])))
+	yard.request_attack(&"heavy", &"near")
+	var swing: int = yard.motion.attack_id()
+	for frame in 90:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard._trail.size() >= 2 and not spans.is_empty():
+			break
+	var old_tip: Vector2 = yard._trail.back().tip if not yard._trail.is_empty() else Vector2.ZERO
+	var previous_count := spans.size()
+	yard.motion.aim_at(Vector2(220, 450))
+	yard.tick(STEP, Vector2.ZERO, false)
+	_expect(previous_count > 0 and spans.size() > previous_count and is_zero_approx(spans[previous_count])
+		and yard.motion.attack_id() == swing and yard.motion.facing() == -1
+		and yard._trail.size() == 1 and old_tip.distance_to(yard._trail[0].tip) > 100.0,
+		"An active greatsword reversal leaves no sweep or trail through the player")
+	yard.tick(STEP, Vector2.ZERO, false)
+	_expect(yard._trail.size() > 1 and spans.size() > previous_count and spans.back() > 0.0,
+		"The active sweep and trail continue on the new side")
+	yard.free()

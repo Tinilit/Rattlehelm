@@ -57,6 +57,23 @@ func sync() -> void:
 		item.available = item.stock - equipped_count
 
 
+# A quick swap can reuse either equipped weapon. Count each copy once,
+# before changing hands: sync() also grants new Workshop selections.
+func owns_weapons(main: StringName, off: StringName) -> bool:
+	var has_main := main.is_empty()
+	var has_off := off.is_empty()
+	for item in items:
+		if item.slot != &"weapon":
+			continue
+		if item.id == main:
+			has_main = item.stock >= (2 if main == off else 1)
+		if item.id == off:
+			has_off = item.stock >= 1
+		if has_main and has_off:
+			return true
+	return false
+
+
 func can_equip(index: int, slot: StringName) -> bool:
 	if index < 0 or index >= items.size():
 		return false

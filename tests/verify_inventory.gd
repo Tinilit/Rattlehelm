@@ -28,6 +28,7 @@ func _run() -> void:
 	_pack = _inventory.pack
 	_guard = _yard.guard
 	_check_modal()
+	_check_weapon_shortcuts()
 	# Supply a full bag for interaction tests only.
 	for item in _pack.items:
 		var pairs: bool = item.slot == &"weapon" and not item.two_handed
@@ -84,6 +85,30 @@ func _check_modal() -> void:
 	_yard.tick(1.0, Vector2.ZERO, false)
 	_expect(not paused and not _inventory.visible and not _yard.snapshot().attacking,
 		"Escape closes the inventory and the frozen action resumes")
+
+
+func _check_weapon_shortcuts() -> void:
+	var pointer := Vector2(905, 430)
+	for code: Key in [KEY_3, KEY_4, KEY_5, KEY_6]:
+		_key(code)
+	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
+	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
+	_expect(_yard.snapshot().loadout == &"near" and _yard.snapshot().buffered_inputs == 0
+		and _pack.items.all(func(item): return item.available == 0),
+		"An empty backpack never creates weapons through the Yard keys or wheel")
+	_pack.collect(&"shotgun")
+	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
+	_expect(_guard.two_handed_item() == &"shotgun" and _item(&"weapon", &"falchion").available == 1,
+		"Reverse wheel skips missing weapons and gives the worn sword back to the bag")
+	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(_yard.snapshot().loadout == &"near" and _item(&"weapon", &"shotgun").available == 1,
+		"Forward wheel wraps to the starter weapon")
+	_pack.collect(&"dagger")
+	_key(KEY_6)
+	_key(KEY_5)
+	_expect(_yard.snapshot().loadout == &"mixed" and _item(&"weapon", &"dagger").stock == 1,
+		"Mixed equipment can reuse the sword in hand but dual daggers require two copies")
+	_key(KEY_1)
 
 
 func _check_armor_slots() -> void:

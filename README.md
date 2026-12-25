@@ -10,8 +10,8 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
 | Dash through enemies | Shift | LT |
 | Execute the nearest marked demon | F | LB |
-| Cycle weapon loadouts | Mouse wheel | — |
-| Equip an arena loadout | 1–0 | — |
+| Cycle owned weapon loadouts | Mouse wheel | — |
+| Equip an owned arena loadout | 1–0 | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
 | One-handed combo or two-handed heavy cut | Left click | A |
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
@@ -47,7 +47,7 @@ Hold a **Tesla Gun** trigger for continuous lightning. Aim at another enemy to r
 
 Press **J** to play a short crafting action. The guard stows both weapons, works a small object between the palms with matching rubbing sounds and takes the weapons back. Each set of ten crafts shows all ten objects in random order, with no consecutive repeats. Damage interrupts the action. This is a reusable animation and has no inventory cost or reward.
 
-With mouse input the guard faces the cursor and backpedals when moving away from it, including with melee weapons. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
+With mouse input the guard faces the cursor and backpedals when moving away from it. Move the cursor past the other side of the guard during a melee swing to turn and hit in that direction. The same swing continues with its original timing and can hit each target only once. Front kicks keep their starting direction. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
 The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
@@ -70,7 +70,7 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Weapon | Falchion | Axe | Pistol | Rifle | Shotgun | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
 
-Use the wheel to cycle all loadouts, including the training combinations. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
+The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
 Approach a demon with a diamond marker and press **F** or **LB**. At 15% health or less, even the boss is vulnerable. You can also execute ordinary demons during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. **Backspace** restarts the current room with the same layout and restores health, ammunition, enemies and breakable objects. The west passage returns to the Yard with your current health and gear.
 
@@ -80,7 +80,7 @@ Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo ki
 
 Press **Tab** to pause the Yard or an arena room. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
 
-The backpack starts empty. The starter falchion and Ember Guard outfit appear in their equipped slots. The Workshop, Training Tools, mouse wheel and numbered hotkeys can equip test gear directly. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
+The backpack starts empty. The starter falchion and Ember Guard outfit appear in their equipped slots. The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
 ## Attacks and movement
 

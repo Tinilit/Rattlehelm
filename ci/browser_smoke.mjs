@@ -76,6 +76,12 @@ async function exerciseYard(page, output) {
   await page.locator('#canvas').focus();
   const clip = { x: 120, y: 230, width: 1040, height: 330 };
   const capture = (file) => page.screenshot({ clip, path: join(output, `${file}.png`) });
+  const gear = { x: 28, y: 27, width: 390, height: 25 };
+  const readGear = () => page.screenshot({ clip: gear });
+  const startingGear = await readGear();
+  await page.keyboard.press('Digit3', { delay: 90 });
+  await page.waitForTimeout(130);
+  assert.ok((await readGear()).equals(startingGear), 'A second falchion is required for the Yard dual-wield shortcut');
   const stanceStatus = { x: 24, y: 75, width: 420, height: 25 };
   const relaxed = await page.screenshot({ clip: stanceStatus });
   const title = { x: 143, y: 65, width: 172, height: 44 };
@@ -226,6 +232,13 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(120);
   const panel = await page.screenshot({ path: join(output, 'yard-debug.png') });
   assert.ok(!panel.equals(beforePanel), 'The exported game opens its debug controls');
+  // The Training Tools fitting grants each kit to the pack. Bring those
+  // weapons into the arena to exercise the inventory-aware shortcuts.
+  const loadoutRow = 147;
+  const loadoutLabel = { x: 965, y: loadoutRow - 9, width: 235, height: 18 };
+  await changeEquipment(page, loadoutRow, 7, 'battle axe loadout', loadoutLabel);
+  await changeEquipment(page, loadoutRow, 8, 'shotgun loadout', loadoutLabel);
+  await changeEquipment(page, loadoutRow, 14, 'rifle loadout', loadoutLabel);
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.keyboard.press('Backspace', { delay: 90 });
   await hold(page, ['KeyW'], 590);
@@ -239,27 +252,37 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(260);
   const crypt = await capture('watch-crypt');
   assert.ok(!crypt.equals(gate), 'The east passage opens the demon arena');
-  const gear = { x: 28, y: 27, width: 390, height: 25 };
   // Each capture can take seconds under SwiftShader. Restart between
   // loadouts to keep a demon hit from locking the hotbar during the check.
   // Restart retains the equipment, so only the requested slot changes this crop.
-  async function checkSlot(previous, key, weapon) {
-    await page.keyboard.press('Backspace', { delay: 90 });
-    await page.keyboard.press(key, { delay: 90 });
+  const restart = () => page.keyboard.press('Backspace', { delay: 90 });
+  const slot = key => () => page.keyboard.press(key, { delay: 90 });
+  async function checkSwitch(previous, select, weapon) {
+    await restart();
+    await select();
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(150);
-      const current = await page.screenshot({ clip: gear });
+      const current = await readGear();
       if (!current.equals(previous)) return current;
     }
-    assert.fail(`The arena hotbar did not equip the ${weapon}`);
+    assert.fail(`The arena weapon shortcut did not equip the ${weapon}`);
   }
-  const equipped = await page.screenshot({ clip: gear });
-  const axe = await checkSlot(equipped, 'Digit2', 'battle axe');
-  const shotgun = await checkSlot(axe, 'Digit5', 'shotgun');
+  await restart();
+  const rifle = await readGear();
+  await slot('Digit3')();
+  await page.waitForTimeout(150);
+  assert.ok((await readGear()).equals(rifle), 'The arena pistol slot requires an owned pistol');
+  const axe = await checkSwitch(rifle, slot('Digit2'), 'battle axe');
+  const wheelRifle = await checkSwitch(axe, async () => {
+    await page.mouse.move(750, 475);
+    await page.mouse.wheel(0, 100);
+  }, 'rifle');
+  assert.ok(wheelRifle.equals(rifle), 'The wheel skips the unowned pistol between the axe and rifle');
+  const shotgun = await checkSwitch(wheelRifle, slot('Digit5'), 'shotgun');
   await page.mouse.move(920, 435);
   await page.mouse.click(920, 435, { delay: 70 });
   await capture('arena-shotgun');
-  await checkSlot(shotgun, 'Digit4', 'rifle');
+  await checkSwitch(shotgun, slot('Digit4'), 'rifle');
   await page.keyboard.press('Backspace', { delay: 90 });
   await page.mouse.move(920, 435);
   await page.mouse.down();

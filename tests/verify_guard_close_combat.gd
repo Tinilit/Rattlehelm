@@ -27,6 +27,7 @@ func _run() -> void:
 		_check_weapon(weapon)
 	_check_transitions()
 	_check_heavy_sweep()
+	_check_swing_turns()
 	_check_backward_jump()
 	_check_front_kick()
 	_check_stumble()
@@ -391,6 +392,84 @@ func _check_heavy_sweep() -> void:
 		_check(_blade_trace(rig)[-1].distance_to(interrupted_at) > 40.0 and interrupted.y < 24.0
 			and motion.snapshot().attack.is_empty() and not motion.snapshot().trail,
 			"A heavy interruption recovers from the painted sword pose and clears the strike (max tip step %.1f)" % interrupted.y)
+	rig.free()
+
+
+func _check_swing_turns() -> void:
+	var rig := GUARD.instantiate() as EmberGuard
+	root.add_child(rig)
+	var motion := MOTION.new(rig)
+	motion.request_attack()
+	motion.aim_at(Vector2(-250, -90))
+	motion.advance(.1, 0.0, false)
+	_check(motion.facing() == 1, "An AI swing keeps its authored direction")
+	motion.configure_player(1.0, .16, .8, 600.0)
+	var starts: Array[int] = []
+	var samples: Array[Dictionary] = []
+	motion.strike_started.connect(func(_attack: StringName, _side: StringName, serial: int):
+		starts.append(serial))
+	var record := func(side: StringName, serial: int, previous: PackedVector2Array, current: PackedVector2Array):
+		samples.append({&"serial": serial, &"facing": motion.facing(), &"reset": previous == current,
+			&"painted": current == rig.weapon_segment(side, motion.attack_name())})
+	motion.strike_sampled.connect(record)
+	for weapon: StringName in [&"falchion", &"dagger", &"greatsword", &"battle_axe"]:
+		var hand := &"far" if weapon == &"dagger" else &"near"
+		rig.equip_hand(&"near", weapon if hand == &"near" else &"")
+		if hand == &"far":
+			rig.equip_hand(hand, weapon)
+		for facing: int in [-1, 1]:
+			motion.reset(facing)
+			starts.clear()
+			samples.clear()
+			var target := Vector2(220 * facing, -92)
+			motion.aim_at(target)
+			var started := motion.request_attack(&"", hand)
+			var serial := motion.attack_id()
+			var window: Vector2 = motion.snapshot().profile.active
+			motion.advance(window.x * .5, 0.0, false)
+			motion.aim_at(Vector2(-target.x, target.y))
+			motion.advance(window.x * .5, 0.0, false)
+			var turned: bool = started and motion.facing() == -facing and samples.size() == 1 \
+				and samples[0].facing == -facing and is_equal_approx(motion.snapshot().time, window.x)
+			motion.aim_at(target)
+			motion.hitstop(STEP)
+			motion.advance(STEP, 0.0, false)
+			turned = turned and motion.facing() == -facing and samples.size() == 1
+			motion.advance(STEP * 2, 0.0, false)
+			turned = turned and samples.size() >= 3 and samples[1].reset and samples[1].facing == facing \
+				and not samples.back().reset
+			var next := samples.size()
+			motion.aim_at(Vector2(-target.x, target.y))
+			motion.advance(window.y - window.x, 0.0, false)
+			turned = turned and samples.size() > next and samples[next].reset and samples[next].facing == -facing
+			for sample in samples:
+				turned = turned and sample.serial == serial and sample.painted
+			_check(turned and starts == [serial] and motion.attack_id() == serial,
+				"%s turns in windup and twice in contact without sweeping across the player or restarting (facing %d)" % [weapon, facing])
+
+	rig.equip_hand(&"near", &"falchion")
+	motion.reset(1)
+	starts.clear()
+	var queued := motion.request_attack() and motion.request_attack()
+	motion.advance(.12, 1.0, true)
+	motion.aim_at(Vector2(-280, -91))
+	motion.advance(.59, 1.0, true)
+	_check(queued and motion.facing() == -1 and rig.position.x > 0.0 and starts.size() == 2 \
+		and starts[1] == starts[0] + 1, "A buffered follow-up keeps its own strike and forward travel after turning")
+	motion.reset(1)
+	motion.request_jump(Vector2.RIGHT, true)
+	motion.advance(.15, 1.0, true)
+	var airborne := motion.request_attack()
+	motion.aim_at(rig.position + Vector2(-260, -145))
+	motion.advance(.09, 1.0, true)
+	_check(airborne and motion.facing() == -1 and motion.snapshot().air_plane_velocity.x > 0.0,
+		"Turning a jumping attack preserves momentum")
+	motion.reset(1)
+	motion.request_attack(&"kick")
+	motion.aim_at(rig.position + Vector2(-260, -90))
+	motion.advance(.28, 0.0, false)
+	_check(motion.facing() == 1 and motion.attack_name() == &"kick", "The front kick keeps its locked direction")
+	motion.strike_sampled.disconnect(record)
 	rig.free()
 
 
