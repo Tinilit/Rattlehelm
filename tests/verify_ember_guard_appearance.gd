@@ -19,8 +19,69 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_appearance()
 	await _check_live_workshop()
+	await _check_crafting()
 	print("Ember Guard appearance checks: %d passed, %d failed." % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+
+func _check_crafting() -> void:
+	var yard := YARD.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	await process_frame
+	var rig := yard.guard as EmberGuard
+	var sound := yard.get_node(^"CraftSound") as AudioStreamPlayer2D
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_J
+	for kit: StringName in [&"rifle", &"dual_smgs", &"greatsword", &"dual"]:
+		yard.reset_training()
+		yard.set_loadout(kit)
+		var facing := -1 if kit in [&"dual_smgs", &"dual"] else 1
+		yard.motion.reset(facing)
+		yard.set_training_stance(&"combat")
+		yard.tick(0.25, Vector2.ZERO, false)
+		var items := [rig.held_item(&"near"), rig.held_item(&"far")]
+		var start := rig.position
+		var hand := rig.get_grip_point(&"near")
+		var entry := hand.global_position
+		key.pressed = true
+		root.push_input(key, true)
+		key.pressed = false
+		root.push_input(key, true)
+		_expect(yard.motion.snapshot().state == &"craft" and sound.playing
+			and absf(sound.stream.get_length() - Motion.CRAFT.DURATION) < 0.03
+			and not yard.request_attack() and not yard.request_jump() and not yard.request_spell()
+			and not yard.request_craft() and not yard.set_loadout(&"near"),
+			"J starts one synchronized craft action with %s" % kit)
+		yard.tick(0.01, Vector2.ZERO, false)
+		_expect(hand.global_position.distance_to(entry) < 3.0, "The near palm starts from the equipped grip")
+		yard.tick(0.36, Vector2.RIGHT, false)
+		var first := rig.get_grip_point(&"near").global_position
+		yard.tick(0.16, Vector2.ZERO, false)
+		_expect(first.distance_to(rig.get_grip_point(&"near").global_position) > 3.0
+			and rig._workpiece.visible and not rig.get_part(&"near_item").visible
+			and not rig.get_part(&"far_item").visible and rig.weapon_segment(&"near").is_empty()
+			and rig.position.is_equal_approx(start) and rig.get_part(&"near_hand").get_index() > rig.get_part(&"far_hand").get_index(),
+			"Craft frees both palms, works an object and keeps the feet still with %s" % kit)
+		yard.tick(Motion.CRAFT.DURATION - 0.54, Vector2.ZERO, false)
+		var support := rig.get_grip_point(&"far")
+		var returning := support.global_position
+		yard.tick(0.02, Vector2.ZERO, false)
+		_expect(support.global_position.distance_to(returning) < 4.0, "The far palm meets the returning grip")
+		yard.tick(0.24, Vector2.ZERO, false)
+		_expect(yard.motion.snapshot().state == &"idle" and not rig._workpiece.visible
+			and items == [rig.held_item(&"near"), rig.held_item(&"far")]
+			and rig.get_part(&"near_item").visible and rig.get_part(&"far_item").visible == (not items[1].is_empty()),
+			"Craft restores the %s loadout" % kit)
+	yard.request_craft()
+	yard.tick(0.55, Vector2.ZERO, false)
+	yard.apply_training_hit(&"player")
+	_expect(not sound.playing and not rig._workpiece.visible and yard.motion.snapshot().state == &"hit_reaction",
+		"Damage interrupts both the craft pose and the sound")
+	yard.reset_training()
+	yard.set_combat_effects(false)
+	_expect(yard.request_craft() and not sound.playing, "Craft respects the effects mute switch")
+	yard.free()
 
 
 func _check_appearance() -> void:
@@ -236,9 +297,9 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	var single_hand := [&"", &"falchion", &"dagger", &"pistol", &"smg"]
+	var single_hand := [&"", &"falchion", &"dagger", &"pistol", &"smg", &"tesla"]
 	_expect(_picker_items(main) == [&""] + guard.held_item_ids() and _picker_items(off) == single_hand,
-		"The Workshop offers the SMG in both hands and the rifle in the main hand only")
+		"The Workshop offers the SMG and Tesla Gun in both hands and the rifle in the main hand only")
 	for near: StringName in single_hand:
 		for far: StringName in single_hand:
 			var equipped: bool = stand.select_item(&"near", near) and not off.disabled and stand.select_item(&"far", far)
@@ -277,8 +338,13 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 		and not stand.select_item(&"far", &"smg"), "Equipping a rifle ends the off-hand preview and reserves both hands")
 	var rifle_modes := _picker_items(modes)
 	_expect(&"off_attack" not in rifle_modes and &"thrust" not in rifle_modes and &"air_attack" not in rifle_modes
-		and &"kick" in rifle_modes, "The rifle keeps front kicks and removes unavailable melee and off-hand previews")
+		and &"craft" in rifle_modes and &"kick" not in rifle_modes, "The rifle offers crafting and omits unavailable attacks")
 	_check_burst(stand, shots, &"near", "Rifle Burst")
+	stand.select_item(&"near", &"tesla")
+	stand.set_preview_mode(&"main_attack")
+	preview._physics_process(0.16)
+	_expect(modes.text == "Main-hand Lightning" and preview._effects._beams.size() == 1,
+		"The Tesla Gun preview uses the lightning animation")
 	_expect(stand.select_item(&"near", &"falchion") and not off.disabled and stand.select_item(&"far", &"smg")
 		and stand.set_preview_mode(&"thrust") and stand.set_preview_mode(&"off_attack"),
 		"Switching back to a blade with an SMG restores thrust and off-hand fire")

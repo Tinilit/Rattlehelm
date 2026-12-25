@@ -1,7 +1,7 @@
 extends RefCounted
 ## The same palm thrust drives all three spells.
 
-const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
+const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const RELEASE := 0.255
 const DURATION := 0.60
 const COOLDOWN := 0.80
@@ -22,6 +22,6 @@ static func sample(pose: Dictionary, time: float, relaxed: bool) -> Dictionary:
 		pose[&"two_hand_deg"] += 59.0 * separation
 	elif not pose.has(&"two_hand_hilt") and not relaxed and not pose.near_item.is_empty():
 		pose[&"near_grip"] += Vector2(-5.0, 11.0) * separation
-		var lowered := PISTOL.GRIP_ANGLE + 20.0 if pose.near_item in [PISTOL.ID, &"smg"] else -16.0
+		var lowered := GUNS.PISTOL.GRIP_ANGLE + 20.0 if GUNS.ITEMS.has(pose.near_item) else -16.0
 		pose[&"near_weapon_deg"] = lerpf(pose.near_weapon_deg, lowered, separation)
 	return pose

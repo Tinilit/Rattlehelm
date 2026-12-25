@@ -62,7 +62,7 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 		&"remaining": limit, &"speed": speed, &"age": 0.0}
 	if kind == &"lightning":
 		_step_shot(shot, limit)
-		_beams.append({&"start": source, &"end": shot.position, &"age": 0.0})
+		show_lightning(source, shot.position)
 	elif not _step_shot(shot, speed * elapsed):
 		_shots.append(shot)
 	queue_redraw()
@@ -101,6 +101,11 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 func _impact(kind: StringName, point: Vector2) -> void:
 	_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": false})
 	impacted.emit(kind, point)
+
+
+func show_lightning(source: Vector2, end: Vector2) -> void:
+	_beams.append({&"start": source, &"end": end, &"age": 0.0})
+	queue_redraw()
 
 
 func muzzle_flash(kind: StringName, point: Vector2, direction := Vector2.RIGHT) -> void:

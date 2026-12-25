@@ -4,6 +4,8 @@ extends RefCounted
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const SMG := &"smg"
 const RIFLE := &"rifle"
+const TESLA := &"tesla"
+const TESLA_GRIP := Vector2(302, 601)
 const SMG_GRIP := Vector2(92, 202)
 const TRIGGER := Vector2(586, 346)
 const SUPPORT := Vector2(1390, 316)
@@ -22,9 +24,15 @@ const ITEMS := {
 		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
 		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
 	},
+	TESLA: {
+		&"label": "Tesla Gun", &"profile": TESLA,
+		&"texture": preload("res://actors/ember_guard/art/props/tesla.png"),
+		&"units_per_px": 0.0365, &"pivot_px": TESLA_GRIP,
+		&"end_px": TESLA_GRIP + PISTOL.HANDLE_AXIS * 170.0, &"muzzle_px": Vector2(1407, 338),
+	},
 }
-const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125}
-const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115}
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, TESLA: 0.40}
+const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, TESLA: 0.0}
 
 
 static func guard_pose(base: Dictionary) -> Dictionary:
@@ -34,6 +42,8 @@ static func guard_pose(base: Dictionary) -> Dictionary:
 		&"near_sole": Vector2(-17.0, 0.0), &"far_sole": Vector2(20.0, -2.2),
 		&"torso_deg": 8.0, &"head_deg": -1.5, &"neck_deg": -2.0,
 		&"two_hand_hilt": Vector2(19, -20), &"two_hand_deg": 0.0,
+		# Jump and recovery poses sample both wrist tracks before fitting the shared grip.
+		&"near_weapon_deg": 0.0, &"far_weapon_deg": 0.0,
 	}, true)
 
 
@@ -66,5 +76,3 @@ static func aim(pose: Dictionary, direction: Vector2, weight: float, recoil: flo
 	pose[&"two_hand_deg"] = rad_to_deg(lerp_angle(carry_angle, angle - 0.062 * recoil, weight))
 	pose[&"head_deg"] += 1.8 * recoil + rad_to_deg(angle) * 0.23 * weight
 	pose[&"neck_deg"] += rad_to_deg(angle) * 0.12 * weight
-	if recoil > 0.45:
-		pose[&"expression"] = &"effort"

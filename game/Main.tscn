@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://game/EquipmentStand.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://content/rooms/watch_gate/WatchCrypt.tscn" id="10"]
 [ext_resource type="Script" path="res://game/crypt_encounter.gd" id="11"]
+[ext_resource type="AudioStream" path="res://content/audio/craft.wav" id="12"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
 content_margin_left = 8.0
@@ -129,6 +130,10 @@ volume_db = -16.0
 stream = ExtResource("6")
 volume_db = -13.0
 
+[node name="CraftSound" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("12")
+volume_db = -7.0
+
 [node name="GroundSound" type="AudioStreamPlayer2D" parent="."]
 stream = ExtResource("7")
 volume_db = -18.0
@@ -165,7 +170,7 @@ theme_override_font_sizes/font_size = 15
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.83, 0.81, 0.79, 1)
 theme_override_font_sizes/font_size = 13
-text = "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   S+LMB Kick   C Stance"
+text = "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance"
 
 [node name="TrainingState" type="Label" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true

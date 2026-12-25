@@ -33,6 +33,8 @@ func _run() -> void:
 	_check_airborne_hit(&"hit_reaction", true, &"apex")
 	_check_reset()
 	_check_training_yard()
+	for facing in [1, -1]:
+		_check_rifle_jump(facing)
 	print("Ember Guard jump checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)
 
@@ -294,6 +296,63 @@ func _planted_feet(contacts: Array) -> bool:
 		if not contact.planted or absf(sole.y - contact.floor_y) > TOLERANCE:
 			return false
 	return contacts.size() == 2
+
+
+func _check_rifle_jump(facing: int) -> void:
+	var yard := YARD.instantiate() as Node2D
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	var rig: EmberGuard = yard.guard
+	var motion: MOTION = yard.motion
+	rig.position = yard.chest.global_position + Vector2(-66 * facing, 4)
+	yard.request_chest()
+	yard.tick(1.6, Vector2.ZERO, false)
+	var ready := rig.two_handed_item() == &"rifle" and motion.get_stance() == &"relaxed"
+	var lifted: bool = ready and yard.request_jump()
+	yard.tick(0.38, Vector2.ZERO, false)
+	var apex := rig.diagnostics()
+	yard.tick(0.55, Vector2.ZERO, false)
+	_expect(lifted and apex.visual_lift > 40.0 and not motion.is_jumping() and _planted_feet(rig.diagnostics().contacts)
+		and motion.get_stance() == &"relaxed", "The chest rifle jumps and lands in relaxed carry facing %d" % facing)
+
+	var shots: Array[Vector2] = []
+	var on_round := func(_kind: StringName, point: Vector2, _dir: int, _remaining: float) -> void:
+		shots.append(Vector2(motion.snapshot().visual_height, point.distance_to(rig.pistol_origin())))
+	motion.spell_released.connect(on_round)
+	rig.position = Vector2(605, 557)
+	var axis := Vector2(facing, 0)
+	motion.aim_at(rig.position + Vector2(350 * facing, -104))
+	motion.set_stance(&"combat")
+	yard.tick(0.25, axis, true)
+	motion.set_trigger(&"near", true)
+	yard.tick(0.04, axis, true)
+	var accepted: bool = yard.request_jump(axis, true)
+	var stages: Array[StringName] = []
+	var fitted := true
+	var tracking := false
+	for tick in 112:
+		yard.tick(TICK, axis, true)
+		var pose := rig.diagnostics()
+		var phase: StringName = motion.snapshot().jump_phase
+		if not phase.is_empty() and not stages.has(phase):
+			stages.append(phase)
+		if phase == &"apex":
+			tracking = tracking or rig.pistol_direction().y > 0.08
+		fitted = fitted and pose.expression == &"effort" and absf(pose.visual_lift - motion.snapshot().visual_height) < TOLERANCE
+		for side: StringName in EmberGuard.SIDES:
+			fitted = fitted and rig.get_grip_point(side).global_position.distance_to(rig.two_hand_socket(side)) < TOLERANCE
+	motion.set_trigger(&"near", false)
+	yard.tick(0.18, Vector2.ZERO, false)
+	var airborne := 0
+	for shot in shots:
+		if shot.x > 0.0 and shot.y < TOLERANCE:
+			airborne += 1
+	_expect(accepted and stages == STAGES and fitted and tracking and shots.size() == 8 and airborne >= 4
+		and rig.diagnostics().expression == &"neutral" and not motion.is_jumping(),
+		"Running rifle fire tracks aim from the elevated muzzle through all six jump phases facing %d" % facing,
+		[stages, fitted, tracking, shots])
+	motion.spell_released.disconnect(on_round)
+	yard.free()
 
 
 func _weapon_fits(rig: EmberGuard) -> bool:

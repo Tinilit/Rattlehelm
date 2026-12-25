@@ -187,8 +187,9 @@ func _run() -> void:
 	Input.action_press(&"yard_down")
 	_click(Vector2(770, 475), MOUSE_BUTTON_LEFT)
 	Input.action_release(&"yard_down")
-	_check(_yard.motion.snapshot().attack == &"kick" and not _yard.request_pistol()
-		and not _yard.request_spell() and _released.is_empty(), "S+LMB starts only the front kick")
+	_yard.tick(0.2, Vector2.DOWN, false)
+	_check(not _yard.motion.snapshot().attacking and _released.size() == 1 and _released[0].kind == &"pistol",
+		"S+LMB keeps the ordinary primary shot while moving down")
 	_reset()
 	_click(Vector2(770, 475), MOUSE_BUTTON_RIGHT)
 	_check(not _yard.motion.snapshot().attacking and not _yard.motion.snapshot().shot_pending, "RMB leaves the pistol at ready")
@@ -220,6 +221,7 @@ func _run() -> void:
 
 	_check_both_hands(rig)
 	_check_automatics(rig)
+	_check_tesla(rig)
 	_check_chest(rig)
 	_reset()
 	_yard.set_debug_panel_visible(true)
@@ -330,11 +332,16 @@ func _check_automatics(rig: EmberGuard) -> void:
 		var at_rest := rig.pistol_origin()
 		var fitted := true
 		var recoil := 0.0
+		var focused := true
 		for frame in 120:
 			_yard.tick(STEP, Vector2.ZERO, false)
 			fitted = fitted and _holds_rifle(rig)
+			focused = focused and rig.diagnostics().expression == &"effort"
 			recoil = maxf(recoil, at_rest.distance_to(rig.pistol_origin()))
 		_mouse_button(mouse, MOUSE_BUTTON_LEFT, false)
+		_yard.tick(STEP, Vector2.ZERO, false)
+		_check(focused and rig.diagnostics().expression == &"neutral",
+			"The rifle keeps its effort face between rounds until trigger release")
 		_yard.tick(0.24, Vector2.ZERO, false)
 		var aligned := true
 		for shot in _released:
@@ -377,13 +384,23 @@ func _check_automatics(rig: EmberGuard) -> void:
 	_yard.tick(0.45, Vector2.ZERO, false)
 	_mouse_button(pointer, MOUSE_BUTTON_LEFT, false)
 	_yard.tick(0.3, Vector2.ZERO, false)
-	_check(_released.size() == 13 and _released.back().kind == &"smg"
+	_check(_released.size() == 13 and _released.back().kind == &"smg" and rig.diagnostics().expression == &"effort"
 		and _extended(rig, &"near") and _extended(rig, &"far"),
 		"Two SMGs repeat independently at low FPS with fully extended arms")
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_yard.tick(0.28, Vector2.ZERO, false)
 	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, false)
-	_check(_released.size() == 13, "Focus loss stops automatic fire")
+	_check(_released.size() == 13 and rig.diagnostics().expression == &"neutral", "Focus loss stops automatic fire and effort")
+	_check(_yard.request_jump(), "Dual SMGs can jump with both triggers released")
+	_yard.tick(0.22, Vector2.ZERO, false)
+	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, true)
+	_yard.tick(0.27, Vector2.ZERO, false)
+	_check(_released.size() == 16 and rig.diagnostics().expression == &"effort" and _extended(rig, &"far"),
+		"An off-hand SMG can start a burst in midair")
+	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, false)
+	_yard.tick(0.4, Vector2.ZERO, false)
+	_check(_released.size() == 16 and rig.diagnostics().expression == &"neutral",
+		"Releasing in flight stops the burst through touchdown")
 	_reset()
 	_yard.set_loadout(&"falchion_smg")
 	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, true)
@@ -397,6 +414,50 @@ func _check_automatics(rig: EmberGuard) -> void:
 	_yard.tick(0.86, Vector2.ZERO, false)
 	_mouse_button(pointer, MOUSE_BUTTON_LEFT, false)
 	_check(_released.size() == 1 and _released[0].kind == &"pistol", "Holding the standard pistol still fires a single round")
+
+
+func _check_tesla(rig: EmberGuard) -> void:
+	for side: StringName in EmberGuard.SIDES:
+		for facing: int in [1, -1]:
+			_reset()
+			_yard.set_spell(&"ice")
+			if side == &"near":
+				_yard.set_loadout(&"tesla")
+			else:
+				_yard.set_loadout(&"near")
+				rig.equip_hand(side, &"tesla")
+			var aim := rig.global_position + PISTOL.AIM_ORIGIN + Vector2(320 * facing, 0)
+			_yard.opponent.position = rig.position + Vector2(200 * facing, 0)
+			_yard.motion.aim_at(aim)
+			_yard.tick(0.22, Vector2.ZERO, false)
+			var muzzle := rig.pistol_origin(side)
+			var button := MOUSE_BUTTON_LEFT if side == &"near" else MOUSE_BUTTON_RIGHT
+			var cursor: Vector2 = _yard.get_canvas_transform() * aim
+			_mouse_button(cursor, button, true)
+			_yard.tick(STEP, Vector2.ZERO, false)
+			var beams: Array = _yard._magic._beams
+			_check(_released.size() == 1 and _released[0].kind == &"tesla" and beams.size() == 1
+				and _yard._magic._shots.is_empty() and beams[0].start.distance_to(muzzle) < 0.05
+				and _impacts.size() == 1 and _impacts[0].is_equal_approx(beams[0].end)
+				and _yard.snapshot().opponent_health == 100 - BOOK.SPELLS.lightning.damage,
+				"Tesla %s fires a lightning arc from the emitter and strikes once facing %d" % [side, facing])
+			_yard.tick(0.03, Vector2.ZERO, false)
+			_check(muzzle.distance_to(rig.pistol_origin(side)) < 0.05, "The active arc stays attached to the emitter")
+			_yard.tick(0.8, Vector2.ZERO, false)
+			_mouse_button(cursor, button, false)
+			_yard.tick(0.5, Vector2.ZERO, false)
+			_check(_released.size() == 3 and beams.is_empty() and _yard.request_spell()
+				and _yard.motion.snapshot().spell == &"ice", "Tesla pulses stop on release and preserve the E spell")
+	_reset()
+	_yard.set_loadout(&"tesla")
+	var east: float = _yard._floor.wall_x(1)
+	rig.position.x = east - 22.0
+	_yard.motion.aim_at(rig.position + Vector2(220, -104))
+	_yard.tick(0.25, Vector2.ZERO, false)
+	_yard.request_selected_attack()
+	_yard.tick(STEP, Vector2.ZERO, false)
+	_check(_impacts.size() == 1 and _impacts[0].x <= east and _yard._magic._beams.is_empty(),
+		"The Tesla emitter cannot fire through the room boundary")
 
 
 func _check_chest(rig: EmberGuard) -> void:

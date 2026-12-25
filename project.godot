@@ -127,6 +127,10 @@ yard_get_up={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":75), Object(InputEventJoypadButton,"button_index":1)]
 }
+yard_craft={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":74)]
+}
 yard_cast={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":69)]

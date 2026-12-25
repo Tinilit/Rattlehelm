@@ -59,6 +59,7 @@ const LOADOUTS := {
 	&"pistol_falchion": [&"pistol", &"falchion"],
 	&"rifle": [Guns.RIFLE, &""], &"smg": [Guns.SMG, &""],
 	&"dual_smgs": [Guns.SMG, Guns.SMG], &"falchion_smg": [&"falchion", Guns.SMG],
+	Guns.TESLA: [Guns.TESLA, &""],
 }
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
@@ -71,6 +72,7 @@ const LOADOUT_LABELS := {
 	&"far_pistol": "Off-hand pistol", &"dual_pistols": "Dual pistols",
 	&"falchion_pistol": "Falchion and pistol", &"pistol_falchion": "Pistol and falchion",
 	&"rifle": "Ember Rifle", &"smg": "Ember SMG", &"dual_smgs": "Dual SMGs", &"falchion_smg": "Falchion and SMG",
+	Guns.TESLA: Guns.ITEMS[Guns.TESLA].label,
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -78,7 +80,7 @@ const ATTACK_LABELS := {
 	&"reverse": "Reverse Slash",
 	&"overhead": "Overhead Slash",
 	&"thrust": "Thrust",
-	&"heavy": "Heavy (two-handed)", &"kick": "Front Kick",
+	&"heavy": "Heavy (two-handed)",
 }
 const TRAINING_SPEEDS := [1.0, 0.5, 0.25]
 const REACTIONS := {
@@ -113,6 +115,7 @@ const REACTION_KEYS := {
 @onready var _actions: Label = %Actions
 @onready var _sounds: AudioStreamPlayer2D = $SwingSound
 @onready var _impact_sound: AudioStreamPlayer2D = $ImpactSound
+@onready var _craft_sound: AudioStreamPlayer2D = $CraftSound
 @onready var _ground_sound: AudioStreamPlayer2D = $GroundSound
 @onready var _training_state: Label = %TrainingState
 @onready var _debug_panel: PanelContainer = %DebugPanel
@@ -193,6 +196,8 @@ func _ready() -> void:
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
 	motion.spell_released.connect(_on_spell_released)
+	motion.reaction_started.connect(func(_kind: StringName, _direction: Vector2, _fatal: bool) -> void:
+		_craft_sound.stop())
 	motion.loot_opened.connect(chest.open)
 	motion.loot_taken.connect(_take_chest_weapon)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
@@ -286,17 +291,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	var axis := direction.x
 	if event is InputEventMouseButton and event.pressed and guard.has_firearm():
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
-	if event.is_action_pressed(&"yard_cast"):
+	if event.is_action_pressed(&"yard_craft"):
+		request_craft()
+	elif event.is_action_pressed(&"yard_cast"):
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
 		request_spell()
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		_request_jump_input(direction)
 	elif event.is_action_pressed(&"yard_attack"):
-		if Input.is_action_pressed(&"yard_down"):
-			request_attack(&"kick")
-		else:
-			request_selected_attack(&"", axis, true)
+		request_selected_attack(&"", axis, true)
 	elif event.is_action_pressed(&"yard_main_attack"):
 		request_selected_attack(&"near", axis, true)
 	elif event.is_action_pressed(&"yard_far_attack"):
@@ -352,6 +356,16 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
 
 
+func request_craft() -> bool:
+	if _menu_navigation or equipment_stand.is_open() or not motion.request_craft():
+		return false
+	sound_event.emit(&"craft", guard.global_position)
+	if effects_enabled:
+		_craft_sound.global_position = guard.global_position
+		_craft_sound.play()
+	return true
+
+
 func request_spell() -> bool:
 	if equipment_stand.is_open() or not motion.request_cast(_selected_spell):
 		return false
@@ -374,6 +388,10 @@ func set_spell(kind: StringName) -> bool:
 
 func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_remaining: float) -> void:
 	var direction := motion.ranged_direction(kind)
+	# Keep the emitter and its firing axis, then use the lightning spell's
+	# beam, collision, impact and sound without touching the E selection.
+	if kind == Guns.TESLA:
+		kind = &"lightning"
 	var obstacles: Array[Rect2] = []
 	if not _in_crypt:
 		var rack := equipment_stand.get_node(^"Rack") as Sprite2D
@@ -532,6 +550,7 @@ func _place_player(point: Vector2, facing: int) -> void:
 	_magic.clear()
 	guard.position = point
 	motion.reset(facing)
+	_craft_sound.stop()
 	guard.reset_physics_interpolation()
 	guard.modulate = Color.WHITE
 	_flash_time[&"player"] = 0.0
@@ -571,8 +590,6 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 
 
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, held := false) -> bool:
-	if _attack_selection == &"kick":
-		return request_attack(&"kick")
 	var selected_side := side
 	if side.is_empty():
 		selected_side = &"far" if guard.held_item(&"near").is_empty() else &"near"
@@ -689,6 +706,7 @@ func set_combat_effects(enabled: bool) -> void:
 	_sounds.stop()
 	_impact_sound.stop()
 	_ground_sound.stop()
+	_craft_sound.stop()
 	for target: StringName in COMBATANTS:
 		_flash_time[target] = 0.0
 		_combatant(target).modulate = Color.WHITE
@@ -699,6 +717,7 @@ func set_training_speed(speed: float) -> bool:
 	if index < 0:
 		return false
 	_training_speed = speed
+	_craft_sound.pitch_scale = speed
 	_speed_picker.select(index)
 	return true
 
@@ -733,6 +752,7 @@ func reset_training(target: StringName = &"both") -> bool:
 		equipment_stand.close()
 		chest.close()
 		_magic.clear()
+		_craft_sound.stop()
 	for id: StringName in COMBATANTS:
 		if target != &"both" and target != id:
 			continue
@@ -1060,24 +1080,26 @@ func _set_controls_hint(gamepad: bool) -> void:
 
 
 func _firearm_hint(side: StringName) -> String:
+	if guard.held_item(side) == Guns.TESLA:
+		return "Hold for arcs"
 	if guard.is_automatic(side):
 		return "Hold to fire"
 	return "Shoot" if guard.is_firearm(side) else "Slash"
 
 
 func _refresh_action_hint() -> void:
-	var actions := ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   Down+A Kick   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   S+LMB Kick   C Stance")
+	var actions := ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
+		if _last_input_was_gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
 	if guard.has_firearm():
 		var main := _firearm_hint(&"far" if guard.held_item(&"near").is_empty() else &"near")
 		var off := _firearm_hint(&"far")
-		var buttons := "A %s   Down+A Kick" % main if _last_input_was_gamepad else "LMB %s" % main
+		var buttons := "A %s" % main if _last_input_was_gamepad else "LMB %s" % main
 		if not guard.held_item(&"far").is_empty():
 			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + off
 		if motion.attack_available(&"thrust"):
 			buttons += "   Y Thrust" if _last_input_was_gamepad else "   MMB Thrust"
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", buttons)
-		actions = actions.replace("A Combo   Down+A Kick   R3 Main   X Off   Y Thrust", buttons)
+		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
 	_actions.text = "%s   E — каст · %s" % [actions, SpellBook.SPELLS[_selected_spell].label]
 
 

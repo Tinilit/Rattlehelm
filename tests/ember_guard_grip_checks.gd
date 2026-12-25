@@ -43,8 +43,8 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 		func(id: StringName) -> bool:
 			var info: Dictionary = rig.call(&"held_item_info", id)
 			return not info.two_handed)
-	check.call(catalog == [&"falchion", &"dagger", &"pistol", &"smg"],
-		"Both hands offer Falchion, Dagger, Ember Pistol and SMG", catalog)
+	check.call(catalog == [&"falchion", &"dagger", &"pistol", &"smg", &"tesla"],
+		"Both hands offer Falchion, Dagger, Ember Pistol, SMG and Tesla Gun", catalog)
 	var choices := [&""] + catalog
 	var spans := {}
 	var errors := []
@@ -60,7 +60,7 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 				if edge.size() == 2:
 					spans[chosen] = edge[0].distance_to(edge[1])
 	check.call(errors.is_empty() and spans.get(&"dagger", INF) + 10.0 < spans.get(&"falchion", 0.0),
-		"All 25 hand combinations use only their registered melee edges", [errors, spans])
+		"All 36 hand combinations use only their registered melee edges", [errors, spans])
 	rig.call(&"set_grip_pose", 0)
 
 

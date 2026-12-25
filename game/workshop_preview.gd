@@ -17,7 +17,7 @@ const OPTIONS := {
 	&"jump": "Jump",
 	&"thrust": "Thrust",
 	&"air_attack": "Air Attack",
-	&"kick": "Front Kick",
+	&"craft": "Craft",
 	&"backstep": "Backstep",
 }
 
@@ -95,6 +95,8 @@ func mode_label(mode: StringName) -> String:
 		if not _figure.two_handed_item().is_empty():
 			return "Rifle Burst"
 		var hand := "Main-hand" if mode == &"main_attack" else "Off-hand"
+		if _figure.held_item(ATTACK_SIDES[mode]) == Motion.GUNS.TESLA:
+			return hand + " Lightning"
 		return hand + (" Burst" if _figure.is_automatic(ATTACK_SIDES[mode]) else " Shot")
 	return "Heavy Attack" if mode == &"off_attack" and not _figure.two_handed_item().is_empty() else OPTIONS[mode]
 
@@ -122,7 +124,12 @@ func _place_figure() -> void:
 
 
 func _show_shot(kind: StringName, point: Vector2, _facing: int, _time: float) -> void:
-	_effects.muzzle_flash(kind, point, _figure.pistol_direction(ATTACK_SIDES[_mode]))
+	var direction := _figure.pistol_direction(ATTACK_SIDES[_mode])
+	if kind == Motion.GUNS.TESLA:
+		_effects.muzzle_flash(&"lightning", point, direction)
+		_effects.show_lightning(point, point + direction * 82.0)
+	else:
+		_effects.muzzle_flash(kind, point, direction)
 
 
 func _preview_shots(side: StringName, delta: float) -> void:
@@ -151,7 +158,7 @@ func _physics_process(delta: float) -> void:
 	match _mode:
 		&"walk", &"run":
 			_motion.advance_in_place(delta, _mode == &"run")
-		&"main_attack", &"off_attack", &"jump", &"thrust", &"air_attack", &"kick", &"backstep":
+		&"main_attack", &"off_attack", &"jump", &"thrust", &"air_attack", &"craft", &"backstep":
 			_motion.advance(delta, 0.0, false)
 			var state := _motion.snapshot()
 			if _mode == &"air_attack" and state.state == &"jump_rise" and not state.attacking:
@@ -165,9 +172,7 @@ func _physics_process(delta: float) -> void:
 					&"backstep":
 						_place_figure()
 						_motion.request_backstep()
-					&"kick":
-						_place_figure()
-						_motion.request_attack(_mode)
+					&"craft": _motion.request_craft()
 					&"thrust": _motion.request_attack(_mode)
 					&"main_attack", &"off_attack": _motion.request_attack(&"", ATTACK_SIDES[_mode])
 				_repeat = REPEAT_PAUSE

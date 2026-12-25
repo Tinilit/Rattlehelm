@@ -46,12 +46,13 @@ func _check_weapon(weapon: StringName) -> void:
 	var rig := GUARD.instantiate() as EmberGuard
 	root.add_child(rig)
 	var motion := MOTION.new(rig, &"relaxed")
+	motion.front_kick_enabled = true
 	rig.equip_hand(&"far", &"dagger")
 	_check(rig.equip_hand(&"near", weapon) and rig.held_item(&"far").is_empty()
 		and not rig.equip_hand(&"far", &"falchion") and rig.two_handed_item() == weapon,
 		"%s occupies both slots while painting one item" % weapon)
 	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword", &"battle_axe", &"halberd",
-		&"pistol", &"smg", &"rifle"], "The catalog offers all melee weapons and all three firearms")
+		&"pistol", &"smg", &"rifle", &"tesla"], "The catalog offers all melee weapons and all four firearms")
 	var art: Dictionary = ITEMS.ITEMS[weapon]
 	var pixels: Image = art.texture.get_image()
 	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.grip_px.near)).a > .9
@@ -324,6 +325,7 @@ func _check_transitions() -> void:
 		var braking := _trace(rig, motion, 32)
 		motion.request_backstep()
 		var backstep := _trace(rig, motion, 58)
+		motion.front_kick_enabled = true
 		motion.request_attack(&"kick")
 		var kick := _trace(rig, motion, 66)
 		motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2(-facing, 0))
@@ -426,6 +428,9 @@ func _check_front_kick() -> void:
 	var rig := GUARD.instantiate() as EmberGuard
 	root.add_child(rig)
 	var motion := MOTION.new(rig)
+	_check(not motion.attack_available(&"kick") and not motion.request_attack(&"kick"),
+		"The dormant kick cannot start by default")
+	motion.front_kick_enabled = true
 	var samples: Array[PackedVector2Array] = []
 	var precise := [true]
 	var record := func(side: StringName, _id: int, previous: PackedVector2Array, current: PackedVector2Array):
@@ -598,8 +603,11 @@ func _check_input() -> void:
 	Input.action_press(&"yard_down")
 	_mouse(MOUSE_BUTTON_LEFT)
 	Input.action_release(&"yard_down")
-	_check(yard.motion.snapshot().attack == &"kick" and not yard.motion.snapshot().airborne_attack,
-		"Down plus primary click kicks with bare hands")
+	_check(not yard.motion.snapshot().attacking and not yard.request_attack(&"kick")
+		and not yard.set_attack_selection(&"kick"), "Neither input nor Training Tools can start a kick")
+	# Keep exercising the dormant move and its contact response while it is disabled in play.
+	yard.motion.front_kick_enabled = true
+	yard.request_attack(&"kick")
 	var extended := false
 	for frame in 63:
 		yard.tick(STEP, Vector2.ZERO, false)
@@ -691,15 +699,8 @@ func _check_input() -> void:
 	workshop.select_item(&"near", &"greatsword")
 	_check(opened and occupied.disabled and preview.two_handed_item() == &"greatsword"
 		and yard.motion.snapshot().state == &"idle", "Workshop reserves the support slot and previews without attacking")
-	var player = workshop.get_node(^"%PreviewFigure")
-	var previews_kick: bool = workshop.set_preview_mode(&"kick")
-	var anchor := preview.position.x
-	player._physics_process(STEP)
-	player._physics_process(.40)
-	var first_drive := preview.position.x - anchor
-	player._physics_process(2.0)
-	_check(previews_kick and first_drive > 16.0 and is_equal_approx(preview.position.x, anchor),
-		"Repeated Workshop kicks recenter before starting another preview")
+	_check("Front Kick" not in labels and not workshop.set_preview_mode(&"kick")
+		and workshop.set_preview_mode(&"craft"), "The Workshop offers crafting and omits the disabled kick")
 	yard.queue_free()
 
 
@@ -753,6 +754,7 @@ func _check_crypt_kick() -> void:
 		return
 	var target := yard.get_node(^"Skeleton1") as EmberGuard
 	yard.guard.position = target.position - Vector2(92, 0)
+	yard.motion.front_kick_enabled = true
 	yard.request_attack(&"kick")
 	var start := target.position
 	var reacted := false
