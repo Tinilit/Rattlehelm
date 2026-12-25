@@ -580,7 +580,8 @@ func _check_training_yard(attack_script: Script) -> void:
 		and contacts == [after.last_impact_attack] and sounds.count(&"attack_impact") == 1,
 		"A sustained overlap records exactly one target contact and impact sound for the swing",
 		[samples.overlaps, after.impact_count, contacts, sounds])
-	_expect(froze and pauses.size() == 1 and pauses[0] >= 0.030 and pauses[0] <= 0.060 and after.state == &"idle",
+	_expect(froze and pauses.size() == 1 and is_equal_approx(pauses[0], yard.get(&"light_pause"))
+		and is_equal_approx(pauses[0], 0.025) and after.state == &"idle",
 		"Confirmed contact briefly freezes attack time and travel before recovery continues", [pauses, froze, after.state])
 
 	target.position.x += 900.0

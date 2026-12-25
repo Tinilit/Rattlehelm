@@ -1,0 +1,98 @@
+extends RefCounted
+## Static set dressing is sorted with the actors. A break immediately retires
+## both the target and its floor footprint. Fragments are effects only.
+signal broken(material: StringName, at: Vector2, direction: Vector2)
+
+const Sweep := preload("res://game/blade_sweep.gd")
+const Flight := preload("res://game/ranged_trajectory.gd")
+const CASK := preload("res://content/rooms/watch_gate/cask.svg")
+const URN := preload("res://content/rooms/watch_gate/reliquary.svg")
+const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
+const HALF_SIZE := Vector2(32, 13)
+const HEIGHT := 123.0
+
+var _items: Array[Sprite2D] = []
+
+
+func setup(room: Node2D) -> void:
+	for index in PLACEMENT.size():
+		var sprite := Sprite2D.new()
+		sprite.texture = CASK if index % 2 == 0 else URN
+		sprite.scale = Vector2.ONE * 0.5
+		sprite.offset = Vector2(0, -116)
+		sprite.position = PLACEMENT[index]
+		sprite.hide()
+		room.add_child(sprite)
+		_items.append(sprite)
+
+
+func reset(enabled: bool) -> void:
+	for item in _items:
+		item.visible = enabled
+		item.modulate = Color.WHITE
+
+
+func update_visibility(player: Vector2) -> void:
+	for item in _items:
+		if not item.visible:
+			continue
+		var offset := item.position - player
+		var overlap := (1.0 - smoothstep(18.0, 66.0, absf(offset.x))) * (1.0 - smoothstep(35.0, HEIGHT, offset.y))
+		item.modulate.a = 1.0 - 0.65 * overlap if offset.y > 0 else 1.0
+
+
+func footprints() -> Array[Rect2]:
+	var boxes: Array[Rect2] = []
+	for item in _items:
+		if item.visible:
+			boxes.append(Rect2(item.position - HALF_SIZE, HALF_SIZE * 2.0))
+	return boxes
+
+
+func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2Array) -> bool:
+	var hit := false
+	for i in _items.size():
+		var item := _items[i]
+		var offset := item.global_position - origin
+		if not item.visible or absf(offset.y) > 31:
+			continue
+		for h: float in [34.0, 66.0, 90.0]:
+			if Sweep.circle_intersects(item.global_position - Vector2(0, h), 34.0, previous, current):
+				hit = break_object(i, offset.normalized()) or hit
+				break
+	return hit
+
+
+func contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+	var best := INF
+	var target := 0
+	for i in _items.size():
+		var item := _items[i]
+		if not item.visible:
+			continue
+		var origin := item.global_position
+		var span := Flight.depth_span(start, end, height, origin.y, 28.0)
+		var rect := Rect2(origin - Vector2(33, HEIGHT), Vector2(66, HEIGHT)).grow(radius)
+		var edge := Flight.ray_interval(start, end - start, rect)
+		var t := maxf(edge.x, span.x)
+		if t <= minf(edge.y, span.y) and t < best:
+			best = t
+			# Non-negative hit indices belong to the encounter.
+			target = -1 - i
+	return {&"fraction": best, &"target": target}
+
+
+func crash(point: Vector2, direction: Vector2) -> void:
+	for i in _items.size():
+		if _items[i].visible and _items[i].position.is_equal_approx(point):
+			break_object(i, direction)
+			return
+
+
+func break_object(index: int, direction: Vector2) -> bool:
+	if index < 0 or index >= _items.size() or not _items[index].visible:
+		return false
+	var item := _items[index]
+	item.hide()
+	broken.emit(&"wood" if item.texture == CASK else &"ceramic", item.global_position - Vector2(0, 62), direction)
+	return true

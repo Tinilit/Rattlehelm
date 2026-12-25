@@ -92,7 +92,7 @@ func _check_run_toggle() -> void:
 	yard._physics_process(0.15)
 	Input.action_release(&"yard_up")
 	_expect(held and yard.motion.snapshot().state == &"walk",
-		"After toggling off, holding Shift or RB runs only until release")
+		"After toggling off, holding RB runs only until release")
 	yard.free()
 
 

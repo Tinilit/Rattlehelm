@@ -267,6 +267,8 @@ func _check_live_yard() -> void:
 
 	yard.reset_training()
 	yard.opponent.position = guard.position + Vector2(182.0, 0.0)
+	# This check specifically exercises all three blade profiles.
+	motion.combo_kick_chance = 0.0
 	var chain: Array[Array] = []
 	var record_attack := func(attack: StringName, side: StringName, _serial: int) -> void:
 		chain.append([attack, side, motion.snapshot().attack_item])

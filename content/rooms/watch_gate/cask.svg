@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="280" viewBox="0 0 100 140">
+ <defs>
+  <linearGradient id="oak"><stop stop-color="#432a29"/><stop offset=".22" stop-color="#ab633e"/><stop offset=".5" stop-color="#82442e"/><stop offset=".88" stop-color="#482829"/><stop offset="1" stop-color="#291d26"/></linearGradient>
+  <linearGradient id="iron"><stop stop-color="#3e3336"/><stop offset=".25" stop-color="#9d8a74"/><stop offset=".6" stop-color="#5e5551"/><stop offset="1" stop-color="#28232b"/></linearGradient>
+ </defs>
+ <ellipse cx="50" cy="128" rx="49" ry="9" fill="#15131e" opacity=".6"/>
+ <g stroke="#211821" stroke-width="2.3" stroke-linejoin="round">
+  <path fill="url(#oak)" d="M14 14Q-2 69 14 121Q50 136 86 121Q102 69 86 14Z"/>
+  <path fill="none" stroke="#361f21" stroke-width="1.6" d="M23 18Q10 75 23 124M37 19Q32 70 37 126M53 20L54 128M69 18Q76 74 69 125M81 17Q95 69 80 123"/>
+  <path fill="none" stroke="#dc9558" stroke-width="1" opacity=".51" d="M25 27Q15 69 23 107M39 27L37 85M56 35L56 111M28 47L27 62L30 74L28 90M72 35L74 63M43 52Q38 66 45 81L43 99"/>
+  <path fill="url(#iron)" d="M13 13Q50 22 87 13L89 23Q54 37 11 24ZM8 38Q50 52 92 38L93 48Q50 62 7 48ZM7 88Q50 102 93 88L92 99Q50 113 8 99ZM11 112Q50 127 89 112L87 123Q50 139 13 123Z"/>
+  <ellipse cx="50" cy="14" rx="37" ry="9.5" fill="#996140"/>
+  <ellipse cx="50" cy="14" rx="31" ry="6.5" fill="#59312a"/>
+  <path stroke-width="1.3" fill="none" d="M24 12L73 11M34 18L80 15"/>
+  <path stroke="#ecc485" stroke-width="1.3" fill="none" d="M14 12Q21 24 60 23M9 39Q28 46 58 46M9 89Q28 96 57 96M13 114Q28 120 53 121"/>
+  <g fill="#c9a97b" stroke-width="1"><circle cx="17" cy="46" r="2"/><circle cx="44" cy="50" r="2"/><circle cx="76" cy="49" r="2"/><circle cx="17" cy="96" r="2"/><circle cx="44" cy="100" r="2"/><circle cx="76" cy="99" r="2"/></g>
+ </g>
+</svg>

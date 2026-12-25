@@ -7,7 +7,11 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
 | Move across the floor | WASD or arrow keys | Left stick or D-pad |
-| Run | Toggle Caps Lock or hold Shift | Hold RB |
+| Run | Toggle Caps Lock | Hold RB |
+| Dash through enemies | Shift | LT |
+| Execute the nearest marked demon | F | LB |
+| Cycle weapon loadouts | Mouse wheel | — |
+| Equip an arena loadout | 1–0 | — |
 | Jump | Space | L3 |
 | Backstep | Opposite horizontal direction + Space | Opposite horizontal direction + L3 |
 | Start or continue the combo | Left click | A |
@@ -19,19 +23,20 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
 | Cast selected spell | E | — |
+| Cycle spells | Z | — |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Open the nearby training chest or use a passage | Enter | RT |
-| Restart the Watch Crypt encounter | R | Menu/Start |
+| Restart the Demon Arena | R | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
 
 Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. Fire is selected when the game starts.
 
-**Caps Lock** switches between walking and running. The HUD shows the toggle state. Hold **Shift** or **RB** to run temporarily while the toggle is off.
+**Caps Lock** switches between walking and running. The HUD shows the toggle state. On a controller, hold **RB** to run temporarily. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. The front kick is temporarily disabled. Moving down keeps your normal attack. Casting briefly frees the off hand, then restores its grip. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Casting briefly frees the off hand, then restores its grip. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
 **Tesla Gun** fires a lightning arc from the emitter on the equipped hand. Hold its attack button to repeat every 0.40 s. The arc stops at the first target or obstruction. Pick the gun from **V → Loadout** or equip it in either hand in the Workshop. Your **E** spell stays selected.
 
@@ -43,9 +48,25 @@ The Workshop offers three heads, six hairstyles and a bald option, and independe
 
 Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and take the Ember Rifle. The guard grips the rifle with both hands, replacing the previous loadout. The chest closes and refills as soon as you walk away.
 
-Use the east passage in the Training Yard to enter Watch Crypt and fight three skeleton swordsmen in leather, chainmail and plate. Each defeated skeleton vanishes in a flash of smoke after falling. The west passage leads back to the Yard with your current health and outfit. Press **R** in the Crypt to replay the encounter and revive with the same outfit.
+## Endless Demon Arena
+
+Walk past the target to the east passage and press **Enter**. The portal starts immediately. Fiends, fast imps and heavier brutes emerge every 1.5 seconds while fewer than 20 are alive. Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. The portal stays open indefinitely.
+
+| Arena key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Weapon | Falchion | Axe | Pistol | Rifle | Halberd | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
+
+Use the wheel to cycle all loadouts, including the training combinations. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
+
+Approach a demon with a diamond marker and press **F** or **LB**. Demons become vulnerable at 15% health or less and during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. **R** resets the arena, including health and breakable objects. The west passage returns to the Yard with your current health and gear.
+
+Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, population cap, demon types, health, damage, pursuit, recovery, vulnerability and knockback.
+
+## Attacks and movement
 
 The guard returns to Relaxed after **3 seconds out of combat**, even while walking, running or moving the cursor. Attacking or taking a hit readies the guard immediately. Holding a trigger keeps the weapon raised. You can still switch stances with **C** or **Back / View**.
+
+The third hit of a completed automatic melee combo has a **5% chance** to become a front kick in place of the overhead cut. The roll happens once when that hit starts. The kick deals five base damage and sends the enemy stumbling back. Directly selected attacks, shooting, changing weapons mid-combo and airborne attacks skip this roll.
 
 With two blades, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 
@@ -66,7 +87,7 @@ The rifle, SMGs and Tesla Gun can begin or continue firing during a jump. The gu
 
 Open `actors/ember_guard/review/EmberGuardReview.tscn` and run the scene with **F6** to inspect seven grip checks, three anatomical fittings, three knee studies, ten diagnostic poses and the five original stances. [Design and art registration](actors/ember_guard/DESIGN.md)
 
-The gameplay review shows eight-way movement, attack depth, jump, equipment and the full Watch Crypt encounter. [Gameplay Pass 07](docs/reviews/ember-guard/gameplay-pass-07/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
+The archived gameplay review shows eight-way movement, attack depth, jump, equipment and the former Watch Crypt encounter. [Gameplay Pass 07](docs/reviews/ember-guard/gameplay-pass-07/README.md) · [Full Ember Guard visual review](docs/reviews/ember-guard/README.md)
 
 ## Verification
 
@@ -91,4 +112,6 @@ godot --headless --path . --script tests/verify_guard_spellcasting.gd
 godot --headless --path . --script tests/verify_guard_ranged.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
+godot --headless --path . --script tests/verify_player_actions.gd
+godot --headless --path . --script tests/verify_dynamic_combat.gd
 ```

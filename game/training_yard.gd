@@ -20,6 +20,8 @@ const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const PISTOL_SHOT := preload("res://content/audio/pistol_shot.wav")
 const PISTOL_IMPACT := preload("res://content/audio/pistol_impact.wav")
 const RETICLE := preload("res://ui/ranged-reticle.png")
+const Feedback := preload("res://game/combat_feedback.gd")
+const Props := preload("res://game/arena_props.gd")
 const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
@@ -33,7 +35,7 @@ const SPELL_AUDIO := {
 }
 const FOOTPRINT_HALF_EXTENT := Vector2(14.0, 7.0)
 const IMPACT_LENGTH := 0.14
-const TRAIL_LENGTH := 0.06
+const TRAIL_LENGTH := 0.095
 const HIT_FLASH_LENGTH := 0.085
 const GROUND_EFFECT_LENGTH := 0.19
 const MAX_HEALTH := 100
@@ -61,6 +63,9 @@ const LOADOUTS := {
 	&"dual_smgs": [Guns.SMG, Guns.SMG], &"falchion_smg": [&"falchion", Guns.SMG],
 	Guns.TESLA: [Guns.TESLA, &""],
 }
+# 1–0 in the arena. Put these first in the wheel order in both rooms.
+const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"halberd", &"greatsword",
+	&"falchion_pistol", &"smg", Guns.TESLA, &"dual"]
 const LOADOUT_KEYS := {
 	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
 	&"yard_dagger": &"dagger", &"yard_dual_daggers": &"dual_daggers", &"yard_mixed": &"mixed",
@@ -100,6 +105,32 @@ const REACTION_KEYS := {
 
 @export var effects_enabled := true
 @export var show_controls := true
+
+@export_group("Player movement")
+@export_range(0.5, 2.5, 0.05) var movement_multiplier := 1.35
+@export_range(0.06, 0.4, 0.01) var dash_duration := 0.18
+@export_range(0.1, 2.0, 0.01) var dash_cooldown := 0.6
+@export_range(300.0, 1500.0, 10.0) var dash_speed := 920.0
+@export_range(0.05, 0.35, 0.01) var input_buffer_time := 0.20
+@export_range(0.0, 1.0, 0.01) var combo_kick_chance := 0.05
+
+@export_group("Finisher")
+@export_range(50.0, 160.0, 1.0) var execution_reach := 94.0
+@export_range(0.3, 0.6, 0.01) var execution_duration := 0.45
+@export_range(0.0, 1.0, 0.01) var execution_heal := 0.1
+
+@export_group("Hitstop in seconds")
+@export_range(0.001, 0.11, 0.001) var light_pause := 0.025
+@export_range(0.001, 0.11, 0.001) var heavy_pause := 0.060
+@export_range(0.001, 0.11, 0.001) var two_hand_pause := 0.080
+@export_range(0.001, 0.11, 0.001) var kick_pause := 0.035
+@export_range(0.001, 0.11, 0.001) var firearm_pause := 0.020
+@export_range(0.001, 0.11, 0.001) var spell_pause := 0.050
+@export_range(0.001, 0.11, 0.001) var execution_pause := 0.100
+
+@export_group("Impact camera")
+@export_range(0.0, 12.0, 0.1) var shake_intensity := 2.0
+@export_range(0.03, 0.35, 0.01) var shake_duration := 0.12
 
 @onready var guard: EmberGuard = $EmberGuard
 @onready var opponent: EmberGuard = $TrainingOpponent
@@ -150,6 +181,12 @@ var _reaction_preset: StringName = &"hit_reaction"
 var _attack_selection: StringName = &""
 var _selected_spell: StringName = SpellBook.DEFAULT
 var _magic := SpellEffects.new()
+var _feedback := Feedback.new()
+var _props := Props.new()
+var _inputs: Array[Dictionary] = []
+var _victim := -1
+var _shake_age := INF
+var _shake_weight := 0.0
 var _reticle_active := false
 var _training_speed := 1.0
 var _menu_navigation := false
@@ -176,11 +213,19 @@ func _ready() -> void:
 	$Overlay.visible = show_controls
 	_effects.draw.connect(_draw_effects)
 	_effects.add_child(_magic)
+	_effects.add_child(_feedback)
+	_props.setup(self)
+	_props.broken.connect(_on_prop_broken)
+	_encounter.obstacle_hit.connect(_props.crash)
+	_encounter.feedback.connect(_feedback_event)
 	_magic.contact_query = _spell_contact
 	_magic.struck.connect(_on_spell_struck)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
 	motion = Motion.new(guard, &"relaxed")
 	motion.auto_relax_after = 3.0
+	motion.configure_player(movement_multiplier, dash_duration, dash_cooldown, dash_speed)
+	motion.combo_kick_chance = combo_kick_chance
+	motion.finisher_impact.connect(_finish_execution)
 	get_window().focus_exited.connect(_clear_direction_chord)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
@@ -198,13 +243,16 @@ func _ready() -> void:
 	motion.strike_sampled.connect(_on_strike_sampled)
 	motion.spell_released.connect(_on_spell_released)
 	motion.reaction_started.connect(func(_kind: StringName, _direction: Vector2, _fatal: bool) -> void:
+		_inputs.clear()
 		_craft_sound.stop())
 	motion.loot_opened.connect(chest.open)
 	motion.loot_taken.connect(_take_chest_weapon)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	equipment_stand.bind(guard)
-	equipment_stand.opened.connect(func() -> void: set_debug_panel_visible(false))
+	equipment_stand.opened.connect(func() -> void:
+		_inputs.clear()
+		set_debug_panel_visible(false))
 	equipment_stand.equipment_changed.connect(_on_equipment_changed)
 	_setup_training_controls()
 	_refresh_controls()
@@ -244,6 +292,10 @@ func _exit_tree() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# A tap buffered during hitstop still fires once, never a stuck burst.
+	for command in _inputs:
+		if command.held and event.is_action_released(command.action):
+			command.held = false
 	# Releases must reach the trigger even over UI that consumes mouse events.
 	if event.is_action_released(&"yard_attack"):
 		motion.set_trigger(&"far" if guard.held_item(&"near").is_empty() else &"near", false)
@@ -289,34 +341,47 @@ func _unhandled_input(event: InputEvent) -> void:
 			and _debug_panel.get_global_rect().has_point(event.position):
 		return
 	var direction := Vector2.ZERO if _menu_navigation else Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
-	var axis := direction.x
 	if event is InputEventMouseButton and event.pressed and guard.has_firearm():
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
-	if event.is_action_pressed(&"yard_craft"):
+	if event.is_action_pressed(&"yard_dash"):
+		_submit(&"dash", &"", direction)
+	elif _in_crypt and event.is_action_pressed(&"yard_execute"):
+		_submit(&"execute")
+	elif event.is_action_pressed(&"yard_craft"):
 		request_craft()
+	elif event.is_action_pressed(&"yard_next_spell"):
+		var spells := SpellBook.SPELLS.keys()
+		set_spell(spells[(spells.find(_selected_spell) + 1) % spells.size()])
 	elif event.is_action_pressed(&"yard_cast"):
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
-		request_spell()
+		_submit(&"cast", _selected_spell)
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		_request_jump_input(direction)
 	elif event.is_action_pressed(&"yard_attack"):
-		request_selected_attack(&"", axis, true)
+		_submit(&"yard_attack", &"", direction)
 	elif event.is_action_pressed(&"yard_main_attack"):
-		request_selected_attack(&"near", axis, true)
+		_submit(&"yard_main_attack", &"near", direction)
 	elif event.is_action_pressed(&"yard_far_attack"):
-		if guard.two_handed_item() == Guns.RIFLE:
-			return
-		if guard.two_handed_item().is_empty():
-			request_selected_attack(&"far", axis, true)
-		else:
-			request_attack(&"heavy", &"near", axis)
+		_submit(&"yard_far_attack", &"far", direction)
 	elif event.is_action_pressed(&"yard_thrust"):
-		request_attack(&"thrust", &"", axis)
+		_submit(&"thrust", &"", direction)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var order := HOTBAR.duplicate()
+		for item: StringName in LOADOUTS:
+			if item not in HOTBAR:
+				order.append(item)
+		var previous := _loadout
+		if not _inputs.is_empty() and _inputs.back().action == &"equip":
+			previous = _inputs.back().item
+		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+		_submit(&"equip", order[posmod(order.find(previous) + step, order.size())])
+	elif _in_crypt and event is InputEventKey and event.pressed and event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9:
+		_submit(&"equip", HOTBAR[posmod(event.physical_keycode - KEY_1, 10)])
 	elif not _in_crypt:
 		for action: StringName in LOADOUT_KEYS:
 			if event.is_action_pressed(action):
-				set_loadout(LOADOUT_KEYS[action])
+				_submit(&"equip", LOADOUT_KEYS[action])
 				get_viewport().set_input_as_handled()
 				return
 		return
@@ -325,19 +390,116 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+# Keep intent in order (including swap → attack). Dash always takes priority.
+# Accepted commands leave this queue immediately, even if Motion queues a combo.
+func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -> void:
+	if action == &"dash":
+		if motion.snapshot().dash_cooldown > input_buffer_time:
+			return
+		_inputs.clear()
+	if action == &"execute" and _encounter.execution_target(execution_reach) < 0:
+		return
+	if action == &"equip" and not _inputs.is_empty() and _inputs.back().action == &"equip":
+		_inputs.pop_back()
+	if _inputs.size() >= 3 or _health[&"player"] == 0:
+		return
+	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"]
+	_inputs.append({&"action": action, &"item": item, &"axis": axis, &"left": input_buffer_time, &"held": held})
+	_drain_inputs(0.0)
+
+
+func _drain_inputs(delta: float) -> void:
+	for command: Dictionary in _inputs:
+		command.left -= delta
+	while not _inputs.is_empty():
+		var first := _inputs[0]
+		if first.left <= 0.0:
+			_inputs.pop_front()
+			continue
+		if not _try_command(first.action, first.item, first.axis, first.held):
+			break
+		_inputs.pop_front()
+
+
+func _try_command(action: StringName, item: StringName, axis: Vector2, held: bool) -> bool:
+	match action:
+		&"dash":
+			if not motion.request_dash(axis):
+				return false
+			_trail.clear()
+			_feedback_event(&"dash", guard.global_position, axis if not axis.is_zero_approx() else Vector2(motion.facing(), 0))
+			return true
+		&"execute":
+			return _encounter.execution_target(execution_reach) < 0 or request_execution()
+		&"cast":
+			return _cast(item)
+		&"equip":
+			return set_loadout(item)
+		&"thrust":
+			return not motion.attack_available(&"thrust") or request_attack(action, &"", axis.x)
+		&"yard_far_attack":
+			if not guard.two_handed_item().is_empty():
+				return guard.two_handed_item() == Guns.RIFLE or request_attack(&"heavy", &"near", axis.x)
+	# Invalid hand presses and repeats after Motion has already accepted a
+	# combo must not block the next input or start an unintended fourth hit.
+	var side := item
+	if side.is_empty():
+		side = &"far" if guard.held_item(&"near").is_empty() else &"near"
+	if guard.held_item(side).is_empty() or not motion.snapshot().queued_attack.is_empty():
+		return true
+	return request_selected_attack(item, axis.x, held)
+
+
+func request_execution() -> bool:
+	if not _in_crypt or _victim >= 0:
+		return false
+	var target := _encounter.execution_target(execution_reach)
+	if target < 0 or not _encounter.reserve_execution(target):
+		return false
+	var facing := 1 if _encounter.target_position(target).x >= guard.global_position.x else -1
+	if not motion.request_finisher(facing, execution_duration):
+		_encounter.cancel_execution()
+		return false
+	_victim = target
+	_trail.clear()
+	return true
+
+
+func _finish_execution() -> void:
+	if _victim < 0:
+		return
+	if _encounter.execute(_victim, execution_pause):
+		var side := &"near" if not guard.held_item(&"near").is_empty() else &"far"
+		if guard.is_firearm(side):
+			var gun := guard.held_item(side)
+			_magic.muzzle_flash(gun, guard.pistol_origin(side), guard.pistol_direction(side))
+			_play_spell(gun, 1, guard.pistol_origin(side))
+		motion.hitstop(execution_pause)
+		_health[&"player"] = mini(MAX_HEALTH, _health[&"player"] + roundi(MAX_HEALTH * execution_heal))
+		_encounter.update_player_health(_health[&"player"])
+	_encounter.cancel_execution()
+	_victim = -1
+
+
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
+	_drain_inputs(delta)
 	if _in_crypt:
 		_encounter.tick(delta)
-		_floor.set_solid_footprints(_encounter.footprints())
+		var obstacles := _props.footprints()
+		if not motion.is_dashing():
+			obstacles.append_array(_encounter.footprints())
+		_floor.set_solid_footprints(obstacles)
 	elif _training_target == &"opponent":
 		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
 	_magic.advance(delta)
 	var facing_before := motion.facing()
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
-	if not _in_crypt:
+	if _in_crypt:
+		_props.update_visibility(guard.position)
+	else:
 		chest.advance(delta)
 		chest.update_context(guard.global_position, show_controls and state.can_switch_stance
 			and not equipment_stand.is_open() and not _menu_navigation, _last_input_was_gamepad)
@@ -368,9 +530,13 @@ func request_craft() -> bool:
 
 
 func request_spell() -> bool:
-	if equipment_stand.is_open() or not motion.request_cast(_selected_spell):
+	return _cast(_selected_spell)
+
+
+func _cast(kind: StringName) -> bool:
+	if equipment_stand.is_open() or not motion.request_cast(kind):
 		return false
-	_play_spell(_selected_spell, 0, guard.spell_origin())
+	_play_spell(kind, 0, guard.spell_origin())
 	return true
 
 
@@ -403,12 +569,14 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 			obstacles.append(base.grow(float(SpellBook.projectile(kind).radius)))
 	_play_spell(kind, 1, source)
 	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
-		obstacles, frame_remaining)
+		obstacles, frame_remaining, _in_crypt)
 
 
 func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
 	if _in_crypt:
-		return _encounter.spell_contact(height, start, end, radius)
+		var enemy := _encounter.spell_contact(height, start, end, radius)
+		var prop := _props.contact(height, start, end, radius)
+		return prop if prop.fraction < enemy.fraction else enemy
 	var fraction := INF
 	if _training_target == &"opponent":
 		if _health[&"opponent"] > 0:
@@ -423,16 +591,27 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) 
 	return {&"fraction": fraction, &"target": 0}
 
 
-func _on_spell_struck(target: int, kind: StringName, _point: Vector2, direction: Vector2) -> void:
-	var spec := SpellBook.projectile(kind)
+func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2) -> void:
+	var spec := SpellBook.projectile(kind).duplicate()
+	var firearm := Guns.ITEMS.has(kind)
+	spec.pause = firearm_pause if firearm else spell_pause
 	if _in_crypt:
-		_encounter.spell_hit(target, spec, direction)
+		if target < 0:
+			if not _props.break_object(-target - 1, direction):
+				return
+		elif not _encounter.spell_hit(target, spec, direction, kind):
+			return
 	elif _training_target == &"opponent":
-		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, 0.015)
+		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, spec.pause)
 		if _record_training_hit(&"opponent", spec.reaction, direction, hit) >= 0.0:
 			_opponent_hits += 1
+			_feedback_event(&"blood", point, direction)
+		else:
+			return
 	else:
 		practice_target.hits += 1
+	motion.hitstop(spec.pause)
+	_feedback_event(&"bullet" if firearm else kind, point, direction)
 	_refresh_controls()
 
 
@@ -444,11 +623,13 @@ func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 		var speaker := _impact_sound if phase == 2 else _sounds
 		speaker.global_position = point
 		speaker.stream = (PISTOL_IMPACT if phase == 2 else PISTOL_SHOT) if pistol else SPELL_AUDIO[kind][phase]
+		speaker.pitch_scale = randf_range(0.94, 1.06)
 		speaker.play()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_inputs.clear()
 		_clear_direction_chord()
 		if motion != null:
 			motion.cancel_triggers()
@@ -506,10 +687,12 @@ func request_passage() -> bool:
 func restart_encounter() -> bool:
 	if not _in_crypt:
 		return false
+	_place_player(CRYPT_DOOR, 1)
+	_props.reset(true)
+	_encounter.set_obstacles(_props.footprints())
 	_encounter.reset()
 	_health[&"player"] = MAX_HEALTH
 	_encounter.update_player_health(MAX_HEALTH)
-	_place_player(CRYPT_DOOR, 1)
 	_refresh_passage()
 	return true
 
@@ -536,10 +719,12 @@ func _set_room(crypt: bool) -> void:
 		_encounter.setup(guard, motion, _room_floor(^"WatchCrypt"))
 		opponent.hide()
 		practice_target.hide()
+	_place_player(CRYPT_DOOR if crypt else YARD_DOOR, 1 if crypt else -1)
+	_props.reset(crypt)
+	_encounter.set_obstacles(_props.footprints())
 	_encounter.set_active(crypt, _health[&"player"])
 	if not crypt:
 		set_training_target(_training_target)
-	_place_player(CRYPT_DOOR if crypt else YARD_DOOR, 1 if crypt else -1)
 	_refresh_controls()
 	_refresh_training_state(motion.snapshot())
 	_refresh_stand()
@@ -548,6 +733,10 @@ func _set_room(crypt: bool) -> void:
 
 func _place_player(point: Vector2, facing: int) -> void:
 	_clear_direction_chord()
+	_inputs.clear()
+	_victim = -1
+	_feedback.clear()
+	_shake_age = INF
 	_magic.clear()
 	guard.position = point
 	motion.reset(facing)
@@ -573,20 +762,19 @@ func _refresh_passage() -> void:
 		and _can_equip() and _near_passage()
 	var key := "RT" if _last_input_was_gamepad else "Enter"
 	var restart := "Menu" if _last_input_was_gamepad else "R"
-	_passage.text = "%s   %s" % [key, "Return to Training Yard" if _in_crypt else "Enter Watch Crypt"]
+	_passage.text = "%s   %s" % [key, "Return to Training Yard" if _in_crypt else "Enter Demon Arena"]
 	if not _in_crypt:
 		_room_status.text = "Training Yard · east passage"
-	elif _encounter.cleared():
-		_room_status.text = "Watch Crypt cleared\nWest passage   ·   %s Replay" % restart
 	elif _health[&"player"] == 0:
 		_room_status.text = "Defeated\n%s Restart encounter" % restart
 	else:
-		_room_status.text = "Watch Crypt   ·   %d skeletons\nWest passage   ·   %s Restart" % [_encounter.living_count(), restart]
+		_room_status.text = "Demon Arena   ·   %d alive\nWest passage   ·   %s Restart" % [_encounter.living_count(), restart]
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
 	_health[&"player"] -= amount
 	_flash_time[&"player"] = HIT_FLASH_LENGTH
+	_feedback_event(&"blood", guard.global_position - Vector2(0, 94), direction)
 	damage_event.emit(&"player", kind, direction, amount, fatal)
 
 
@@ -598,9 +786,10 @@ func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, hel
 		if held and guard.is_automatic(selected_side):
 			return motion.set_trigger(selected_side, true)
 		return request_pistol(selected_side)
-	if side.is_empty() and _attack_selection.is_empty():
+	var attack := &"" if _in_crypt else _attack_selection
+	if side.is_empty() and attack.is_empty():
 		selected_side = &""
-	return request_attack(_attack_selection, selected_side, move_axis)
+	return request_attack(attack, selected_side, move_axis)
 
 
 func set_training_stance(mode: StringName) -> bool:
@@ -616,7 +805,7 @@ func set_attack_selection(id: StringName) -> bool:
 
 
 func set_loadout(id: StringName) -> bool:
-	if _in_crypt or not LOADOUTS.has(id) or not _can_equip():
+	if not LOADOUTS.has(id) or equipment_stand.is_open() or not motion.cancel_recovery():
 		return false
 	var items: Array = LOADOUTS[id]
 	var previous_near := guard.held_item(&"near")
@@ -675,6 +864,7 @@ func set_debug_panel_visible(enabled: bool, navigate: bool = false) -> void:
 	_debug_toggle.set_pressed_no_signal(_debug_panel.visible)
 	_menu_navigation = _debug_panel.visible and navigate
 	if enabled:
+		_inputs.clear()
 		motion.cancel_triggers()
 	for control: Control in _menu_controls:
 		control.focus_mode = Control.FOCUS_ALL if _menu_navigation else Control.FOCUS_NONE
@@ -698,6 +888,9 @@ func set_combat_effects(enabled: bool) -> void:
 	effects_enabled = enabled
 	_effects_toggle.set_pressed_no_signal(enabled)
 	_effects.visible = enabled
+	if not enabled:
+		_feedback.clear()
+		_shake_age = INF
 	if enabled:
 		return
 	_trail.clear()
@@ -750,6 +943,9 @@ func reset_training(target: StringName = &"both") -> bool:
 		return false
 	if target != &"opponent":
 		_clear_direction_chord()
+		_inputs.clear()
+		_feedback.clear()
+		_shake_age = INF
 		equipment_stand.close()
 		chest.close()
 		_magic.clear()
@@ -789,6 +985,8 @@ func snapshot() -> Dictionary:
 		&"room": &"watch_crypt" if _in_crypt else &"training_yard",
 		&"encounter": _encounter.snapshot() if _in_crypt else [],
 		&"cleared": _in_crypt and _encounter.cleared(),
+		&"breakables": _props.footprints().size(),
+		&"buffered_inputs": _inputs.size(),
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
 		&"selected_spell": _selected_spell,
@@ -898,17 +1096,21 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if attack_id != _last_swing:
 		_last_swing = attack_id
 		_play_swing(guard, side, current[0], motion.snapshot().attack)
+	var attack: StringName = motion.snapshot().attack
+	var pause := _strike_pause(attack)
 	if _in_crypt:
-		var crypt_hit := _encounter.player_sweep(side, attack_id, previous, current)
+		if _props.sweep(guard.global_position, previous, current):
+			motion.hitstop(pause)
+		var crypt_hit := _encounter.player_sweep(side, attack_id, previous, current, pause)
 		if crypt_hit.is_finite():
 			strike_contact.emit(side, attack_id, crypt_hit)
+			_strike_feedback(attack, crypt_hit)
 		return
 	var target: Node2D = opponent if _training_target == &"opponent" else practice_target
 	if not Combat.lane_ok(guard, target):
 		return
 	var point: Vector2
-	var effect := Combat.attack_effect(guard, side, motion.snapshot().attack, _reaction_preset)
-	var pause: float = effect.pause
+	var effect := Combat.attack_effect(guard, side, attack, _reaction_preset)
 	var sound := STRAW_SOUND
 	if _training_target == &"opponent":
 		if attack_id == _last_opponent_attack or _health[&"opponent"] == 0:
@@ -925,6 +1127,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		_last_opponent_attack = attack_id
 		_opponent_hits += 1
 		sound = GUARD_SOUND
+		_feedback_event(&"blood", point, away)
 	else:
 		if not practice_target.accept_sweep(attack_id, previous, current):
 			return
@@ -932,6 +1135,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	motion.hitstop(pause)
 	strike_contact.emit(side, attack_id, point)
 	_show_impact(point, sound)
+	_strike_feedback(attack, point)
 	_refresh_controls()
 
 
@@ -940,6 +1144,7 @@ func _play_swing(actor: EmberGuard, side: StringName, point: Vector2, attack: St
 	if effects_enabled:
 		_sounds.global_position = point
 		_sounds.stream = actor.held_swing_sound(side, attack)
+		_sounds.pitch_scale = randf_range(0.93, 1.07) * (0.84 if attack == &"heavy" else 1.0)
 		_sounds.play()
 
 
@@ -950,6 +1155,7 @@ func _show_impact(point: Vector2, sound: AudioStream) -> void:
 	if effects_enabled:
 		_impact_sound.global_position = point
 		_impact_sound.stream = sound
+		_impact_sound.pitch_scale = randf_range(0.9, 1.1)
 		_impact_sound.play()
 
 
@@ -958,6 +1164,7 @@ func _on_ground_impact(position: Vector2, fatal: bool, target: StringName) -> vo
 		return
 	_ground_position = position
 	_ground_age = 0.0
+	_feedback_event(&"dust", position, Vector2.UP)
 	ground_contact.emit(target, position, fatal)
 	sound_event.emit(&"ground_impact", position)
 	if effects_enabled:
@@ -1071,6 +1278,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
+	_encounter.set_gamepad(gamepad)
 	if gamepad:
 		motion.clear_aim()
 		_clear_direction_chord()
@@ -1089,8 +1297,8 @@ func _firearm_hint(side: StringName) -> String:
 
 
 func _refresh_action_hint() -> void:
-	var actions := ("Stick/D-pad Move   RB Run   L3 Jump / Backstep   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Shift Run   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
+	var actions := ("Stick Move   LT Dash   RB Run   L3 Jump / Backstep   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
+		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
 	if guard.has_firearm():
 		var main := _firearm_hint(&"far" if guard.held_item(&"near").is_empty() else &"near")
 		var off := _firearm_hint(&"far")
@@ -1101,7 +1309,10 @@ func _refresh_action_hint() -> void:
 			buttons += "   Y Thrust" if _last_input_was_gamepad else "   MMB Thrust"
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", buttons)
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
-	_actions.text = "%s   E — каст · %s" % [actions, SpellBook.SPELLS[_selected_spell].label]
+	_actions.text = "%s   E · %s   Z Cycle" % [actions, SpellBook.SPELLS[_selected_spell].label]
+	if _in_crypt:
+		_actions.text += "\n" + ("LB Execute" if _last_input_was_gamepad else
+			"F Execute   Wheel Weapons   1 Sword   2 Axe   3 Pistol   4 Rifle   5 Halberd   6 Greatsword")
 
 
 func _refresh_controls() -> void:
@@ -1133,6 +1344,8 @@ func _refresh_training_state(state: Dictionary) -> void:
 		status = "%s air attack · %s" % ["Main" if state.attack_side == &"near" else "Off", status]
 	if _run_locked or not _last_input_was_gamepad:
 		status += "    Caps Lock · Run %s" % ("ON" if _run_locked else "OFF")
+	if _in_crypt:
+		status += "    Dash " + ("ready" if state.dash_cooldown <= 0.001 else "%.1fs" % state.dash_cooldown)
 	var guard_grounded := false
 	if not _in_crypt and _training_target == &"opponent":
 		var opponent_state: StringName = opponent_motion.snapshot().state
@@ -1165,9 +1378,12 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 		_trail.clear()
 	_impact_age += delta
 	_ground_age += delta
-	var shake := maxf(1.0 - _impact_age / IMPACT_LENGTH, 0.72 * (1.0 - _ground_age / GROUND_EFFECT_LENGTH))
-	var age := minf(_impact_age, _ground_age)
-	_camera.offset = Vector2(sin(age * 110.0), cos(age * 93.0) * 0.5) * 2.4 * maxf(0.0, shake)
+	_feedback.advance(delta, guard, motion.is_dashing())
+	_shake_age += delta
+	_camera.offset = Vector2.ZERO
+	if _shake_age < shake_duration:
+		var decay := 1.0 - _shake_age / shake_duration
+		_camera.offset = Vector2(sin(_shake_age * 110.0), cos(_shake_age * 93.0) * 0.5) * shake_intensity * _shake_weight * decay
 	while not _trail.is_empty() and _trail[0].age >= TRAIL_LENGTH:
 		_trail.pop_front()
 	for sample: Dictionary in _trail:
@@ -1178,7 +1394,7 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 			if not _trail.is_empty() and _trail.back().attack_id != state.attack_id:
 				_trail.clear()
 			if _trail.is_empty() or (_trail.back().tip as Vector2).distance_squared_to(segment[1]) > 0.04:
-				_trail.append({&"tip": segment[1], &"age": 0.0, &"attack_id": state.attack_id})
+				_trail.append({&"root": segment[0], &"tip": segment[1], &"age": 0.0, &"attack_id": state.attack_id})
 	_effects.queue_redraw()
 
 
@@ -1187,6 +1403,17 @@ func _draw_effects() -> void:
 		var earlier: Dictionary = _trail[index - 1]
 		var later: Dictionary = _trail[index]
 		var fade := clampf(1.0 - float(earlier.age) / TRAIL_LENGTH, 0.0, 1.0)
+		var a := _effects.to_local(earlier.tip)
+		var b := _effects.to_local(later.tip)
+		var c := b.lerp(_effects.to_local(later.root), 0.72)
+		var d := a.lerp(_effects.to_local(earlier.root), 0.72)
+		var rim := Color(1.0, 0.8, 0.52, 0.30 * fade)
+		var inner := Color(rim, 0.0)
+		# Two triangles stay valid even during reversals of a thrust.
+		if absf((b - a).cross(c - a)) > 0.05:
+			_effects.draw_polygon(PackedVector2Array([a, b, c]), PackedColorArray([rim, rim, inner]))
+		if absf((c - a).cross(d - a)) > 0.05:
+			_effects.draw_polygon(PackedVector2Array([a, c, d]), PackedColorArray([rim, inner, inner]))
 		_effects.draw_line(_effects.to_local(earlier.tip), _effects.to_local(later.tip),
 			Color(0.92, 0.81, 0.65, 0.30 * fade), 0.8 + 2.5 * fade, true)
 	if _impact_age < IMPACT_LENGTH:
@@ -1205,3 +1432,46 @@ func _draw_effects() -> void:
 			var drift := Vector2(spread * (9.0 + progress * 19.0), -2.5 - 4.0 * sin(progress * PI))
 			_effects.draw_circle(center + drift, 1.5 + 1.8 * progress,
 				Color(0.75, 0.65, 0.57, 0.46 * (1.0 - progress)), true, -1.0, true)
+
+
+func _strike_pause(attack: StringName) -> float:
+	if attack == &"kick":
+		return kick_pause
+	if not guard.two_handed_item().is_empty():
+		return two_hand_pause
+	return heavy_pause if attack in [&"overhead", &"heavy", &"air_cut"] else light_pause
+
+
+func _strike_feedback(attack: StringName, point: Vector2) -> void:
+	var hard := attack in [&"kick", &"heavy", &"overhead", &"air_cut"]
+	var direction := Vector2(motion.facing(), 0)
+	_feedback_event(&"heavy" if hard else &"light", point, direction)
+	if hard:
+		_feedback_event(&"dust", guard.global_position, -direction)
+
+
+func _on_prop_broken(material: StringName, at: Vector2, direction: Vector2) -> void:
+	_encounter.set_obstacles(_props.footprints())
+	_feedback_event(material, at, direction)
+
+
+func _feedback_event(kind: StringName, point: Vector2, direction: Vector2) -> void:
+	if not effects_enabled:
+		return
+	_feedback.burst(kind, point, direction)
+	var weight := 0.0
+	match kind:
+		&"execution": weight = 3.2
+		&"heavy", &"fire", &"lightning": weight = 1.8
+		&"wall", &"collision", &"ice", &"wood", &"ceramic": weight = 1.15
+		&"light", &"blood": weight = 0.85
+		&"bullet": weight = 0.55
+	if weight <= 0:
+		return
+	# Upgrade a simultaneous impact without stretching the same shake
+	# indefinitely. Leave a quiet interval even under automatic fire.
+	if _shake_age >= shake_duration + 0.07 or kind == &"execution":
+		_shake_age = 0.0
+		_shake_weight = weight
+	elif _shake_age < shake_duration:
+		_shake_weight = maxf(_shake_weight, weight)

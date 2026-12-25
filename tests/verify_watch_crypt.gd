@@ -53,34 +53,26 @@ func _run() -> void:
 	var entered: bool = _walk_to(yard, Vector2(650, 594)) and _walk_to(yard, YARD_APPROACH) \
 		and yard.request_passage()
 	var check: Dictionary = yard.snapshot()
-	_check(entered and check.room == &"watch_crypt" and check.encounter.size() == 3
+	_check(entered and check.room == &"watch_crypt" and check.encounter.size() == 1
 		and check.player_health == 73 and _equipment(yard.guard) == before and not check.active,
 		"The east passage moves the same equipped player and current health into the Crypt")
-	_check(check.encounter.map(func(enemy: Dictionary) -> StringName: return enemy.outfit)
-		== [&"leather", &"chainmail", &"plate"], "The three skeletons wear distinct outfits in the playable room")
+	var encounter = yard.get_node(^"CryptEncounter")
+	_check(encounter.spawn_interval == 1.5 and encounter.max_demons == 20 and check.encounter[0].outfit == &"fiend"
+		and yard.get_node(^"WatchCrypt/DemonPortal").visible and not yard.has_node(^"Skeleton1"),
+		"The permanent portal opens with one demon on arrival")
 	_check(not workshop.try_open(), "The Workshop stays in the Yard")
-
-	# Let the opponents approach under their own clocks before exercising both blades.
-	var positions: Array = check.encounter.map(func(enemy: Dictionary) -> Vector2: return enemy.position)
-	var reached := false
-	var separate := true
-	var capped := true
-	var observed: Dictionary = {}
-	for frame in 520:
+	var first: Vector2 = check.encounter[0].position
+	for frame in 89:
 		yard.tick(STEP, Vector2.ZERO, false)
-		var enemies: Array = yard.snapshot().encounter
-		var attacks := 0
-		for index in enemies.size():
-			var enemy: Dictionary = enemies[index]
-			observed[enemy.intent] = true
-			attacks += int(enemy.state == &"attack")
-			reached = reached or (enemy.position as Vector2).distance_to(positions[index]) > 60.0
-		capped = capped and attacks <= 2
-		separate = separate and (enemies[1].position as Vector2).distance_to(enemies[2].position) > 8.0
+	_check(encounter.living_count() == 1 and first.x - encounter.target_position(0).x > 80.0,
+		"The first demon immediately pursues without an early second spawn")
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(encounter.living_count() == 2 and encounter.snapshot()[1].outfit == &"imp",
+		"The next type emerges at the 1.5 second mark")
+	for frame in 350:
+		yard.tick(STEP, Vector2.ZERO, false)
 		if not _received.is_empty():
 			break
-	_check(reached and separate and capped and observed.has(&"approach") and observed.has(&"attack"),
-		"Three independent enemies approach, spread out and obey the attack-slot cap")
 	_check(not _received.is_empty() and yard.snapshot().player_health < 73,
 		"An enemy blade sweep deals damage from actual contact")
 	var resumed := false
@@ -97,41 +89,10 @@ func _run() -> void:
 	_check_airborne_contact(yard, &"near", &"overhead", 19)
 	_check_airborne_contact(yard, &"far", &"horizontal", 27)
 	yard.restart_encounter()
-	_scored.clear()
-
-	# A deterministic input driver plays the room with normal attacks and movement.
-	var dying := {}
-	var dispersed := {}
-	var staged := true
-	for frame in 2200:
-		var state: Dictionary = yard.snapshot()
-		for index in state.encounter.size():
-			var enemy: Dictionary = state.encounter[index]
-			if enemy.state == &"dying":
-				dying[index] = true
-				staged = staged and enemy.visible and not enemy.dispersed
-			elif enemy.state == &"dead":
-				staged = staged and enemy.dispersed and not enemy.visible
-				if not dispersed.has(index):
-					staged = staged and _smoke_count() > 0
-				dispersed[index] = true
-		if state.cleared or state.player_health == 0:
-			break
-		var axis := pursuit(yard, _scored)
-		yard.tick(STEP, axis, absf(axis.x) > 0.8)
-	var finished: Dictionary = yard.snapshot()
-	_check(finished.cleared and finished.encounter.all(func(entry: Dictionary) -> bool: return entry.state == &"dead"),
-		"The playable encounter reaches the room-clear state after all three deaths")
-	var encounter := yard.get_node(^"CryptEncounter")
-	_check(staged and dying.size() == 3 and dispersed.size() == 3 and encounter.footprints().is_empty(),
-		"Each corpse finishes its reaction, disappears into smoke and leaves no solid footprint")
-	for frame in 40:
-		yard.tick(STEP, Vector2.ZERO, false)
-	_check(_smoke_count() == 0 and yard.snapshot().cleared,
-		"Death smoke expires while the cleared room stays empty")
-	_check(_scored.has(&"near") and _scored.has(&"far"),
-		"Both blades score real sweep contacts in the Crypt")
-	var crypt_health: int = finished.player_health
+	_check_arena(yard, encounter)
+	_check_integration(yard, encounter)
+	yard.restart_encounter()
+	var crypt_health: int = yard.snapshot().player_health
 	_check(_walk_to(yard, CRYPT_APPROACH) and yard.request_passage() and yard.snapshot().room == &"training_yard"
 		and yard.snapshot().player_health == crypt_health and _equipment(yard.guard) == before,
 		"The west passage returns to the Yard with health and equipment")
@@ -141,10 +102,11 @@ func _run() -> void:
 	_check(fatal and yard.snapshot().state == &"dead" and yard.reset_training(&"player")
 		and yard.snapshot().player_health == 100 and _equipment(yard.guard) == before,
 		"Reviving in the Yard keeps the full customization")
+	_check(not yard.get_node(^"WatchCrypt/DemonPortal").visible and encounter.living_count() == 0,
+		"Returning to the Yard deactivates the pool and portal")
 	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage()
-		and yard.snapshot().cleared and yard.snapshot().encounter.all(_hidden_corpse) and yard.restart_encounter()
-		and yard.snapshot().encounter.all(_living_combatant) and _smoke_count() == 0,
-		"A cleared room stays clear until an explicit reset")
+		and not yard.snapshot().cleared and encounter.living_count() == 1 and yard.restart_encounter()
+		and encounter.living_count() == 1, "Re-entering and restarting both resume endless spawning")
 	yard.free()
 	print("Watch Crypt scenario checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)
@@ -153,12 +115,12 @@ func _run() -> void:
 func _check_airborne_contact(yard: Node2D, side: StringName, attack: StringName, preparation_frames: int) -> void:
 	yard.restart_encounter()
 	var first: Dictionary = yard.snapshot().encounter[0]
-	# Start this sweep fixture just outside the first skeleton's reach. Its own AI closes the distance.
+	# Start this sweep fixture just outside the first demon's reach. Its own AI closes the distance.
 	yard.guard.position = first.position - Vector2(90.0, 0.0)
 	yard.set_training_stance(&"combat")
 	var contacts: Array[Dictionary] = []
 	var on_damage := func(target: StringName, _kind: StringName, _direction: Vector2, amount: int, _fatal: bool) -> void:
-		if target != &"skeleton_1":
+		if target != &"demon_1":
 			return
 		var action: Dictionary = yard.snapshot()
 		contacts.append({&"amount": amount, &"side": action.attack_side, &"serial": action.attack_id,
@@ -186,7 +148,7 @@ func _check_airborne_contact(yard: Node2D, side: StringName, attack: StringName,
 		var hit: Dictionary = contacts[0]
 		air_hit = hit.height > 0.2 and hit.airborne and hit.side == side and hit.serial == serial \
 			and yard.snapshot().encounter[0].health == first.health - hit.amount
-	_check(jumped and accepted and air_hit, "The %s-hand airborne %s damages a real skeleton before landing" % [side, attack])
+	_check(jumped and accepted and air_hit, "The %s-hand airborne %s damages a real demon before landing" % [side, attack])
 	_check(landing_active and hit_once and recovered, "The %s-hand sweep retains one hit across landing and recovers control" % side)
 
 
@@ -231,21 +193,6 @@ func _equipment(rig: EmberGuard) -> Array:
 		rig.held_item(&"near"), rig.held_item(&"far")]
 
 
-func _hidden_corpse(entry: Dictionary) -> bool:
-	return entry.state == &"dead" and entry.dispersed and not entry.visible
-
-
-func _living_combatant(entry: Dictionary) -> bool:
-	return entry.health == entry.health_max and not entry.dispersed and entry.visible
-
-
-func _smoke_count() -> int:
-	var count := 0
-	for effect: CanvasItem in get_nodes_in_group(&"skeleton_death_smoke"):
-		count += int(effect.is_visible_in_tree())
-	return count
-
-
 func _check(ok: bool, detail: String) -> void:
 	_checks += 1
 	if ok:
@@ -253,3 +200,133 @@ func _check(ok: bool, detail: String) -> void:
 	else:
 		_failures += 1
 		push_error(detail)
+
+
+func _check_arena(yard: Node2D, arena: Node) -> void:
+	var effects: Array[StringName] = []
+	arena.feedback.connect(func(kind: StringName, _point: Vector2, _dir: Vector2) -> void: effects.append(kind))
+	var obstacles: Array[Rect2] = [Rect2(636, 460, 308, 145)]
+	arena.set_obstacles(obstacles)
+	arena.max_demons = 3
+	arena.spawn_interval = 0.1
+	arena.reset()
+	_check(arena.living_count() == 0, "A completely blocked portal never spawns into an obstacle")
+	obstacles.clear()
+	arena.set_obstacles(obstacles)
+	yard.guard.position = Vector2(742, 534)
+	for frame in 24:
+		arena.tick(STEP)
+	var bodies: Array = arena.snapshot()
+	_check(arena.living_count() == 3 and bodies[0].position.distance_to(yard.guard.position) > 20
+		and bodies[2].outfit == &"brute" and bodies[2].health_max > bodies[0].health_max,
+		"An unblocked portal respects player occupancy, configured type rotation and capacity")
+	var a := yard.get_node(^"Demon1") as EmberGuard
+	var b := yard.get_node(^"Demon2") as EmberGuard
+	var c := yard.get_node(^"Demon3") as EmberGuard
+	yard.guard.position = Vector2(496, 548)
+	arena.reset()
+	for frame in 12:
+		arena.tick(STEP)
+	a.position = Vector2(550, 548)
+	b.position = Vector2(440, 548)
+	c.position = Vector2(551, 532)
+	arena.tick(STEP)
+	_check(arena.snapshot().all(func(e: Dictionary) -> bool: return e.state == &"attack"),
+		"Three attackers can telegraph simultaneously from both sides")
+	var weakened := {&"reaction": &"hit_reaction", &"damage": 41}
+	arena.spell_hit(0, weakened, Vector2.RIGHT)
+	arena.spell_hit(1, {&"reaction": &"hit_reaction", &"damage": 30}, Vector2.LEFT)
+	arena.tick(STEP)
+	_check(arena.execution_target(40) == -1 and arena.execution_target(85) == 0
+		and arena.reserve_execution(0) and not arena.spell_hit(0, weakened, Vector2.RIGHT),
+		"Executions require range and reserve the nearest vulnerable demon")
+	arena.cancel_execution()
+	_check(arena.reserve_execution(0) and arena.execute(0) and not arena.execute(0)
+		and effects.has(&"execution") and arena.living_count() == 2 and arena.footprints().size() == 2,
+		"An execution can be cancelled or finished once and immediately frees its slot")
+	for frame in 12:
+		arena.tick(STEP)
+	_check(arena.living_count() == 3 and not arena.cleared() and arena.snapshot().size() == 3
+		and yard.get_node(^"Demon1") == a and arena.snapshot()[0].health == 46,
+		"A fatality recycles its slot with fresh health, without expanding the pool")
+	arena.reset()
+	for frame in 12:
+		arena.tick(STEP)
+	yard.guard.position = Vector2(155, 548)
+	a.position = Vector2(516, 548)
+	b.position = Vector2(552, 548)
+	c.position = Vector2(999, 560)
+	var heavy := {&"reaction": &"knockdown", &"damage": 5}
+	arena.spell_hit(0, heavy, Vector2.RIGHT)
+	arena.spell_hit(2, heavy, Vector2.RIGHT)
+	_check(arena.snapshot()[2].knockback_velocity < arena.snapshot()[0].knockback_velocity * 0.7,
+		"A brute resists the same impulse more than an ordinary fiend")
+	for frame in 14:
+		arena.tick(STEP)
+	_check(effects.has(&"collision") and b.position.x > 552 and arena.snapshot()[1].state == &"airborne_knockback",
+		"A hard collision transfers momentum and knocks down the next demon")
+	arena.max_demons = 1
+	arena.reset()
+	a.position = Vector2(1165, 548)
+	arena.spell_hit(0, {&"reaction": &"stumbling_back", &"damage": 5}, Vector2.RIGHT)
+	for frame in 18:
+		arena.tick(STEP)
+	_check(effects.has(&"wall") and a.position.x < 1172,
+		"A wall stops a kick and causes a separate rebound")
+	for frame in 110:
+		arena.tick(STEP)
+	_check(arena.snapshot()[0].state in MOVEMENT and a.position.x < 1100,
+		"Recovery releases the target back into pursuit")
+	arena.max_demons = 20
+	arena.spawn_interval = 1.5
+
+
+func _check_integration(yard: Node2D, arena: Node) -> void:
+	yard.restart_encounter()
+	var demon := yard.get_node(^"Demon1") as EmberGuard
+	demon.position = yard.guard.position + Vector2(64, 0)
+	var start: Vector2 = yard.guard.position
+	var dashed: bool = yard.motion.request_dash(Vector2.RIGHT)
+	for frame in 12:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(dashed and yard.guard.position.x > demon.position.x and yard.guard.position.x - start.x > 128
+		and yard.snapshot().player_health == 100, "A dash passes through an attacking demon without taking damage")
+
+	yard.restart_encounter()
+	yard.guard.position = Vector2(175, 499)
+	demon.position = Vector2(221, 499)
+	var prop_count: int = yard._props.footprints().size()
+	arena.spell_hit(0, {&"damage": 5, &"reaction": &"stumbling_back"}, Vector2.RIGHT)
+	for frame in 18:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(yard._props.footprints().size() == prop_count - 1 and demon.position.x < 250,
+		"A kicked demon crashes into the barrel and retires its collision footprint")
+
+	yard.restart_encounter()
+	yard.set_training_health(&"player", 70)
+	demon.position = yard.guard.position + Vector2(63, 0)
+	arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
+	yard.tick(STEP, Vector2.ZERO, false)
+	var started: bool = yard.request_execution()
+	for frame in 41:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(started and not yard.request_execution() and yard.snapshot().player_health == 80
+		and arena.living_count() == 0 and not arena.cleared(),
+		"The player's finisher consumes one victim, restores ten HP and never clears the arena")
+
+	arena.spawn_interval = 0.1
+	yard.restart_encounter()
+	var bounded := true
+	for frame in 180:
+		yard.tick(STEP, Vector2.ZERO, false)
+		bounded = bounded and arena.living_count() <= 20
+	_check(bounded and arena.living_count() == 20 and arena.snapshot().size() == 20,
+		"Fast-forwarding the portal reaches the default 20-demon limit without exceeding it")
+	var crowd_size: int = yard.get_child_count()
+	for cycle in 5:
+		arena.spell_hit(cycle, {&"damage": 100, &"reaction": &"knockdown"}, Vector2.LEFT)
+		for frame in 12:
+			arena.tick(STEP)
+	_check(arena.living_count() == 20 and arena.snapshot().size() == 20 and yard.get_child_count() == crowd_size,
+		"Repeated kills at capacity replenish the arena without allocating extra actors")
+	arena.spawn_interval = 1.5

@@ -603,10 +603,7 @@ func _check_input() -> void:
 	Input.action_press(&"yard_down")
 	_mouse(MOUSE_BUTTON_LEFT)
 	Input.action_release(&"yard_down")
-	_check(not yard.motion.snapshot().attacking and not yard.request_attack(&"kick")
-		and not yard.set_attack_selection(&"kick"), "Neither input nor Training Tools can start a kick")
-	# Keep exercising the dormant move and its contact response while it is disabled in play.
-	yard.motion.front_kick_enabled = true
+	_check(not yard.motion.snapshot().attacking, "Down + primary is not a dedicated kick binding")
 	yard.request_attack(&"kick")
 	var extended := false
 	for frame in 63:
@@ -722,12 +719,12 @@ func _check_rooms(weapon: StringName, attack: StringName, distance: float) -> vo
 		_check(false, "Reach the Crypt with %s equipped" % weapon)
 		yard.free()
 		return
-	var target := yard.get_node(^"Skeleton1") as EmberGuard
+	var target := yard.get_node(^"Demon1") as EmberGuard
 	yard.guard.position = target.position - Vector2(distance + 10.0, 0)
 	yard.request_attack(attack, &"near", 1.0)
 	for frame in 105:
 		yard.tick(STEP, Vector2.ZERO, false)
-	_check(yard.snapshot().encounter[0].health < 46, "%s scores against a live Crypt skeleton" % weapon)
+	_check(yard.snapshot().encounter[0].health < 46, "%s scores against a live Crypt demon" % weapon)
 	yard.free()
 
 
@@ -749,10 +746,10 @@ func _check_crypt_kick() -> void:
 	await process_frame
 	yard.guard.position = Vector2(1109, 548)
 	if not yard.request_passage():
-		_check(false, "Enter the Crypt to kick a live skeleton")
+		_check(false, "Enter the Crypt to kick a live demon")
 		yard.free()
 		return
-	var target := yard.get_node(^"Skeleton1") as EmberGuard
+	var target := yard.get_node(^"Demon1") as EmberGuard
 	yard.guard.position = target.position - Vector2(92, 0)
 	yard.motion.front_kick_enabled = true
 	yard.request_attack(&"kick")
@@ -766,7 +763,7 @@ func _check_crypt_kick() -> void:
 			reacted = true
 			stunned = stunned and enemy.health == 41 and enemy.attack.is_empty() and enemy.facing == -1
 	_check(reacted and stunned and target.position.x > start.x + 20.0,
-		"Contact with a live Crypt skeleton interrupts it and holds it back for five damage")
+		"Contact with a live Crypt demon interrupts it and holds it back for five damage")
 	yard.free()
 
 

@@ -13,6 +13,7 @@ const WHITE := Color("fff6df")
 
 var contact_query: Callable
 var _shots: Array[Dictionary] = []
+var _pool: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _bursts: Array[Dictionary] = []
 var _charging := &""
@@ -30,6 +31,8 @@ func show_charge(kind: StringName, palm: Vector2, direction: Vector2, time: floa
 
 
 func clear() -> void:
+	for shot in _shots:
+		_reclaim(shot)
 	_shots.clear()
 	_beams.clear()
 	_bursts.clear()
@@ -37,8 +40,13 @@ func clear() -> void:
 	queue_redraw()
 
 
+func _reclaim(shot: Dictionary) -> void:
+	if _pool.size() < 32:
+		_pool.append(shot)
+
+
 func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector2, room: Rect2,
-		blockers: Array[Rect2], elapsed: float) -> void:
+		blockers: Array[Rect2], elapsed: float, check_muzzle := false) -> void:
 	var spec := BOOK.projectile(kind)
 	var bounds := room.grow(-float(spec.radius))
 	var height := feet.y - source.y
@@ -52,18 +60,38 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			muzzle_flash(kind, blocked, direction)
 			_impact(kind, blocked)
 			return
+		if check_muzzle:
+			# At point-blank range the end of a long barrel can already be
+			# inside or beyond a demon or breakable when the trigger fires.
+			var base := feet - Vector2(0, height)
+			var hit: Dictionary = contact_query.call(height, base, source, spec.radius)
+			if hit.fraction < INF:
+				var point := base.lerp(source, hit.fraction)
+				muzzle_flash(kind, source, direction)
+				struck.emit(hit.target, kind, point, direction)
+				_impact(kind, point)
+				return
 	var limit := FLIGHT.ray_exit(ground, direction, bounds, blockers)
 	muzzle_flash(kind, source, direction)
 	if limit <= 0.0:
 		_impact(kind, source)
 		return
 	var speed := FLIGHT.velocity(direction, spec.speed).length()
-	var shot := {&"kind": kind, &"position": source, &"direction": direction, &"height": height,
-		&"remaining": limit, &"speed": speed, &"age": 0.0}
+	var shot: Dictionary = {} if _pool.is_empty() else _pool.pop_back()
+	shot.kind = kind
+	shot.position = source
+	shot.direction = direction
+	shot.height = height
+	shot.remaining = limit
+	shot.speed = speed
+	shot.age = 0.0
 	if kind == &"lightning":
 		_step_shot(shot, limit)
 		show_lightning(source, shot.position)
-	elif not _step_shot(shot, speed * elapsed):
+		_reclaim(shot)
+	elif _step_shot(shot, speed * elapsed):
+		_reclaim(shot)
+	else:
 		_shots.append(shot)
 	queue_redraw()
 
@@ -76,6 +104,7 @@ func advance(delta: float) -> void:
 		shot.age += delta
 		if _step_shot(shot, float(shot.speed) * delta):
 			_shots.remove_at(index)
+			_reclaim(shot)
 	queue_redraw()
 
 

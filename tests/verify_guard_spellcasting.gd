@@ -71,7 +71,7 @@ func _run() -> void:
 			var hand: Dictionary = rig.diagnostics().hands.far
 			var freed: bool = hand.pose == &"support" and rig.to_global(hand.grip).distance_to(rig.two_hand_socket(&"far")) > 6.0
 			var retained := _grip_error(rig, &"near") < 0.04
-			yard.tick(0.344, Vector2.ZERO, false)
+			yard.tick(CAST.DURATION - CAST.RELEASE + yard.spell_pause, Vector2.ZERO, false)
 			_check(starts and freed and retained and motion.get_stance() == stance
 				and _grip_error(rig, &"far") < 0.04 and rig.held_item(&"near") == weapon
 				and rig.to_local(rig.two_hand_socket(&"far")).distance_to(original) < 0.8,
@@ -83,11 +83,10 @@ func _run() -> void:
 		var anchor: Vector2 = yard.guard.position
 		var started: bool = yard.request_spell()
 		yard.tick(0.28, Vector2.LEFT, running)
-		var feet: Dictionary = yard.guard.kick_entry()
-		var braced: bool = feet.near.planted and feet.far.planted and yard.guard.position == anchor and yard.motion.facing() == 1
+		var moving_cast: bool = yard.guard.position.x < anchor.x and yard.snapshot().state == &"cast"
 		yard.tick(0.48, Vector2.RIGHT, running)
-		_check(started and braced and yard.guard.position.x > anchor.x,
-			"Cast locks facing, plants both boots and returns to its %s input" % ("run" if running else "walk"))
+		_check(started and moving_cast and yard.guard.position.x > anchor.x,
+			"Cast permits a direction change and returns to its %s input" % ("run" if running else "walk"))
 
 	_ready_case(yard, &"fire", 1, Vector2(155, 0))
 	yard.set_loadout(&"mixed")
@@ -128,14 +127,18 @@ func _run() -> void:
 	_ready_case(yard, &"lightning", 1, Vector2(600, 0))
 	yard.guard.position = Vector2(1109, 548)
 	if yard.request_passage():
-		var target := yard.get_node(^"Skeleton1") as EmberGuard
-		var near_target := yard.get_node(^"Skeleton2") as EmberGuard
+		for frame in roundi(1.5 / STEP):
+			yard.tick(STEP, Vector2.ZERO, false)
+		var target := yard.get_node(^"Demon1") as EmberGuard
+		var near_target := yard.get_node(^"Demon2") as EmberGuard
 		near_target.position = target.position - Vector2(62.0, 0.0)
 		yard.guard.position = target.position - Vector2(232.0, 0.0)
 		yard.request_spell()
 		for frame in 43:
 			yard.tick(STEP, Vector2.ZERO, false)
-		_check(yard.snapshot().encounter[0].health == 46 and yard.snapshot().encounter[1].health == 30 and _impacts.size() == 1,
+		var enemies: Array = yard.snapshot().encounter
+		_check(enemies[0].health == enemies[0].health_max and enemies[1].health == enemies[1].health_max - 16
+			and _impacts.size() == 1,
 			"Lightning uses encounter damage and stops at the first live target")
 	else:
 		_check(false, "Reach the Watch Crypt")

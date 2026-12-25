@@ -1,0 +1,204 @@
+extends SceneTree
+## Public input routes, contact feedback and arena objects in the actual game.
+
+const MAIN := preload("res://game/Main.tscn")
+const STEP := 1.0 / 60.0
+var _yard
+var _failed := 0
+var _hits: Array[StringName] = []
+var _shots: Array[StringName] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_yard = MAIN.instantiate()
+	root.add_child(_yard)
+	_yard.set_physics_process(false)
+	_yard.motion.attack_started.connect(func(id, _side, _serial): _hits.append(id))
+	_yard.motion.spell_released.connect(func(kind, _point, _facing, _delta): _shots.append(kind))
+	_check_input()
+	_check_buffer()
+	_check_transitions()
+	_check_props()
+	_check_feedback()
+	_yard.set_combat_effects(false)
+	_yard.free()
+	print("Combat integration failures: %d" % _failed)
+	quit(int(_failed != 0))
+
+
+func _step(count: int) -> void:
+	for _frame in count:
+		_yard.tick(STEP, Vector2.ZERO, false)
+
+
+func _key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+
+func _click(button := MOUSE_BUTTON_LEFT) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = Vector2(995, 435)
+	event.button_index = button
+	event.pressed = true
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+
+func _check_input() -> void:
+	_expect(is_equal_approx(_yard.motion.combo_kick_chance, 0.05), "Player has a 5% combo finisher chance")
+	_yard.guard.position = Vector2(590, 606)
+	_yard.motion.combo_kick_chance = 1.0
+	Input.action_press(&"yard_down")
+	_click()
+	Input.action_release(&"yard_down")
+	_expect(_hits == [&"horizontal"], "S + LMB still starts a normal melee attack")
+	_click()
+	for i in 60:
+		_step(1)
+		if _hits.size() == 2:
+			_click()
+			break
+	_step(92)
+	_expect(_hits == [&"horizontal", &"reverse", &"kick"], "Only the last strike can become a kick")
+	_yard.motion.combo_kick_chance = 0.05
+	_yard.reset_training()
+	_key(KEY_SHIFT)
+	_step(4)
+	_expect(_yard.motion.is_dashing() and not _yard._run_requested() and not _yard._feedback._ghosts.is_empty(),
+		"Shift dashes with a visible afterimage and leaves run mode unchanged")
+	_step(21)
+	_expect(_yard._feedback._ghosts.is_empty(), "Ghosts expire without changing the player rig")
+	_yard.reset_training()
+	_click(MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(_yard.snapshot().loadout == &"battle_axe", "Mouse wheel selects a combat weapon")
+	_yard.guard.position = _yard.YARD_DOOR
+	_expect(_yard.request_passage(), "Enter the second room")
+	_yard._encounter.demon_types = 0
+	_yard.restart_encounter()
+	for i in 10:
+		_key(KEY_1 + i if i < 9 else KEY_0)
+		_expect(_yard.snapshot().loadout == _yard.HOTBAR[i], "Arena hotbar slot %d" % (i + 1))
+	_key(KEY_Z)
+	_expect(_yard.snapshot().selected_spell == &"lightning", "Cycle magic without opening a panel")
+	_key(KEY_F)
+	_expect(_yard.snapshot().buffered_inputs == 0, "No execution target leaves the next input free")
+
+
+func _check_buffer() -> void:
+	_yard.restart_encounter()
+	_key(KEY_2)
+	_click()
+	_step(16)
+	_yard.motion.hitstop(0.035)
+	_key(KEY_4)
+	_click()
+	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.snapshot().buffered_inputs == 2,
+		"Switch and tap remain ordered through impact pause")
+	_step(37)
+	_expect(_yard.snapshot().loadout == &"rifle" and _shots == [&"rifle"],
+		"A released buffered trigger fires once and never starts an endless burst")
+	_key(KEY_E)
+	_step(3)
+	_key(KEY_SHIFT)
+	_step(24)
+	_expect(_shots == [&"rifle"], "Dash cancels the cast before release")
+	_key(KEY_5)
+	_click()
+	_key(KEY_3)
+	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_step(48)
+	_expect(_yard.snapshot().loadout == &"halberd" and _yard.snapshot().buffered_inputs == 0,
+		"Focus loss clears a pending switch")
+
+
+func _check_transitions() -> void:
+	_yard.restart_encounter()
+	var count := 0
+	for previous: StringName in _yard.LOADOUTS:
+		for next: StringName in _yard.LOADOUTS:
+			if not _yard.set_loadout(previous) or not _yard.set_loadout(next):
+				continue
+			var pair: Array = _yard.LOADOUTS[next]
+			if _yard.guard.held_item(&"near") == pair[0] and _yard.guard.held_item(&"far") == pair[1]:
+				count += 1
+	_expect(count == _yard.LOADOUTS.size() ** 2, "All %d ordered loadout pairs keep the requested hands" % count)
+	_yard._encounter.demon_types = 1
+	_yard.restart_encounter()
+	_yard.set_training_health(&"player", 96)
+	_key(KEY_4)
+	var victim = _yard.get_node(^"Demon1")
+	victim.position = _yard.guard.position - Vector2(39, 0)
+	_yard._encounter.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.LEFT)
+	_step(1)
+	var releases := _shots.size()
+	_key(KEY_F)
+	_expect(_yard.motion.facing() == -1 and _yard.motion.execution_invulnerable, "F turns to the marked target")
+	_step(42)
+	_expect(_yard.snapshot().player_health == 100 and _yard._encounter.living_count() == 0
+		and not _yard.motion.execution_invulnerable and _shots.size() == releases,
+		"Rifle execution caps healing and does not release a second shot")
+	_yard._encounter.demon_types = 0
+
+
+func _check_props() -> void:
+	_yard.restart_encounter()
+	var initial: int = _yard.snapshot().breakables
+	var cask: Vector2 = _yard._props.PLACEMENT[0]
+	_yard.guard.position = cask - Vector2(112, 0)
+	_yard.motion.aim_at(cask - Vector2(0, 100))
+	_key(KEY_SHIFT)
+	_step(15)
+	_expect(_yard.guard.position.x <= cask.x - 46.0 and _yard.snapshot().breakables == initial,
+		"Dash cannot bypass or damage a barrel")
+	_key(KEY_1)
+	_click()
+	_step(48)
+	_expect(_yard.snapshot().breakables == initial - 1 and _yard._floor.contains(cask),
+		"A painted blade sweep frees the prop's footprint")
+	for mode: StringName in [&"pistol", &"rifle", &"fire", &"ice", &"lightning"]:
+		_yard.restart_encounter()
+		_yard.guard.position = cask - Vector2(55 if mode == &"rifle" else 137, 0)
+		_yard.motion.aim_at(cask - Vector2(0, 103))
+		if mode in [&"pistol", &"rifle"]:
+			_yard.set_loadout(mode)
+			_yard.request_pistol()
+		else:
+			_yard.set_spell(mode)
+			_yard.request_spell()
+		_step(55)
+		_expect(_yard.snapshot().breakables == initial - 1 and _yard._magic._shots.is_empty(),
+			"%s hits destructible scenery once, including point-blank fire" % mode)
+	_yard.restart_encounter()
+	_expect(_yard.snapshot().breakables == initial, "Restart restores the arena objects")
+
+
+func _check_feedback() -> void:
+	var fx = _yard._feedback
+	for i in 60:
+		_yard._feedback_event(&"wood", Vector2(300, 486), Vector2.RIGHT)
+	_expect(fx._live.size() == fx.MAX_FLECKS and fx._voices.size() == 10, "Debris and spatial audio stay bounded")
+	_step(9)
+	_expect(_yard._camera.offset == Vector2.ZERO, "Camera rests after the configured shake")
+	_step(42)
+	_expect(fx._live.is_empty() and fx._free.size() == fx.MAX_FLECKS, "All debris returns to the pool")
+	_yard.motion.hitstop(0.08)
+	_yard.motion.hitstop(0.025)
+	_expect(is_equal_approx(_yard.snapshot().hitstop, 0.08), "Multiple contacts keep only the longest pause")
+
+
+func _expect(ok: bool, message: String) -> void:
+	if ok:
+		print("PASS ", message)
+	else:
+		_failed += 1
+		push_error(message)

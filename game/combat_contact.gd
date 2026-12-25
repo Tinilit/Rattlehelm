@@ -5,7 +5,6 @@ const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const LANE_REACH := 28.0
-const REFERENCE_PAUSE := 0.045
 const ATTACK_REACTIONS := {
 	&"horizontal": &"hit_reaction",
 	&"reverse": &"stagger",
@@ -35,7 +34,7 @@ static func guard_contact(source: EmberGuard, target: EmberGuard, previous: Pack
 
 static func attack_effect(actor: EmberGuard, side: StringName, attack: StringName, fallback: StringName) -> Dictionary:
 	if attack == &"kick":
-		return {&"kind": &"stumbling_back", &"scale": 1.0, &"pause": 0.015}
+		return {&"kind": &"stumbling_back", &"scale": 1.0, &"pause": 0.035}
 	var scale := actor.held_impact_scale(side)
 	var kind := fallback
 	if not actor.two_handed_item().is_empty():
@@ -64,7 +63,7 @@ static func apply_damage(receiver: Motion, health: int, kind: StringName, direct
 	if profile == null:
 		return {}
 	if weapon_pause > 0.0:
-		profile.hitstop_duration = clampf(profile.hitstop_duration * weapon_pause / REFERENCE_PAUSE, 0.015, 0.11)
+		profile.hitstop_duration = clampf(weapon_pause, 0.001, 0.11)
 	var amount := mini(health, damage)
 	var fatal := amount == health
 	if not receiver.receive_hit(profile, direction, fatal):

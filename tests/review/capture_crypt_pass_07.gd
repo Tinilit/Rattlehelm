@@ -1,5 +1,5 @@
 extends SceneTree
-## Records a full encounter with the same ordinary movement and attacks as the scenario test.
+## Records the endless encounter with the same ordinary movement and attacks as the scenario test.
 
 const Main := preload("res://game/Main.tscn")
 const Driver := preload("res://tests/verify_watch_crypt.gd")
@@ -56,16 +56,16 @@ func _record() -> void:
 		if frame % 2 == 0:
 			await _video_frame()
 
-	for frame in 2000:
+	for frame in 480:
 		var view: Dictionary = yard.snapshot()
-		if view.cleared or view.player_health <= 0:
+		if view.player_health <= 0:
 			break
 		var axis := Driver.pursuit(yard, _scored)
 		yard.tick(STEP, axis, absf(axis.x) > 0.8)
 		if frame % 2 == 0:
 			await _video_frame()
-	if not yard.snapshot().cleared:
-		push_error("The recorded fight did not reach the clear state.")
+	if yard.snapshot().cleared:
+		push_error("The endless encounter ended.")
 		quit(1)
 		return
 
@@ -73,8 +73,8 @@ func _record() -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 		if frame % 2 == 0:
 			await _video_frame()
-	await _still("watch-crypt-cleared.png", 1280)
-	print("Recorded %d frames through all three skeleton deaths." % _index)
+	await _still("watch-crypt-arena.png", 1280)
+	print("Recorded %d frames in the demon arena." % _index)
 	quit()
 
 
