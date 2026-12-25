@@ -30,6 +30,8 @@ func _run() -> void:
 	_motion.finisher_impact.connect(_impact)
 	_check_dash()
 	_check_movement()
+	_check_running_strikes()
+	_check_running_boots()
 	_check_flow()
 	_check_combo_kicks()
 	_check_rates()
@@ -103,6 +105,56 @@ func _check_movement() -> void:
 		_motion.advance(0.31, 1, running)
 		_check(_rig.position.x - start > speed * 0.18 and _releases == [&"fire"], "Cast on the move")
 		_check(_motion.request_attack(&"kick"), "Kick cancels released spell")
+
+
+func _check_running_strikes() -> void:
+	var speed := GAIT.speed(true) * 1.35
+	for item: StringName in [&"falchion", &"dagger", &"greatsword", &"battle_axe"]:
+		for direction: int in [-1, 1]:
+			_setup(item, direction)
+			_motion.advance(0.2, direction, true)
+			var start := _rig.position.x
+			_check(_motion.request_attack(), "Begin running strike with %s" % item)
+			var profile: Dictionary = _motion.snapshot().profile
+			var contact: float = profile.active.x + MOTION.STEP
+			_motion.advance(contact, direction, true)
+			_check(_motion.snapshot().active and absf((_rig.position.x - start) * direction - speed * contact) < 0.01,
+				"%s keeps full run speed up to contact" % item)
+			var impact := _rig.position.x
+			_motion.hitstop(0.08)
+			_motion.advance(0.08, direction, true)
+			_check(is_equal_approx(_motion.snapshot().time, contact) and absf((_rig.position.x - impact) * direction - speed * 0.08) < 0.01,
+				"%s freezes the swing while the runner advances" % item)
+			_motion.advance(profile.duration - contact, direction, true)
+			_check(_strikes.size() == 1 and absf((_rig.position.x - start) * direction - speed * (profile.duration + 0.08)) < 0.01,
+				"%s returns to a full run after one strike" % item)
+	_setup(&"greatsword")
+	_motion.advance(0.2, 1, true)
+	_motion.request_attack()
+	_motion.advance(_motion.snapshot().profile.active.x + MOTION.STEP, 1, true)
+	var wall := _rig.position.x + 20.0
+	var area := AREA.new(Rect2(-500, -200, 1000, 400), [Rect2(wall, -60, 3, 120)])
+	_motion.hitstop(0.08)
+	_motion.advance_2d(0.08, Vector2.RIGHT, true, area)
+	_check(absf(_rig.position.x - (wall - 15.0)) < 0.01, "Impact stride stops at thin obstacles")
+
+
+func _check_running_boots() -> void:
+	var reference: Array[Vector2] = []
+	for attacking: bool in [false, true]:
+		_setup(&"greatsword")
+		_motion.advance(0.38, 1, true)
+		if attacking:
+			_motion.request_attack()
+		var error := 0.0
+		for frame in 70:
+			_motion.advance(1.0 / 60.0, 1, true)
+			for foot: Dictionary in _rig.diagnostics().contacts:
+				if attacking:
+					error = maxf(error, reference.pop_front().distance_to(foot.point))
+				else:
+					reference.append(foot.point)
+		_check(error < 0.05, "Boots follow the uninterrupted run through windup and recovery (%.3f px)" % error)
 
 
 func _check_flow() -> void:

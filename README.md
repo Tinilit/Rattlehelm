@@ -64,7 +64,7 @@ When the portal collapses, a reward chest flies into the middle of the room. Wai
 
 Later rooms have demons placed along the route. A seed chosen for the run determines the room layouts, hazards and enemy positions. Clear the demons to open each east exit. Raised spikes deal **16 HP** per cycle on contact. A fall into a pit costs **24 HP** and returns the guard to the last safe spot if he survives. Jump over pits and time your steps past the spikes.
 
-Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each urn drops **10 gold**. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the attacker, even when the blade reaches more enemies later in the same arc.
+Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each urn drops **10 gold**. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
 
 | Arena key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -121,6 +121,7 @@ var _pose: Dictionary
 var _blend_from: Dictionary = {}
 var _blend_time := 0.0
 var _blend_duration := 0.0
+var _keep_run_stride := false
 var _hilt_blend_arc := Vector2.ZERO
 var _foot_locks: Dictionary[StringName, Vector2] = {}
 var _foot_offsets: Dictionary[StringName, Vector2] = {}
@@ -1060,6 +1061,7 @@ func reset(facing: int = 0) -> void:
 	_blend_from = {}
 	_blend_time = 0.0
 	_blend_duration = 0.0
+	_keep_run_stride = false
 	_stance_transition = false
 	_time_out_of_combat = 0.0
 	_relaxed_clock = 0.0
@@ -1167,8 +1169,17 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		var airborne_reaction := _air_reaction_clock and _state in [&"airborne_knockback", &"dying"] \
 			and _state_time < _takeoff_time + _flight_time - EPSILON
 		if paused and not is_jumping() and not airborne_reaction:
-			_plane_velocity = Vector2.ZERO
 			var frozen := minf(remaining, _hitstop)
+			# Hold the swing clock at contact while an existing run keeps its
+			# normal stride and collision checks. Never sample damage twice.
+			if _player and _state == &"attack" and _moving_action and _action_running \
+					and running and not axis.is_zero_approx() and _front_kick == null and not _air_attack:
+				frozen = minf(frozen, _tick_remaining)
+				var start := _rig.position
+				_step_movement(frozen, axis, running, bounds, area, _attack_pose())
+				_finish_motion_step(start, frozen)
+			else:
+				_plane_velocity = Vector2.ZERO
 			_hitstop -= frozen
 			if _player:
 				# Do not emit while frozen. Settle the previous recoil on the
@@ -1264,13 +1275,17 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_advance_triggers(step)
 		elif not _pending_shots.is_empty() and _gun_lift >= 1.0 - EPSILON:
 			_release_shots(remaining - step)
-		_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
+		_finish_motion_step(previous_position, step)
 		remaining -= step
-		_tick_remaining -= step
-		if _tick_remaining <= EPSILON:
-			_tick_remaining = maxf(STEP, simulation_step)
 	if _hitstop <= EPSILON:
 		_resolve_state(axis)
+
+
+func _finish_motion_step(previous_position: Vector2, step: float) -> void:
+	_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
+	_tick_remaining -= step
+	if _tick_remaining <= EPSILON:
+		_tick_remaining = maxf(STEP, simulation_step)
 
 
 func _resolve_state(axis: Vector2) -> void:
@@ -1565,8 +1580,15 @@ func _start_attack(attack: StringName, side: StringName, automatic := false) -> 
 		_stance = COMBAT_STANCE
 		_begin_pose_blend(entry)
 	else:
+		var running_entry := _player and attack != &"kick" and (_state == &"run" or (_moving_action and _action_running))
 		_change_state(&"attack", entry)
-		_clear_foot_locks()
+		if running_entry:
+			_keep_run_stride = true
+			_moving_action = true
+			_action_running = true
+			_settle_from = {}
+		else:
+			_clear_foot_locks()
 		if not _player or attack == &"kick":
 			_speed = 0.0
 	_attack = attack
@@ -1632,7 +1654,9 @@ func _finish_attack() -> void:
 
 func _resume_gait() -> void:
 	if _moving_action:
+		var running_exit := _state == &"attack" and _action_running
 		_change_state(&"run" if _action_running else &"walk", 0.065)
+		_keep_run_stride = running_exit
 	else:
 		_phase = 0.0
 		_change_state(&"idle", MOVEMENT_BLEND)
@@ -2004,8 +2028,10 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		_face(1 if axis.x > 0.0 else -1)
 	var speed := LOCOMOTION.speed(running)
 	var target := speed * movement_multiplier * axis.length()
-	if acting:
-		target *= 0.78 if _state == &"cast" else 0.68
+	if acting and _state == &"cast":
+		target *= 0.78
+	elif acting and not running:
+		target *= 0.68
 	_speed = move_toward(_speed, target, ACCELERATION * step * (2.8 if _player else 1.0))
 	var scale_factor := _body_scale()
 	var displacement := axis.normalized() * (_speed * step * scale_factor)
@@ -2056,23 +2082,31 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	if acting:
-		# Keep the authored chest/arm arc relative to the hips. The stride
-		# owns both soles and the moving pelvis, including its depth offset.
-		var shift: Vector2 = gait.pelvis - action.pelvis
-		action.pelvis = gait.pelvis
-		action.near_grip += shift
-		action.far_grip += shift
-		action.support = gait.support
-		action.fit_standing_knees = false
-		for side: StringName in SIDES:
-			for field: String in ["sole", "floor_y", "foot_deg", "planted"]:
-				var key := _side_key(side, field)
-				action[key] = gait[key]
-		gait = action
-	var pose := _mixed_pose(gait, step)
+		_apply_stride(action, gait, running and _state == &"attack")
+	var pose := _mixed_pose(action if acting else gait, step)
+	if running and _keep_run_stride and _blend_time < _blend_duration:
+		# Blending from a single frame of the previous swing would hold
+		# the boots back at the start and end of every running attack.
+		_apply_stride(pose, gait, true)
 	if not _in_place:
 		_lock_gait_contacts(pose, stride_direction * travel, step)
 	_set_pose(pose)
+
+
+func _apply_stride(pose: Dictionary, gait: Dictionary, follow_hip_turn: bool) -> void:
+	# Keep the authored chest/arm arc relative to the moving hips.
+	var shift: Vector2 = gait.pelvis - pose.pelvis
+	pose.pelvis = gait.pelvis
+	if follow_hip_turn:
+		pose.pelvis_deg = gait.pelvis_deg
+	pose.near_grip += shift
+	pose.far_grip += shift
+	pose.support = gait.support
+	pose.fit_standing_knees = false
+	for side: StringName in SIDES:
+		for field: String in ["sole", "floor_y", "foot_deg", "planted"]:
+			var key := _side_key(side, field)
+			pose[key] = gait[key]
 
 
 func _move_on_plane(displacement: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
@@ -2239,6 +2273,7 @@ func _change_state(state: StringName, duration: float) -> void:
 
 func _begin_pose_blend(duration: float) -> void:
 	_hilt_blend_arc = Vector2.ZERO
+	_keep_run_stride = false
 	_blend_from = _pose
 	_blend_time = 0.0
 	_blend_duration = duration
