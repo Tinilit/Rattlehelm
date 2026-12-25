@@ -12,25 +12,31 @@ const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Ve
 const HALF_SIZE := Vector2(32, 13)
 const HEIGHT := 123.0
 
+var _room: Node2D
 var _items: Array[Sprite2D] = []
 var _gold: Dictionary[int, GoldPile] = {}
 
 
 func setup(room: Node2D) -> void:
-	for index in PLACEMENT.size():
+	_room = room
+	_grow(PLACEMENT.size())
+
+
+func _grow(count: int) -> void:
+	for index in range(_items.size(), count):
 		var sprite := Sprite2D.new()
 		sprite.texture = CASK if index % 2 == 0 else URN
 		sprite.scale = Vector2.ONE * 0.5
 		sprite.offset = Vector2(0, -116)
-		sprite.position = PLACEMENT[index]
+		sprite.position = Vector2.ZERO
 		sprite.hide()
-		room.add_child(sprite)
+		_room.add_child(sprite)
 		_items.append(sprite)
 		if sprite.texture == URN:
 			var pile := GoldPile.new()
 			pile.position = sprite.position
 			pile.hide()
-			room.add_child(pile)
+			_room.add_child(pile)
 			_gold[index] = pile
 
 
@@ -39,11 +45,17 @@ func set_effects_enabled(enabled: bool) -> void:
 		_gold[index].set_sound_enabled(enabled)
 
 
-func reset(enabled: bool) -> void:
-	for item in _items:
-		item.visible = enabled
+func reset(enabled: bool, placement := PackedVector2Array(PLACEMENT)) -> void:
+	_grow(placement.size())
+	for i in _items.size():
+		var item := _items[i]
+		item.visible = enabled and i < placement.size()
+		if item.visible:
+			item.position = placement[i]
+			item.reset_physics_interpolation()
 		item.modulate = Color.WHITE
 	for index in _gold:
+		_gold[index].position = _items[index].position
 		_gold[index].reset()
 
 

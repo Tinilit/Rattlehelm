@@ -45,14 +45,17 @@ func sample(base: Dictionary, time: float) -> Dictionary:
 	pose.neck_deg = lerpf(base.neck_deg, 9.0, down)
 	pose.expression = &"effort" if knee > 0.5 else &"neutral"
 
-	if base.near_item == GUNS.RIFLE:
-		# These marks are on the painted magazine and breech, in rifle pixels.
-		# Both hand targets remain in the same rotating weapon frame.
+	if GUNS.is_long_gun(base.near_item):
+		# Reload contacts are painted marks in the shared gun sprite frame.
 		pose.two_hand_hilt = (base.two_hand_hilt as Vector2).lerp(Vector2(13, -12), tuck) + Vector2(-4 * rack, 2 * draw - 3 * seat)
 		pose.two_hand_deg = lerpf(base.two_hand_deg, -20.0, tuck) + 6 * draw - 8 * seat + 7 * rack
 		var reach := smoothstep(0.16, LOWER, time) * (1.0 - smoothstep(duration - RISE, duration - 0.10, time))
 		var grip := Vector2(1120, 437) + Vector2(16, 212) * draw - Vector2(116, 58) * seat
-		pose[&"rifle_support_px"] = GUNS.SUPPORT.lerp(grip.lerp(Vector2(847, 182), rack), reach)
+		var chamber := Vector2(847, 182)
+		if base.near_item == GUNS.SHOTGUN:
+			grip = GUNS.SHOTGUN_LOAD_GATE + Vector2(-110, 200) * draw
+			chamber = GUNS.SHOTGUN_PUMP_REAR
+		pose[&"long_gun_support_px"] = GUNS.SUPPORT.lerp(grip.lerp(chamber, rack), reach)
 		return pose
 
 	var armed := side_at(time)

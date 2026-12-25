@@ -70,15 +70,29 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			if hit.fraction < INF:
 				var point := base.lerp(source, hit.fraction)
 				muzzle_flash(kind, source, direction)
-				struck.emit(hit.target, kind, point, direction)
+				if kind == BOOK.GUNS.SHOTGUN:
+					for offset: float in BOOK.SHOTGUN_SPREAD:
+						struck.emit(hit.target, kind, point, direction.rotated(offset))
+				else:
+					struck.emit(hit.target, kind, point, direction)
 				_impact(kind, point)
 				return
-	var limit := FLIGHT.ray_exit(ground, direction, bounds, blockers)
 	muzzle_flash(kind, source, direction)
+	if kind == BOOK.GUNS.SHOTGUN:
+		for offset: float in BOOK.SHOTGUN_SPREAD:
+			var ray := direction.rotated(offset)
+			var range_left := minf(BOOK.SHOTGUN_RANGE, FLIGHT.ray_exit(ground, ray, bounds, blockers))
+			_launch(kind, source, ray, height, range_left, elapsed)
+	else:
+		_launch(kind, source, direction, height, FLIGHT.ray_exit(ground, direction, bounds, blockers), elapsed)
+	queue_redraw()
+
+
+func _launch(kind: StringName, source: Vector2, direction: Vector2, height: float, limit: float, elapsed: float) -> void:
 	if limit <= 0.0:
 		_impact(kind, source)
 		return
-	var speed := FLIGHT.velocity(direction, spec.speed).length()
+	var speed := FLIGHT.velocity(direction, BOOK.projectile(kind).speed).length()
 	var shot: Dictionary = {} if _pool.is_empty() else _pool.pop_back()
 	shot.kind = kind
 	shot.position = source
@@ -95,7 +109,6 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 		_reclaim(shot)
 	else:
 		_shots.append(shot)
-	queue_redraw()
 
 
 func advance(delta: float) -> void:
@@ -268,12 +281,14 @@ func _draw_burst(burst: Dictionary) -> void:
 	var phase := float(burst.age) / BURST_LIFE
 	var fade := 1.0 - phase
 	if burst.flash:
-		if burst.kind in [BOOK.GUNS.RIFLE, BOOK.GUNS.SMG]:
+		if BOOK.GUNS.is_long_gun(burst.kind) or burst.kind == BOOK.GUNS.SMG:
 			var intensity := 1.0 - smoothstep(0.0, 0.073, burst.age)
 			if intensity <= 0.0:
 				return
-			var size := 1.0 if burst.kind == BOOK.GUNS.RIFLE else 0.72
-			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(Vector2.ONE * size * intensity)
+			var size := Vector2.ONE if burst.kind == BOOK.GUNS.RIFLE else Vector2.ONE * .72
+			if burst.kind == BOOK.GUNS.SHOTGUN:
+				size = Vector2(1.30, 1.72)
+			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(size * intensity)
 			var bloom := PackedVector2Array([Vector2(0, -3), Vector2(12, -10), Vector2(9, -4),
 				Vector2(29, 0), Vector2(11, 3), Vector2(15, 9), Vector2(0, 3)])
 			_shape(frame, bloom, Color("ff922b"))

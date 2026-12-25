@@ -54,9 +54,9 @@ static func melee_damage(kind: StringName, impact_scale: float) -> int:
 
 
 static func apply_hit(receiver: Motion, health: int, kind: StringName, direction: Vector2,
-		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> Dictionary:
+		impact_scale: float = 1.0, weapon_pause: float = 0.0, follow_up := false) -> Dictionary:
 	var raw := health if kind == &"death" else melee_damage(kind, impact_scale)
-	return apply_damage(receiver, health, kind, direction, raw, weapon_pause)
+	return apply_damage(receiver, health, kind, direction, raw, weapon_pause, follow_up)
 
 
 static func apply_damage(receiver: Motion, health: int, kind: StringName, direction: Vector2,
@@ -71,7 +71,7 @@ static func apply_damage(receiver: Motion, health: int, kind: StringName, direct
 	var amount := mini(health, damage)
 	var fatal := amount == health
 	if not receiver.receive_hit(profile, direction, fatal):
-		# The arc keeps dealing damage during the original stun without
+		# Independent hits still deal damage during the original stun without
 		# replacing its stronger reaction or extending its hitstop.
 		if not sustained or fatal or receiver.snapshot().reaction.is_empty():
 			return {}

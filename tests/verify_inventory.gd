@@ -28,6 +28,14 @@ func _run() -> void:
 	_pack = _inventory.pack
 	_guard = _yard.guard
 	_check_modal()
+	# Supply a full bag for interaction tests only.
+	for item in _pack.items:
+		var pairs: bool = item.slot == &"weapon" and not item.two_handed
+		if item.stock == 0:
+			_pack.collect(item.id, item.slot)
+		if pairs:
+			_pack.collect(item.id)
+	_pack.arrange()
 	_check_armor_slots()
 	_check_hands()
 	_check_grid_drag()
@@ -41,6 +49,10 @@ func _check_modal() -> void:
 	_key(KEY_TAB)
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
+	_expect(_pack.items.all(func(item): return item.available == 0) and _valid_grid()
+		and _guard.held_item(&"near") == &"falchion", "The first Tab shows an empty bag and the worn starting kit")
+	_click(INVENTORY.SORT.get_center())
+	_expect(_pack.items.all(func(item): return item.available == 0), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
 	var origin := _guard.position
 	_key(KEY_SHIFT)
@@ -62,7 +74,7 @@ func _check_modal() -> void:
 	var attack: Dictionary = _yard.snapshot()
 	_key(KEY_TAB)
 	var near_before := _guard.held_item(&"near")
-	_click(_item_point(_item(&"weapon", &"dagger")), MOUSE_BUTTON_RIGHT)
+	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
 	_yard.tick(.35, Vector2.RIGHT, true)
 	var during: Dictionary = _yard.snapshot()
 	_expect(paused and _inventory.visible and _guard.held_item(&"near") == near_before
@@ -132,6 +144,7 @@ func _check_hands() -> void:
 
 func _check_grid_drag() -> void:
 	_key(KEY_TAB)
+	_click(INVENTORY.SORT.get_center())
 	var stock_layout := _layout()
 	var item := {}
 	var destination := Vector2i(-1, -1)

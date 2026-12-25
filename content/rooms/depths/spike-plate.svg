@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="576" height="288" viewBox="0 0 288 144" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="bronze" x2=".18" y2="1">
+      <stop stop-color="#f8c67c"/><stop offset=".26" stop-color="#b7763a"/>
+      <stop offset=".72" stop-color="#804528"/><stop offset="1" stop-color="#492722"/>
+    </linearGradient>
+    <linearGradient id="cast" x2=".23" y2="1">
+      <stop stop-color="#8c8481"/><stop offset=".27" stop-color="#5b5660"/>
+      <stop offset=".8" stop-color="#373441"/><stop offset="1" stop-color="#242331"/>
+    </linearGradient>
+    <g id="bolt">
+      <path fill="#18131b" d="M-8 -3L-4 -7L6 -6L9 -2L8 4L3 7L-6 6L-9 3Z"/>
+      <path fill="url(#bronze)" d="M-6 -2L-3 -5L4 -4L6 -1L4 4L-4 3Z"/>
+      <path fill="#ffde94" d="M-6 -2L-3 -5L4 -4L-2 -2L-4 1Z"/>
+      <path fill="#30191c" d="M-3 2L2 -3L4 -1L-1 3Z"/>
+    </g>
+    <g id="slot">
+      <path fill="#16131b" d="M-23 -6L-12 -14L12 -14L22 -6L23 5L14 13L-14 13L-23 5Z"/>
+      <path fill="#815134" d="M-20 -5L-11 -11L11 -11L19 -5L20 4L12 10L-12 10L-20 4Z"/>
+      <path fill="#d79b5d" d="M-20 1L-13 6L11 7L20 0L20 4L12 10L-11 10L-20 4Z"/>
+      <path fill="#f9ca7a" d="M-18 3L-9 8L1 8L-2 10L-11 10Z"/>
+      <path fill="#0f0d17" d="M-17 -3L-9 -9L10 -9L17 -3L16 3L10 6L-11 6L-17 2Z"/>
+      <path fill="#341a20" d="M-15 0L-7 -4L11 -4L16 1L10 4L-9 4Z"/>
+      <path fill="#0a0911" d="M-10 1L-5 -2L7 -2L12 2L8 4H-9Z"/>
+      <path fill="#22171c" d="M-18 -12L-13 -6L-9 -8L-12 -11ZM7 5L11 12L13 11L12 4Z"/>
+    </g>
+    <g id="clamp">
+      <path fill="#160f17" d="M-14 0L-8 -6L8 -6L14 -1L13 11L7 16L-9 15L-14 9Z"/>
+      <path fill="url(#bronze)" d="M-11 1L-6 -3L6 -3L11 1L10 8L6 12L-7 12L-11 8Z"/>
+      <path fill="#efb56d" d="M-11 1H11L7 4L-7 4Z"/>
+      <path fill="#301c1e" d="M-7 6L6 6L5 10L-6 9Z"/>
+    </g>
+  </defs>
+  <!-- Projection follows the floor. Each socket is centred on a moving blade. -->
+  <path fill="#090910" opacity=".67" d="M18 13L268 14L277 27L287 123L265 141H22L1 125L7 65Z"/>
+  <path fill="#302634" stroke="#100e17" stroke-width="6" d="M20 28L268 25L281 108L281 122L263 135H26L6 124V109Z"/>
+  <path fill="#685052" d="M10 114L29 126L270 123L279 111L278 120L262 130L27 131L9 122Z"/>
+  <path fill="url(#cast)" stroke="#100d15" stroke-width="5"
+        d="M29 10H257L270 20L281 111L263 124H24L7 111L17 22Z"/>
+  <path fill="#b1a9a1" d="M11 106L20 24L31 13H245L231 17L118 16L125 19L40 19L25 30L20 75L18 62Z"/>
+  <path fill="#21202b" d="M23 101L31 31L52 26H246L261 38L269 100L257 115H36Z"/>
+  <path fill="url(#bronze)" stroke="#1a1118" stroke-width="3" fill-rule="evenodd"
+        d="M21 32L38 20H247L265 32L275 103L256 118H31L13 104ZM32 37L26 101L39 108H250L262 101L255 38L242 31H44Z"/>
+  <path fill="#ffcf83" d="M24 34L39 21H117L102 24L45 25L30 36L20 83ZM153 23L218 21L234 23L196 26L199 24Z
+        M17 102L32 115L107 116L67 112L34 112ZM181 112L245 109L232 115H196Z"/>
+  <path fill="#47414c" d="M34 37L55 33H237L255 42L260 100L246 106H40L28 99Z"/>
+  <path fill="#827982" d="M36 41L52 35H236L249 40L197 38L173 41L157 38L51 39Z
+        M35 68L252 67L259 74L50 77Z"/>
+  <path fill="#201c2a" d="M29 62L65 66L151 65L142 68L256 64L257 69L42 70ZM28 74H258L259 81L210 77L213 80L33 78Z"/>
+  <path fill="#16131c" d="M11 98L23 79L21 89L31 73L16 105ZM62 19L74 7L71 18L83 12L77 20ZM124 27L136 17L135 24L141 22L130 29Z
+        M211 19L225 10L221 19L229 14L226 21ZM257 42L275 57L266 54L274 65L252 49ZM219 114L211 125L226 119L223 115L236 111Z
+        M73 108L65 120L82 110L78 116L87 111L73 121L63 122Z"/>
+  <use xlink:href="#slot" x="48" y="51"/><use xlink:href="#slot" x="96" y="51"/>
+  <use xlink:href="#slot" x="144" y="51"/><use xlink:href="#slot" x="192" y="51"/>
+  <use xlink:href="#slot" x="240" y="51"/>
+  <use xlink:href="#slot" x="69" y="93"/><use xlink:href="#slot" x="119" y="93"/>
+  <use xlink:href="#slot" x="169" y="93"/><use xlink:href="#slot" x="219" y="93"/>
+  <use xlink:href="#clamp" x="45" y="121"/><use xlink:href="#clamp" x="243" y="121"/>
+  <use xlink:href="#bolt" x="32" y="22"/><use xlink:href="#bolt" x="256" y="22"/>
+  <use xlink:href="#bolt" x="22" y="106"/><use xlink:href="#bolt" x="265" y="106"/>
+  <use xlink:href="#bolt" x="41" y="88"/><use xlink:href="#bolt" x="247" y="88"/>
+  <path fill="#120e18" d="M124 113L144 103L164 113L158 127L144 137L130 127Z"/>
+  <path fill="url(#bronze)" d="M129 115L144 107L159 115L154 124L144 133L134 124Z"/>
+  <path fill="#241521" d="M136 118L144 111L152 118L144 128Z"/>
+</svg>

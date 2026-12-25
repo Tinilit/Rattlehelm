@@ -255,7 +255,11 @@ async function exerciseYard(page, output) {
   }
   const equipped = await page.screenshot({ clip: gear });
   const axe = await checkSlot(equipped, 'Digit2', 'battle axe');
-  await checkSlot(axe, 'Digit4', 'rifle');
+  const shotgun = await checkSlot(axe, 'Digit5', 'shotgun');
+  await page.mouse.move(920, 435);
+  await page.mouse.click(920, 435, { delay: 70 });
+  await capture('arena-shotgun');
+  await checkSlot(shotgun, 'Digit4', 'rifle');
   await page.keyboard.press('Backspace', { delay: 90 });
   await page.mouse.move(920, 435);
   await page.mouse.down();

@@ -1,14 +1,17 @@
 extends RefCounted
-## Weapon registration and trigger timing. A rifle uses one rigid sprite and two sockets.
+## Weapon registration and trigger timing. Long guns share the two-hand rig.
 
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const SMG := &"smg"
 const RIFLE := &"rifle"
+const SHOTGUN := &"shotgun"
 const TESLA := &"tesla"
 const TESLA_GRIP := Vector2(356, 595)
 const SMG_GRIP := Vector2(92, 202)
 const TRIGGER := Vector2(586, 346)
 const SUPPORT := Vector2(1390, 316)
+const SHOTGUN_PUMP_REAR := Vector2(1195, 316)
+const SHOTGUN_LOAD_GATE := Vector2(860, 300)
 const ITEMS := {
 	PISTOL.ID: PISTOL.PAINT,
 	SMG: {
@@ -24,6 +27,13 @@ const ITEMS := {
 		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
 		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
 	},
+	SHOTGUN: {
+		&"label": "Ember Shotgun", &"profile": SHOTGUN,
+		&"texture": preload("res://actors/ember_guard/art/props/shotgun.svg"),
+		&"units_per_px": 0.052, &"pivot_px": TRIGGER,
+		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
+		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
+	},
 	TESLA: {
 		&"label": "Tesla Gun", &"profile": TESLA,
 		&"texture": preload("res://actors/ember_guard/art/props/tesla.svg"),
@@ -31,15 +41,20 @@ const ITEMS := {
 		&"end_px": TESLA_GRIP + PISTOL.HANDLE_AXIS * 170.0, &"muzzle_px": Vector2(1407, 338),
 	},
 }
-const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, TESLA: 0.20}
-const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, TESLA: 0.0}
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20}
+const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0}
 # Loaded / reserve. The Tesla gun has no ballistic magazine.
-const AMMUNITION := {PISTOL.ID: Vector2i(8, 32), SMG: Vector2i(24, 96), RIFLE: Vector2i(30, 120)}
+const AMMUNITION := {PISTOL.ID: Vector2i(8, 32), SMG: Vector2i(24, 96),
+	RIFLE: Vector2i(30, 120), SHOTGUN: Vector2i(5, 25)}
 
 
-static func guard_pose(base: Dictionary) -> Dictionary:
+static func is_long_gun(id: StringName) -> bool:
+	return id == RIFLE or id == SHOTGUN
+
+
+static func guard_pose(base: Dictionary, gun: StringName = RIFLE) -> Dictionary:
 	return base.merged({
-		&"near_item": RIFLE, &"far_item": &"",
+		&"near_item": gun, &"far_item": &"",
 		&"pelvis": Vector2(-3.0, -57.5), &"pelvis_deg": -4.0,
 		&"near_sole": Vector2(-17.0, 0.0), &"far_sole": Vector2(20.0, -2.2),
 		&"torso_deg": 8.0, &"head_deg": -1.5, &"neck_deg": -2.0,

@@ -9,6 +9,7 @@ const STEP := 1.0 / 120.0
 var _failures := 0
 var _releases: Array[Dictionary] = []
 var _impacts: Array[Vector2] = []
+var _strikes: Array[StringName] = []
 
 
 func _initialize() -> void:
@@ -23,7 +24,9 @@ func _run() -> void:
 	await process_frame
 	yard.motion.spell_released.connect(func(kind: StringName, palm: Vector2, heading: int, _remaining: float) -> void:
 		_releases.append({&"kind": kind, &"palm": palm, &"facing": heading,
-			&"origin": yard.guard.spell_origin()}))
+			&"origin": yard.guard.spell_origin() if BOOK.SPELLS.has(kind) else
+				yard.guard.pistol_origin(yard.motion.firing_side())}))
+	yard.motion.strike_started.connect(func(_attack, hand, _serial): _strikes.append(hand))
 	yard.sound_event.connect(func(id: StringName, at: Vector2) -> void:
 		if id == &"spell_impact":
 			_impacts.append(at))
@@ -56,7 +59,7 @@ func _run() -> void:
 				and (_impacts[0].x - wall) * facing < 0.0,
 				"%s cannot spawn through the wall facing %d" % [kind, facing])
 
-	for weapon: StringName in [&"greatsword", &"battle_axe", &"halberd"]:
+	for weapon: StringName in [&"greatsword", &"battle_axe"]:
 		for facing: int in [1, -1]:
 			_ready_case(yard, &"fire", facing, Vector2(170, 0))
 			yard.set_loadout(weapon)
@@ -124,6 +127,7 @@ func _run() -> void:
 			"Interrupting %s release restores the grip and preserves only an existing projectile" %
 			("after" if after_release else "before"))
 
+	_check_parallel_casts(yard)
 	_check_channel(yard)
 	_ready_case(yard, &"lightning", 1, Vector2(600, 0))
 	yard.guard.position = Vector2(1109, 548)
@@ -149,6 +153,150 @@ func _run() -> void:
 	yard.free()
 	print("Spellcasting verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _ready_pair(yard: Node, loadout: StringName, spell: StringName, facing: int) -> void:
+	# Keep enemies in a different lane so the action clocks are tested without hitstop.
+	_ready_case(yard, spell, facing, Vector2(275, 95))
+	yard.set_loadout(loadout)
+	yard.set_training_stance(&"combat")
+	yard.motion.aim_at(yard.guard.position + Vector2(390 * facing, -94))
+	yard.tick(0.23, Vector2.ZERO, false)
+	_strikes.clear()
+
+
+func _count(kind: StringName) -> int:
+	var n := 0
+	for shot in _releases:
+		if shot.kind == kind and shot.palm.is_equal_approx(shot.origin):
+			n += 1
+	return n
+
+
+func _check_parallel_casts(yard: Node) -> void:
+	var rig: EmberGuard = yard.guard
+	for loadout: StringName in [&"near", &"pistol"]:
+		var melee := loadout == &"near"
+		_ready_case(yard, &"fire", 1, Vector2(102 if melee else 210, 0))
+		yard.set_loadout(loadout)
+		yard.set_training_stance(&"combat")
+		var target: Vector2 = yard.opponent.position - Vector2(0, 97)
+		yard.motion.aim_at(target)
+		yard.tick(0.2, Vector2.ZERO, false)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.position = yard.get_canvas_transform() * target
+		mouse.pressed = true
+		if not melee:
+			_press(KEY_E)
+		root.push_input(mouse, true)
+		if melee:
+			_press(KEY_E)
+		mouse.pressed = false
+		root.push_input(mouse, true)
+		for i in 60:
+			yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+		_check(_count(&"fire") == 1 and yard.snapshot().opponent_health == (70 if melee else 63),
+			"LMB and E both damage the same opponent once with %s" % loadout)
+
+	for facing in [1, -1]:
+		for first in [true, false]:
+			var spell := &"fire" if first else &"ice"
+			var hand := &"near" if facing > 0 else &"far"
+			var palm := &"far" if hand == &"near" else &"near"
+			_ready_pair(yard, &"mixed" if facing > 0 else &"far", spell, facing)
+			var one: bool = yard.request_spell() if first else yard.request_attack(&"horizontal", hand)
+			yard.tick(0.09, Vector2.ZERO, false)
+			var two: bool = yard.request_attack(&"horizontal", hand) if first else yard.request_spell()
+			var start: Vector2 = rig.position
+			yard.tick(0.14, Vector2.LEFT, true)
+			var pair: Dictionary = yard.snapshot()
+			var same_hand: bool = rig.diagnostics().hands[palm].pose == &"support" and not yard.request_attack(&"reverse", palm)
+			var clocks := is_equal_approx(pair.cast_time, 0.23 if first else 0.14) and \
+				is_equal_approx(pair.time, 0.14 if first else 0.23)
+			yard.tick(0.65, Vector2.LEFT, true)
+			_check(one and two and pair.attacking and pair.cast_side == palm and pair.attack_side == hand
+				and same_hand and clocks and rig.position.x < start.x and _count(spell) == 1
+				and _strikes == [hand] and yard.snapshot().spell == &"",
+				"%s and %s slash keep separate clocks and contacts while running, spell first %s" % [spell, hand, first])
+			_ready_pair(yard, &"pistol_falchion" if facing > 0 else &"far_pistol", spell, facing)
+			one = yard.request_spell() if first else yard.request_pistol(hand)
+			two = yard.request_pistol(hand) if first else yard.request_spell()
+			yard.tick(0.27, Vector2.ZERO, false)
+			var pose := rig.diagnostics()
+			_check(one and two and _count(&"pistol") == 1 and _count(spell) == 1
+				and yard.snapshot().ammo[hand].loaded == 7 and pose.hands[palm].pose == &"support"
+				and rig.spell_origin().distance_to(rig.pistol_origin(hand)) > 6.0,
+				"%s pistol and %s launch once from independent grips in one long frame" % [hand, spell])
+
+		_ready_pair(yard, &"mixed", &"lightning", facing)
+		_hold_cast(true)
+		yard.tick(0.29, Vector2.ZERO, false)
+		yard.motion.combo_kick_chance = 1.0
+		var queued: bool = yard.request_attack() and yard.request_attack()
+		yard.tick(0.47, Vector2.ZERO, false)
+		queued = queued and yard.request_attack()
+		var steady := true
+		for i in 65:
+			if i == 22:
+				yard.motion.aim_at(rig.position + Vector2(-360 * facing, -90))
+			yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+			var beam: Dictionary = yard._magic.arc()
+			steady = steady and not beam.is_empty() and beam.start.is_equal_approx(rig.spell_origin()) \
+				and yard.snapshot().channeling and is_equal_approx(yard.snapshot().cast_time, CAST.HOLD)
+		yard.motion.combo_kick_chance = yard.combo_kick_chance
+		_check(queued and steady and _count(&"lightning") == 1 and _strikes == [&"near", &"near", &"near"]
+			and yard.motion.facing() == -facing, "Held lightning tracks across a full combo and a turn facing %d" % facing)
+		_hold_cast(false)
+		yard.tick(0.76, Vector2.ZERO, false)
+		_check(not yard._magic.channel_active() and rig.get_part(&"far_item").global_position.distance_to(
+			rig.get_grip_point(&"far").global_position) < 0.05, "The stowed dagger regrips after the combo and key release")
+
+		_ready_pair(yard, &"dual_smgs", &"lightning", facing)
+		yard.motion.set_trigger(&"near", true)
+		yard.motion.set_trigger(&"far", true)
+		yard.tick(0.11, Vector2.ZERO, false)
+		_hold_cast(true)
+		yard.tick(0.55, Vector2.RIGHT, false)
+		var dual: Dictionary = yard.snapshot()
+		_check(dual.channeling and dual.ammo.near.loaded == 17 and dual.ammo.far.loaded == 22
+			and _count(&"smg") == 9 and not yard.motion.set_trigger(&"far", true),
+			"Only the casting gun is stowed and its ammo stays put during a sustained burst")
+		_hold_cast(false)
+		yard.tick(0.48, Vector2.ZERO, false)
+		_check(yard.snapshot().ammo.near.loaded < 17 and yard.snapshot().ammo.far.loaded == 22
+			and not yard._magic.channel_active(), "Releasing E does not stop the other gun or restart the holstered one")
+
+	for long_gun: StringName in [&"rifle", &"shotgun"]:
+		_ready_pair(yard, long_gun, &"lightning", 1)
+		_hold_cast(true)
+		yard.tick(0.34, Vector2.ZERO, false)
+		var reserved: bool = yard.snapshot().channeling and not yard.request_pistol() and not yard.request_attack()
+		_hold_cast(false)
+		yard.tick(0.6, Vector2.ZERO, false)
+		_check(reserved and _count(long_gun) == 0 and _count(&"lightning") == 1 and yard.request_pistol(),
+			"%s needs both hands and can fire again after lightning ends" % long_gun)
+
+	_ready_pair(yard, &"tesla", &"lightning", 1)
+	_hold_cast(true)
+	yard.tick(0.34, Vector2.ZERO, false)
+	yard.motion.set_trigger(&"near", true)
+	yard.tick(0.46, Vector2.ZERO, false)
+	var both: bool = yard._magic.channel_active() and yard._magic.channel_active(&"near") \
+		and _count(&"tesla") == 3 and _count(&"lightning") == 1
+	yard.motion.set_trigger(&"near", false)
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(both and yard._magic.channel_active() and not yard._magic.channel_active(&"near"),
+		"Tesla and lightning sustain independent arcs, letting go of the trigger leaves E active")
+	_hold_cast(false)
+	_ready_pair(yard, &"near", &"fire", 1)
+	yard.request_attack()
+	yard.request_spell()
+	yard.tick(0.1, Vector2.ZERO, false)
+	yard.motion.request_dash(Vector2.LEFT)
+	yard.tick(0.5, Vector2.ZERO, false)
+	_check(_releases.is_empty() and _strikes.is_empty() and yard.snapshot().spell.is_empty()
+		and not yard.snapshot().attacking, "A dash cuts both windups without ghost damage")
 
 
 func _hold_cast(down: bool) -> void:

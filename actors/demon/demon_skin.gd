@@ -33,7 +33,7 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		return false
 	rig.set_equipment_visible(&"scarf_tail", false)
 	var head := rig.get_part(&"head")
-	head.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	head.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var crown := head.get_node_or_null(^"Crown") as Crown
 	if sovereign and crown == null:
 		crown = Crown.new()

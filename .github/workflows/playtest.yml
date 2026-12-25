@@ -53,7 +53,7 @@ jobs:
       - name: Verify the Ember Guard and Training Yard
         if: env.QUICK_PUBLISH != 'true'
         run: |
-          for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish verify_guard_plane verify_ember_guard_equipment verify_guard_stances verify_ember_guard_appearance verify_ember_guard_attack_depth verify_guard_armor verify_guard_helmets verify_guard_jump verify_guard_air_attacks verify_guard_close_combat verify_guard_spellcasting verify_guard_ranged verify_guard_reload verify_inventory verify_skeleton_swordsman verify_watch_crypt verify_player_actions verify_dynamic_combat; do
+          for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish verify_guard_plane verify_ember_guard_equipment verify_guard_stances verify_ember_guard_appearance verify_ember_guard_attack_depth verify_guard_armor verify_guard_helmets verify_guard_jump verify_guard_air_attacks verify_guard_close_combat verify_guard_spellcasting verify_guard_ranged verify_guard_reload verify_inventory verify_room_enemies verify_depths verify_skeleton_swordsman verify_watch_crypt verify_player_actions verify_dynamic_combat; do
             godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/logs/$suite.log"
             if grep -E '(^ERROR:|SCRIPT ERROR:)' "build/logs/$suite.log"; then exit 1; fi
           done

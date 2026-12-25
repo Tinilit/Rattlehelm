@@ -96,12 +96,13 @@ func _run() -> void:
 	_yard.tick(0.14, Vector2.LEFT, false)
 	var ready: bool = _yard.request_pistol()
 	_yard.tick(STEP, Vector2.LEFT, false)
-	var duplicate_blocked: bool = not _yard.request_pistol() and not _yard.request_spell()
+	var duplicate_blocked: bool = not _yard.request_pistol()
 	for frame in 9:
 		_yard.tick(STEP, Vector2.LEFT, false)
 	var during: Dictionary = _yard.motion.snapshot()
 	var muzzle_rises: bool = not _released.is_empty() and rig.pistol_direction().y < _released[0].direction.y
 	_check(_pistol_offhand_behind_torso(rig), "The pistol offhand stays behind the torso during recoil")
+	_check(_yard.request_spell() and not _yard.request_spell(), "A separate hand can cast once during pistol recoil")
 	_yard.tick(0.25, Vector2.LEFT, false)
 	_check(ready and duplicate_blocked and muzzle_rises and during.pistol_recoil > 0.0 and during.facing == 1
 		and rig.position.x < before.x - 12.0 and _follows_aim(rig.pistol_direction(), rig.to_global(PISTOL.AIM_ORIGIN), backward_target),
@@ -194,7 +195,8 @@ func _run() -> void:
 	_click(Vector2(770, 475), MOUSE_BUTTON_RIGHT)
 	_check(not _yard.motion.snapshot().attacking and not _yard.motion.snapshot().shot_pending, "RMB leaves the pistol at ready")
 	_yard.request_spell()
-	_check(not _yard.request_pistol() and not _yard.request_attack(&"kick"), "A cast blocks simultaneous firing and kicking")
+	_check(_yard.request_pistol() and not _yard.request_attack(&"kick"),
+		"A cast leaves the firing hand free while the kick is still blocked")
 	_yard.tick(0.15, Vector2.ZERO, false)
 	_check(rig.get_part(&"far_hand").get_index() > rig.get_part(&"torso").get_index(),
 		"Casting with a pistol brings the open casting palm in front of the torso")
@@ -221,6 +223,7 @@ func _run() -> void:
 
 	_check_both_hands(rig)
 	_check_automatics(rig)
+	_check_shotgun(rig)
 	_check_tesla(rig)
 	_check_chest(rig)
 	_reset()
@@ -304,19 +307,86 @@ func _extended(rig: EmberGuard, side: StringName) -> bool:
 	return shoulder.distance_to(wrist) > EmberGuard.UPPER_ARM + EmberGuard.FOREARM - 0.06
 
 
-func _holds_rifle(rig: EmberGuard) -> bool:
+func _holds_long_gun(rig: EmberGuard, weapon: StringName = &"rifle") -> bool:
 	var support := rig.get_part(&"far_hand")
 	if support.texture != EmberGuard.GRIP_ART.HANDS.far.rifle_support.palm.texture \
 			or not support.visible or support.get_index() < rig.get_part(&"near_item").get_index() \
 			or rig.get_part(&"far_fingers").visible or rig.get_part(&"far_thumb").visible:
 		return false
-	if rig.two_handed_item() != &"rifle" or not rig.held_item(&"far").is_empty() \
+	if rig.two_handed_item() != weapon or not rig.held_item(&"far").is_empty() \
 			or not rig.get_part(&"near_item").visible or rig.get_part(&"far_item").visible:
 		return false
 	for side: StringName in EmberGuard.SIDES:
 		if rig.get_grip_point(side).global_position.distance_to(rig.two_hand_socket(side)) > 0.05:
 			return false
 	return true
+
+
+func _check_shotgun(rig: EmberGuard) -> void:
+	_reset()
+	var equipped: bool = _yard.set_loadout(&"shotgun")
+	_yard.tick(.10, Vector2.ZERO, false)
+	var weapon := rig.get_part(&"near_item")
+	_check(equipped and _holds_long_gun(rig, &"shotgun") and weapon.texture.resource_path.ends_with("/shotgun.svg")
+		and not rig.equip_hand(&"far", &"pistol") and not _yard.request_attack(&"heavy")
+		and not _yard.motion.set_trigger(&"near", true), "The shotgun has its own art and two-handed, tap-only controls")
+
+	var sound: Array[StringName] = []
+	var record_sound := func(id: StringName, _at: Vector2) -> void:
+		if id in [&"shotgun_shot", &"shotgun_reload"]:
+			sound.append(id)
+	_yard.sound_event.connect(record_sound)
+	_yard.opponent.position = rig.position + Vector2(400, 0)
+	var target := rig.to_global(PISTOL.AIM_ORIGIN) + Vector2(330, 0)
+	_yard.motion.aim_at(target)
+	_yard.tick(.25, Vector2.ZERO, false)
+	_click(_yard.get_canvas_transform() * target, MOUSE_BUTTON_LEFT)
+	_yard.tick(STEP, Vector2.ZERO, false)
+	var directions := {}
+	for pellet: Dictionary in _yard._magic._shots:
+		if pellet.kind == &"shotgun":
+			directions[roundi(rad_to_deg((pellet.direction as Vector2).angle()) * 100)] = true
+	_check(_released.size() == 1 and directions.size() == BOOK.SHOTGUN_SPREAD.size()
+		and _yard.motion.ammo(&"near").loaded == 4 and not _yard.request_pistol(),
+		"One input releases seven distinct pellets, consumes one shell and starts the pump cadence")
+	var fitted := true
+	var moved_support := false
+	for frame in 48:
+		_yard.tick(STEP, Vector2.ZERO, false)
+		fitted = fitted and _holds_long_gun(rig, &"shotgun")
+		var socket := weapon.to_local(rig.two_hand_socket(&"far")) - weapon.offset
+		moved_support = moved_support or socket.x < BOOK.GUNS.SUPPORT.x - 20.0
+	_check(fitted and moved_support and _yard._magic._shots.is_empty() and _yard.snapshot().opponent_health == 100,
+		"The support hand follows the pump and pellet flight ends before a distant guard")
+	var reload := InputEventKey.new()
+	reload.keycode = KEY_R
+	reload.physical_keycode = KEY_R
+	reload.pressed = true
+	root.push_input(reload, true)
+	var is_reloading: bool = _yard.motion.is_reloading()
+	_yard.tick(.3, Vector2.ZERO, false)
+	var before_fill: Dictionary = _yard.motion.ammo(&"near")
+	_yard.tick(1.1, Vector2.ZERO, false)
+	var filled: Dictionary = _yard.motion.ammo(&"near")
+	_check(is_reloading and not _yard.motion.is_reloading() and before_fill.loaded == 4
+		and filled.loaded == 5 and filled.reserve == 24 and _holds_long_gun(rig, &"shotgun")
+		and sound == [&"shotgun_shot", &"shotgun_reload"], "R reloads one used shell with a dedicated sound")
+	_yard.sound_event.disconnect(record_sound)
+
+	for facing: int in [-1, 1]:
+		_reset()
+		_yard.set_loadout(&"shotgun")
+		_yard.opponent.position = rig.position + Vector2(118 * facing, 0)
+		var torso: Sprite2D = _yard.opponent.get_part(&"torso")
+		var impact := torso.to_global(torso.get_rect().get_center())
+		_yard.motion.aim_at(impact)
+		_yard.tick(.25, Vector2.ZERO, false)
+		var fired: bool = _yard.request_pistol()
+		_yard.tick(.48, Vector2.ZERO, false)
+		var damage: int = 100 - _yard.snapshot().opponent_health
+		_check(fired and _released.size() == 1 and damage > BOOK.projectile(&"shotgun").damage
+			and damage <= BOOK.SHOTGUN_SPREAD.size() * BOOK.projectile(&"shotgun").damage,
+			"Multiple pellets deal real bounded damage to a close guard facing %d (damage %d)" % [facing, damage])
 
 
 func _check_automatics(rig: EmberGuard) -> void:
@@ -327,7 +397,7 @@ func _check_automatics(rig: EmberGuard) -> void:
 		var mouse := _yard.get_canvas_transform() * target
 		_yard.motion.aim_at(target)
 		_yard.tick(0.25, Vector2.ZERO, false)
-		_check(_holds_rifle(rig) and not rig.equip_hand(&"far", &"smg")
+		_check(_holds_long_gun(rig) and not rig.equip_hand(&"far", &"smg")
 			and rig.weapon_segment(&"near").is_empty() and not _yard.request_attack(&"heavy")
 			and not _yard.request_attack(&"thrust"), "The rifle reserves both hands and cannot swing as a blade")
 		_click(mouse, MOUSE_BUTTON_RIGHT)
@@ -340,7 +410,7 @@ func _check_automatics(rig: EmberGuard) -> void:
 		var focused := true
 		for frame in 120:
 			_yard.tick(STEP, Vector2.ZERO, false)
-			fitted = fitted and _holds_rifle(rig)
+			fitted = fitted and _holds_long_gun(rig)
 			focused = focused and rig.diagnostics().expression == &"effort"
 			recoil = maxf(recoil, at_rest.distance_to(rig.pistol_origin()))
 		_mouse_button(mouse, MOUSE_BUTTON_LEFT, false)
@@ -360,7 +430,7 @@ func _check_automatics(rig: EmberGuard) -> void:
 		_yard.set_training_stance(&"relaxed")
 		for axis in [Vector2.ZERO, Vector2.RIGHT, Vector2.LEFT]:
 			_yard.tick(0.28, axis, axis.x < 0.0)
-			fitted = fitted and _holds_rifle(rig)
+			fitted = fitted and _holds_long_gun(rig)
 		_yard.tick(0.2, Vector2.ZERO, false)
 		_released.clear()
 		var lowered := rig.pistol_direction()
@@ -375,11 +445,11 @@ func _check_automatics(rig: EmberGuard) -> void:
 			_yard.motion.aim_at(rig.global_position + offset * Vector2(facing, 1))
 			for frame in 25:
 				_yard.tick(0.01, Vector2.ZERO, false)
-				fitted = fitted and _holds_rifle(rig)
+				fitted = fitted and _holds_long_gun(rig)
 		_check(fitted, "Rifle grip survives carry, walk, run and steep angles facing %d" % facing)
 		_check(_yard.request_spell(), "Casting with the rifle is allowed")
 		_yard.tick(0.7, Vector2.ZERO, false)
-		_check(_holds_rifle(rig), "The casting hand returns to the fore-end")
+		_check(_holds_long_gun(rig), "The casting hand returns to the fore-end")
 
 	_reset()
 	_yard.set_loadout(&"dual_smgs")
@@ -499,8 +569,8 @@ func _check_tesla(rig: EmberGuard) -> void:
 
 
 func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
-	if reward == &"rifle":
-		return _holds_rifle(rig)
+	if BOOK.GUNS.is_long_gun(reward):
+		return _holds_long_gun(rig, reward)
 	if rig.two_handed_item() != reward or not rig.get_part(&"near_item").visible \
 			or rig.get_part(&"far_item").visible or not rig.held_item(&"far").is_empty():
 		return false
@@ -554,7 +624,7 @@ func _check_chest(rig: EmberGuard) -> void:
 		_yard.tick(1.6, Vector2.ZERO, false)
 		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == refill and _holds_reward(rig, refill),
 			"Returning to the chest equips the next shared weapon")
-	_check(claimed.has(&"greatsword") and claimed.has(&"battle_axe") and claimed.has(&"halberd") and claimed.has(&"rifle"),
+	_check(claimed.has(&"greatsword") and claimed.has(&"battle_axe") and claimed.has(&"shotgun") and claimed.has(&"rifle"),
 		"A random chest cycle yields all four two-handed weapons")
 	_reset()
 	_yard.set_loadout(&"greatsword")

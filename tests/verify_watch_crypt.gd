@@ -279,15 +279,16 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 		"A hard collision transfers momentum and knocks down the next demon")
 	arena.max_demons = 1
 	arena.reset()
-	a.position = Vector2(1165, 548)
+	var east: float = yard._crypt_floor.wall_x(1)
+	a.position = Vector2(east - 21, 548)
 	arena.spell_hit(0, {&"reaction": &"stumbling_back", &"damage": 5}, Vector2.RIGHT)
 	for frame in 18:
 		arena.tick(STEP)
-	_check(effects.has(&"wall") and a.position.x < 1172,
+	_check(effects.has(&"wall") and a.position.x < east - 14,
 		"A wall stops a kick and causes a separate rebound")
 	for frame in 110:
 		arena.tick(STEP)
-	_check(arena.snapshot()[0].state in MOVEMENT and a.position.x < 1100,
+	_check(arena.snapshot()[0].state in MOVEMENT and a.position.x < east - 86,
 		"Recovery releases the target back into pursuit")
 	arena.max_demons = 15
 	arena.spawn_interval = 1.5

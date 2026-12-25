@@ -3,7 +3,7 @@ extends RefCounted
 
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
-const REWARDS: Array[StringName] = [&"greatsword", &"battle_axe", &"halberd", GUNS.RIFLE]
+const REWARDS: Array[StringName] = [&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE]
 # Shared registration for the last frame in the chest and first frame in hand.
 const CHEST_OFFSET := Vector2(66, -4)
 const PICKUP_GRIP := Vector2(36, -46)
@@ -14,7 +14,7 @@ const DURATION := 1.24
 
 
 static func item(reward: StringName) -> Dictionary:
-	return GUNS.ITEMS[reward] if reward == GUNS.RIFLE else TWO_HANDED.ITEMS[reward]
+	return GUNS.ITEMS[reward] if GUNS.is_long_gun(reward) else TWO_HANDED.ITEMS[reward]
 
 
 static func sample(base: Dictionary, time: float, reward: StringName) -> Dictionary:
@@ -59,12 +59,12 @@ static func sample(base: Dictionary, time: float, reward: StringName) -> Diction
 	pose.far_grip = hand
 	pose.far_hand_deg = lerpf(base.far_hand_deg, 29.0 - 43.0 * lift + 17.0 * dip, reach)
 	if time >= TAKE:
-		# Melee pivots lie under the forward palm, the rifle pivot under the trigger hand.
-		var rifle := reward == GUNS.RIFLE
-		var start := Vector2(35.4, -2.6) + (Vector2.ZERO if rifle else support)
+		# Melee pivots lie under the forward palm and gun pivots under the trigger hand.
+		var firearm := GUNS.is_long_gun(reward)
+		var start := Vector2(35.4, -2.6) + (Vector2.ZERO if firearm else support)
 		pose.near_item = reward
-		pose.two_hand_hilt = start.lerp(Vector2(15, -10) if rifle else Vector2(41, -11), gather)
+		pose.two_hand_hilt = start.lerp(Vector2(15, -10) if firearm else Vector2(41, -11), gather)
 		pose.two_hand_hilt.y -= sin(gather * PI) * 10.0
-		pose.two_hand_deg = lerpf(PICKUP_DEG, 15.0 if rifle else -25.0, gather)
+		pose.two_hand_deg = lerpf(PICKUP_DEG, 15.0 if firearm else -25.0, gather)
 	pose.far_empty_style = &"support" if time >= 0.12 and time < TAKE else &"closed"
 	return pose

@@ -1,6 +1,6 @@
 extends RefCounted
-## Session inventory. The yard supplies every training loadout, including
-## matched pairs. Chest rewards add copies to the same stock in either room.
+## The catalogue describes all possible items. Only acquired copies and the
+## current outfit are owned. The backpack displays the unequipped remainder.
 
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
@@ -13,13 +13,10 @@ var _actor: EmberGuard
 
 func bind(actor: EmberGuard) -> void:
 	_actor = actor
-	# Long pieces occupy four consecutive cells. Default layout keeps each
-	# weapon family together and a row of helmets above the armour.
-	for id: StringName in [&"greatsword", &"battle_axe", &"dagger", &"halberd", &"rifle",
-			&"pistol", &"falchion", &"smg", &"tesla"]:
+	for id in actor.held_item_ids():
 		var info := actor.held_item_info(id)
 		var width := 4 if info.two_handed else (3 if id == &"falchion" else 2)
-		_add(&"weapon", id, info, Vector2i(width, 1), 1 if info.two_handed else 2)
+		_add(&"weapon", id, info, Vector2i(width, 1))
 	for id in actor.helmet_ids():
 		_add(&"helmet", id, actor.helmet_info(id))
 	for id in actor.leg_set_ids():
@@ -29,15 +26,16 @@ func bind(actor: EmberGuard) -> void:
 	arrange()
 
 
-func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.ONE, count := 1) -> void:
-	items.append(info.merged({slot = slot, id = id, size = size, stock = count, available = count,
+func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.ONE) -> void:
+	items.append(info.merged({slot = slot, id = id, size = size, stock = 0, available = 0,
 		index = items.size(), cell = Vector2i(-1, -1)}))
 
 
-func collect(weapon: StringName) -> void:
+func collect(id: StringName, kind: StringName = &"weapon") -> void:
 	for item in items:
-		if item.slot == &"weapon" and item.id == weapon:
+		if item.slot == kind and item.id == id:
 			item.stock += 1
+			reconcile()
 			break
 
 
@@ -48,12 +46,15 @@ func sync() -> void:
 		&"armor": _actor.armor_id(), &"legs": _actor.equipped_leg_set(), &"helmet": _actor.helmet_id(),
 	}
 	for item in items:
-		item.available = item.stock
+		var equipped_count := 0
 		for slot: StringName in SLOTS:
 			var kind: StringName = &"weapon" if slot in HANDS else slot
 			if item.slot == kind and item.id == equipped[slot]:
 				worn[slot] = item.index
-				item.available -= 1
+				equipped_count += 1
+		# A loadout or Workshop choice grants only the pieces actually fitted.
+		item.stock = maxi(item.stock, equipped_count)
+		item.available = item.stock - equipped_count
 
 
 func can_equip(index: int, slot: StringName) -> bool:
@@ -137,8 +138,8 @@ func move(index: int, cell: Vector2i) -> bool:
 	return true
 
 
-func _place(index: int, first_row := 0) -> bool:
-	for y in range(first_row, GRID.y):
+func _place(index: int) -> bool:
+	for y in GRID.y:
 		for x in GRID.x:
 			if move(index, Vector2i(x, y)):
 				return true
@@ -146,14 +147,14 @@ func _place(index: int, first_row := 0) -> bool:
 
 
 func arrange() -> void:
-	# Place the complete stock to guarantee space even when all hands are empty.
+	sync()
 	for item in items:
 		item.cell = Vector2i(-1, -1)
-		item.available = item.stock
-	for item in items:
-		var start := 0 if item.slot == &"weapon" else (4 if item.slot == &"armor" else 3)
-		_place(item.index, start)
-	sync()
+	# Fill larger rectangles first so small items do not fragment the grid.
+	for category: StringName in [&"armor", &"weapon", &"helmet", &"legs"]:
+		for item in items:
+			if item.available and item.slot == category:
+				_place(item.index)
 
 
 func reconcile() -> void:

@@ -174,7 +174,7 @@ func _check_buffer() -> void:
 	_key(KEY_3)
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_step(48)
-	_expect(_yard.snapshot().loadout == &"halberd" and _yard.snapshot().buffered_inputs == 0,
+	_expect(_yard.snapshot().loadout == &"shotgun" and _yard.snapshot().buffered_inputs == 0,
 		"Focus loss clears a pending switch")
 
 

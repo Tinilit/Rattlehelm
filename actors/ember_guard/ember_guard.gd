@@ -143,6 +143,7 @@ func _draw_ground_shadow() -> void:
 
 func _ready() -> void:
 	_paint.material = INK
+	_paint.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.visible = show_ground_shadow
 	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
@@ -340,11 +341,14 @@ func two_handed_item() -> StringName:
 
 
 func two_hand_socket(side: StringName) -> Vector2:
-	if two_handed_item().is_empty() or side not in SIDES or _pose.has(&"hands_free"):
+	var held := two_handed_item()
+	if held.is_empty() or side not in SIDES or _pose.has(&"hands_free"):
 		return Vector2.INF
 	var sprite := _sprites[&"near_item"]
 	var item := _part_spec(&"near_item")
 	var pixel: Vector2 = item.grip_px[side]
+	if held == GUNS.SHOTGUN and side == &"far" and _pose.get(&"near_item") == held:
+		pixel = _pose.get(&"long_gun_support_px", pixel)
 	return sprite.to_global(sprite.offset + pixel)
 
 
@@ -384,7 +388,7 @@ func held_strike_pause(side: StringName) -> float:
 
 
 func held_swing_sound(side: StringName, attack: StringName = &"") -> AudioStream:
-	var heavy := held_profile(side) in [&"heavy", &"blunt"] and two_handed_item() not in [&"greatsword", &"halberd"]
+	var heavy := held_profile(side) in [&"heavy", &"blunt"] and two_handed_item() != &"greatsword"
 	return GRIP_ART.BLUNT_SWING if attack == &"kick" or heavy else GRIP_ART.SWORD_SWING
 
 
@@ -421,13 +425,15 @@ func kick_segment(side: StringName) -> PackedVector2Array:
 	return PackedVector2Array()
 
 
-func spell_origin() -> Vector2:
+func spell_origin(side: StringName = &"") -> Vector2:
 	# The hand bone runs from the wrist to the painted palm center.
-	return _bones[&"far_hand"].to_global(Vector2(HAND + 2.5, 0.0))
+	if side.is_empty():
+		side = _pose.get(&"cast_side", &"far")
+	return _bones[_side_id(side, "hand")].to_global(Vector2(HAND + 2.5, 0.0))
 
 
 func spell_direction() -> Vector2:
-	return _bones[&"far_hand"].global_transform.x.normalized()
+	return _bones[_side_id(_pose.get(&"cast_side", &"far"), "hand")].global_transform.x.normalized()
 
 
 func is_firearm(side: StringName) -> bool:
@@ -465,8 +471,8 @@ func set_facing(direction: int) -> void:
 func motion_base_pose(hands_free := false) -> Dictionary:
 	var near := &"" if hands_free else held_item(&"near")
 	var far := &"" if hands_free else held_item(&"far")
-	if near == GUNS.RIFLE:
-		return GUNS.guard_pose(POLISH.FITTINGS[1])
+	if GUNS.is_long_gun(near):
+		return GUNS.guard_pose(POLISH.FITTINGS[1], near)
 	if not hands_free and not two_handed_item().is_empty():
 		return TWO_HANDED.guard_pose(POLISH.FITTINGS[1], near)
 	var guard := 6
@@ -944,7 +950,7 @@ func _hand_style(side: StringName) -> StringName:
 	if _open_cast_palm(side):
 		return &"support"
 	if side == &"far" and not two_handed_item().is_empty():
-		return &"rifle_support" if two_handed_item() == GUNS.RIFLE else GRIP_STYLE
+		return &"rifle_support" if GUNS.is_long_gun(two_handed_item()) else GRIP_STYLE
 	if not _held_items[side].is_empty():
 		return _held_styles[side]
 	var override: StringName = _pose.get(_side_id(side, "empty_style"), &"")
@@ -955,7 +961,7 @@ func _hand_style(side: StringName) -> StringName:
 
 
 func _open_cast_palm(side: StringName) -> bool:
-	return side == &"far" and float(_pose.get(&"cast_weight", 0.0)) > 0.20
+	return side == _pose.get(&"cast_side", &"far") and float(_pose.get(&"cast_weight", 0.0)) > 0.20
 
 
 func _register_grip_part(id: StringName, spec: Dictionary) -> void:
@@ -1207,9 +1213,12 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		_order_grip(&"far", DRAW_DEPTHS.far_hand)
 	elif _open_cast_palm(&"far") or pose.has(&"hands_free"):
 		_depths.merge({&"far_forearm": 80, &"far_bracer": 81}, true)
-		_order_grip(&"far", 117)
-	if not held_item(&"far").is_empty() and pose.get(&"cast_weight", 0.0) > 0.0:
-		_stow_cast_weapon(pelvis, pose.cast_weight)
+		# A casting palm must not paint over the near weapon or its trigger.
+		var paired := _open_cast_palm(&"far") and two_handed_item().is_empty()
+		_order_grip(&"far", DRAW_DEPTHS.far_hand if paired else 117)
+	var cast_side: StringName = pose.get(&"cast_side", &"far")
+	if not held_item(cast_side).is_empty() and pose.get(&"cast_weight", 0.0) > 0.0:
+		_stow_cast_weapon(cast_side, pelvis, pose.cast_weight)
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
 	_apply_body_roll(pelvis, pose)
 	_update_far_grip_occlusion()
@@ -1316,7 +1325,7 @@ func _sole_support(art: StringName) -> Vector2:
 func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var item_id := two_handed_item()
 	var item: Dictionary = _item_specs[item_id]
-	var rifle := item_id == GUNS.RIFLE
+	var firearm := GUNS.is_long_gun(item_id)
 	var hold := pose if pose.get(&"near_item") == item_id and pose.has(&"two_hand_hilt") else motion_base_pose()
 	var target: Vector2 = hold.two_hand_hilt
 	var angle := deg_to_rad(hold.two_hand_deg)
@@ -1329,14 +1338,14 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		# The trigger and supporting palm face along the barrel. A blade
 		# instead follows the registered handle axis through each hand.
 		var hand_angle := angle - deg_to_rad(float(hand.grip_axis_offset_deg))
-		if rifle:
+		if firearm:
 			hand_angle = angle - deg_to_rad(12.0 if side == &"near" else 21.0)
 		hand_angles.append(hand_angle)
 		var wrist_to_grip := Vector2.from_angle(hand_angle) * HAND
 		var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
 		var socket_px: Vector2 = item.grip_px[side]
-		if rifle and side == &"far":
-			socket_px = hold.get(&"rifle_support_px", socket_px)
+		if firearm and side == &"far":
+			socket_px = hold.get(&"long_gun_support_px", socket_px)
 		var socket_bias := blade_frame * (socket_px - item.pivot_px as Vector2)
 		centers.append(shoulder + wrist_to_grip - socket_bias)
 		offsets.append(socket_bias)
@@ -1371,7 +1380,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	_depths.merge(FAR_RESERVE_DEPTHS, true)
 	_depths.merge({&"near_hand": 110, &"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
 	# The cupped glove is one silhouette on the viewer side of the fore-end.
-	if rifle and not _open_cast_palm(&"far"):
+	if firearm and not _open_cast_palm(&"far"):
 		_depths[&"far_hand"] = _depths[&"far_fingers"]
 	_depths[&"far_thumb"] = 114 if _thumb_order(&"far") == THUMB_IN_FRONT else 46
 	_depths[&"near_thumb"] = 114 if _thumb_order(&"near") == THUMB_IN_FRONT else 111
@@ -1434,6 +1443,10 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 			var offset := 0.0
 			if side == &"far" and is_firearm(&"near"):
 				offset = deg_to_rad(13.0) * (1.0 - float(pose.get(&"cast_weight", 0.0)))
+			if pose.has(&"cast_side") and side != pose.cast_side:
+				# Leave space for the spell below the barrel (above it when mirrored).
+				# As in dual fire, stagger at the shoulder without changing the aim.
+				offset += deg_to_rad(6.0 if side == &"far" else -6.0) * pose.cast_weight
 			var reach := Vector2.from_angle(angle + offset) * (full_reach - HAND)
 			grip = grip.lerp(shoulder + reach + Vector2.from_angle(angle) * HAND, weight)
 			hand_angle = lerp_angle(hand_angle, angle, weight)
@@ -1445,7 +1458,7 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 			grip = grip.lerp(shoulder + rest, weight)
 			hand_angle = lerp_angle(hand_angle, 0.85, weight)
 			alignment = lerpf(alignment, 0.75, weight)
-	var free := float(pose.get(&"cast_weight", 0.0)) if side == &"far" else 0.0
+	var free := float(pose.get(&"cast_weight", 0.0)) if side == pose.get(&"cast_side", &"far") else 0.0
 	if free > 0.0:
 		var aim: Vector2 = pose.get(&"aim_direction", Vector2.RIGHT)
 		# Preserve distant spell accuracy. Only steer toward a cursor well
@@ -1495,17 +1508,18 @@ func _fit_held_paint(side: StringName) -> void:
 			_fit_art(layer, -axis.angle(), HAND / axis.length())
 
 
-func _stow_cast_weapon(pelvis: Vector2, weight: float) -> void:
-	# A separate offhand blade rests at the far hip while its hand is open.
+func _stow_cast_weapon(side: StringName, pelvis: Vector2, weight: float) -> void:
+	# The casting hand's weapon rests at the hip while its hand is open.
 	# Keep the existing painted item and return it along the same path.
-	var mount := _attachments[&"far_item"]
+	var item := _side_id(side, "item")
+	var mount := _attachments[item]
 	var frame := global_transform.affine_inverse() * mount.global_transform
-	var rest := Transform2D(deg_to_rad(143.0) - _axis(&"far_item").angle(), pelvis + Vector2(-10.0, -4.0))
-	rest = rest.scaled_local(Vector2.ONE * _scale(&"far_item"))
+	var rest := Transform2D(deg_to_rad(143.0) - _axis(item).angle(), pelvis + Vector2(-10.0, -4.0))
+	rest = rest.scaled_local(Vector2.ONE * _scale(item))
 	mount.global_transform = global_transform * frame.interpolate_with(rest, smoothstep(0.0, 0.38, weight))
-	_sprites[&"far_item"].global_transform = mount.global_transform
+	_sprites[item].global_transform = mount.global_transform
 	if weight > 0.20:
-		_depths[&"far_item"] = 28
+		_depths[item] = 28
 
 
 func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:

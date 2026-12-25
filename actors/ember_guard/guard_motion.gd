@@ -148,6 +148,8 @@ var _loot_spot := Vector2.INF
 var _loot_facing := 1
 var _loot_reward: StringName
 var _spell := &""
+var _cast_time := 0.0
+var _cast_side := &""
 var _holding_lightning := false
 var _cast_cooldown := 0.0
 var _aim_world := Vector2.INF
@@ -320,8 +322,7 @@ func request_dash(axis: Vector2) -> bool:
 	# Only the dash can break startup, active contact or a frozen attack.
 	_hitstop = 0.0
 	_clear_attack()
-	_spell = &""
-	_holding_lightning = false
+	_clear_cast()
 	cancel_triggers()
 	_clear_foot_locks()
 	_speed = 0.0
@@ -372,15 +373,15 @@ func cancel_recovery() -> bool:
 		return _can_switch_stance()
 	if _hitstop > EPSILON or _damage != null or is_jumping() or is_dashing() or _looting():
 		return false
+	if not _spell.is_empty() and (_holding_lightning or _cast_time < CAST.RELEASE + 0.045 - EPSILON):
+		return false
 	if _state == &"attack":
 		var release := FRONT_KICK.RECOIL if _front_kick != null else float(_profile.active.y) + 0.035
 		if _attack_time < release - EPSILON:
 			return false
 		_finish_attack()
-	elif _state == &"cast":
-		if _holding_lightning or _state_time < CAST.RELEASE + 0.045 - EPSILON:
-			return false
-		_spell = &""
+	if _state == &"cast":
+		_clear_cast()
 		_resume_gait()
 	if not _free_on_ground() or not _pending_shots.is_empty():
 		return false
@@ -522,6 +523,9 @@ func _launch_jump(height: float, delay: float) -> void:
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	if is_dashing() or _state in [&"finisher", &"reload"]:
 		return false
+	var paired := attack != &"kick" and _can_pair_cast(side)
+	if not _spell.is_empty() and side == _cast_side and attack != &"kick":
+		return false
 	var shared := _rig.two_handed_item()
 	var single_heavy := shared in TWO_HANDED.ITEMS and not preserve_two_handed_patterns
 	if single_heavy and attack != &"kick":
@@ -531,13 +535,14 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 		side = &"near"
 	var automatic := _player and attack.is_empty() and side.is_empty() and not is_jumping() and not _air_attack
 	if _player and not is_jumping():
-		var change_action := _state == &"cast" or _front_kick != null or attack == &"kick" \
+		var change_action := (_state == &"cast" and not paired) or _front_kick != null or attack == &"kick" \
 			or not _held_triggers.is_empty() or _recoil_time() > EPSILON
-		if not _attack.is_empty() and (_profile.combo == Vector2.ZERO or _attack_time > _profile.combo.y):
+		if not paired and not _attack.is_empty() and (_profile.combo == Vector2.ZERO or _attack_time > _profile.combo.y):
 			change_action = true
 		if change_action and not cancel_recovery():
 			return false
-	if _looting() or _damage != null or _state in [&"cast", &"craft"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
+	if _looting() or _damage != null or _state == &"craft" or (_state == &"cast" and not paired) \
+			or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
 	if not _held_triggers.is_empty() or not _pending_shots.is_empty() or _recoil_time() > EPSILON:
 		return false
@@ -617,15 +622,61 @@ func request_loot(spot: Vector2, facing_direction: int, reward: StringName) -> b
 	return true
 
 
+func _occupied_trigger(side: StringName) -> bool:
+	return _held_triggers.has(side) or side in _pending_shots or _recoil[side] > EPSILON
+
+
+func _choose_cast_hand() -> StringName:
+	# Reserve the striking hand through the whole swing. For dual fire keep
+	# the primary gun. If only the off hand is busy, mirror the palm instead.
+	if _state == &"attack":
+		return &"near" if _attack_side == &"far" else &"far"
+	if not _rig.held_item(&"far").is_empty() and (_rig.held_item(&"near").is_empty() \
+			or (_occupied_trigger(&"far") and not _occupied_trigger(&"near"))):
+		return &"near"
+	return &"far"
+
+
+func cast_hand() -> StringName:
+	return _cast_side
+
+
+func _can_pair_cast(side: StringName) -> bool:
+	return _player and not _spell.is_empty() and _cast_side != side and _rig.two_handed_item().is_empty()
+
+
+func _clear_cast() -> void:
+	_spell = &""
+	_holding_lightning = false
+	_cast_side = &""
+	_cast_time = 0.0
+
+
 func request_cast(spell: StringName, held := false) -> bool:
-	if spell.is_empty() or _cast_cooldown > EPSILON or not cancel_recovery():
+	if spell.is_empty() or _cast_cooldown > EPSILON or not _spell.is_empty():
 		return false
-	if _aim_world.is_finite():
+	var striking := _state == &"attack" and _front_kick == null and not _air_attack
+	var paired := _player and _rig.two_handed_item().is_empty() and (striking or _free_on_ground())
+	var hand := &"far"
+	if paired:
+		hand = _choose_cast_hand()
+		if hand in _pending_shots or (_queued_side == hand and not _queued_default):
+			return false
+		if _queued_side == hand:
+			_queued_side = _attack_side
+		set_trigger(hand, false)
+		_recoil[hand] = 0.0
+	elif not cancel_recovery():
+		return false
+	if has_aim() and _state != &"attack":
 		_face_aim()
 	_spell = spell
+	_cast_side = hand
+	_cast_time = 0.0
 	_holding_lightning = held and spell == &"lightning"
 	_cast_cooldown = CAST.COOLDOWN
-	_state_time = 0.0
+	if _state == &"attack":
+		return true
 	var moving := _state in [&"walk", &"run"]
 	if not _player:
 		_speed = 0.0
@@ -647,7 +698,7 @@ func release_channel() -> void:
 
 
 func channel_active() -> bool:
-	return _holding_lightning and _state == &"cast" and _state_time >= CAST.RELEASE - EPSILON
+	return _holding_lightning and _cast_time >= CAST.RELEASE - EPSILON
 
 
 func aim_target() -> Vector2:
@@ -750,6 +801,8 @@ func _resolve_reload() -> void:
 func _can_fire(side: StringName = &"") -> bool:
 	if is_dashing():
 		return false
+	if _state == &"cast":
+		return _can_pair_cast(side) and _hitstop <= EPSILON
 	if _free_on_ground():
 		return true
 	if not is_jumping() or _air_attack or _hitstop > EPSILON:
@@ -763,6 +816,8 @@ func set_trigger(side: StringName, pressed: bool) -> bool:
 	if not pressed:
 		var was_dry := _dry_triggers.erase(side)
 		return _held_triggers.erase(side) or was_dry
+	if side == _cast_side:
+		return false
 	var gun := _rig.held_item(side)
 	if not _rig.is_automatic(side):
 		return false
@@ -786,7 +841,7 @@ func cancel_triggers() -> void:
 
 
 func request_shot(side: StringName = &"near") -> bool:
-	if not _rig.is_firearm(side) or side in _pending_shots or not _shot_ready(side):
+	if side == _cast_side or not _rig.is_firearm(side) or side in _pending_shots or not _shot_ready(side):
 		return false
 	if _player and not _ammo.loaded(side, _rig.held_item(side)):
 		return false
@@ -865,9 +920,8 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		return false
 	if not fatal and not _can_take_hit(profile):
 		return false
-	var casting := _state == &"cast"
-	_spell = &""
-	_holding_lightning = false
+	var casting := not _spell.is_empty()
+	_clear_cast()
 	_loot_spot = Vector2.INF
 	_lower_firearms()
 	var down := _state in [&"knockdown", &"grounded"] \
@@ -963,8 +1017,7 @@ func reset(facing: int = 0) -> void:
 	_clear_jump()
 	_clear_reaction()
 	_clear_foot_locks()
-	_spell = &""
-	_holding_lightning = false
+	_clear_cast()
 	_loot_spot = Vector2.INF
 	_cast_cooldown = 0.0
 	clear_aim()
@@ -1026,7 +1079,8 @@ func snapshot() -> Dictionary:
 		phase = _state_time / duration
 	elif _state in [&"cast", &"loot"]:
 		duration = CAST.DURATION if _state == &"cast" else LOOT.DURATION
-		phase = _state_time / duration
+		state_time = _cast_time if _state == &"cast" else _state_time
+		phase = state_time / duration
 	var locomotion := _state
 	if jumping:
 		locomotion = &"landing" if _jump_index == JumpStage.LANDING else &"jump"
@@ -1038,7 +1092,8 @@ func snapshot() -> Dictionary:
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
 		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
-		&"spell": _spell, &"cast_cooldown": _cast_cooldown, &"channeling": channel_active(),
+		&"spell": _spell, &"cast_time": _cast_time, &"cast_side": _cast_side,
+		&"cast_cooldown": _cast_cooldown, &"channeling": channel_active(),
 		&"shot_pending": not _pending_shots.is_empty(), &"pistol_recoil": _recoil_time(),
 		&"ammo": {&"near": ammo(&"near"), &"far": ammo(&"far")} if _player else {},
 		&"reload_progress": phase if is_reloading() else 0.0,
@@ -1127,9 +1182,13 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _state in [&"craft", &"loot"]:
 			var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
 			step = minf(step, duration - _state_time)
-		elif _state == &"cast":
-			var boundary := CAST.RELEASE if _state_time < CAST.RELEASE - EPSILON else CAST.DURATION
-			step = minf(step, boundary - _state_time)
+		# A swing can cross the spell release on any frame, including the
+		# first tick of a chained attack. Split on both clocks' boundaries.
+		var release_spell := false
+		if not _spell.is_empty():
+			var boundary := CAST.RELEASE if _cast_time < CAST.RELEASE - EPSILON else CAST.DURATION
+			step = minf(step, boundary - _cast_time)
+			release_spell = _advance_cast(step)
 		if _player:
 			_gun_clock += step
 			if not paused:
@@ -1162,11 +1221,16 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _state == &"loot":
 			_step_loot(step)
 		elif _state == &"cast":
-			_step_cast(step, remaining - step, axis, running, bounds, area)
+			var base := _idle_pose(_rig.motion_base_pose())
+			var pose := CAST.sample(base, _cast_time, _stance == RELAXED_STANCE)
+			_step_ground_action(pose, step, axis, running, bounds, area)
 		elif _state == &"attack":
 			_step_attack(step, axis, running, bounds, area)
 		else:
 			_step_movement(step, axis, running, bounds, area)
+		if release_spell and not _spell.is_empty():
+			flush_paint()
+			spell_released.emit(_spell, _rig.spell_origin(), _facing, remaining - step)
 		# Count the firing tick before the shot queue clears, even for guns with no recoil.
 		_advance_auto_relax(step)
 		if not can_fire:
@@ -1184,6 +1248,10 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 
 
 func _resolve_state(axis: Vector2) -> void:
+	if _cast_time >= CAST.DURATION - EPSILON:
+		_clear_cast()
+		if _state == &"cast":
+			_resume_gait()
 	if _damage != null:
 		_resolve_reaction()
 	elif is_reloading():
@@ -1193,10 +1261,6 @@ func _resolve_state(axis: Vector2) -> void:
 		if _state_time >= duration - EPSILON:
 			_phase = 0.0
 			_change_state(&"idle", MOVEMENT_BLEND)
-	elif _state == &"cast":
-		if _state_time >= CAST.DURATION - EPSILON:
-			_spell = &""
-			_resume_gait()
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
 
@@ -1248,20 +1312,16 @@ func _step_loot(step: float) -> void:
 	_apply_pose(pose, step)
 
 
-func _step_cast(step: float, frame_remaining: float, axis: Vector2, running: bool,
-		bounds: Vector2, area: WALKABLE_AREA) -> void:
-	if _holding_lightning and has_aim():
+func _advance_cast(step: float) -> bool:
+	if has_aim() and (_holding_lightning or (_rig.has_firearm() and _can_pair_cast(&""))):
 		_face_aim()
 	_track_aim(step)
-	var before := _state_time
-	_state_time += step
+	var before := _cast_time
+	_cast_time += step
 	# Hold the outstretched palm, while gait and aiming keep advancing.
 	if _holding_lightning:
-		_state_time = minf(_state_time, CAST.HOLD)
-	var pose := _idle_pose(_rig.motion_base_pose())
-	_step_ground_action(CAST.sample(pose, _state_time, _stance == RELAXED_STANCE), step, axis, running, bounds, area)
-	if before < CAST.RELEASE - EPSILON and _state_time >= CAST.RELEASE - EPSILON:
-		spell_released.emit(_spell, _rig.spell_origin(), _facing, frame_remaining)
+		_cast_time = minf(_cast_time, CAST.HOLD)
+	return before < CAST.RELEASE - EPSILON and _cast_time >= CAST.RELEASE - EPSILON
 
 
 func _jump_in_flight() -> bool:
@@ -1408,7 +1468,9 @@ func _automatic_hand(attack: StringName) -> StringName:
 func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 	if attack == &"kick":
 		return FRONT_KICK.TIMING if front_kick_enabled else {}
-	if _rig.is_firearm(side) or _rig.two_handed_item() == GUNS.RIFLE:
+	if side == _cast_side:
+		return {}
+	if _rig.is_firearm(side) or GUNS.is_long_gun(_rig.two_handed_item()):
 		return {}
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
@@ -1447,7 +1509,7 @@ func _combo_finisher(attack: StringName, automatic: bool) -> bool:
 		_combo_step += 1
 		if _combo_step == COMBO.size():
 			_combo_step = 0
-			if front_kick_enabled and _action_clock + EPSILON >= _ready_at.get(&"kick", 0.0):
+			if _spell.is_empty() and front_kick_enabled and _action_clock + EPSILON >= _ready_at.get(&"kick", 0.0):
 				return combo_kick_chance >= 1.0 or (combo_kick_chance > 0.0 and randf() < combo_kick_chance)
 	else:
 		_combo_step = 0
@@ -1530,6 +1592,9 @@ func _resolve_attack(axis: float, moving: bool = false) -> void:
 func _finish_attack() -> void:
 	var finished_air_action := _air_attack
 	_clear_attack()
+	if not _spell.is_empty():
+		_change_state(&"cast", MOVEMENT_BLEND)
+		return
 	if is_jumping():
 		_begin_pose_blend(MOVEMENT_BLEND)
 		return
@@ -1948,7 +2013,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var gait := base.merged(LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
 		_rig.held_profile(&"near"), _rig.held_profile(&"far")), true)
-	if _rig.two_handed_item() == GUNS.RIFLE:
+	if GUNS.is_long_gun(_rig.two_handed_item()):
 		gait = GUNS.carry(gait, _phase, _stance == RELAXED_STANCE, true, running)
 	elif not _rig.two_handed_item().is_empty():
 		gait = TWO_HANDED.gait(gait, _phase, running, _stance == RELAXED_STANCE)
@@ -2106,7 +2171,7 @@ func _standing_pose(base: Dictionary) -> Dictionary:
 
 func _idle_pose(base: Dictionary) -> Dictionary:
 	if _stance == RELAXED_STANCE:
-		if _rig.two_handed_item() == GUNS.RIFLE:
+		if GUNS.is_long_gun(_rig.two_handed_item()):
 			return GUNS.carry(base, _relaxed_clock / 2.4, true, false)
 		if not _rig.two_handed_item().is_empty():
 			return TWO_HANDED.relaxed(base, _relaxed_clock)
@@ -2161,15 +2226,21 @@ func _apply_pose(target: Dictionary, step: float) -> void:
 
 
 func _set_pose(pose: Dictionary) -> void:
+	if not _spell.is_empty():
+		# Apply the palm after all gait and weapon blends. A new swing must
+		# neither bend the extended casting arm nor restart its wind-up.
+		pose = pose.duplicate()
+		pose[&"cast_side"] = _cast_side
+		pose[&"cast_weight"] = CAST.reach(_cast_time)
 	_pose = pose
 	var painted := pose
 	var aiming := _rig.has_firearm() and _gun_lift > 0.0 and _damage == null and not _looting()
-	if aiming or _state == &"cast":
+	if aiming or not _spell.is_empty():
 		painted = pose.duplicate()
 		painted[&"aim_direction"] = _aim_direction if has_aim() and not _aim_direction.is_zero_approx() else Vector2.RIGHT
 		if _state == &"finisher":
 			painted[&"aim_direction"] = Vector2.from_angle(0.16)
-	if _state == &"cast" and has_aim():
+	if not _spell.is_empty() and has_aim():
 		painted[&"cast_cursor"] = _rig.to_local(_aim_world)
 	if aiming:
 		var weight := smoothstep(0.0, 1.0, _gun_lift)
@@ -2185,11 +2256,19 @@ func _set_pose(pose: Dictionary) -> void:
 			else:
 				amount = pow(amount, 1.65)
 			painted[_side_key(side, "recoil")] = amount
-		if _rig.two_handed_item() == GUNS.RIFLE:
+		var long_gun := _rig.two_handed_item()
+		if GUNS.is_long_gun(long_gun):
 			# Release the sight line gradually as the other action takes the arms.
 			var action := maxf(painted.get(&"cast_weight", 0.0), painted.get(&"kick_lift", 0.0))
 			weight *= 1.0 - smoothstep(0.0, 0.72, action)
-			GUNS.aim(painted, painted.aim_direction, weight, painted.near_recoil)
+			var recoil := float(painted.near_recoil)
+			if long_gun == GUNS.SHOTGUN:
+				recoil *= 1.75
+				if _state != &"reload":
+					var cycle := 1.0 - _recoil[&"near"] / float(GUNS.RECOVERY[GUNS.SHOTGUN])
+					var slide := smoothstep(.18, .48, cycle) * (1.0 - smoothstep(.52, .90, cycle))
+					painted[&"long_gun_support_px"] = GUNS.SUPPORT.lerp(GUNS.SHOTGUN_PUMP_REAR, slide)
+			GUNS.aim(painted, painted.aim_direction, weight, recoil)
 			painted[&"torso_deg"] -= 3.0 * painted.near_recoil
 		else:
 			painted[&"pistol_weight"] = weight
@@ -2236,7 +2315,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
 		elif field.ends_with("_wrist_alignment"):
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
-		elif key == &"rifle_support_px":
+		elif key == &"long_gun_support_px":
 			# Return from the magazine to the fore-end on interrupted reloads.
 			var socket: Vector2 = _blend_from.get(key, GUNS.SUPPORT)
 			result[key] = socket.lerp(target.get(key, GUNS.SUPPORT), weight)

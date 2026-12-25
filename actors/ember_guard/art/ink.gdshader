@@ -8,6 +8,6 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 paint = texture(TEXTURE, UV, weapon ? -0.52 : 0.0);
+	vec4 paint = texture(TEXTURE, UV, weapon ? -0.35 : -0.28);
 #include "res://actors/ember_guard/art/ink.gdshaderinc"
 }

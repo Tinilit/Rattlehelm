@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mtjjlmoasfym"
-path="res://.godot/imported/halberd.svg-816cdc92b955ad45bd7ef633233028dd.ctex"
+uid="uid://b5kyjm46mxdmt"
+path="res://.godot/imported/spike-plate.svg-ea83125abfbf1d358ea22a8f3cb95723.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/props/two-handed/halberd.svg"
-dest_files=["res://.godot/imported/halberd.svg-816cdc92b955ad45bd7ef633233028dd.ctex"]
+source_file="res://content/rooms/depths/spike-plate.svg"
+dest_files=["res://.godot/imported/spike-plate.svg-ea83125abfbf1d358ea22a8f3cb95723.ctex"]
 
 [params]
 

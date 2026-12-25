@@ -1,5 +1,5 @@
 extends Node
-## The portal releases one finite wave, then its guardian. Combatants reuse rig slots.
+## The Crypt portal wave and later rooms' fixed patrols share the same rig pool.
 
 signal impact(position: Vector2)
 signal swing(actor: EmberGuard, side: StringName, position: Vector2)
@@ -25,6 +25,7 @@ const SOLID_HALF_EXTENT := Vector2(11, 6)
 const CROWD_SPACING := Vector2(158, 78)
 const TYPES := [&"fiend", &"imp", &"brute", &"boss"]
 const BOSS := 3
+const ALERT_RANGE := 590.0
 const MARKER_HEIGHT := 204
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 const HEALTH := [46, 34, 76]
@@ -84,6 +85,9 @@ var _active := false
 var _player_health := 100
 var _portal: Portal
 var _bounds: Rect2
+var _portal_room := true
+var _room_positions := PackedVector2Array()
+var _pits: Array[Rect2] = []
 var _obstacles: Array[Rect2] = []
 var _prop_bounds: Array[Rect2] = []
 var _floor: WalkableArea
@@ -107,11 +111,12 @@ var _button_label := "F"
 var _tick := 0
 
 
-func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
+func setup(actor: EmberGuard, controller: Motion, bounds: Rect2, pits: Array[Rect2] = []) -> void:
 	if _portal != null:
 		return
 	_player = actor
 	_player_motion = controller
+	_pits = pits.duplicate()
 	_bounds = bounds
 	_floor = WalkableArea.new(bounds, [], HALF_EXTENT)
 	_portal = Portal.new()
@@ -126,6 +131,27 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
 	get_parent().get_node(^"WatchCrypt").add_child(_power)
 
 
+# The scrolling camera does not move the floor. All layout and trap geometry
+# is in the actors' shared parent space, including when the scene is translated.
+func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = []) -> void:
+	_portal_room = false
+	_room_positions = positions.duplicate()
+	_set_floor(bounds, pits)
+
+
+func start_portal_room(bounds: Rect2, pits: Array[Rect2] = []) -> void:
+	_portal_room = true
+	_room_positions.clear()
+	_set_floor(bounds, pits)
+
+
+func _set_floor(bounds: Rect2, pits: Array[Rect2]) -> void:
+	_bounds = bounds
+	_floor = WalkableArea.new(bounds, [], HALF_EXTENT)
+	_pits = pits.duplicate()
+	reset()
+
+
 func set_obstacles(boxes: Array[Rect2]) -> void:
 	_obstacles = boxes.duplicate()
 	_prop_bounds.clear()
@@ -137,7 +163,7 @@ func set_obstacles(boxes: Array[Rect2]) -> void:
 func reset() -> void:
 	_reserved = -1
 	_spawned = 0
-	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max))
+	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max)) if _portal_room else _room_positions.size()
 	_killed = 0
 	_boss_index = -1
 	_power_delay = 0.0
@@ -151,9 +177,12 @@ func reset() -> void:
 	if _portal != null:
 		_power.cancel()
 		_portal.reset()
-		_portal.visible = _active
+		_portal.visible = _active and _portal_room
 	if _active:
-		_try_spawn()
+		if _portal_room:
+			_try_spawn()
+		else:
+			_place_patrol()
 
 
 func set_active(active: bool, player_health: int) -> void:
@@ -165,7 +194,7 @@ func set_active(active: bool, player_health: int) -> void:
 		reset()
 	elif _portal != null:
 		# The ruin survives a trip back to the Yard. Only restart repairs it.
-		_portal.visible = active
+		_portal.visible = active and _portal_room
 		if not active:
 			_power.cancel()
 			_reserved = -1
@@ -186,13 +215,14 @@ func set_gamepad(enabled: bool) -> void:
 
 
 func _acquire_slot() -> int:
-	var pool_size := mini(_enemies.size(), max_demons)
+	var capacity := max_demons if _portal_room else _total
+	var pool_size := mini(_enemies.size(), capacity)
 	for i in pool_size:
 		if _enemies[i].dispersed:
 			return i
 	# A fatal reaction may still be playing. Reuse it at capacity, or for
 	# the boss once the last regular demon is dead.
-	if _enemies.size() >= max_demons or _killed == _total:
+	if _enemies.size() >= capacity or _killed == _total:
 		for i in pool_size:
 			if _enemies[i].health <= 0:
 				return i
@@ -219,6 +249,28 @@ func _acquire_slot() -> int:
 	return index
 
 
+func _demon_kinds() -> Array[int]:
+	var kinds: Array[int] = []
+	for i in BOSS:
+		if demon_types & (1 << i):
+			kinds.append(i)
+	return kinds
+
+
+func _place_patrol() -> void:
+	_next_spawn = INF
+	var kinds := _demon_kinds()
+	var area := WalkableArea.new(_bounds, _obstacles, HALF_EXTENT)
+	for point in _room_positions:
+		if kinds.is_empty() or not area.contains(point) or _over_pit(point):
+			continue
+		if _spawn(point, kinds[_spawned % kinds.size()]) >= 0:
+			_spawned += 1
+	# Invalid layout points must never leave an unreachable objective.
+	_total = _spawned
+	_cleared = _total == 0
+
+
 func _try_spawn() -> void:
 	var boss := _killed == _total
 	if _boss_index >= 0 or (_spawned >= _total and not boss):
@@ -228,52 +280,21 @@ func _try_spawn() -> void:
 	_next_spawn = 0.10
 	if living_count() >= max_demons:
 		return
-	var kinds: Array[int] = []
-	if not boss:
-		for i in BOSS:
-			if demon_types & (1 << i):
-				kinds.append(i)
-		if kinds.is_empty():
-			return
+	var kinds := _demon_kinds()
+	if not boss and kinds.is_empty():
+		return
 	var floor_area := WalkableArea.new(_bounds, _obstacles, HALF_EXTENT)
 	for attempt in SPAWN_OFFSETS.size() + int(boss):
 		var offset: Vector2 = SPAWN_OFFSETS[(_spawned + attempt) % SPAWN_OFFSETS.size()]
 		if boss and attempt == 0:
 			offset = Vector2(0, 42)
 		var point := portal_position + offset
-		if not floor_area.contains(point) or _occupied(point):
+		if not floor_area.contains(point) or _occupied(point) or _over_pit(point):
 			continue
-		var slot := _acquire_slot()
+		var kind := BOSS if boss else kinds[_spawned % kinds.size()]
+		var slot := _spawn(point, kind)
 		if slot < 0:
 			return
-		var enemy := _enemies[slot]
-		var kind := BOSS if boss else kinds[_spawned % kinds.size()]
-		if enemy.kind != kind:
-			if not DemonSkin.apply(enemy.rig, TYPES[kind]):
-				push_error("Unable to equip demon variant %s." % TYPES[kind])
-				return
-			enemy.kind = kind
-		enemy.rig.position = point
-		enemy.motion.reset(-1 if _player.position.x < point.x else 1)
-		enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
-		enemy.rig.reset_physics_interpolation()
-		var base_health: int = boss_health if boss else HEALTH[kind]
-		enemy.health_max = maxi(1, roundi(base_health * health_multiplier))
-		enemy.health = enemy.health_max
-		enemy.formation = _spawned
-		enemy.last_received = -1
-		enemy.last_dealt = -1
-		enemy.last_swing = -1
-		enemy.cooldown = 0.0
-		enemy.flash = 0.0
-		enemy.propelled = false
-		enemy.intent = &"approach"
-		enemy.dispersed = false
-		enemy.emerging = 0.18
-		enemy.pending_time = 0.0
-		enemy.last_paint_frame = -1
-		enemy.rig.modulate = Color(1.8, 0.65, 0.45, 0.55)
-		enemy.rig.show()
 		if boss:
 			_boss_index = slot
 			_last_player_position = _player.position
@@ -281,9 +302,45 @@ func _try_spawn() -> void:
 		else:
 			_spawned += 1
 			_next_spawn = spawn_interval if _spawned < _total else INF
-		_portal.burst(point)
-		feedback.emit(&"spawn", point, Vector2.UP)
+		var world_point := _enemies[slot].rig.global_position
+		_portal.burst(world_point)
+		feedback.emit(&"spawn", world_point, Vector2.UP)
 		return
+
+
+func _spawn(point: Vector2, kind: int) -> int:
+	var boss := kind == BOSS
+	var slot := _acquire_slot()
+	if slot < 0:
+		return -1
+	var enemy := _enemies[slot]
+	if enemy.kind != kind:
+		if not DemonSkin.apply(enemy.rig, TYPES[kind]):
+			push_error("Unable to equip demon variant %s." % TYPES[kind])
+			return -1
+		enemy.kind = kind
+	enemy.rig.position = point
+	enemy.motion.reset(-1 if _player.position.x < point.x else 1)
+	enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
+	enemy.rig.reset_physics_interpolation()
+	var base_health: int = boss_health if boss else HEALTH[kind]
+	enemy.health_max = maxi(1, roundi(base_health * health_multiplier))
+	enemy.health = enemy.health_max
+	enemy.formation = _spawned
+	enemy.last_received = -1
+	enemy.last_dealt = -1
+	enemy.last_swing = -1
+	enemy.cooldown = 0.0
+	enemy.flash = 0.0
+	enemy.propelled = false
+	enemy.intent = &"approach" if _portal_room else &"guard"
+	enemy.dispersed = false
+	enemy.emerging = 0.18 if _portal_room else 0.0
+	enemy.pending_time = 0.0
+	enemy.last_paint_frame = -1
+	enemy.rig.modulate = Color(1.8, 0.65, 0.45, 0.55) if _portal_room else Color.WHITE
+	enemy.rig.show()
+	return slot
 
 
 func _occupied(point: Vector2) -> bool:
@@ -298,8 +355,9 @@ func _occupied(point: Vector2) -> bool:
 
 # Build the floor once per tick. Preserve sequential movement by replacing
 # each actor's recorded position as soon as its own move has resolved.
-func _prepare_floor() -> void:
+func _prepare_floor() -> int:
 	var solids: Array[Rect2] = []
+	var engaged := 0
 	_centers.clear()
 	for enemy in _enemies:
 		enemy.solid_index = -1
@@ -307,6 +365,12 @@ func _prepare_floor() -> void:
 			continue
 		enemy.solid_index = _centers.size()
 		var center := enemy.rig.position
+		# Dormant sentries still occupy real floor, but must not reduce
+		# near actors' paint rate or inflate the local crowd repulsion.
+		if enemy.intent == &"guard" and absf(center.x - _player.position.x) <= ALERT_RANGE:
+			enemy.intent = &"approach"
+		if enemy.intent != &"guard":
+			engaged += 1
 		_centers.append(center)
 		solids.append(Rect2(center - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 	solids.append_array(_obstacles)
@@ -314,23 +378,24 @@ func _prepare_floor() -> void:
 		solids.append(Rect2(_player.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 	_floor.set_solid_footprints(solids)
 	_floor_dirty = false
+	return engaged
 
 
 func tick(delta: float) -> void:
 	if not _active or delta <= 0.0:
 		return
-	_portal.advance(delta)
-	_next_spawn -= delta
-	if _next_spawn < 0.00001:
-		_try_spawn()
+	if _portal_room:
+		_portal.advance(delta)
+		_next_spawn -= delta
+		if _next_spawn < 0.00001:
+			_try_spawn()
 	if _boss_index >= 0 and not _cleared:
 		_player_velocity = ((_player.position - _last_player_position) / delta).limit_length(240.0)
 		_last_player_position = _player.position
 		if _player_health <= 0:
 			_power.cancel()
 	var player := _player_motion.combat_snapshot()
-	_prepare_floor()
-	var count := _centers.size()
+	var count := _prepare_floor()
 	var density := clampf(float(count - 3) / 15.0, 0.0, 1.0)
 	_spacing = Vector2(69, 32).lerp(CROWD_SPACING, density)
 	_separation = lerpf(1.35, 3.2, density)
@@ -339,7 +404,7 @@ func tick(delta: float) -> void:
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		enemy.painted_bounds = Rect2()
-		if enemy.dispersed or index == _reserved:
+		if enemy.dispersed or index == _reserved or enemy.intent == &"guard":
 			continue
 		var action := enemy.motion.combat_snapshot()
 		# Keep the movement and attack clocks independent of the paint budget.
@@ -372,9 +437,15 @@ func tick(delta: float) -> void:
 			var center := enemy.rig.position
 			_centers[body] = center
 			_floor.update_footprint(body, Rect2(center - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
+		var pose := enemy.motion.combat_snapshot()
+		if not _pits.is_empty() and pose.visual_height <= 0.0 and _over_pit(enemy.rig.position):
+			if enemy.health > 0:
+				_hit(index, &"knockdown", Vector2.DOWN, enemy.health, 0.0, enemy.rig.global_position)
+			_disperse(enemy)
+			_floor_dirty = true
+			continue
 		if enemy.propelled:
 			_check_collision(enemy, action.plane_knockback_velocity)
-		var pose := enemy.motion.combat_snapshot()
 		if enemy.health == 0 and pose.state == &"dead":
 			_disperse(enemy)
 			continue
@@ -440,6 +511,11 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 	elif not room.has_point(goal):
 		side = -facing
 		goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
+	# A player can stand right on the lip of a pit. In that case the
+	# assigned attacking shoulder may have no floor underneath it.
+	if not boss and _over_pit(goal, 18.0):
+		side = -side
+		goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
 	var flank := not boss and side == facing and absf(offset.x) < 190.0
 	if flank:
 		var turn := -1.0 if enemy.formation % 4 == 1 else 1.0
@@ -470,7 +546,7 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 		enemy.intent = &"recover"
 		return Vector2.ZERO
 	enemy.intent = &"flank" if flank else &"approach"
-	var desired := goal - center
+	var desired := _route_around_pits(center, goal, room) - center
 	# Steer around the sides of solid props.
 	var probe := center + desired.limit_length(36)
 	for solid in _prop_bounds:
@@ -494,12 +570,68 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 	return drive.limit_length()
 
 
+func _over_pit(center: Vector2, margin := 0.0) -> bool:
+	for pit in _pits:
+		if pit.grow(margin).has_point(center):
+			return true
+	return false
+
+
+# Move around a gap under normal pursuit. The hole is not a solid obstacle:
+# crowd pressure and a blow to the chest can still send someone over the edge.
+func _route_around_pits(center: Vector2, goal: Vector2, room: Rect2) -> Vector2:
+	for pit in _pits:
+		var rim := pit.grow(18.0)
+		if not rim.intersects(Rect2(center, goal - center).abs().grow(1.0)):
+			continue
+		var direction := signf(goal.x - center.x)
+		var edge := rim.position.x if direction > 0 else rim.end.x
+		if absf(edge - center.x) > 96.0 and (edge - center.x) * direction > 0:
+			continue
+		var above := rim.position.y
+		var below := rim.end.y
+		var lane := above if above >= room.position.y and (center.y < pit.get_center().y or below > room.end.y) else below
+		if (edge - center.x) * direction > 0 and absf(lane - center.y) > 6:
+			return Vector2(edge, lane)
+		return Vector2(goal.x, lane)
+	return goal
+
+
 func footprints(exclude: Demon = null) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for enemy in _enemies:
 		if enemy != exclude and enemy.health > 0:
 			result.append(Rect2(enemy.rig.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 	return result
+
+
+func live_positions() -> Dictionary[int, Vector2]:
+	var positions: Dictionary[int, Vector2] = {}
+	for i in _enemies.size():
+		if _enemies[i].health > 0:
+			positions[i] = _enemies[i].rig.position
+	return positions
+
+
+# Spikes share ordinary damage, hit flash and kill accounting. A leap or
+# an execution keeps a character clear of a spike's active window.
+func trap_hit(index: int, amount: int, direction := Vector2.UP) -> bool:
+	if not _active or amount <= 0 or not direction.is_finite():
+		return false
+	if index == -1:
+		if _player_motion.combat_snapshot().visual_height > 18.0:
+			return false
+		var hit := Combat.apply_damage(_player_motion, _player_health, &"stagger", direction, amount)
+		if hit.is_empty():
+			return false
+		_damage_player(&"stagger", direction, hit, _player.global_position)
+		return true
+	if index < 0 or index >= _enemies.size() or index == _reserved:
+		return false
+	var enemy := _enemies[index]
+	if enemy.health <= 0 or enemy.motion.combat_snapshot().visual_height > 18.0:
+		return false
+	return _hit(index, &"stagger", direction, amount, 0.03, enemy.rig.global_position)
 
 
 func living_count() -> int:
@@ -550,12 +682,17 @@ func progress() -> Dictionary:
 		&"boss_index": _boss_index, &"boss_health": boss.health if boss != null else 0,
 		&"boss_health_max": boss.health_max if boss != null else roundi(boss_health * health_multiplier),
 		&"boss_phase": _boss_phase(boss), &"ability": _power.kind if _power != null else &"",
-		&"portal_broken": _cleared, &"portal_destroyed": _cleared and _portal.destroyed()}
+		&"portal_room": _portal_room, &"portal_broken": _portal_room and _cleared,
+		&"portal_destroyed": _portal_room and _cleared and _portal.destroyed()}
 
 
 func snapshot() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for enemy in _enemies:
+	# Fixed patrols occupy the first slots. Do not expose stale boss/guard
+	# entries from the previous room when the new patrol is smaller.
+	var slots := _enemies.size() if _portal_room else _spawned
+	for index in slots:
+		var enemy := _enemies[index]
 		var state := enemy.motion.snapshot()
 		state.merge({&"health": enemy.health, &"health_max": enemy.health_max,
 			&"intent": enemy.intent, &"position": enemy.rig.position, &"outfit": TYPES[enemy.kind],
@@ -741,6 +878,8 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	elif fatal:
 		return false
 	enemy.health -= amount
+	if enemy.intent == &"guard":
+		enemy.intent = &"approach"
 	if phase > 0 and _boss_phase(enemy) != phase:
 		_power_delay = 0.0
 	if fatal:
@@ -752,7 +891,10 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		else:
 			_killed += 1
 			if _killed == _total:
-				_next_spawn = 0.65
+				if _portal_room:
+					_next_spawn = 0.65
+				else:
+					_cleared = true
 	enemy.flash = 0.095
 	enemy.marker.hide()
 	damage_number.emit(enemy.rig, amount)
@@ -786,6 +928,7 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 		hit.knockback_velocity = impulse
 		hit.hitstop_duration = 0.035
 		if other.motion.receive_hit(hit, direction):
+			other.intent = &"damage_reaction"
 			other.pending_time = 0.0
 			other.propelled = true
 			other.flash = 0.095

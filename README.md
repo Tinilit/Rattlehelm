@@ -19,7 +19,7 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Thrust with a compatible weapon | Middle click | Y |
 | Kneel and reload while stationary | R | B while standing |
-| Inventory in either room | Tab to open, Tab or Esc to close | — |
+| Open or close inventory | Tab to open, Tab or Esc to close | — |
 | Craft | J | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
@@ -28,18 +28,20 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Open a nearby chest or use a passage | Enter | RT |
-| Restart the Demon Arena | Backspace | Menu/Start |
+| Restart the current arena room | Backspace | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
 
-Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. Fire is selected when the game starts. Press **Z** once to select lightning. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Fire is selected when the game starts. Press **Z** once to select lightning. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Casting briefly frees the off hand, then restores its grip. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
-The HUD shows the magazine and reserve for each equipped gun. The pistol starts with **8 + 32** rounds, the SMG with **24 + 96**, and the rifle with **30 + 120**. Press **R** or **B** to kneel and reload. Even on empty, reloads require a fresh button press while stationary. Moving, dashing or taking a hit cancels the action before any ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. Changing weapons or rooms keeps the counts. Restarting the encounter or resetting the player replenishes them.
+Press **5** in the arena to equip the two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast.
+
+The HUD shows loaded ammunition and reserves. The pistol starts with **8 + 32** rounds, the SMG with **24 + 96**, the rifle with **30 + 120**, and the shotgun with **5 + 25** shells. Press **R** or **B** while stationary to kneel and reload. Moving, dashing or taking a hit cancels the action before any ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. Changing weapons or rooms keeps the counts. Restarting the current room or resetting the player replenishes them.
 
 Hold a **Tesla Gun** trigger for continuous lightning. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. The guns use energy, leaving ammunition and the selected **E** spell untouched. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
@@ -47,36 +49,38 @@ Press **J** to play a short crafting action. The guard stows both weapons, works
 
 With mouse input the guard faces the cursor and backpedals when moving away from it, including with melee weapons. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The Greatsword, Battle Axe, Halberd and Ember Rifle equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop can preview poses, locomotion, both attack inputs, thrusts, air attacks, crafting and double jumps. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and equip a random two-handed weapon. Each cycle of four openings gives one Greatsword, Battle Axe, Halberd and Ember Rifle in shuffled order. The chest closes and refills as soon as you walk away.
+Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and equip a random two-handed weapon. Each cycle of four openings gives one Greatsword, Battle Axe, Ember Rifle and Ember Shotgun in shuffled order. The chest closes and refills as soon as you walk away.
 
 ## Demon Arena
 
-Walk past the target to the east passage and press **Enter**. The portal releases a wave of 10–15 fiends, fast imps and heavy brutes at 1.5-second intervals. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
+Walk past the target to the east passage and press **Enter**. The camera scrolls as you cross the Demon Arena. In the first room, the portal releases a wave of 10–15 fiends, fast imps and heavy brutes at 1.5-second intervals. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
 
 - At **240 HP**, jump over the expanding orange shockwave or dash through it.
 - At **120 HP**, move off the red marks before three successive eruptions. The marks stay where the boss aimed.
 
-When the gate collapses, a reward chest flies into the middle of the room. Wait for it to land, then press **Enter** or **RT** to take a random weapon from the same four-item pool. The gate stays broken and the chest stays looted until you restart the encounter.
+When the portal collapses, a reward chest flies into the middle of the room. Wait for it to land, then press **Enter** or **RT** to take a random weapon from the same four-item pool. Continue east beyond the boss chamber and press **Enter** or **RT** at the exit to advance.
+
+Later rooms have demons placed along the route. A seed chosen for the run determines the room layouts, hazards and enemy positions. Clear the demons to open each east exit. Raised spikes deal **16 HP** per cycle on contact. A fall into a pit costs **24 HP** and returns the guard to the last safe spot if he survives. Jump over pits and time your steps past the spikes.
 
 Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each urn drops **10 gold**. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the attacker, even when the blade reaches more enemies later in the same arc.
 
 | Arena key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Weapon | Falchion | Axe | Pistol | Rifle | Halberd | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
+| Weapon | Falchion | Axe | Pistol | Rifle | Shotgun | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
 
 Use the wheel to cycle all loadouts, including the training combinations. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
-Approach a demon with a diamond marker and press **F** or **LB**. At 15% health or less, even the boss is vulnerable. You can also execute ordinary demons during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. **Backspace** resets the arena, including health and breakable objects. The west passage returns to the Yard with your current health and gear.
+Approach a demon with a diamond marker and press **F** or **LB**. At 15% health or less, even the boss is vulnerable. You can also execute ordinary demons during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. **Backspace** restarts the current room with the same layout and restores health, ammunition, enemies and breakable objects. The west passage returns to the Yard with your current health and gear.
 
 Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, vulnerability and knockback.
 
 ## Inventory
 
-Press **Tab** to pause the Yard or the Arena. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** restores the initial layout. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
+Press **Tab** to pause the Yard or an arena room. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
 
-The backpack starts with the Workshop gear, including a pair of each one-handed weapon. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
+The backpack starts empty. The starter falchion and Ember Guard outfit appear in their equipped slots. The Workshop, Training Tools, mouse wheel and numbered hotkeys can equip test gear directly. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
 ## Attacks and movement
 
@@ -90,7 +94,7 @@ The third hit of a completed one-handed melee combo has a **5% chance** to becom
 
 With two blades, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 
-The Greatsword, Battle Axe and Halberd use one heavy cut. **LMB** and **RMB** trigger the same shoulder-led swing. The airborne version uses a shorter clock. Both hands stay on the grip through contact and recovery.
+The Greatsword and Battle Axe use one heavy cut. **LMB** and **RMB** trigger the same shoulder-led swing. The airborne version uses a shorter clock. Both hands stay on the grip through contact and recovery.
 
 The rifle, SMGs and Tesla Gun can begin or continue firing during a jump. The guard keeps a focused expression until the last held trigger is released. Move away from the cursor and jump to leap backward while keeping your aim. Press jump again during ascent, at the apex or on descent to jump a second time. You can steer the second jump without restarting an attack or burst.
 
@@ -134,6 +138,7 @@ godot --headless --path . --script tests/verify_guard_reload.gd
 godot --headless --path . --script tests/verify_inventory.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
+godot --headless --path . --script tests/verify_room_enemies.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
 ```

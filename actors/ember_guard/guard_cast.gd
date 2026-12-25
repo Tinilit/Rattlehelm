@@ -8,8 +8,12 @@ const DURATION := 0.60
 const COOLDOWN := 0.80
 
 
+static func reach(time: float) -> float:
+	return smoothstep(0.0, 0.14, time) * (1.0 - smoothstep(0.34, DURATION, time))
+
+
 static func sample(pose: Dictionary, time: float, relaxed: bool) -> Dictionary:
-	var separation := smoothstep(0.0, 0.14, time) * (1.0 - smoothstep(0.34, DURATION, time))
+	var separation := reach(time)
 	var drive := smoothstep(0.145, 0.263, time)
 	var effort := separation * lerpf(-0.42, 1.0, drive)
 	pose[&"cast_weight"] = separation

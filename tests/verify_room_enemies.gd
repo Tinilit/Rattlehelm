@@ -1,0 +1,146 @@
+extends SceneTree
+## Swap the portal wave and fixed sentries on one translated stage.
+
+const Spike := preload("res://game/spike_trap.gd")
+const Encounter := preload("res://game/crypt_encounter.gd")
+const Guard := preload("res://actors/ember_guard/EmberGuard.tscn")
+const Motion := preload("res://actors/ember_guard/guard_motion.gd")
+const FLOOR := Rect2(60, 431, 2240, 186)
+const PIT := Rect2(376, 475, 116, 78)
+const STEP := 1.0 / 60.0
+
+var _stage := Node2D.new()
+var _encounter := Encounter.new()
+var _player := Guard.instantiate() as EmberGuard
+var _failures := 0
+var _damage := 0
+var _bursts := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.add_child(_stage)
+	_stage.position = Vector2(37, 16)
+	var room := Node2D.new()
+	room.name = "WatchCrypt"
+	_stage.add_child(room)
+	_check_spikes()
+	_stage.add_child(_encounter)
+	_stage.add_child(_player)
+	_player.position = Vector2(128, 516)
+	var motion := Motion.new(_player)
+	_encounter.setup(_player, motion, FLOOR)
+	_encounter.player_hit.connect(func(_kind: StringName, _direction: Vector2, amount: int, _fatal: bool) -> void:
+		_damage += amount)
+	_encounter.feedback.connect(func(kind: StringName, _point: Vector2, _direction: Vector2) -> void:
+		if kind == &"spawn":
+			_bursts += 1)
+
+	var sentries := PackedVector2Array([Vector2(615, 516), Vector2(1155, 492), Vector2(2180, 524)])
+	_encounter.max_demons = 1
+	_encounter.start_room(FLOOR, sentries, [PIT])
+	_encounter.set_active(true, 100)
+	var portal := room.get_node(^"DemonPortal")
+	_check(_encounter.live_positions().values() == Array(sentries) and _encounter.living_count() == 3
+		and _encounter.progress().spawned == 3 and not _encounter.cleared(),
+		"Each sentry starts at its room-local location, including those beyond the first viewport")
+	_check(not _encounter.progress().portal_room and not portal.visible and _bursts == 0,
+		"Fixed rooms have no portal or burst effect")
+	_advance(100)
+	var positions := _encounter.live_positions()
+	_check(positions.size() == 3 and positions[0].x < PIT.position.x
+		and positions[1] == sentries[1] and positions[2] == sentries[2],
+		"The near sentry walks around the pit while distant sentries wait")
+	_player.position = Vector2(850, 516)
+	_advance(18)
+	_check(_encounter.live_positions()[1].x < sentries[1].x,
+		"Advancing along the hall wakes the next group")
+	_check(_encounter.spell_hit(2, {&"damage": 5, &"reaction": &"hit_reaction"}, Vector2.RIGHT),
+		"A long-range attack reaches an enemy not yet in pursuit")
+	_advance(60)
+	_check(_encounter.live_positions()[2].x < sentries[2].x, "A wounded sentry joins the chase")
+	var jumped := motion.request_jump()
+	motion.advance(0.21, 0, false)
+	_check(jumped and not _encounter.trap_hit(-1, 13) and _damage == 0, "A jump clears extended spikes")
+	motion.reset(1)
+	_check(_encounter.trap_hit(-1, 13) and _damage == 13, "Spikes use the player's ordinary damage event")
+	_check(not _encounter.trap_hit(10, 99) and not _encounter.trap_hit(1, -2),
+		"Invalid trap targets and damage are ignored")
+	_check(_encounter.trap_hit(0, 9) and _encounter.snapshot()[0].health == 37,
+		"A spike wound affects the actual enemy health pool")
+	_check(_encounter.trap_hit(0, 1000) and not _encounter.trap_hit(0, 1000)
+		and not _encounter.cleared() and _encounter.progress().killed == 1,
+		"Spikes can kill but never count the same foe twice")
+	for index in [1, 2]:
+		_encounter.spell_hit(index, {&"damage": 500, &"reaction": &"stagger"}, Vector2.LEFT)
+	_advance(120)
+	var progress := _encounter.progress()
+	_check(_encounter.cleared() and _encounter.live_positions().is_empty() and progress.phase == &"cleared"
+		and progress.killed == 3 and not progress.portal_destroyed and progress.boss_index < 0 and _bursts == 0,
+		"The last kill clears the room without a timer, boss or portal")
+
+	_player.position = Vector2(130, 516)
+	motion.reset(1)
+	var brink := Vector2(PIT.position.x - 16, 516)
+	_encounter.start_room(FLOOR, PackedVector2Array([brink]), [PIT])
+	_encounter.spell_hit(0, {&"damage": 1, &"reaction": &"ground_knockback"}, Vector2.RIGHT)
+	_advance(18)
+	_check(_encounter.cleared() and _encounter.progress().killed == 1 and not _encounter.snapshot()[0].visible
+		and _encounter.footprints().is_empty(), "Knockback over the brink immediately removes the victim and its collider")
+	_encounter.reset()
+	_check(_encounter.living_count() == 1 and _encounter.live_positions()[0] == brink and not portal.visible,
+		"Restart recreates the same layout and releases previously killed slots")
+	_check(_encounter.snapshot().size() == 1, "A smaller room does not expose retired occupants")
+	_player.position = Vector2(PIT.position.x - 28, 516)
+	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(620, 516)]), [PIT])
+	var reached := false
+	for frame in 180:
+		_encounter.tick(STEP)
+		if _encounter.snapshot()[0].intent == &"attack":
+			reached = true
+			break
+	_check(reached, "At the lip of a pit the sentry attacks from the shoulder that still has floor")
+	_encounter.start_portal_room(FLOOR)
+	_check(_encounter.progress().portal_room and portal.visible and _bursts == 1 and _encounter.living_count() == 1,
+		"Returning to the first room restores the portal and its original capacity")
+	_encounter.set_active(false, 100)
+	_check(not portal.visible and _encounter.live_positions().is_empty() and not _encounter.trap_hit(-1, 1),
+		"Leaving the hall deactivates enemies and hazards")
+	_stage.free()
+	print("Room enemy failures: %d" % _failures)
+	quit(1 if _failures else 0)
+
+
+func _check_spikes() -> void:
+	var trap := Spike.new()
+	_stage.add_child(trap)
+	var zone := Rect2(430, 480, 138, 62)
+	trap.configure(zone, 0)
+	trap.advance(1.9)
+	_check(trap.position == zone.get_center() and not trap.active() and trap.cycle == 0,
+		"The warning precedes damage at the exact floor location")
+	trap.advance(0.18)
+	_check(trap.active() and trap.cycle == 1, "One thrust starts one damage window")
+	trap.advance(0.32)
+	_check(trap.active() and trap.cycle == 1, "Repeated contact during extension keeps the same cycle")
+	trap.advance(0.45)
+	_check(not trap.active() and trap.cycle == 1, "The retracted plate is harmless")
+	trap.advance(2.0 * Spike.PERIOD)
+	_check(not trap.active() and trap.cycle == 3, "A long frame preserves the cycle counter")
+	trap.configure(zone, 0.72)
+	_check(trap.active() and trap.cycle == 1, "Reconfiguring at an offset resets the damage window")
+	trap.free()
+
+
+func _advance(frames: int) -> void:
+	for frame in frames:
+		_encounter.tick(STEP)
+
+
+func _check(ok: bool, detail: String) -> void:
+	if not ok:
+		_failures += 1
+	print("PASS " if ok else "FAIL ", detail)

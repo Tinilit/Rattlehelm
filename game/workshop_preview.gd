@@ -94,6 +94,8 @@ func mode_available(mode: StringName) -> bool:
 
 func mode_label(mode: StringName) -> String:
 	if ATTACK_SIDES.has(mode) and _figure.is_firearm(ATTACK_SIDES[mode]):
+		if _figure.held_item(&"near") == Motion.GUNS.SHOTGUN:
+			return "Shotgun Blast"
 		if not _figure.two_handed_item().is_empty():
 			return "Rifle Burst"
 		var hand := "Main-hand" if mode == &"main_attack" else "Off-hand"

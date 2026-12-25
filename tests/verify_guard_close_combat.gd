@@ -11,7 +11,6 @@ const STEP := 1.0 / 120.0
 const GRIP_PIXELS := {
 	&"greatsword": [Vector2(179, 150), Vector2(370, 150)],
 	&"battle_axe": [Vector2(399.65909, 270), Vector2(595, 270)],
-	&"halberd": [Vector2(866.65909, 215), Vector2(1062, 215)],
 }
 const GROUND_ATTACKS := [&"heavy"]
 
@@ -34,7 +33,6 @@ func _run() -> void:
 	await _check_input()
 	await _check_rooms(&"greatsword", 75.0)
 	await _check_rooms(&"battle_axe", 85.0)
-	await _check_rooms(&"halberd", 103.0)
 	await _check_crypt_kick()
 	print("Close combat verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -49,22 +47,14 @@ func _check_weapon(weapon: StringName) -> void:
 	_check(rig.equip_hand(&"near", weapon) and rig.held_item(&"far").is_empty()
 		and not rig.equip_hand(&"far", &"falchion") and rig.two_handed_item() == weapon,
 		"%s occupies both slots while painting one item" % weapon)
-	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword", &"battle_axe", &"halberd",
-		&"pistol", &"smg", &"rifle", &"tesla"], "The catalog offers all melee weapons and all four firearms")
+	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword", &"battle_axe",
+		&"pistol", &"smg", &"rifle", &"shotgun", &"tesla"], "The catalog offers all melee weapons and five firearms")
 	var art: Dictionary = ITEMS.ITEMS[weapon]
 	var pixels: Image = art.texture.get_image()
 	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.grip_px.near)).a > .9
 		and pixels.get_pixelv(Vector2i(art.hit_from_px)).a > .9 and pixels.get_pixelv(Vector2i(art.hit_to_px)).a > .9
 		and art.hit_from_px.x > art.grip_px.far.x and art.hit_to_px.x <= art.end_px.x,
 		"%s places both contacts on the painted head and both hands on the haft" % weapon)
-	if weapon == &"halberd":
-		_check(art.grip_px.near.x > art.end_px.x * .35 and art.grip_px.far.x < art.end_px.x * .60
-			and art.grip_px.far.x < art.hit_from_px.x,
-			"Halberd spaces both hands in the shaft's middle and keeps a long rear tail")
-		_check(pixels.get_pixelv(Vector2i(art.thrust_from_px)).a > .9
-			and pixels.get_pixelv(Vector2i(art.thrust_to_px)).a > .9
-			and rig.weapon_segment(&"near", &"thrust") != rig.weapon_segment(&"near"),
-			"Halberd thrust contacts the axial spike and its chops contact the lateral bit")
 	if weapon == &"battle_axe":
 		_check(art.hit_from_px.y > art.pivot_px.y and art.reverse_from_px.y < art.pivot_px.y
 			and pixels.get_pixelv(Vector2i(art.reverse_from_px)).a > .9
@@ -695,7 +685,7 @@ func _check_input() -> void:
 	workshop.select_item(&"near", &"")
 	_check(not workshop.set_preview_mode(&"thrust") and workshop.preview_mode() == &"relaxed_idle",
 		"The Workshop removes unavailable attacks and resets their previews")
-	for weapon: StringName in [&"halberd", &"battle_axe"]:
+	for weapon: StringName in [&"battle_axe"]:
 		_check(workshop.select_item(&"near", weapon) and preview.two_handed_item() == weapon
 			and not workshop.set_preview_mode(&"thrust") and workshop.set_preview_mode(&"air_attack"),
 			"%s Workshop preview uses the shared heavy strike in the air" % weapon)

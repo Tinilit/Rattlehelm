@@ -72,7 +72,11 @@ func open(health: int, coins: int, editable: bool) -> void:
 	_editable = editable
 	pack.reconcile()
 	_slot = &""
-	_selected = pack.item_at(Vector2i.ZERO)
+	_selected = -1
+	for item in pack.items:
+		if item.available > 0:
+			_selected = item.index
+			break
 	_holding = false
 	_dragging = false
 	_pointer = get_local_mouse_position()
@@ -287,7 +291,8 @@ func _grid() -> void:
 func _details() -> void:
 	_frame(Rect2(579,520,540,89),Color("251e1d"),Color("594233"))
 	if _selected < 0:
-		_label("Select an item", Vector2(598,570),18,GOLD)
+		_label("Backpack empty",Vector2(598,556),21,GOLD,0,SERIF)
+		_label("Open a chest or change gear at the Workshop.",Vector2(598,584),14,MUTED)
 		return
 	var item := pack.items[_selected]
 	var kind: String

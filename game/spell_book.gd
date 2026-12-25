@@ -12,8 +12,12 @@ const SPELLS := {
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const BULLET := {&"speed": 990.0, &"radius": 2.5, &"damage": 19, &"reaction": &"hit_reaction",
 	&"color": Color("db955b"), &"light": Color("ffe7a3")}
+const SHOTGUN_SPREAD: Array[float] = [-.12, -.08, -.04, 0.0, .04, .08, .12]
+const SHOTGUN_RANGE := 275.0
 static var _rifle_round := BULLET.merged({&"speed": 1160.0, &"damage": 12}, true)
 static var _smg_round := BULLET.merged({&"damage": 7}, true)
+static var _shotgun_pellet := BULLET.merged(
+	{&"speed": 1050.0, &"radius": 1.5, &"damage": 7, &"reaction": &"stagger"}, true)
 
 
 static func projectile(kind: StringName) -> Dictionary:
@@ -21,4 +25,6 @@ static func projectile(kind: StringName) -> Dictionary:
 		return _rifle_round
 	if kind == GUNS.SMG:
 		return _smg_round
+	if kind == GUNS.SHOTGUN:
+		return _shotgun_pellet
 	return BULLET if kind == &"pistol" else SPELLS[kind]

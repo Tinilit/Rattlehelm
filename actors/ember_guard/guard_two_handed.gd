@@ -23,14 +23,6 @@ const ITEMS := {
 		"thrust_from_px": Vector2(1295, 459), "thrust_to_px": Vector2(1322, 413),
 		"impact_scale": 1.51, "strike_pause": .067,
 	},
-	&"halberd": {
-		"label": "Halberd", "profile": &"heavy", "units_per_px": HAFT_SCALE,
-		"texture": preload("res://actors/ember_guard/art/props/two-handed/halberd.svg"),
-		"pivot_px": Vector2(1062, 215), "grip_px": {&"near": Vector2(1062.0 - GRIP_SPAN / HAFT_SCALE, 215), &"far": Vector2(1062, 215)},
-		"end_px": Vector2(1936, 215), "hit_from_px": Vector2(1464, 364), "hit_to_px": Vector2(1686, 335),
-		"thrust_from_px": Vector2(1666, 217), "thrust_to_px": Vector2(1936, 215),
-		"impact_scale": 1.21, "strike_pause": .049,
-	},
 }
 const SWORD_COMBO := [&"horizontal", &"reverse", &"overhead"]
 # Duration, followed by the start and end of contact as fractions of the action.

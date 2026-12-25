@@ -98,7 +98,7 @@ func _check_movement() -> void:
 		_motion.advance(0.28, 1, running)
 		_check(_rig.position.x - start > speed * 0.14 and _strikes == [&"horizontal"], "Keep moving during swing")
 		_motion.advance(0.05, 0, running)
-		_check(_motion.request_cast(&"fire"), "Spell cancels melee recovery")
+		_check(_motion.request_cast(&"fire"), "The other hand starts a spell during melee recovery")
 		start = _rig.position.x
 		_motion.advance(0.31, 1, running)
 		_check(_rig.position.x - start > speed * 0.18 and _releases == [&"fire"], "Cast on the move")
@@ -120,7 +120,7 @@ func _check_flow() -> void:
 	_motion.advance(0.18, 0, false)
 	_check(_motion.request_cast(&"lightning"), "Cast immediately at dash exit")
 	_motion.advance(0.31, 0, false)
-	_check(_motion.cancel_recovery() and _rig.equip_hand(&"near", &"halberd") and _motion.request_attack(), "Switch to halberd after spell")
+	_check(_motion.cancel_recovery() and _rig.equip_hand(&"near", &"greatsword") and _motion.request_attack(), "Switch to greatsword after spell")
 	_motion.advance(0.75, 0, false)
 	_check(_strikes == [&"heavy", &"kick", &"heavy"] and _releases == [&"pistol", &"lightning"],
 		"Mixed chain releases exactly once per action")
@@ -148,7 +148,7 @@ func _check_combo_kicks() -> void:
 			_motion.advance(1.4, 0, false)
 			var expected := &"kick" if chance == 1.0 else &"overhead"
 			_check(_strikes == [&"horizontal", &"reverse", expected], "%s combo ends in exactly one %s" % [item, expected])
-	for item: StringName in [&"greatsword", &"battle_axe", &"halberd"]:
+	for item: StringName in [&"greatsword", &"battle_axe"]:
 		_setup(item)
 		_motion.combo_kick_chance = 1.0
 		_check(_motion.request_attack(&"", &"far"), "%s secondary input starts the heavy strike" % item)
@@ -217,7 +217,11 @@ func _check_rates() -> void:
 			_motion.advance(0.165, 0, false)
 			var started := _motion.request_attack(&"kick") if kick else _motion.request_cast(&"ice")
 			_motion.advance(0.5, 0, false)
-			_check(started and _releases.count(weapon) == 1, "Kicking and casting stop held %s fire" % weapon)
+			if weapon == &"smg" and not kick:
+				_check(started and _releases.count(weapon) >= 5 and _releases.count(&"ice") == 1,
+					"Held SMG fire continues while the other hand casts")
+			else:
+				_check(started and _releases.count(weapon) == 1, "Kick or two-hand cast stops held %s fire" % weapon)
 
 
 func _impact() -> void:
@@ -227,7 +231,7 @@ func _impact() -> void:
 
 
 func _check_finishers() -> void:
-	for item: StringName in [&"falchion", &"dagger", &"battle_axe", &"greatsword", &"halberd", &"rifle", &"pistol", &"smg", &"tesla", &""]:
+	for item: StringName in [&"falchion", &"dagger", &"battle_axe", &"greatsword", &"shotgun", &"rifle", &"pistol", &"smg", &"tesla", &""]:
 		_setup(item)
 		_finishers = 0
 		_check(_motion.request_finisher(-1, 0.45) and _motion.facing() == -1, "Start %s finisher" % item)
