@@ -54,6 +54,8 @@ func _run() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
+	var restart := yard.get_node(^"%Restart") as Button
+	_check(not restart.is_visible_in_tree(), "Restart is hidden on arrival in the Yard")
 	yard._stage.run_seed = 191
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the portal arena")
@@ -109,9 +111,43 @@ func _run() -> void:
 	_check(yard.request_passage() and not stage.traps[0].visible, "West door returns to the yard without traps")
 	_check(yard.request_passage() and yard.snapshot().depth == 3 and not arena.progress().portal_room,
 		"A round trip to the workshop retains the current floor")
+	await _restart_button(restart)
 	yard.free()
 	print("Room failures: ", failures)
 	quit(int(failures > 0))
+
+
+func _restart_button(button: Button) -> void:
+	var plan = yard._stage.plan
+	for pit in [false, true]:
+		_check(not button.is_visible_in_tree(), "Restart stays hidden while the player is alive")
+		if pit:
+			yard.set_training_health(&"player", 1)
+			yard.guard.position = plan.pits[0].get_center()
+			_step(1)
+			_check(yard._stage.falling, "A lethal fall still plays the pit animation")
+			_step(30)
+		else:
+			arena.trap_hit(-1, yard.MAX_HEALTH)
+			_step(1)
+		await process_frame
+		_check(yard.snapshot().player_health == 0 and button.is_visible_in_tree() and not button.disabled,
+			"Defeat offers a clickable Restart button")
+		var center := button.get_global_transform_with_canvas() * (button.size * 0.5)
+		for pressed in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.position = center
+			event.global_position = center
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.pressed = pressed
+			root.push_input(event, true)
+		_step(2)
+		var state: Dictionary = yard.snapshot()
+		_check(state.player_health == yard.MAX_HEALTH and yard._stage.plan == plan
+			and yard.guard.position == Plan.ENTRY and yard.guard.modulate.a == 1.0
+			and arena.living_count() == plan.enemies.size() and not button.is_visible_in_tree(),
+			"Clicking Restart restores the original patrol, entry point and full HP in the same room")
+		_check(not state.attacking and state.buffered_inputs == 0, "The click never triggers a weapon swing")
 
 
 func _hazards() -> void:

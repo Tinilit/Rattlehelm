@@ -28,7 +28,7 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Open a nearby chest or use a passage | Enter | RT |
-| Restart the current arena room | Backspace | Menu/Start |
+| Restart the current arena room | Backspace or click **Restart** after defeat | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.

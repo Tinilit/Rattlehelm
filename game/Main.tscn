@@ -14,6 +14,22 @@
 [ext_resource type="AudioStream" path="res://content/audio/craft.wav" id="12"]
 
 [ext_resource type="PackedScene" path="res://game/LootChest.tscn" id="13"]
+[ext_resource type="FontFile" path="res://ui/fonts/DisplaySerif.ttf" id="14"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restart"]
+bg_color = Color(0.21, 0.092, 0.068, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.86, 0.56, 0.27, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0.035, 0.021, 0.018, 0.7)
+shadow_size = 6
+shadow_offset = Vector2(0, 3)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
 content_margin_left = 8.0
@@ -256,6 +272,30 @@ grow_horizontal = 2
 grow_vertical = 0
 focus_mode = 0
 text = "Enter   Watch Crypt"
+
+[node name="Restart" type="Button" parent="Overlay/Controls"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -108.0
+offset_top = -56.0
+offset_right = 108.0
+offset_bottom = 0.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.56, 1)
+theme_override_colors/font_hover_color = Color(1, 0.96, 0.83, 1)
+theme_override_fonts/font = ExtResource("14")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_restart")
+theme_override_styles/hover = SubResource("StyleBoxFlat_restart")
+text = "Restart"
 
 [node name="DebugToggle" type="Button" parent="Overlay/Controls"]
 unique_name_in_owner = true

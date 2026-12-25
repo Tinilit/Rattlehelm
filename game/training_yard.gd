@@ -175,6 +175,7 @@ const REACTION_KEYS := {
 @onready var _room_detail: Label = %RoomDetail
 @onready var _boss_health: ProgressBar = %BossHealth
 @onready var _passage: Button = %Passage
+@onready var _restart: Button = %Restart
 
 var motion: Motion
 var opponent_motion: Motion
@@ -255,6 +256,7 @@ func _ready() -> void:
 	_encounter.enemy_hit.connect(damage_event.emit)
 	_encounter.damage_number.connect(_show_damage)
 	_passage.pressed.connect(request_passage)
+	_restart.pressed.connect(reset_training)
 	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
@@ -303,7 +305,8 @@ func _pointer_over_menu() -> bool:
 
 
 func _update_pointer() -> void:
-	var active := show_controls and not _stage.falling and not _last_input_was_gamepad and not _pointer_over_menu()
+	var active := show_controls and _health[&"player"] > 0 and not _stage.falling \
+		and not _last_input_was_gamepad and not _pointer_over_menu()
 	if active:
 		motion.aim_at(get_global_mouse_position())
 	if active != _reticle_active:
@@ -1009,6 +1012,7 @@ func _near_passage() -> bool:
 
 
 func _refresh_passage() -> void:
+	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
 		and _can_equip() and _near_passage()
 	var key := "RT" if _last_input_was_gamepad else "Enter"
@@ -1269,6 +1273,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	_refresh_training_state(state)
 	_refresh_diagnostics(state)
 	_refresh_stand()
+	_refresh_passage()
 	return true
 
 
