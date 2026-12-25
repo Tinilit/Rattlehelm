@@ -300,6 +300,10 @@ func _check_live_workshop() -> void:
 		and guard.equipped_leg_set() == &"leather" and guard.equipped_beard() == &"short_boxed" \
 		and guard.equipped_moustache().is_empty() and preview_figure.equipped_moustache().is_empty(),
 		"The Workshop keeps independent armor overrides and facial hair choices")
+	for figure: EmberGuard in [guard, preview_figure]:
+		_expect(not figure.get_part(&"neck").visible and not figure.get_part(&"scarf_tail").visible
+			and figure.get_part(&"head").visible and figure.get_part(&"torso").visible,
+			"The player and Workshop keep both scarf layers hidden after changing armor")
 	var panel := stand.get_node(^"%EquipmentPanel") as Control
 	_expect(root.get_visible_rect().encloses(panel.get_global_rect()), "The complete Workshop fits the game's viewport")
 	_press_pad(JOY_BUTTON_B)

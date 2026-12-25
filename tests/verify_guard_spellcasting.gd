@@ -115,7 +115,7 @@ func _run() -> void:
 		yard.set_loadout(&"greatsword")
 		yard.request_spell()
 		yard.tick(0.28 if after_release else 0.14, Vector2.ZERO, false)
-		var attack_blocked: bool = not yard.request_attack() and not yard.motion.request_jump() and not yard.motion.request_backstep()
+		var attack_blocked: bool = not yard.request_attack() and not yard.motion.request_jump()
 		yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
 		yard.tick(0.77, Vector2.ZERO, false)
 		_check(attack_blocked and _releases.size() == int(after_release)
@@ -124,6 +124,7 @@ func _run() -> void:
 			"Interrupting %s release restores the grip and preserves only an existing projectile" %
 			("after" if after_release else "before"))
 
+	_check_channel(yard)
 	_ready_case(yard, &"lightning", 1, Vector2(600, 0))
 	yard.guard.position = Vector2(1109, 548)
 	if yard.request_passage():
@@ -140,11 +141,113 @@ func _run() -> void:
 		_check(enemies[0].health == enemies[0].health_max and enemies[1].health == enemies[1].health_max - 16
 			and _impacts.size() == 1,
 			"Lightning uses encounter damage and stops at the first live target")
+		_check_retarget(yard)
+		_check_arc_cover(yard)
 	else:
 		_check(false, "Reach the Watch Crypt")
 	yard.free()
 	print("Spellcasting verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _hold_cast(down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_E
+	event.pressed = down
+	root.push_input(event)
+
+
+func _check_channel(yard: Node) -> void:
+	for facing: int in [1, -1]:
+		_ready_case(yard, &"lightning", facing, Vector2(235, 0))
+		_hold_cast(true)
+		var start: Vector2 = yard.guard.position
+		var follows := true
+		for i in 63:
+			yard.motion.aim_at(yard.opponent.position - Vector2(0, 105))
+			yard.tick(1.0 / 60.0, Vector2.LEFT * facing, false)
+			if i >= 16:
+				var arc: Dictionary = yard._magic._channel
+				follows = follows and yard.snapshot().channeling and not arc.is_empty() and \
+					yard.guard.spell_origin().is_equal_approx(arc.start) and yard._magic._beams.is_empty()
+		var health: int = yard.snapshot().opponent_health
+		_check(follows and (start.x - yard.guard.position.x) * facing > 35.0 and health == 60
+			and _releases.size() == 1 and _impacts.size() == 4,
+			"Held E tracks the moving palm past cooldown and pulses four times facing %d" % facing)
+		_hold_cast(false)
+		_check(not yard._magic.channel_active() and not yard.snapshot().channeling, "Key up cuts the arc immediately")
+		yard.tick(0.65, Vector2.ZERO, false)
+		_check(yard.snapshot().opponent_health == health and yard.snapshot().state == &"idle",
+			"Release restores the stance with no trailing damage")
+	for interrupt: StringName in [&"focus", &"dash", &"damage", &"cycle", &"menu", &"reset"]:
+		_ready_case(yard, &"lightning", 1, Vector2(185, 0))
+		_hold_cast(true)
+		yard.tick(0.35, Vector2.ZERO, false)
+		match interrupt:
+			&"focus": yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+			&"dash": _press(KEY_SHIFT)
+			&"damage": yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
+			&"cycle": _press(KEY_Z)
+			&"menu": yard.set_debug_panel_visible(true)
+			&"reset": yard.reset_training()
+		yard.tick(0.45, Vector2.ZERO, false)
+		_check(not yard._magic.channel_active() and not yard.snapshot().channeling and _impacts.size() == 1,
+			"%s stops a live arc" % interrupt)
+		_hold_cast(false)
+		yard.set_debug_panel_visible(false)
+
+
+func _check_retarget(yard: Node) -> void:
+	var arena = yard._encounter
+	arena.demon_types = 1
+	arena.spawn_interval = 0.1
+	yard.restart_encounter()
+	for i in 10:
+		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+	arena.spawn_interval = 1.5
+	arena.demon_types = 0
+	yard.guard.position = Vector2(565, 547)
+	var first := yard.get_node(^"Demon1") as EmberGuard
+	var second := yard.get_node(^"Demon2") as EmberGuard
+	first.position = Vector2(752, 547)
+	second.position = Vector2(918, 581)
+	_hold_cast(true)
+	for i in 19:
+		yard.motion.aim_at(second.position - Vector2(0, 102))
+		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+	var wave: Array = arena.snapshot()
+	_check(wave[0].health == 46 and wave[1].health == 30,
+		"Hover chooses a demon behind the front rank and in another lane")
+	first.position = Vector2(344, 551)
+	for i in 15:
+		yard.motion.aim_at(first.position - Vector2(0, 105))
+		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
+	wave = arena.snapshot()
+	_check(wave[0].health == 38 and wave[1].health == 30 and yard.motion.facing() == -1 and
+		yard.guard.position.x > 576 and yard._magic._channel.end.distance_to(first.position) < 120.0,
+		"Switch across the player while running without restarting E or adding a free pulse")
+	_hold_cast(false)
+
+
+func _check_arc_cover(yard: Node) -> void:
+	var arena = yard._encounter
+	arena.demon_types = 1
+	yard.restart_encounter()
+	var target := yard.get_node(^"Demon1") as EmberGuard
+	var barrel: Vector2 = yard._props.PLACEMENT[0]
+	yard.guard.position = barrel - Vector2(130, 0)
+	target.position = barrel + Vector2(175, 0)
+	var initial: int = yard.snapshot().breakables
+	_hold_cast(true)
+	for i in 80:
+		yard.motion.aim_at(target.position - Vector2(0, 95))
+		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+		if i == 17:
+			_check(yard.snapshot().breakables == initial - 1 and arena.snapshot()[0].health == 46,
+				"A barrel intercepts the first pulse directed at a hovered demon")
+		if i == 33:
+			_check(arena.snapshot()[0].health == 38, "The next pulse reaches the demon through the cleared path")
+	_hold_cast(false)
 
 
 func _ready_case(yard: Node, kind: StringName, facing: int, offset: Vector2) -> void:

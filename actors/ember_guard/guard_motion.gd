@@ -17,7 +17,6 @@ const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd"
 const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
-const CLOSE_MOVES := preload("res://actors/ember_guard/guard_close_moves.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
@@ -127,6 +126,7 @@ var _settle_time := 0.0
 var _in_place := false
 
 var _jump_index := -1
+var _jump_count := 0
 var _jump_time := 0.0
 var _jump_velocity := Vector2.ZERO
 var _jump_speed := 0.0
@@ -143,6 +143,7 @@ var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
 var _loot_facing := 1
 var _spell := &""
+var _holding_lightning := false
 var _cast_cooldown := 0.0
 var _aim_world := Vector2.INF
 var _aim_direction := Vector2.ZERO
@@ -198,7 +199,8 @@ func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE) -> void:
 	_pose = _rig.motion_base_pose()
 	if initial_stance == RELAXED_STANCE:
 		_stance = RELAXED_STANCE
-		_set_pose(_idle_pose(_pose))
+	if _stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(_pose):
+		_set_pose(_standing_pose(_pose))
 
 
 func configure_player(speed: float, dash_duration: float, dash_cooldown: float, dash_speed: float) -> void:
@@ -247,7 +249,7 @@ func toggle_stance() -> bool:
 func _advance_auto_relax(step: float) -> void:
 	if auto_relax_after <= 0.0 or _stance != COMBAT_STANCE:
 		return
-	if _damage != null or not _attack.is_empty() or _state in [&"cast", &"backstep", &"dash", &"finisher"] \
+	if _damage != null or not _attack.is_empty() or _state in [&"cast", &"dash", &"finisher"] \
 			or not _held_triggers.is_empty() or not _pending_shots.is_empty():
 		_time_out_of_combat = 0.0
 		return
@@ -300,12 +302,13 @@ func is_dashing() -> bool:
 
 func request_dash(axis: Vector2) -> bool:
 	if not _player or _dash_cooldown > EPSILON or is_dashing() or not axis.is_finite() \
-			or _damage != null or _looting() or _state in [&"craft", &"backstep", &"finisher"]:
+			or _damage != null or _looting() or _state in [&"craft", &"finisher"]:
 		return false
 	# Only the dash can break startup, active contact or a frozen attack.
 	_hitstop = 0.0
 	_clear_attack()
 	_spell = &""
+	_holding_lightning = false
 	cancel_triggers()
 	_clear_foot_locks()
 	_speed = 0.0
@@ -362,7 +365,7 @@ func cancel_recovery() -> bool:
 			return false
 		_finish_attack()
 	elif _state == &"cast":
-		if _state_time < CAST.RELEASE + 0.045 - EPSILON:
+		if _holding_lightning or _state_time < CAST.RELEASE + 0.045 - EPSILON:
 			return false
 		_spell = &""
 		_resume_gait()
@@ -431,7 +434,20 @@ func _step_finisher(step: float) -> void:
 
 
 func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> bool:
-	if not move_axis.is_finite() or (not _free_on_ground() and not cancel_recovery()):
+	if not move_axis.is_finite():
+		return false
+	if is_jumping():
+		if not _can_double_jump():
+			return false
+		# Re-launch from the current body pose, independently of a live
+		# swing, aim, or recoil. Their own clocks and hit IDs continue.
+		_jump_takeoff_pose = _flight_pose()
+		if not move_axis.is_zero_approx():
+			_jump_speed = LOCOMOTION.speed(running) * movement_multiplier
+			_direct_jump(move_axis.limit_length())
+		_launch_jump(_visual_height, 0.0)
+		return true
+	if not _free_on_ground() and not cancel_recovery():
 		return false
 	# Automatic fire can continue across takeoff. Other shots still need to settle.
 	for side: StringName in SIDES:
@@ -444,13 +460,8 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	_jump_velocity = current_speed.limit_length(_jump_speed)
 	if has_aim():
 		_face_aim()
-	if not axis.is_zero_approx():
-		if not has_aim() and not is_zero_approx(axis.x):
-			_face(1 if axis.x > 0.0 else -1)
-		var momentum := maxf(_jump_velocity.dot(axis.normalized()), 0.83 * _jump_speed) * axis.length()
-		_jump_velocity = axis.normalized() * momentum
-	_jump_effort = clampf(_jump_velocity.length() / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
-	_jump_base = _idle_pose(_rig.motion_base_pose())
+	_direct_jump(axis)
+	_jump_base = _standing_pose(_rig.motion_base_pose())
 	_jump_source = _pose.duplicate()
 	var rig_pose := _rig.diagnostics()
 	_jump_source[&"pelvis"] = rig_pose.joints.pelvis
@@ -461,30 +472,36 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 		_jump_source[_side_key(side, "planted")] = contact.planted
 		_jump_source[_side_key(side, "foot_deg")] = rad_to_deg(contact.pitch)
 	_jump_takeoff_pose = JUMP_POSES.preparation(_jump_base, _jump_source, 1.0, _jump_effort)
-	_change_state(JUMP_STATES[0], 0.0)
+	_change_state(JUMP_STATES[JumpStage.PREPARATION], 0.0)
 	_clear_foot_locks()
-	_set_launch(0.0, JUMP_IMPULSE, JUMP_PREPARATION, JUMP_GRAVITY)
+	_launch_jump(0.0, JUMP_PREPARATION)
+	return true
+
+
+func _can_double_jump() -> bool:
+	return _jump_count == 1 and _jump_in_flight() and _visual_height > EPSILON and not is_dashing()
+
+
+func _direct_jump(axis: Vector2) -> void:
+	# Travel and facing are independent. Backward input uses the same
+	# launch, gravity, steering and collision sweep as forward input.
+	if not axis.is_zero_approx():
+		var direction := axis.normalized()
+		var momentum := maxf(_jump_velocity.dot(direction), 0.83 * _jump_speed) * axis.length()
+		_jump_velocity = direction * momentum
+	_jump_effort = clampf(_jump_velocity.length() / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
+
+
+func _launch_jump(height: float, delay: float) -> void:
+	_set_launch(height, JUMP_IMPULSE, delay, JUMP_GRAVITY)
 	var apex := _takeoff_time + _launch_speed / _launch_gravity
 	var touchdown := _takeoff_time + _flight_time
 	_jump_edges = PackedFloat64Array([_takeoff_time, _takeoff_time + JUMP_TAKEOFF,
 		apex - JUMP_APEX_HALF, apex + JUMP_APEX_HALF, touchdown, touchdown + JUMP_LANDING])
-	_jump_index = 0
+	_jump_count += 1
+	_jump_index = JumpStage.PREPARATION if _jump_count == 1 else JumpStage.TAKEOFF
+	_state = JUMP_STATES[_jump_index]
 	_jump_time = 0.0
-	return true
-
-
-func request_backstep(facing: int = 0) -> bool:
-	if not _can_switch_stance():
-		return false
-	if facing != 0:
-		_face(signi(facing))
-	_stance = COMBAT_STANCE
-	_state_time = 0.0
-	_speed = 0.0
-	_settle_from = {}
-	_clear_foot_locks()
-	_change_state(&"backstep", CLOSE_MOVES.TAKEOFF)
-	return true
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
@@ -498,7 +515,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			change_action = true
 		if change_action and not cancel_recovery():
 			return false
-	if _looting() or _damage != null or _state in [&"backstep", &"cast", &"craft"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
+	if _looting() or _damage != null or _state in [&"cast", &"craft"] or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
 	if not _held_triggers.is_empty() or not _pending_shots.is_empty() or _recoil_time() > EPSILON:
 		return false
@@ -578,12 +595,13 @@ func request_loot(spot: Vector2, facing_direction: int) -> bool:
 	return true
 
 
-func request_cast(spell: StringName) -> bool:
+func request_cast(spell: StringName, held := false) -> bool:
 	if spell.is_empty() or _cast_cooldown > EPSILON or not cancel_recovery():
 		return false
 	if _aim_world.is_finite():
 		_face_aim()
 	_spell = spell
+	_holding_lightning = held and spell == &"lightning"
 	_cast_cooldown = CAST.COOLDOWN
 	_state_time = 0.0
 	var moving := _state in [&"walk", &"run"]
@@ -600,6 +618,18 @@ func request_cast(spell: StringName) -> bool:
 			_settle_from[_side_key(side, "foot_deg")] = rad_to_deg(feet[side].pitch)
 		_settle_time = 0.0
 	return true
+
+
+func release_channel() -> void:
+	_holding_lightning = false
+
+
+func channel_active() -> bool:
+	return _holding_lightning and _state == &"cast" and _state_time >= CAST.RELEASE - EPSILON
+
+
+func aim_target() -> Vector2:
+	return _aim_world
 
 
 func aim_at(target: Vector2) -> void:
@@ -725,6 +755,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		return false
 	var casting := _state == &"cast"
 	_spell = &""
+	_holding_lightning = false
 	_loot_spot = Vector2.INF
 	_lower_firearms()
 	var down := _state in [&"knockdown", &"grounded"] \
@@ -732,7 +763,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
 	var inherited_height := _visual_height
 	var inherited_speed := _vertical_speed()
-	var interrupted_jump := _jump_in_flight() or (_state == &"backstep" and _visual_height > EPSILON)
+	var interrupted_jump := _jump_in_flight()
 	var inherited_flight := interrupted_jump or (_air_reaction_clock and inherited_height > EPSILON)
 	var inherited_phase := _airborne_phase() if inherited_height > EPSILON and not interrupted_jump else LIFT_POSE_PHASE
 	var inherited_momentum := _air_plane_velocity()
@@ -819,6 +850,7 @@ func reset(facing: int = 0) -> void:
 	_clear_reaction()
 	_clear_foot_locks()
 	_spell = &""
+	_holding_lightning = false
 	_loot_spot = Vector2.INF
 	_cast_cooldown = 0.0
 	clear_aim()
@@ -844,7 +876,7 @@ func reset(facing: int = 0) -> void:
 	if facing != 0:
 		_face(signi(facing))
 	_phase = 0.0
-	_set_pose(_idle_pose(_rig.motion_base_pose()))
+	_set_pose(_standing_pose(_rig.motion_base_pose()))
 	flush_paint()
 
 
@@ -872,9 +904,6 @@ func snapshot() -> Dictionary:
 		duration = _finisher_duration
 		phase = _finisher_time / duration
 		state_time = _finisher_time
-	elif _state == &"backstep":
-		duration = CLOSE_MOVES.BACKSTEP_DURATION
-		phase = _state_time / duration
 	elif _state == &"craft":
 		duration = CRAFT.DURATION
 		phase = _state_time / duration
@@ -892,7 +921,7 @@ func snapshot() -> Dictionary:
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
 		&"can_switch_stance": _can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
-		&"spell": _spell, &"cast_cooldown": _cast_cooldown,
+		&"spell": _spell, &"cast_cooldown": _cast_cooldown, &"channeling": channel_active(),
 		&"shot_pending": not _pending_shots.is_empty(), &"pistol_recoil": _recoil_time(),
 		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
@@ -906,11 +935,12 @@ func snapshot() -> Dictionary:
 		&"state_time": state_time,
 		&"state_duration": float(_profile.duration) if attacking and not jumping else duration, &"visual_height": _visual_height,
 		&"jump_phase": JUMP_PHASES[_jump_index] if jumping else &"", &"vertical_speed": _vertical_speed(),
+		&"jump_count": _jump_count, &"can_double_jump": _can_double_jump(),
 		&"air_plane_velocity": _air_plane_velocity(),
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
 		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and not _looting() \
-			and _state not in [&"backstep", &"cast", &"craft", &"dash", &"finisher"],
+			and _state not in [&"cast", &"craft", &"dash", &"finisher"],
 	}
 
 
@@ -967,8 +997,6 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _attack_step(step)
 		elif _damage != null:
 			step = _reaction_step(step)
-		elif _state == &"backstep":
-			step = minf(step, CLOSE_MOVES.BACKSTEP_DURATION - _state_time)
 		elif _state in [&"craft", &"loot"]:
 			var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
 			step = minf(step, duration - _state_time)
@@ -998,8 +1026,6 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			if paused:
 				_hitstop -= step
 			_step_jump_with_action(step, axis, bounds, area, paused)
-		elif _state == &"backstep":
-			_step_backstep(step, bounds, area)
 		elif _loot_spot.is_finite():
 			_approach_loot(step, bounds, area)
 		elif _state == &"craft":
@@ -1011,8 +1037,6 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _state == &"attack":
 			_step_attack(step, axis, running, bounds, area)
 		else:
-			if _stance == RELAXED_STANCE:
-				_relaxed_clock += step
 			_step_movement(step, axis, running, bounds, area)
 		# Count the firing tick before the shot queue clears, even for guns with no recoil.
 		_advance_auto_relax(step)
@@ -1033,10 +1057,6 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 func _resolve_state(axis: Vector2) -> void:
 	if _damage != null:
 		_resolve_reaction()
-	elif _state == &"backstep":
-		if _state_time >= CLOSE_MOVES.BACKSTEP_DURATION - EPSILON:
-			_visual_height = 0.0
-			_change_state(&"idle", MOVEMENT_BLEND)
 	elif _state in [&"craft", &"loot"]:
 		var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
 		if _state_time >= duration - EPSILON:
@@ -1099,28 +1119,18 @@ func _step_loot(step: float) -> void:
 
 func _step_cast(step: float, frame_remaining: float, axis: Vector2, running: bool,
 		bounds: Vector2, area: WALKABLE_AREA) -> void:
+	if _holding_lightning and has_aim():
+		_face_aim()
 	_track_aim(step)
 	var before := _state_time
 	_state_time += step
+	# Hold the outstretched palm, while gait and aiming keep advancing.
+	if _holding_lightning:
+		_state_time = minf(_state_time, CAST.HOLD)
 	var pose := _idle_pose(_rig.motion_base_pose())
 	_step_ground_action(CAST.sample(pose, _state_time, _stance == RELAXED_STANCE), step, axis, running, bounds, area)
 	if before < CAST.RELEASE - EPSILON and _state_time >= CAST.RELEASE - EPSILON:
 		spell_released.emit(_spell, _rig.spell_origin(), _facing, frame_remaining)
-
-
-func _step_backstep(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
-	var end := CLOSE_MOVES.TAKEOFF + CLOSE_MOVES.FLIGHT
-	var travel_time := clampf(_state_time + step, CLOSE_MOVES.TAKEOFF, end) \
-		- clampf(_state_time, CLOSE_MOVES.TAKEOFF, end)
-	if travel_time > 0.0 and not _in_place:
-		_move_on_plane(Vector2(-_facing * CLOSE_MOVES.BACKSTEP_SPEED * _body_scale() * travel_time, 0), bounds, area)
-	var landing := _state_time < end and _state_time + step >= end
-	_state_time += step
-	var pose := CLOSE_MOVES.backstep(_rig.motion_base_pose(), _state_time)
-	_visual_height = pose.visual_lift
-	_apply_pose(pose, step)
-	if landing:
-		jump_landed.emit(_rig.global_position)
 
 
 func _jump_in_flight() -> bool:
@@ -1128,8 +1138,6 @@ func _jump_in_flight() -> bool:
 
 
 func _air_plane_velocity() -> Vector2:
-	if _state == &"backstep" and _visual_height > EPSILON:
-		return _plane_velocity
 	if _jump_in_flight():
 		return _jump_velocity * GROUND_PROJECTION * _body_scale()
 	if _air_reaction_clock and _visual_height > EPSILON:
@@ -1185,6 +1193,14 @@ func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 		_jump_velocity.y = 0.0
 
 
+func _flight_pose() -> Dictionary:
+	# The second arc has a longer descent. Keep the tuck at the physical apex.
+	var age := _jump_time - _takeoff_time
+	var apex := _launch_speed / _launch_gravity
+	var phase := 0.5 * (age / apex if age <= apex else 1.0 + (age - apex) / (_flight_time - apex))
+	return JUMP_POSES.airborne(_jump_base, _jump_takeoff_pose, clampf(phase, 0.0, 1.0), _jump_effort, _jump_count == 2)
+
+
 func _apply_jump(step: float = 0.0) -> void:
 	var pose: Dictionary
 	match _jump_index:
@@ -1194,10 +1210,9 @@ func _apply_jump(step: float = 0.0) -> void:
 			var phase := clampf((_jump_time - _takeoff_time - _flight_time) / JUMP_LANDING, 0.0, 1.0)
 			pose = JUMP_POSES.landing(_jump_base, phase, _jump_effort)
 		_:
-			var phase := clampf((_jump_time - _takeoff_time) / _flight_time, 0.0, 1.0)
-			pose = JUMP_POSES.airborne(_jump_base, _jump_takeoff_pose, phase, _jump_effort)
+			pose = _flight_pose()
 	if not _rig.two_handed_item().is_empty():
-		var takeoff := smoothstep(0.0, 1.0, _jump_time / _takeoff_time)
+		var takeoff := smoothstep(0.0, _takeoff_time, _jump_time) if _takeoff_time > 0.0 else 1.0
 		var tuck := takeoff * smoothstep(0.0, 24.0, _visual_height)
 		var source: Vector2 = _jump_source.get(&"two_hand_hilt", pose.two_hand_hilt)
 		var source_angle: float = _jump_source.get(&"two_hand_deg", pose.two_hand_deg)
@@ -1243,6 +1258,7 @@ func _finish_jump(step: float) -> void:
 
 func _clear_jump() -> void:
 	_jump_index = -1
+	_jump_count = 0
 	_jump_time = 0.0
 	_jump_velocity = Vector2.ZERO
 	_jump_edges.clear()
@@ -1635,8 +1651,6 @@ func _height_at(time: float) -> float:
 
 
 func _vertical_speed() -> float:
-	if _state == &"backstep" and _visual_height > EPSILON:
-		return PI * CLOSE_MOVES.BACKSTEP_LIFT / CLOSE_MOVES.FLIGHT * cos(PI * (_state_time - CLOSE_MOVES.TAKEOFF) / CLOSE_MOVES.FLIGHT)
 	if _jump_in_flight():
 		return _launch_speed - _launch_gravity * maxf(0.0, _jump_time - _takeoff_time)
 	if _damage == null or _visual_height <= EPSILON:
@@ -1743,6 +1757,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		area: WALKABLE_AREA, action: Dictionary = {}) -> void:
 	var base := _rig.motion_base_pose()
 	var acting := not action.is_empty()
+	if not acting and not _looting() and (_stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(base)):
+		_relaxed_clock += step
 	var aims := has_aim() or _loot_spot.is_finite() or acting
 	if _loot_spot.is_finite():
 		_face(_loot_facing)
@@ -1802,6 +1818,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		gait = TWO_HANDED.gait(gait, _phase, running, _stance == RELAXED_STANCE)
 	elif _stance == RELAXED_STANCE:
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
+	elif not acting and not _looting() and RELAXED_POSES.has_free_arm(gait):
+		RELAXED_POSES.carry_free_arm(gait, _phase, true, running)
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	if acting:
@@ -1935,11 +1953,19 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	_speed = 0.0
 	_phase = 0.0
 	_gait_direction = Vector2.ZERO
-	# A settled melee guard is static. Facing still updates on the parent.
+	var idle := _standing_pose(base)
+	# Skip idle repaint only when both arms have actually settled.
 	if _stance == COMBAT_STANCE and _blend_time >= _blend_duration and _settle_from.is_empty() \
-			and not _rig.has_firearm() and _pose == base:
+			and not _rig.has_firearm() and _pose == idle:
 		return
-	_apply_pose(_idle_pose(base), step)
+	_apply_pose(idle, step)
+
+
+func _standing_pose(base: Dictionary) -> Dictionary:
+	# Cast and interaction clips still use their authored idle base.
+	if _stance == COMBAT_STANCE and not _looting() and RELAXED_POSES.has_free_arm(base):
+		RELAXED_POSES.carry_free_arm(base, _relaxed_clock)
+	return _idle_pose(base)
 
 
 func _idle_pose(base: Dictionary) -> Dictionary:

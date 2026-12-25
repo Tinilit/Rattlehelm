@@ -69,6 +69,7 @@ const DETACHABLE: Array[StringName] = [
 @export_range(0, 4) var starting_stance: int = 0
 @export_range(0, 2) var starting_variant: int = 1
 @export var show_ground_shadow: bool = false
+@export var show_scarf := true
 
 @onready var _skeleton: Skeleton2D = $Skeleton
 @onready var _paint: Node2D = $PaintedParts
@@ -136,6 +137,13 @@ func _draw_ground_shadow() -> void:
 	]), Color.WHITE)
 
 
+func _draw_neck_shadow() -> void:
+	# Behind both the jaw and collar, exposed only as they turn apart.
+	_bones[&"neck"].draw_colored_polygon(PackedVector2Array([
+		Vector2(-10, -6), Vector2(10, -6), Vector2(9, 3), Vector2(-9, 3),
+	]), Color("48271f"))
+
+
 func _ready() -> void:
 	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.visible = show_ground_shadow
@@ -149,6 +157,11 @@ func _ready() -> void:
 			_lower_legs[id] = paint
 		else:
 			_add_paint(id, _paint_driver(id))
+	# The neck image is the scarf wrap. Its bone still anchors the head.
+	_sprites[&"neck"].visible = show_scarf
+	_sprites[&"scarf_tail"].visible = show_scarf
+	if not show_scarf:
+		_bones[&"neck"].draw.connect(_draw_neck_shadow)
 	_add_paint(&"far_pauldron", _bones[&"far_upper_arm"])
 	_add_paint(&"hair_rear", _bones[&"head"])
 	_add_paint(&"hair_front", _bones[&"head"])
@@ -1421,6 +1434,8 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 			hand_angle = lerp_angle(hand_angle, angle, weight)
 			alignment = lerpf(alignment, 0.0, weight)
 		elif held_item(side).is_empty():
+			# The gun's fallback rest fades out as the free arm enters its carry swing.
+			weight *= 1.0 - float(pose.get(_side_id(side, "wrist_alignment"), 0.0))
 			var rest := Vector2(9.0, 34.0) if side == &"far" else Vector2(4.0, 39.0)
 			grip = grip.lerp(shoulder + rest, weight)
 			hand_angle = lerp_angle(hand_angle, 0.85, weight)

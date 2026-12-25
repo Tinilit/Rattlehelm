@@ -56,7 +56,7 @@ static func apply_hit(receiver: Motion, health: int, kind: StringName, direction
 
 
 static func apply_damage(receiver: Motion, health: int, kind: StringName, direction: Vector2,
-		damage: int, weapon_pause: float = 0.0) -> Dictionary:
+		damage: int, weapon_pause: float = 0.0, sustained := false) -> Dictionary:
 	if health <= 0 or damage <= 0 or not direction.is_finite():
 		return {}
 	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
@@ -67,5 +67,9 @@ static func apply_damage(receiver: Motion, health: int, kind: StringName, direct
 	var amount := mini(health, damage)
 	var fatal := amount == health
 	if not receiver.receive_hit(profile, direction, fatal):
-		return {}
+		# The arc keeps dealing damage during the original stun without
+		# replacing its stronger reaction or extending its hitstop.
+		if not sustained or fatal or receiver.snapshot().reaction.is_empty():
+			return {}
+		return {&"amount": amount, &"fatal": false, &"pause": 0.0}
 	return {&"amount": amount, &"fatal": fatal, &"pause": profile.hitstop_duration}

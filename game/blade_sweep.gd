@@ -64,6 +64,29 @@ static func guard_outlines(guard: EmberGuard) -> Array[PackedVector2Array]:
 	return outlines
 
 
+static func lightning_contact(rig: EmberGuard, cursor: Vector2) -> Vector2:
+	for id: StringName in GUARD_REGIONS:
+		var paint := rig.get_part(id)
+		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		var local := (paint.to_local(cursor) - ellipse.position) / ellipse.size
+		var nearest := paint.to_global(ellipse.position + local.limit_length() * ellipse.size)
+		if nearest.distance_squared_to(cursor) <= 36.0:
+			return nearest
+	for side: StringName in EmberGuard.SIDES:
+		var hip := rig.get_part(side + "_thigh").global_position
+		var art: Dictionary = EmberGuard.ART.PARTS[side + "_lower_leg"]
+		var layer := rig.get_lower_leg(side).get_parent() as Node2D
+		var knee := layer.to_global(rig.lower_leg_point(side, art.pivot_px))
+		var foot := layer.to_global(rig.lower_leg_point(side, art.sole_px))
+		var thigh := Geometry2D.get_closest_point_to_segment(cursor, hip, knee)
+		var shin := Geometry2D.get_closest_point_to_segment(cursor, knee, foot)
+		var axis := thigh if cursor.distance_squared_to(thigh) < cursor.distance_squared_to(shin) else shin
+		var radius := absf(rig.scale.y) * 13.0
+		if cursor.distance_to(axis) <= radius + 5.0:
+			return axis + (cursor - axis).limit_length(radius)
+	return Vector2.INF
+
+
 static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2,
 		radius: float, height: float, depth: float) -> float:
 	var span := FLIGHT.depth_span(start, end, height, guard.global_position.y, depth)

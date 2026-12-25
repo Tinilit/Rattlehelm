@@ -5,6 +5,7 @@ signal broken(material: StringName, at: Vector2, direction: Vector2)
 
 const Sweep := preload("res://game/blade_sweep.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
+const GoldPile := preload("res://game/gold_pile.gd")
 const CASK := preload("res://content/rooms/watch_gate/cask.svg")
 const URN := preload("res://content/rooms/watch_gate/reliquary.svg")
 const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
@@ -12,6 +13,7 @@ const HALF_SIZE := Vector2(32, 13)
 const HEIGHT := 123.0
 
 var _items: Array[Sprite2D] = []
+var _gold: Dictionary[int, GoldPile] = {}
 
 
 func setup(room: Node2D) -> void:
@@ -24,12 +26,41 @@ func setup(room: Node2D) -> void:
 		sprite.hide()
 		room.add_child(sprite)
 		_items.append(sprite)
+		if sprite.texture == URN:
+			var pile := GoldPile.new()
+			pile.position = sprite.position
+			pile.hide()
+			room.add_child(pile)
+			_gold[index] = pile
+
+
+func set_effects_enabled(enabled: bool) -> void:
+	for index in _gold:
+		_gold[index].set_sound_enabled(enabled)
 
 
 func reset(enabled: bool) -> void:
 	for item in _items:
 		item.visible = enabled
 		item.modulate = Color.WHITE
+	for index in _gold:
+		_gold[index].reset()
+
+
+func advance_gold(delta: float, player: Vector2, can_collect := true) -> int:
+	var collected := 0
+	for index in _gold:
+		if _gold[index].visible:
+			collected += _gold[index].advance(delta, player, can_collect)
+	return collected
+
+
+func gold_piles() -> int:
+	var count := 0
+	for index in _gold:
+		if _gold[index].available():
+			count += 1
+	return count
 
 
 func update_visibility(player: Vector2) -> void:
@@ -63,15 +94,16 @@ func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2
 	return hit
 
 
-func contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+func contact(height: float, start: Vector2, end: Vector2, radius: float, end_height := INF) -> Dictionary:
 	var best := INF
 	var target := 0
+	var lane_end := end + Vector2(0, end_height - height) if is_finite(end_height) else end
 	for i in _items.size():
 		var item := _items[i]
 		if not item.visible:
 			continue
 		var origin := item.global_position
-		var span := Flight.depth_span(start, end, height, origin.y, 28.0)
+		var span := Flight.depth_span(start, lane_end, height, origin.y, 28.0)
 		var rect := Rect2(origin - Vector2(33, HEIGHT), Vector2(66, HEIGHT)).grow(radius)
 		var edge := Flight.ray_interval(start, end - start, rect)
 		var t := maxf(edge.x, span.x)
@@ -94,5 +126,7 @@ func break_object(index: int, direction: Vector2) -> bool:
 		return false
 	var item := _items[index]
 	item.hide()
+	if _gold.has(index):
+		_gold[index].drop()
 	broken.emit(&"wood" if item.texture == CASK else &"ceramic", item.global_position - Vector2(0, 62), direction)
 	return true

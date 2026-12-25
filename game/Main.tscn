@@ -57,6 +57,12 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_track"]
+bg_color = Color(0.25, 0.13, 0.15, 1.0)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_fill"]
+bg_color = Color(0.97, 0.36, 0.18, 1.0)
+
 [sub_resource type="Theme" id="Theme_controls"]
 default_font = ExtResource("5")
 default_font_size = 13
@@ -109,6 +115,7 @@ script = ExtResource("4")
 [node name="EmberGuard" parent="." instance=ExtResource("2")]
 position = Vector2(640, 548)
 show_ground_shadow = true
+show_scarf = false
 
 [node name="TrainingOpponent" parent="." instance=ExtResource("2")]
 visible = false
@@ -170,7 +177,7 @@ theme_override_font_sizes/font_size = 15
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.83, 0.81, 0.79, 1)
 theme_override_font_sizes/font_size = 13
-text = "WASD Move   Shift Dash   Space Jump / Backstep   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance"
+text = "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance"
 
 [node name="TrainingState" type="Label" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true
@@ -189,11 +196,28 @@ grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
 
-[node name="RoomStatus" type="Label" parent="Overlay/Controls/RoomPanel"]
+[node name="Progress" type="VBoxContainer" parent="Overlay/Controls/RoomPanel"]
+mouse_filter = 2
+
+[node name="RoomStatus" type="Label" parent="Overlay/Controls/RoomPanel/Progress"]
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.91, 0.8, 0.65, 1)
 theme_override_font_sizes/font_size = 14
 text = "Training Yard · east passage"
+horizontal_alignment = 2
+
+[node name="BossHealth" type="ProgressBar" parent="Overlay/Controls/RoomPanel/Progress"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 6)
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_health_track")
+theme_override_styles/fill = SubResource("StyleBoxFlat_health_fill")
+show_percentage = false
+
+[node name="RoomDetail" type="Label" parent="Overlay/Controls/RoomPanel/Progress"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.98, 0.74, 0.35, 1)
 horizontal_alignment = 2
 
 [node name="Passage" type="Button" parent="Overlay/Controls"]

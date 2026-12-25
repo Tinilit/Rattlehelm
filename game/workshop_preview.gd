@@ -18,7 +18,7 @@ const OPTIONS := {
 	&"thrust": "Thrust",
 	&"air_attack": "Air Attack",
 	&"craft": "Craft",
-	&"backstep": "Backstep",
+	&"double_jump": "Double jump",
 }
 
 @onready var _viewport: SubViewport = $Viewport
@@ -38,6 +38,7 @@ func open(source: EmberGuard) -> void:
 	if _figure == null:
 		_figure = GUARD.instantiate() as EmberGuard
 		_figure.show_ground_shadow = true
+		_figure.show_scarf = source.show_scarf
 		_viewport.add_child(_figure)
 		_motion = Motion.new(_figure, &"relaxed")
 		_effects = SpellEffects.new()
@@ -158,9 +159,11 @@ func _physics_process(delta: float) -> void:
 	match _mode:
 		&"walk", &"run":
 			_motion.advance_in_place(delta, _mode == &"run")
-		&"main_attack", &"off_attack", &"jump", &"thrust", &"air_attack", &"craft", &"backstep":
+		&"main_attack", &"off_attack", &"jump", &"thrust", &"air_attack", &"craft", &"double_jump":
 			_motion.advance(delta, 0.0, false)
 			var state := _motion.snapshot()
+			if _mode == &"double_jump" and state.jump_phase == &"apex" and state.can_double_jump:
+				_motion.request_jump()
 			if _mode == &"air_attack" and state.state == &"jump_rise" and not state.attacking:
 				_motion.request_attack()
 			if state.state != &"idle":
@@ -168,10 +171,7 @@ func _physics_process(delta: float) -> void:
 			_repeat -= delta
 			if _repeat <= 0.0:
 				match _mode:
-					&"jump", &"air_attack": _motion.request_jump()
-					&"backstep":
-						_place_figure()
-						_motion.request_backstep()
+					&"jump", &"double_jump", &"air_attack": _motion.request_jump()
 					&"craft": _motion.request_craft()
 					&"thrust": _motion.request_attack(_mode)
 					&"main_attack", &"off_attack": _motion.request_attack(&"", ATTACK_SIDES[_mode])

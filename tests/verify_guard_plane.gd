@@ -70,16 +70,25 @@ func _check_run_toggle() -> void:
 	yard.set_physics_process(false)
 	Input.action_press(&"yard_up")
 	yard._physics_process(0.15)
-	_expect(yard.motion.snapshot().state == &"walk", "Movement starts in walk mode")
+	_expect(yard.motion.snapshot().state == &"run", "Movement defaults to running")
 	_caps_lock()
 	yard._physics_process(0.15)
-	_expect(yard.motion.snapshot().state == &"run", "Caps Lock persists through key repeat and release")
+	_expect(yard.motion.snapshot().state == &"walk", "Caps Lock toggles to walking once across repeat and release")
+	_caps_lock()
+	yard._physics_process(0.15)
+	_expect(yard.motion.snapshot().state == &"run", "A second Caps Lock press restores running")
 	yard.reset_training()
 	yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	yard.set_debug_panel_visible(true, true)
 	_caps_lock()
 	yard.set_debug_panel_visible(false)
-	yard._request_jump_input(Vector2.UP)
+	Input.action_press(&"yard_up")
+	var jump := InputEventAction.new()
+	jump.action = &"yard_jump"
+	jump.pressed = true
+	root.push_input(jump)
+	jump.pressed = false
+	root.push_input(jump)
 	yard._physics_process(0.25)
 	_expect(absf(yard.motion.snapshot().air_plane_velocity.y) > LOCOMOTION.WALK_SPEED,
 		"The run toggle survives a focus change, ignores menu input and powers takeoff from rest")

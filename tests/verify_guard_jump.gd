@@ -23,6 +23,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_standing()
+	_check_double_jump()
 	_check_directions(false)
 	_check_directions(true)
 	_check_steering()
@@ -73,9 +74,9 @@ func _check_standing() -> void:
 		var view := rig.diagnostics()
 		var pelvis: Vector2 = view.joints.pelvis
 		peak = maxf(peak, snapshot.visual_height)
-		controls_blocked = controls_blocked and not motion.request_jump() and not motion.toggle_stance()
+		controls_blocked = controls_blocked and not motion.toggle_stance()
 		if phase in [&"preparation", &"landing"]:
-			controls_blocked = controls_blocked and not motion.request_attack()
+			controls_blocked = controls_blocked and not motion.request_attack() and not motion.request_jump()
 		root_stays = root_stays and rig.position.is_equal_approx(ground_origin) and shadow.position == initial_shadow \
 			and absf(view.visual_lift - snapshot.visual_height) < TOLERANCE
 		grip_fit = grip_fit and _weapon_fits(rig)
@@ -107,6 +108,48 @@ func _check_standing() -> void:
 		"Soles leave their locks during flight, land flat, and preserve the rigid grips and stance", [both_planted, feet_clear, grip_fit])
 	motion.jump_landed.disconnect(landing_listener)
 	rig.free()
+
+
+func _check_double_jump() -> void:
+	for time: float in [0.19, 0.38, 0.61]:
+		var fixture := _actor()
+		var rig: EmberGuard = fixture.rig
+		var motion: MOTION = fixture.motion
+		var area: AREA = fixture.area
+		var landings: Array[Vector2] = []
+		var listener := func(point: Vector2) -> void: landings.append(point)
+		motion.jump_landed.connect(listener)
+		motion.request_jump(Vector2.RIGHT, true)
+		motion.advance_2d(time, Vector2.RIGHT, true, area)
+		var before := motion.snapshot()
+		var feet: Array = rig.diagnostics().contacts
+		var launched := motion.request_jump(Vector2.LEFT, true)
+		var after := motion.snapshot()
+		var blocked := not motion.request_jump()
+		motion.advance_2d(TICK, Vector2.LEFT, true, area)
+		var next_feet: Array = rig.diagnostics().contacts
+		var continuous := true
+		for index in feet.size():
+			var previous: Vector2 = feet[index].point
+			continuous = continuous and previous.distance_to(next_feet[index].point) < 5.0 and not next_feet[index].planted
+		_expect(launched and before.jump_count == 1 and before.can_double_jump and after.jump_count == 2
+			and not after.can_double_jump and blocked and continuous and before.visual_height == after.visual_height
+			and before.ground_position == after.ground_position and after.vertical_speed == MOTION.JUMP_IMPULSE
+			and after.air_plane_velocity.x < 0 and after.facing == before.facing,
+			"Second jump from %s redirects immediately from the current pose without a third launch" % before.jump_phase)
+		var ascent := MOTION.JUMP_IMPULSE / MOTION.JUMP_GRAVITY
+		motion.advance_2d(ascent - TICK, Vector2.LEFT, true, area)
+		var apex := motion.snapshot()
+		var expected := 0.5 * ascent * MOTION.JUMP_IMPULSE
+		_expect(apex.jump_phase == &"apex" and absf(apex.visual_height - before.visual_height - expected) < TOLERANCE
+			and rig.diagnostics().knees.near > 70.0 and _weapon_fits(rig) and not motion.request_jump(),
+			"Second impulse adds one jump height and tucks the legs while keeping both grips")
+		motion.advance_2d(0.67, Vector2.ZERO, false, area)
+		_expect(motion.snapshot().jump_count == 0 and landings.size() == 1
+			and _planted_feet(rig.diagnostics().contacts) and motion.request_jump(),
+			"A double jump lands once and restores the next jump")
+		motion.jump_landed.disconnect(listener)
+		rig.free()
 
 
 func _check_directions(running: bool) -> void:
@@ -167,7 +210,9 @@ func _check_wall() -> void:
 	motion.request_jump(Vector2(1.0, 1.0), true)
 	var stayed_in_room := true
 	var sliding := false
-	for tick in 117:
+	for tick in 173:
+		if tick == 41:
+			_expect(motion.request_jump(Vector2(1, 1), true), "A wall does not prevent the second jump")
 		var before := rig.position
 		motion.advance_2d(TICK, Vector2(1.0, 1.0), true, area)
 		stayed_in_room = stayed_in_room and area.contains(rig.position)
@@ -220,6 +265,9 @@ func _check_airborne_hit(reaction: StringName, fatal: bool, at: StringName) -> v
 	motion.jump_landed.connect(on_jump_land)
 	motion.ground_impact.connect(on_impact)
 	motion.request_jump(Vector2.RIGHT, false)
+	if fatal:
+		motion.advance_2d(0.38, Vector2.RIGHT, false, area)
+		_expect(motion.request_jump(), "The second jump starts before the lethal airborne hit")
 	for sample in 110:
 		if motion.snapshot().jump_phase == at:
 			break
@@ -236,7 +284,7 @@ func _check_airborne_hit(reaction: StringName, fatal: bool, at: StringName) -> v
 		if motion.snapshot().state in [&"idle", &"dead"]:
 			break
 	_expect(before.jump_phase == at and accepted and held_height and held_speed and held_root and not motion.is_jumping()
-		and after.state == (&"dying" if fatal else &"airborne_knockback")
+		and after.state == (&"dying" if fatal else &"airborne_knockback") and after.jump_count == 0
 		and motion.snapshot().state == (&"dead" if fatal else &"idle")
 		and jumps.is_empty() and impacts.size() == 1 and motion.snapshot().visual_height == 0.0,
 		"%s at %s inherits air height and velocity and completes exactly one damage landing" % ["Fatal hit" if fatal else reaction, at],
@@ -253,10 +301,11 @@ func _check_reset() -> void:
 	var area: AREA = fixture.area
 	motion.request_jump(Vector2.RIGHT, true)
 	motion.advance_2d(0.31, Vector2.RIGHT, true, area)
+	motion.request_jump()
 	var position := rig.position
 	motion.reset()
 	var state := motion.snapshot()
-	_expect(state.visual_height == 0.0 and state.jump_phase == &"" and state.state == &"idle"
+	_expect(state.visual_height == 0.0 and state.jump_phase == &"" and state.state == &"idle" and state.jump_count == 0
 		and position.is_equal_approx(rig.position) and motion.request_jump(),
 		"Reset clears an unfinished jump while preserving its world floor position")
 	rig.free()
@@ -287,6 +336,16 @@ func _check_training_yard() -> void:
 		and shadow.visible and shadow.global_position.is_equal_approx(grounded_shadow)
 		and parent.y_sort_enabled and rig.get_index() == order and rig.z_index == depth,
 		"Space jumps in the Training Yard while ground shadow and sort root keep their depth", air.jump_phase)
+	key.echo = true
+	yard.call(&"_unhandled_input", key)
+	var ignored_echo: bool = motion.snapshot().can_double_jump
+	key.echo = false
+	yard.call(&"_unhandled_input", key)
+	yard.call(&"tick", 0.30, Vector2.ZERO, false)
+	yard.call(&"_unhandled_input", key)
+	var peak := motion.snapshot()
+	_expect(ignored_echo and peak.jump_count == 2 and peak.jump_phase == &"apex" and peak.visual_height > 89.0
+		and shadow.global_position.is_equal_approx(grounded_shadow), "Only a new Space press triggers the second jump")
 	yard.free()
 
 
@@ -351,6 +410,19 @@ func _check_rifle_jump(facing: int) -> void:
 		and rig.diagnostics().expression == &"neutral" and not motion.is_jumping(),
 		"Running rifle fire tracks aim from the elevated muzzle through all six jump phases facing %d" % facing,
 		[stages, fitted, tracking, shots])
+	shots.clear()
+	motion.set_trigger(&"near", true)
+	var first_jump: bool = yard.request_jump()
+	yard.tick(0.38, Vector2.ZERO, false)
+	var second_jump: bool = yard.request_jump()
+	yard.tick(0.35, Vector2.ZERO, false)
+	motion.set_trigger(&"near", false)
+	var high_shots := 0
+	for shot in shots:
+		if shot.x > 55.0 and shot.y < TOLERANCE:
+			high_shots += 1
+	_expect(first_jump and second_jump and high_shots >= 2 and motion.snapshot().jump_count == 2,
+		"A held rifle keeps firing from its elevated muzzle through the second launch facing %d" % facing, shots)
 	motion.spell_released.disconnect(on_round)
 	yard.free()
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## Records the endless encounter with the same ordinary movement and attacks as the scenario test.
+## Records the opening wave with the same movement and attacks as the scenario test.
 
 const Main := preload("res://game/Main.tscn")
 const Driver := preload("res://tests/verify_watch_crypt.gd")
@@ -58,17 +58,12 @@ func _record() -> void:
 
 	for frame in 480:
 		var view: Dictionary = yard.snapshot()
-		if view.player_health <= 0:
+		if view.player_health <= 0 or view.cleared:
 			break
 		var axis := Driver.pursuit(yard, _scored)
 		yard.tick(STEP, axis, absf(axis.x) > 0.8)
 		if frame % 2 == 0:
 			await _video_frame()
-	if yard.snapshot().cleared:
-		push_error("The endless encounter ended.")
-		quit(1)
-		return
-
 	for frame in 42:
 		yard.tick(STEP, Vector2.ZERO, false)
 		if frame % 2 == 0:

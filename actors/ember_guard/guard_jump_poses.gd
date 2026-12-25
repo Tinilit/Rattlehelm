@@ -13,6 +13,17 @@ const FLIGHT := [
 	[0.88, Vector4(0.6, -1.6, -0.8, 3.8), Vector3(70.0, 27.0, 0.0), Vector3(86.0, 24.0, 2.0), Vector3(1.7, -3.3, -2.0)],
 	[1.00, Vector4(0.0, -0.8, -0.7, 4.2), Vector3(77.0, 24.0, 0.0), Vector3(73.0, 23.0, 0.0), Vector3(0.0, -1.4, 0.0)],
 ]
+# A short downward kick in the air and a tighter knee tuck distinguish the
+# second impulse. Match the normal jump's landing without a grounded crouch.
+const SECOND_FLIGHT := [
+	[0.00, Vector4.ZERO, Vector3(51.0, 28.0, 4.0), Vector3(98.0, 58.0, 20.0), Vector3.ZERO],
+	[0.14, Vector4(-1.2, -2.8, -1.8, -4.0), Vector3(51.0, 28.0, 4.0), Vector3(98.0, 58.0, 20.0), Vector3(-2.0, 3.0, 4.0)],
+	[0.35, Vector4(1.2, -0.2, 3.1, 7.0), Vector3(21.0, 79.0, -11.0), Vector3(89.0, 37.0, 11.0), Vector3(5.0, -10.5, -14.0)],
+	[0.50, Vector4(2.4, 0.9, 4.0, 4.0), Vector3(17.0, 83.0, -9.0), Vector3(95.0, 38.0, 12.0), Vector3(4.2, -8.0, -9.0)],
+	[0.70, FLIGHT[4][1], Vector3(28.0, 68.0, -5.0), Vector3(93.0, 29.0, 8.0), FLIGHT[4][4]],
+	[0.82, FLIGHT[5][1], Vector3(33.0, 68.0, -3.0), Vector3(84.0, 18.0, 3.0), FLIGHT[5][4]],
+	FLIGHT[6],
+]
 const SIDES: Array[StringName] = [&"near", &"far"]
 
 
@@ -31,6 +42,12 @@ static func preparation(base: Dictionary, source: Dictionary, phase: float, trav
 		target[floor] = float(source.get(floor, contact.y)) if supported else contact.y
 		target[planted] = supported or phase >= 1.0
 		target[pitch] = lerpf(source.get(pitch, 0.0), 0.0, weight)
+	_blend_body(target, source, weight)
+	target[&"support"] = &"both"
+	return target
+
+
+static func _blend_body(target: Dictionary, source: Dictionary, weight: float) -> void:
 	for key: StringName in [&"pelvis", &"near_grip", &"far_grip"]:
 		target[key] = (source[key] as Vector2).lerp(target[key], weight)
 	for key: StringName in [&"pelvis_deg", &"torso_deg", &"neck_deg", &"head_deg", &"scarf_tail_deg",
@@ -39,14 +56,14 @@ static func preparation(base: Dictionary, source: Dictionary, phase: float, trav
 	for side: StringName in SIDES:
 		var alignment := _key(side, "wrist_alignment")
 		target[alignment] = lerpf(source.get(alignment, 0.0), target.get(alignment, 0.0), weight)
-	target[&"support"] = &"both"
-	return target
 
 
-static func airborne(base: Dictionary, takeoff: Dictionary, phase: float, travel: float) -> Dictionary:
-	var frame := _frame(phase)
+static func airborne(base: Dictionary, takeoff: Dictionary, phase: float, travel: float, second := false) -> Dictionary:
+	var frame := _frame(phase, SECOND_FLIGHT if second else FLIGHT)
 	var pose := _body(base, frame[1], frame[4], travel)
-	var departure := smoothstep(0.0, 0.087, phase)
+	var departure := smoothstep(0.0, 0.14 if second else 0.087, phase)
+	if second and departure < 1.0:
+		_blend_body(pose, takeoff, departure)
 	var touchdown := smoothstep(0.79, 1.0, phase)
 	var stride := travel * smoothstep(0.11, 0.35, phase) * (1.0 - smoothstep(0.61, 0.90, phase))
 	for index in SIDES.size():
@@ -54,7 +71,8 @@ static func airborne(base: Dictionary, takeoff: Dictionary, phase: float, travel
 		var sole := _key(side, "sole")
 		var step: Vector3 = frame[index + 2]
 		step += (Vector3(-6.5, 4.0, -2.0) if index == 0 else Vector3(4.0, 2.0, 2.0)) * stride
-		var pitch := step.z * departure * (1.0 - touchdown)
+		var initial_pitch: float = takeoff[_key(side, "foot_deg")] if second else 0.0
+		var pitch := lerpf(initial_pitch, step.z, departure) * (1.0 - touchdown)
 		var airborne_sole := _flight_sole(base, pose, side, step, pitch)
 		var initial: Vector2 = takeoff[sole]
 		var destination: Vector2 = base[sole]
@@ -125,16 +143,16 @@ static func _body(base: Dictionary, body: Vector4, hands: Vector3, travel: float
 	return pose
 
 
-static func _frame(phase: float) -> Array:
-	for index in range(1, FLIGHT.size()):
-		var finish: Array = FLIGHT[index]
+static func _frame(phase: float, frames: Array) -> Array:
+	for index in range(1, frames.size()):
+		var finish: Array = frames[index]
 		if phase > float(finish[0]):
 			continue
-		var start: Array = FLIGHT[index - 1]
+		var start: Array = frames[index - 1]
 		var weight := smoothstep(start[0], finish[0], phase)
 		return [phase, start[1].lerp(finish[1], weight), start[2].lerp(finish[2], weight),
 			start[3].lerp(finish[3], weight), start[4].lerp(finish[4], weight)]
-	return FLIGHT.back()
+	return frames.back()
 
 
 static func _key(side: StringName, field: String) -> StringName:

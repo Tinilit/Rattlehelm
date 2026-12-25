@@ -57,9 +57,9 @@ func _run() -> void:
 		and check.player_health == 73 and _equipment(yard.guard) == before and not check.active,
 		"The east passage moves the same equipped player and current health into the Crypt")
 	var encounter = yard.get_node(^"CryptEncounter")
-	_check(encounter.spawn_interval == 1.5 and encounter.max_demons == 20 and check.encounter[0].outfit == &"fiend"
+	_check(encounter.spawn_interval == 1.5 and encounter.max_demons == 15 and check.encounter[0].outfit == &"fiend"
 		and yard.get_node(^"WatchCrypt/DemonPortal").visible and not yard.has_node(^"Skeleton1"),
-		"The permanent portal opens with one demon on arrival")
+		"The portal opens with one demon on arrival")
 	_check(not workshop.try_open(), "The Workshop stays in the Yard")
 	var first: Vector2 = check.encounter[0].position
 	for frame in 89:
@@ -91,7 +91,7 @@ func _run() -> void:
 	yard.restart_encounter()
 	_check_arena(yard, encounter)
 	_check_integration(yard, encounter)
-	yard.restart_encounter()
+	_check_guardian(yard, encounter)
 	var crypt_health: int = yard.snapshot().player_health
 	_check(_walk_to(yard, CRYPT_APPROACH) and yard.request_passage() and yard.snapshot().room == &"training_yard"
 		and yard.snapshot().player_health == crypt_health and _equipment(yard.guard) == before,
@@ -105,8 +105,13 @@ func _run() -> void:
 	_check(not yard.get_node(^"WatchCrypt/DemonPortal").visible and encounter.living_count() == 0,
 		"Returning to the Yard deactivates the pool and portal")
 	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage()
-		and not yard.snapshot().cleared and encounter.living_count() == 1 and yard.restart_encounter()
-		and encounter.living_count() == 1, "Re-entering and restarting both resume endless spawning")
+		and yard.snapshot().cleared and encounter.living_count() == 0 and encounter.progress().portal_broken,
+		"Victory and the broken arch persist on returning from the Yard")
+	_check(yard.restart_encounter() and not encounter.cleared() and encounter.living_count() == 1
+		and not encounter.progress().portal_broken and encounter.progress().killed == 0
+		and encounter.snapshot()[0].outfit == &"fiend"
+		and yard.get_node(^"Demon1").two_handed_item().is_empty(),
+		"Explicit restart restores the portal and regular equipment in the reused boss slot")
 	yard.free()
 	print("Watch Crypt scenario checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)
@@ -233,6 +238,10 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	arena.tick(STEP)
 	_check(arena.snapshot().all(func(e: Dictionary) -> bool: return e.state == &"attack"),
 		"Three attackers can telegraph simultaneously from both sides")
+	var overlap := a.global_position - Vector2(0, 104)
+	var front: Dictionary = arena.lightning_target(overlap)
+	_check(front.get(&"target", -1) == 0 and front.feet == a.global_position,
+		"Lightning chooses the closest visible demon when torsos overlap")
 	var weakened := {&"reaction": &"hit_reaction", &"damage": 41}
 	arena.spell_hit(0, weakened, Vector2.RIGHT)
 	arena.spell_hit(1, {&"reaction": &"hit_reaction", &"damage": 30}, Vector2.LEFT)
@@ -240,6 +249,8 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	_check(arena.execution_target(40) == -1 and arena.execution_target(85) == 0
 		and arena.reserve_execution(0) and not arena.spell_hit(0, weakened, Vector2.RIGHT),
 		"Executions require range and reserve the nearest vulnerable demon")
+	_check(arena.lightning_target(overlap).get(&"target", -1) == 2,
+		"The demon behind a reserved victim remains targetable")
 	arena.cancel_execution()
 	_check(arena.reserve_execution(0) and arena.execute(0) and not arena.execute(0)
 		and effects.has(&"execution") and arena.living_count() == 2 and arena.footprints().size() == 2,
@@ -277,7 +288,7 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 		arena.tick(STEP)
 	_check(arena.snapshot()[0].state in MOVEMENT and a.position.x < 1100,
 		"Recovery releases the target back into pursuit")
-	arena.max_demons = 20
+	arena.max_demons = 15
 	arena.spawn_interval = 1.5
 
 
@@ -312,21 +323,95 @@ func _check_integration(yard: Node2D, arena: Node) -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 	_check(started and not yard.request_execution() and yard.snapshot().player_health == 80
 		and arena.living_count() == 0 and not arena.cleared(),
-		"The player's finisher consumes one victim, restores ten HP and never clears the arena")
-
+		"The player's finisher consumes one victim, restores ten HP and leaves the rest of the wave")
 	arena.spawn_interval = 0.1
+	arena.wave_min = 15
 	yard.restart_encounter()
-	var bounded := true
 	for frame in 180:
 		yard.tick(STEP, Vector2.ZERO, false)
-		bounded = bounded and arena.living_count() <= 20
-	_check(bounded and arena.living_count() == 20 and arena.snapshot().size() == 20,
-		"Fast-forwarding the portal reaches the default 20-demon limit without exceeding it")
-	var crowd_size: int = yard.get_child_count()
-	for cycle in 5:
-		arena.spell_hit(cycle, {&"damage": 100, &"reaction": &"knockdown"}, Vector2.LEFT)
-		for frame in 12:
+	_check(arena.living_count() == 15 and arena.snapshot().size() == 15 and arena.progress().spawned == 15,
+		"The upper limit spawns exactly fifteen regular demons")
+	for index in 14:
+		arena.spell_hit(index, {&"damage": 100, &"reaction": &"knockdown"}, Vector2.LEFT)
+	for frame in 60:
+		arena.tick(STEP)
+	_check(arena.living_count() == 1 and arena.progress().boss_index == -1 and arena.progress().killed == 14,
+		"The portal waits for the last regular demon without replacing casualties")
+	arena.spell_hit(14, {&"damage": 100, &"reaction": &"knockdown"}, Vector2.LEFT)
+	for frame in 45:
+		arena.tick(STEP)
+	var boss_index: int = arena.progress().boss_index
+	var lethal := {&"damage": 1000, &"reaction": &"stagger"}
+	_check(boss_index >= 0 and arena.living_count() == 1 and arena.snapshot().size() == 15
+		and arena.spell_hit(boss_index, lethal, Vector2.RIGHT) and arena.cleared()
+		and not arena.spell_hit(boss_index, lethal, Vector2.RIGHT),
+		"The full wave yields a single boss whose defeat by spell destroys the gate once")
+	arena.wave_min = 10
+	arena.spawn_interval = 1.5
+
+
+func _check_guardian(yard: Node2D, arena: Node) -> void:
+	var fatal := {&"damage": 1000, &"reaction": &"knockdown"}
+	var effects: Array[StringName] = []
+	arena.feedback.connect(func(kind: StringName, _point: Vector2, _dir: Vector2) -> void: effects.append(kind))
+	arena.max_demons = 1
+	arena.spawn_interval = 0.1
+	yard.restart_encounter()
+	var total: int = arena.progress().total
+	var wave_ok := total >= 10 and total <= 15
+	for i in total:
+		wave_ok = wave_ok and arena.progress().total == total and arena.living_count() == 1 \
+			and not arena.snapshot()[0].boss and arena.progress().spawned == i + 1
+		arena.spell_hit(0, fatal, Vector2.RIGHT)
+		if arena.spell_hit(0, fatal, Vector2.RIGHT):
+			wave_ok = false
+		for frame in 7:
 			arena.tick(STEP)
-	_check(arena.living_count() == 20 and arena.snapshot().size() == 20 and yard.get_child_count() == crowd_size,
-		"Repeated kills at capacity replenish the arena without allocating extra actors")
+	_check(wave_ok and arena.progress().killed == total and not arena.cleared(),
+		"Every regular death counts once through the same pooled slot, including the last one")
+	var blocked: Array[Rect2] = [Rect2(636, 460, 308, 145)]
+	arena.set_obstacles(blocked)
+	for frame in 50:
+		arena.tick(STEP)
+	_check(arena.progress().boss_index == -1 and not arena.cleared(), "A blocked boss spawn retries without declaring victory")
+	arena.set_obstacles(yard._props.footprints())
+	for frame in 14:
+		arena.tick(STEP)
+	var boss: Dictionary = arena.snapshot()[0]
+	var rig := yard.get_node(^"Demon1") as EmberGuard
+	var state: Dictionary = arena.progress()
+	_check(state.phase == &"boss" and state.boss_index == 0 and state.boss_health == state.boss_health_max
+		and boss.boss and boss.health > 3 * 76 and rig.armor_id() == &"plate" and rig.two_handed_item() == &"battle_axe"
+		and rig.get_part(&"head").get_node(^"Crown").visible and effects.count(&"spawn") == total + 1,
+		"One crowned, armoured guardian emerges with his own health and battle axe")
+	var torso := rig.get_part(&"torso")
+	var aimed := torso.to_global(torso.get_rect().get_center())
+	var target: Dictionary = arena.lightning_target(aimed)
+	_check(target.get(&"target", -1) == 0 and target.feet == rig.global_position
+		and target.point.distance_to(aimed) < 1.0 and arena.lightning_target(Vector2(60, 60)).is_empty(),
+		"Lightning resolves the boss's painted torso and floor position without selecting empty space")
+	var leg := rig.get_lower_leg(&"near").get_parent() as Node2D
+	var sole := leg.to_global(rig.lower_leg_point(&"near", EmberGuard.ART.PARTS.near_lower_leg.sole_px))
+	_check(arena.lightning_target(sole).get(&"target", -1) == 0,
+		"Lightning reaches the scaled boss's visible boot")
+	rig.position = yard.guard.position + Vector2(139, 0)
+	for frame in 90:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard.snapshot().player_health < 100:
+			break
+	_check(yard.snapshot().player_health < 100, "The axe connects with the player at the guardian's chosen distance")
+	arena.spell_hit(0, {&"damage": 8, &"reaction": &"knockdown"}, Vector2.RIGHT)
+	_check(arena.progress().boss_health == boss.health - 8 and arena.execution_target(210) == -1,
+		"A knockdown never bypasses the guardian's health pool")
+	arena.spell_hit(0, {&"damage": boss.health - 10, &"reaction": &"stagger"}, Vector2.RIGHT)
+	aimed = torso.to_global(torso.get_rect().get_center())
+	_check(arena.execution_target(210) == 0 and arena.lightning_target(aimed).get(&"target", -1) == 0 and arena.reserve_execution(0)
+		and arena.lightning_target(aimed).is_empty() and arena.execute(0), "A weakened guardian can be finished once")
+	for frame in 120:
+		yard.tick(STEP, Vector2.ZERO, false)
+	state = arena.progress()
+	_check(state.phase == &"cleared" and state.portal_broken and state.boss_health == 0 and arena.cleared()
+		and arena.living_count() == 0 and effects.count(&"spawn") == total + 1 and arena.footprints().is_empty(),
+		"The arch shatters on the boss's death and stays empty past the next spawn interval")
+	arena.max_demons = 15
 	arena.spawn_interval = 1.5

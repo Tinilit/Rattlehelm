@@ -7,8 +7,27 @@ const BREATH_PERIOD := 2.3
 const SIDES: Array[StringName] = [&"near", &"far"]
 
 
+static func _breath(clock: float) -> float:
+	return TAU * fposmod(clock, BREATH_PERIOD) / BREATH_PERIOD
+
+
+static func _swing_effort(running: bool) -> float:
+	return 2.8 if running else 1.48
+
+
+static func has_free_arm(pose: Dictionary) -> bool:
+	return not pose.has(&"two_hand_hilt") and pose.near_item.is_empty() != pose.far_item.is_empty()
+
+
+static func carry_free_arm(pose: Dictionary, clock: float, moving := false, running := false) -> void:
+	# Use the same joint angles as relaxed carry, anchored to the combat
+	# torso. Only the unoccupied arm may follow this track.
+	var phase := TAU * fposmod(clock, 1.0) if moving else _breath(clock) - 0.38
+	_carry(pose, pose.near_item, pose.far_item, phase, _swing_effort(running) if moving else 1.0, 0.0, true)
+
+
 static func idle(base: Dictionary, clock: float, near_item: StringName, far_item: StringName) -> Dictionary:
-	var breath := TAU * fposmod(clock, BREATH_PERIOD) / BREATH_PERIOD
+	var breath := _breath(clock)
 	var expansion := sin(breath)
 	var sway := sin(breath + 0.78) + 0.17 * sin(2.0 * breath - 0.8)
 	var pose := base.merged({
@@ -57,12 +76,12 @@ static func locomotion(gait: Dictionary, phase: float, running: bool,
 	if running and not near_item.is_empty():
 		# The far boot passes under the near blade early in its swing.
 		near_lift = 7.0 * smoothstep(0.055, 0.155, cycle) * (1.0 - smoothstep(0.265, 0.37, cycle))
-	_carry(pose, near_item, far_item, swing, 2.8 if running else 1.48, near_lift)
+	_carry(pose, near_item, far_item, swing, _swing_effort(running), near_lift)
 	return pose
 
 
 static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName,
-		phase: float, effort: float, near_lift: float = 0.0) -> void:
+		phase: float, effort: float, near_lift: float = 0.0, free_only := false) -> void:
 	var pelvis: Dictionary = ART.PARTS[&"pelvis"]
 	var torso: Dictionary = ART.PARTS[&"torso"]
 	var waist_offset: Vector2 = (pelvis.end_px - pelvis.pivot_px) * pelvis.units_per_px
@@ -70,6 +89,8 @@ static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName
 	for side in SIDES:
 		var near := side == &"near"
 		var item := near_item if near else far_item
+		if free_only and not item.is_empty():
+			continue
 		# As the near foot reaches forward its upper arm trails. The far
 		# shoulder follows half a cycle later with a smaller timing offset.
 		var arm_phase := phase - 0.12 if near else phase + PI + 0.24
@@ -86,7 +107,8 @@ static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName
 		pose[_side_key(side, "hand_deg")] = angles.y
 		pose[_side_key(side, "weapon_deg")] = shaft_angle
 		pose[_side_key(side, "wrist_alignment")] = 1.0
-	pose[&"weapon_deg"] = pose[&"near_weapon_deg"]
+	if not free_only:
+		pose[&"weapon_deg"] = pose[&"near_weapon_deg"]
 
 
 static func _arm_angles(item: StringName, near: bool, phase: float, effort: float) -> Vector2:

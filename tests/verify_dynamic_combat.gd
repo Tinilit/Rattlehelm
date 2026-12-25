@@ -57,6 +57,10 @@ func _click(button := MOUSE_BUTTON_LEFT) -> void:
 
 func _check_input() -> void:
 	_expect(is_equal_approx(_yard.motion.combo_kick_chance, 0.05), "Player has a 5% combo finisher chance")
+	_expect(_yard._run_requested(), "Run is the initial movement mode")
+	_key(KEY_CAPSLOCK)
+	_expect(not _yard._run_requested(), "Caps Lock toggles walking")
+	_key(KEY_CAPSLOCK)
 	_yard.guard.position = Vector2(590, 606)
 	_yard.motion.combo_kick_chance = 1.0
 	Input.action_press(&"yard_down")
@@ -75,7 +79,7 @@ func _check_input() -> void:
 	_yard.reset_training()
 	_key(KEY_SHIFT)
 	_step(4)
-	_expect(_yard.motion.is_dashing() and not _yard._run_requested() and not _yard._feedback._ghosts.is_empty(),
+	_expect(_yard.motion.is_dashing() and _yard._run_requested() and not _yard._feedback._ghosts.is_empty(),
 		"Shift dashes with a visible afterimage and leaves run mode unchanged")
 	_step(21)
 	_expect(_yard._feedback._ghosts.is_empty(), "Ghosts expire without changing the player rig")
@@ -179,8 +183,28 @@ func _check_props() -> void:
 		_step(55)
 		_expect(_yard.snapshot().breakables == initial - 1 and _yard._magic._shots.is_empty(),
 			"%s hits destructible scenery once, including point-blank fire" % mode)
+	_expect(_yard.snapshot().gold_piles == 0, "Barrels never drop gold")
 	_yard.restart_encounter()
-	_expect(_yard.snapshot().breakables == initial, "Restart restores the arena objects")
+	var urn: Vector2 = _yard._props.PLACEMENT[1]
+	_yard.guard.position = urn - Vector2(142, 0)
+	_yard.motion.aim_at(urn - Vector2(0, 90))
+	_yard.request_spell()
+	_step(55)
+	var drop: Dictionary = _yard.snapshot()
+	_expect(drop.gold_piles == 1 and drop.gold == 0 and not _yard._props.break_object(1, Vector2.RIGHT),
+		"Smashing an urn leaves one collectible pile")
+	for i in 45:
+		_yard.tick(STEP, Vector2.RIGHT, true)
+	_step(24)
+	_expect(_yard.snapshot().gold == 10 and _yard.snapshot().gold_piles == 0,
+		"Running over the pile collects its ten coins exactly once")
+	_yard._props.crash(_yard._props.PLACEMENT[3], Vector2.LEFT)
+	_expect(_yard.snapshot().gold_piles == 1, "Crashing into the other urn also drops gold")
+	_yard.restart_encounter()
+	_expect(_yard.snapshot().breakables == initial and _yard.snapshot().gold == 10
+		and _yard.snapshot().gold_piles == 0, "Restart restores the props and keeps only collected coins")
+	_expect(_yard.request_passage() and _yard.snapshot().gold == 10 and _yard.request_passage(),
+		"Collected gold follows the player through both passages")
 
 
 func _check_feedback() -> void:
@@ -203,20 +227,20 @@ func _check_feedback() -> void:
 func _check_crowd_hits() -> void:
 	var arena = _yard._encounter
 	arena.demon_types = 7
-	arena.max_demons = 20
+	arena.wave_min = 15
 	arena.spawn_interval = 0.1
 	_yard.restart_encounter()
 	_yard.set_loadout(&"greatsword")
 	_yard.motion.execution_invulnerable = true
 	_yard.guard.position = Vector2(355, 554)
-	_step(138)
-	_expect(arena.living_count() == 20, "The portal can still fill all 20 slots")
-	if arena.living_count() != 20:
+	_step(180)
+	_expect(arena.living_count() == 15, "The portal can field the full fifteen-demon wave")
+	if arena.living_count() != 15:
 		return
 	# Three in one sample, a fourth after the pause, all others outside
 	# the lane. Repeat the sweep across the first three on both samples.
 	_yard.guard.position = Vector2(430, 550)
-	for i in 20:
+	for i in 15:
 		var demon = arena._enemies[i]
 		demon.motion.reset(-1)
 		demon.rig.position = Vector2(480 + 42 * i, 550) if i < 4 else Vector2(500 + i * 20, 610)

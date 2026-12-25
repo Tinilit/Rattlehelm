@@ -15,6 +15,7 @@ var contact_query: Callable
 var _shots: Array[Dictionary] = []
 var _pool: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
+var _channel: Dictionary = {}
 var _bursts: Array[Dictionary] = []
 var _charging := &""
 var _palm := Vector2.ZERO
@@ -35,6 +36,7 @@ func clear() -> void:
 		_reclaim(shot)
 	_shots.clear()
 	_beams.clear()
+	stop_channel()
 	_bursts.clear()
 	_charging = &""
 	queue_redraw()
@@ -132,6 +134,29 @@ func _impact(kind: StringName, point: Vector2) -> void:
 	impacted.emit(kind, point)
 
 
+func channel(source: Vector2, end: Vector2, delta: float) -> void:
+	# One live arc follows the palm. Never accumulate short-lived beams per frame.
+	_channel.start = source
+	_channel.end = end
+	_channel.age = 0.0
+	_channel.phase = float(_channel.get(&"phase", 0.0)) + delta * 38.0
+	queue_redraw()
+
+
+func channel_active() -> bool:
+	return not _channel.is_empty()
+
+
+func channel_impact(point: Vector2) -> void:
+	_impact(&"lightning", point)
+
+
+func stop_channel() -> void:
+	if not _channel.is_empty():
+		_channel.clear()
+		queue_redraw()
+
+
 func show_lightning(source: Vector2, end: Vector2) -> void:
 	_beams.append({&"start": source, &"end": end, &"age": 0.0})
 	queue_redraw()
@@ -163,6 +188,12 @@ func _draw() -> void:
 			_bolt(_charging, center, _direction, 0.18 + phase * 0.36, _charge_time)
 	for shot: Dictionary in _shots:
 		_bolt(shot.kind, to_local(shot.position), shot.direction, 1.0, shot.age)
+	if not _channel.is_empty():
+		_draw_beam(_channel)
+		var glow := Color(0.51, 0.82, 1.0, 0.42)
+		for point: Vector2 in [_channel.start, _channel.end]:
+			draw_circle(to_local(point), 8.0 + sin(_channel.phase), glow, true, -1, true)
+			draw_circle(to_local(point), 3.6, WHITE, true, -1, true)
 	for beam: Dictionary in _beams:
 		_draw_beam(beam)
 	for burst: Dictionary in _bursts:
@@ -203,11 +234,12 @@ func _draw_beam(beam: Dictionary) -> void:
 	var distance := start.distance_to(end)
 	var axis := (end - start).normalized()
 	var fade := 1.0 - smoothstep(0.022, BEAM_LIFE, beam.age)
+	var phase: float = beam.get(&"phase", 0.0)
 	var count := clampi(ceili(distance / 20.0), 2, 15)
 	var points := PackedVector2Array([start])
 	for index in range(1, count):
 		var t := float(index) / count
-		var wobble := (1.0 if index % 2 else -1.0) * (3.5 + 2.8 * sin(index * 1.9))
+		var wobble := (1.0 if index % 2 else -1.0) * (3.5 + 2.8 * sin(index * 1.9 + phase))
 		points.append(start.lerp(end, t) + axis.orthogonal() * wobble)
 	points.append(end)
 	_arc(points, fade)

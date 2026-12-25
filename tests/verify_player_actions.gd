@@ -76,10 +76,12 @@ func _check_dash() -> void:
 	_motion.advance_2d(0.2, Vector2.RIGHT, true, area)
 	var height: float = _motion.snapshot().visual_height
 	_check(_motion.request_dash(Vector2.UP), "Can cancel an aerial burst")
+	_check(not _motion.request_jump(Vector2.DOWN), "Air dash cannot be interrupted by a second jump")
 	_motion.advance_2d(0.18, Vector2.ZERO, false, area)
 	_check(height > 1.0 and _motion.snapshot().visual_height > 1.0 and _rig.position.y < -65,
 		"Air dash keeps the jump arc and moves in depth")
-	_motion.advance_2d(0.65, Vector2.ZERO, false, area)
+	_check(_motion.request_jump(Vector2.DOWN) and not _motion.request_jump(), "One aerial jump remains after dash")
+	_motion.advance_2d(0.93, Vector2.ZERO, false, area)
 	_check(not _motion.is_jumping() and not _motion.is_dashing(), "Dash does not trap landing")
 
 

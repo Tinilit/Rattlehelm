@@ -23,6 +23,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_idle_poses()
+	_check_combat_free_arm()
 	_check_carry_configurations()
 	_check_rigid_grips()
 	_check_relaxed_arm_layers()
@@ -70,6 +71,65 @@ func _check_idle_poses() -> void:
 		"Reset keeps the selected stance without leaving a pending blend")
 	legacy_rig.free()
 	relaxed_rig.free()
+
+
+func _check_combat_free_arm() -> void:
+	for weapon: StringName in [&"falchion", &"pistol"]:
+		for free: StringName in SIDES:
+			var near := weapon if free == &"far" else &""
+			var far := weapon if free == &"near" else &""
+			var armed := &"far" if free == &"near" else &"near"
+			var combat := _actor(&"combat", near, far)
+			var relaxed := _actor(&"relaxed", near, far)
+			var rig: EmberGuard = combat.rig
+			var motion: MOTION = combat.motion
+			var reference: MOTION = relaxed.motion
+			var shoulder := _part_id(free, &"upper_arm")
+			var glove := _part_id(free, &"hand")
+			var depth_ok := true
+			var ready := true
+			var follows := true
+			for mode: StringName in [&"idle", &"walk", &"run"]:
+				var running := mode == &"run"
+				var moving := mode != &"idle"
+				var facing := 1 if free == &"far" else -1
+				var axis := float(facing) if moving else 0.0
+				var step := (LOCOMOTION.duration(running) if moving else RELAXED_POSES.BREATH_PERIOD) / 12.0
+				motion.reset(facing)
+				reference.reset(facing)
+				motion.advance(0.26, axis, running)
+				reference.advance(0.26, axis, running)
+				for frame in 12:
+					motion.advance(step, axis, running)
+					reference.advance(step, axis, running)
+					var guard := rig.diagnostics()
+					var carry: Dictionary = relaxed.rig.diagnostics()
+					# Compare shoulder-relative motion. The combat pelvis stays braced
+					# while the relaxed idle pelvis rises and falls on its planted feet.
+					var first: Vector2 = guard.hands[free].grip - guard.joints[shoulder]
+					var second: Vector2 = carry.hands[free].grip - carry.joints[shoulder]
+					follows = follows and first.distance_to(second) < (TOLERANCE if moving else 2.1) \
+						and absf(angle_difference(guard.hands[free].angle, carry.hands[free].angle)) < 0.001
+					var behind := rig.get_part(glove).get_index() < rig.get_part(&"far_thigh").get_index()
+					depth_ok = depth_ok and (behind if free == &"far" else \
+						rig.get_part(glove).get_index() > rig.get_part(&"torso").get_index())
+					if rig.is_firearm(armed):
+						ready = ready and rig.pistol_direction(armed).dot(Vector2(facing, 0)) > 0.999
+					else:
+						var blade := rig.weapon_segment(armed)
+						ready = ready and blade[1].y < blade[0].y
+			_expect(follows and depth_ok and ready,
+				"Combat %s keeps its guard while the free %s arm follows relaxed breathing, walk and run" % [weapon, free],
+				[follows, depth_ok, ready])
+			motion.reset()
+			motion.advance(0.26, 0, false)
+			var launched := motion.request_jump()
+			motion.advance(0.38, 0, false)
+			var jump := rig.diagnostics()
+			_expect(launched and jump.hands[free].grip.y > jump.joints[shoulder].y + 15.0,
+				"The %s jump keeps the free %s arm low through the apex" % [weapon, free])
+			rig.free()
+			relaxed.rig.free()
 
 
 func _check_carry_configurations() -> void:

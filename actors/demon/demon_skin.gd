@@ -7,6 +7,8 @@ const SKINS := {
 		armor = &"leather", tone = Color("db5b22")},
 	&"fiend": {head = preload("res://actors/demon/art/fiend.png"), size = 1.0,
 		armor = &"chainmail", tone = Color("c13830")},
+	&"boss": {head = preload("res://actors/demon/art/brute.png"), size = 1.46,
+		armor = &"plate", tone = Color("c44638")},
 	&"brute": {head = preload("res://actors/demon/art/brute.png"), size = 1.08,
 		armor = &"plate", tone = Color("915076")},
 }
@@ -22,13 +24,26 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	if not is_instance_valid(rig) or not rig.is_node_ready() or not SKINS.has(kind):
 		return false
 	var skin: Dictionary = SKINS[kind]
+	var sovereign := kind == &"boss"
+	var weapon := &"battle_axe" if sovereign else &"falchion"
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_armor(skin.armor) \
 			or not rig.equip_leg_set(skin.armor) or not rig.set_part_texture(&"head", skin.head) \
 			or not rig.equip_hand(&"far", &"") or not rig.set_hand_pose(&"far", &"closed") \
-			or not rig.equip_hand(&"near", &"falchion"):
+			or not rig.equip_hand(&"near", weapon):
 		return false
 	rig.set_equipment_visible(&"scarf_tail", false)
-	rig.get_part(&"head").texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	var head := rig.get_part(&"head")
+	head.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	var crown := head.get_node_or_null(^"Crown") as Crown
+	if sovereign and crown == null:
+		crown = Crown.new()
+		crown.name = "Crown"
+		head.add_child(crown)
+	if crown != null:
+		crown.position = head.get_rect().position
+		crown.visible = sovereign
+	for part: StringName in [&"torso", &"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]:
+		rig.get_part(part).self_modulate = Color(1.55, 1.01, 0.67) if sovereign else Color.WHITE
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = FLESH
@@ -43,3 +58,33 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	rig.transform = basis
 	rig.set_meta(&"demon_skin", kind)
 	return true
+
+
+# Faceted gold and a burning diamond echo the keystone above the portal.
+# Draw on the head canvas so the crown follows every turn and hit reaction.
+class Crown extends Node2D:
+	const GLOW := preload("res://actors/demon/art/aura.png")
+
+	func _draw() -> void:
+		var rim := PackedVector2Array([Vector2(85, 58), Vector2(183, 102), Vector2(173, 21),
+			Vector2(234, 69), Vector2(266, -94), Vector2(324, 62), Vector2(375, 3),
+			Vector2(361, 111), Vector2(426, 68), Vector2(391, 164), Vector2(320, 193),
+			Vector2(296, 229), Vector2(264, 197), Vector2(138, 165)])
+		draw_colored_polygon(rim, Color("71341f"))
+		draw_colored_polygon(PackedVector2Array([Vector2(85, 58), Vector2(182, 132), Vector2(238, 105),
+			Vector2(173, 21), Vector2(183, 102)]), Color("f9a242"))
+		draw_colored_polygon(PackedVector2Array([Vector2(266, -94), Vector2(234, 69), Vector2(173, 21),
+			Vector2(238, 133), Vector2(286, 104)]), Color("ffc568"))
+		draw_colored_polygon(PackedVector2Array([Vector2(266, -94), Vector2(286, 104),
+			Vector2(335, 131), Vector2(375, 3), Vector2(324, 62)]), Color("ba5935"))
+		draw_polyline(PackedVector2Array([Vector2(146, 151), Vector2(223, 166), Vector2(284, 130),
+			Vector2(337, 166), Vector2(394, 145)]), Color("ffc068"), 13, true)
+		rim.append(rim[0])
+		draw_polyline(rim, Color("241222"), 10, true)
+		var gem := PackedVector2Array([Vector2(274, 8), Vector2(326, 100), Vector2(290, 192), Vector2(235, 102)])
+		draw_colored_polygon(gem, Color("eb4c1a"))
+		gem.append(gem[0])
+		draw_polyline(gem, Color("34142a"), 13, true)
+		draw_texture_rect(GLOW, Rect2(162, -8, 236, 233), false)
+		draw_colored_polygon(PackedVector2Array([Vector2(276, 39), Vector2(301, 102),
+			Vector2(289, 158), Vector2(257, 98)]), Color("fff3b3"))

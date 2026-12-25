@@ -4,7 +4,6 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const YARD := preload("res://game/Main.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const ITEMS := preload("res://actors/ember_guard/guard_two_handed.gd")
-const CLOSE := preload("res://actors/ember_guard/guard_close_moves.gd")
 const KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const COMBAT := preload("res://game/combat_contact.gd")
@@ -30,7 +29,7 @@ func _run() -> void:
 		_check_weapon(weapon)
 	_check_transitions()
 	_check_heavy_sweep()
-	_check_backstep()
+	_check_backward_jump()
 	_check_front_kick()
 	_check_stumble()
 	await _check_input()
@@ -143,8 +142,8 @@ func _check_weapon(weapon: StringName) -> void:
 			frames.append(_rig_frame(rig))
 			depth_correct = depth_correct and _grip_depth_correct(rig)
 		motion.reset(facing)
-		_check(motion.request_backstep(), "%s can retreat with both hands attached" % weapon)
-		for frame in 53:
+		_check(motion.request_jump(Vector2(-facing, 0), true), "%s can jump backward with both hands attached" % weapon)
+		for frame in 100:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
 			same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig)
@@ -323,8 +322,8 @@ func _check_transitions() -> void:
 		calm = calm.max(_trace(rig, motion, 26))
 		_trace(rig, motion, 65, float(facing), true)
 		var braking := _trace(rig, motion, 32)
-		motion.request_backstep()
-		var backstep := _trace(rig, motion, 58)
+		motion.request_jump(Vector2(-facing, 0), true)
+		var retreat := _trace(rig, motion, 100)
 		motion.front_kick_enabled = true
 		motion.request_attack(&"kick")
 		var kick := _trace(rig, motion, 66)
@@ -339,10 +338,10 @@ func _check_transitions() -> void:
 		_check(motion.request_attack(), "The Greatsword can cut during the traced jump")
 		var air := _trace(rig, motion, 105)
 		_check(calm.x < 3.5 and calm.y < 8.0 and braking.x < 6.0 and braking.y < 12.0
-			and backstep.y < 11.0 and kick.y < 15.0 and hit.y < 15.0 and chain.y < 28.0
+			and retreat.y < 11.0 and kick.y < 15.0 and hit.y < 15.0 and chain.y < 28.0
 			and jump.y < 14.0 and air.y < 28.0,
-			"Continuous sword motion through stance, braking, backstep, kick, hit, combo and airborne transitions at facing %d (%s)" %
-			[facing, [calm, braking, backstep, kick, hit, chain, jump, air]])
+			"Continuous sword motion through stance, braking, backward jump, kick, hit, combo and airborne transitions at facing %d (%s)" %
+			[facing, [calm, braking, retreat, kick, hit, chain, jump, air]])
 	rig.free()
 
 
@@ -401,24 +400,26 @@ func _blade_axis(rig: EmberGuard) -> Vector2:
 	return rig.to_local(blade[1]) - rig.to_local(blade[0])
 
 
-func _check_backstep() -> void:
+func _check_backward_jump() -> void:
 	var rig := GUARD.instantiate() as EmberGuard
 	root.add_child(rig)
 	var motion := MOTION.new(rig)
 	for facing: int in [-1, 1]:
 		rig.position = Vector2(100, 0)
 		motion.reset(facing)
-		_check(motion.request_backstep() and not motion.request_attack() and not motion.request_jump(),
-			"Backstep has its own non-cancellable state")
-		motion.advance(.16, float(-facing), true)
-		_check(motion.snapshot().facing == facing and motion.snapshot().visual_height > 4.0
-			and (rig.position.x - 100.0) * facing < -12.0, "Backstep lifts and retreats while watching the enemy")
+		motion.aim_at(rig.position + Vector2(facing * 240, -90))
+		_check(motion.request_jump(Vector2(-facing, 0), true) and motion.snapshot().jump_phase == &"preparation",
+			"Backward movement uses ordinary jump preparation")
+		motion.advance(.38, float(-facing), true)
+		_check(motion.snapshot().facing == facing and motion.snapshot().visual_height > 40.0
+			and (rig.position.x - 100.0) * facing < -35.0 and motion.request_attack(),
+			"Backward jumps preserve aim and allow airborne attacks")
 		_check(motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2(-facing, 0))
-			and motion.snapshot().state == &"airborne_knockback", "Backstep stays vulnerable")
+			and motion.snapshot().state == &"airborne_knockback", "A backward jump stays vulnerable")
 	rig.position = Vector2(11, 0)
 	motion.reset(1)
-	motion.request_backstep()
-	motion.advance(CLOSE.BACKSTEP_DURATION + .08, 0, false, Vector2(10, 100))
+	motion.request_jump(Vector2.LEFT, true)
+	motion.advance(.92, 0, false, Vector2(10, 100))
 	_check(is_equal_approx(rig.position.x, 10.0) and motion.snapshot().state == &"idle",
 		"The retreat stops at the wall and completes recovery")
 	rig.free()
@@ -648,24 +649,17 @@ func _check_input() -> void:
 			_check(yard.motion.snapshot().attack == &"heavy", "%s uses the Greatsword heavy input" % weapon)
 	yard.reset_training()
 	yard.guard.equip_hand(&"near", &"")
+	yard.motion.aim_at(yard.guard.global_position + Vector2(200, -95))
 	Input.action_press(&"yard_left")
 	var jump := InputEventAction.new()
 	jump.action = &"yard_jump"
 	jump.pressed = true
 	root.push_input(jump)
 	Input.action_release(&"yard_left")
-	_check(yard.motion.snapshot().state == &"backstep", "Backward Space takes the backstep branch")
-	yard.reset_training()
-	yard.set_training_speed(.25)
-	yard.tick(STEP, Vector2.LEFT, false)
-	OS.delay_msec(140)
-	yard._request_jump_input(Vector2.LEFT)
-	_check(yard.motion.is_jumping(), "An expired turn chord gives a normal jump even at quarter speed")
-	yard.reset_training()
-	yard.tick(STEP, Vector2.LEFT, false)
-	yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	yard._request_jump_input(Vector2.LEFT)
-	_check(yard.motion.is_jumping(), "Focus loss clears the chord before the next jump")
+	var origin: Vector2 = yard.guard.position
+	yard.tick(0.38, Vector2.LEFT, true)
+	_check(yard.motion.snapshot().jump_phase == &"apex" and yard.motion.facing() == 1
+		and yard.guard.position.x < origin.x - 45, "Backward Space follows a full jump while facing the aim")
 	yard.reset_training()
 	yard.set_training_speed(1.0)
 	yard.set_debug_panel_visible(true, true)

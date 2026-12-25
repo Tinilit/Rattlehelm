@@ -28,6 +28,7 @@ func _run() -> void:
 				for facing: int in [1, -1]:
 					_check_airborne_clip(attack, side, facing, kit[0], kit[1])
 	_check_landing_combo()
+	_check_second_launch()
 	_check_hitstop()
 	_check_interrupt(&"hit_reaction", false)
 	_check_interrupt(&"knockdown", true)
@@ -99,6 +100,37 @@ func _check_airborne_clip(attack: StringName, side: StringName, facing: int, nea
 	motion.strike_sampled.disconnect(sweep_listener)
 	rig.free()
 	control.rig.free()
+
+
+func _check_second_launch() -> void:
+	var fighter := _actor()
+	var rig: EmberGuard = fighter.rig
+	var motion: MOTION = fighter.motion
+	var area: AREA = fighter.area
+	rig.equip_hand(&"near", &"greatsword")
+	motion.reset(-1)
+	var strikes: Array[Dictionary] = []
+	var strike_listener := _observe_strikes(motion, strikes)
+	motion.request_jump(Vector2.LEFT, true)
+	motion.advance_2d(0.18, Vector2.LEFT, true, area)
+	var started := motion.request_attack()
+	if started:
+		motion.advance_2d(motion.snapshot().profile.active.x + TICK, Vector2.LEFT, true, area)
+	var before := motion.snapshot()
+	var accepted := motion.request_jump(Vector2.RIGHT, true)
+	var after := motion.snapshot()
+	var fitted := true
+	for tick in 124:
+		motion.advance_2d(TICK, Vector2.ZERO, false, area)
+		for side in EmberGuard.SIDES:
+			var grip := rig.get_grip_point(side).global_position
+			fitted = fitted and grip.distance_to(rig.two_hand_socket(side)) < SPACE_EPSILON
+	_expect(started and accepted and before.active and after.active and after.attack == &"air_cut"
+		and before.attack_id == after.attack_id and before.time == after.time and after.facing == -1
+		and strikes.size() == 1 and fitted and not motion.is_jumping() and not motion.snapshot().attacking,
+		"Second jump redirects an active two-hand cut without changing its grips, timing, or strike ID")
+	motion.strike_started.disconnect(strike_listener)
+	rig.free()
 
 
 func _check_landing_combo() -> void:

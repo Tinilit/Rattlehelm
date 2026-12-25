@@ -85,7 +85,18 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(210);
   const jumping = await capture('yard-jump');
   assert.ok(!jumping.equals(initial), 'Space starts a visibly airborne jump');
-  await page.waitForTimeout(650);
+  // A screenshot can take longer than the jump on software WebGL. Send
+  // the two presses without waiting for a screenshot between them.
+  await page.waitForTimeout(660);
+  await page.keyboard.press('Space', { delay: 60 });
+  await page.waitForTimeout(235);
+  await page.keyboard.press('Space', { delay: 50 });
+  await page.waitForTimeout(95);
+  const secondJump = await capture('yard-double-jump');
+  assert.ok(!secondJump.equals(initial), 'Space again changes the airborne pose');
+  await page.waitForTimeout(830);
+  // Start in run mode. Walk the depth routes and toggle back to run for the long crossings.
+  await page.keyboard.press('CapsLock', { delay: 70 });
   await hold(page, ['KeyW'], 600);
   const inland = await capture('yard-depth-inland');
   await hold(page, ['KeyS'], 840);
@@ -186,6 +197,17 @@ async function exerciseYard(page, output) {
   const casting = await capture('yard-spell');
   assert.ok(!casting.equals(recovered), 'E plays the selected spell');
   await page.waitForTimeout(580);
+  await page.mouse.move(1050, 400);
+  await page.keyboard.press('KeyZ', { delay: 70 });
+  await page.keyboard.down('KeyE');
+  await hold(page, ['KeyA'], 320);
+  await page.waitForTimeout(590);
+  const channel = await capture('yard-lightning');
+  await page.keyboard.up('KeyE');
+  await page.waitForTimeout(450);
+  assert.ok(!channel.equals(await capture('yard-release')), 'Held lightning ends on key release');
+  await page.keyboard.press('KeyZ', { delay: 70 });
+  await page.keyboard.press('KeyZ', { delay: 70 });
   const beforePanel = await page.screenshot();
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.waitForTimeout(120);
@@ -217,9 +239,12 @@ async function exerciseYard(page, output) {
   await capture('arena-dash');
   await page.waitForTimeout(290);
   await page.keyboard.press('KeyZ', { delay: 80 });
-  await page.keyboard.press('KeyE', { delay: 80 });
-  await page.waitForTimeout(400);
+  await page.keyboard.down('KeyE');
+  await hold(page, ['KeyD'], 400);
+  await page.mouse.move(685, 433);
+  await page.waitForTimeout(470);
   await page.screenshot({ path: join(output, 'arena-combat.png') });
+  await page.keyboard.up('KeyE');
   await page.keyboard.press('KeyR', { delay: 90 });
   await page.waitForTimeout(160);
   await page.keyboard.press('Enter', { delay: 90 });

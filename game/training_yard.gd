@@ -39,7 +39,8 @@ const TRAIL_LENGTH := 0.095
 const HIT_FLASH_LENGTH := 0.085
 const GROUND_EFFECT_LENGTH := 0.19
 const MAX_HEALTH := 100
-const DIRECTION_CHORD_MS := 110
+const ARC_INTERVAL := 0.25
+const ARC_DAMAGE := 8
 const YARD_DOOR := Vector2(1109, 548)
 const CRYPT_DOOR := Vector2(150, 548)
 const PASSAGE_REACH := Vector2(85, 79)
@@ -164,6 +165,8 @@ const REACTION_KEYS := {
 @onready var _speed_picker: OptionButton = %SpeedPicker
 @onready var _shortcuts: Label = %Shortcuts
 @onready var _room_status: Label = %RoomStatus
+@onready var _room_detail: Label = %RoomDetail
+@onready var _boss_health: ProgressBar = %BossHealth
 @onready var _passage: Button = %Passage
 
 var motion: Motion
@@ -183,6 +186,7 @@ var _reaction_preset: StringName = &"hit_reaction"
 var _attack_selection: StringName = &""
 var _selected_spell: StringName = SpellBook.DEFAULT
 var _magic := SpellEffects.new()
+var _next_arc := 0.0
 var _feedback := Feedback.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
@@ -192,10 +196,9 @@ var _shake_weight := 0.0
 var _reticle_active := false
 var _training_speed := 1.0
 var _menu_navigation := false
-var _run_locked := false
+var _run_locked := true
+var _gold := 0
 var _last_input_was_gamepad := false
-var _recent_turn_ms := -1
-var _previous_facing := 1
 var _menu_controls: Array[Control] = []
 var _debug_direction := Vector2.RIGHT
 var _health: Dictionary[StringName, int] = {&"player": MAX_HEALTH, &"opponent": MAX_HEALTH}
@@ -228,7 +231,7 @@ func _ready() -> void:
 	motion.configure_player(movement_multiplier, dash_duration, dash_cooldown, dash_speed)
 	motion.combo_kick_chance = combo_kick_chance
 	motion.finisher_impact.connect(_finish_execution)
-	get_window().focus_exited.connect(_clear_direction_chord)
+	get_window().focus_exited.connect(_release_inputs)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
 	_yard_floor = WalkableArea.new(_room_floor(^"TrainingYard"), [], FOOTPRINT_HALF_EXTENT)
@@ -271,7 +274,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _run_requested() -> bool:
-	return _run_locked or Input.is_action_pressed(&"yard_run")
+	return _run_locked != Input.is_action_pressed(&"yard_run")
 
 
 func _pointer_over_menu() -> bool:
@@ -299,7 +302,9 @@ func _input(event: InputEvent) -> void:
 		if command.held and event.is_action_released(command.action):
 			command.held = false
 	# Releases must reach the trigger even over UI that consumes mouse events.
-	if event.is_action_released(&"yard_attack"):
+	if event.is_action_released(&"yard_cast"):
+		_end_lightning()
+	elif event.is_action_released(&"yard_attack"):
 		motion.set_trigger(&"far" if guard.held_item(&"near").is_empty() else &"near", false)
 	elif event.is_action_released(&"yard_main_attack"):
 		motion.set_trigger(&"near", false)
@@ -357,9 +362,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_cast"):
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
-		_submit(&"cast", _selected_spell)
+		_submit(&"yard_cast", _selected_spell)
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
-		_request_jump_input(direction)
+		request_jump(direction, _run_requested())
 	elif event.is_action_pressed(&"yard_attack"):
 		_submit(&"yard_attack", &"", direction)
 	elif event.is_action_pressed(&"yard_main_attack"):
@@ -405,7 +410,8 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 		_inputs.pop_back()
 	if _inputs.size() >= 3 or _health[&"player"] == 0:
 		return
-	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"]
+	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"] \
+		or (action == &"yard_cast" and item == &"lightning")
 	_inputs.append({&"action": action, &"item": item, &"axis": axis, &"left": input_buffer_time, &"held": held})
 	_drain_inputs(0.0)
 
@@ -433,8 +439,8 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 			return true
 		&"execute":
 			return _encounter.execution_target(execution_reach) < 0 or request_execution()
-		&"cast":
-			return _cast(item)
+		&"yard_cast":
+			return _cast(item, held)
 		&"equip":
 			return set_loadout(item)
 		&"thrust":
@@ -496,19 +502,20 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	elif _training_target == &"opponent":
 		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
 	_magic.advance(delta)
-	var facing_before := motion.facing()
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
 	if _in_crypt:
 		_props.update_visibility(guard.position)
+		_gold += _props.advance_gold(delta, guard.position, _health[&"player"] > 0 and state.visual_height <= 0.0)
 	else:
 		chest.advance(delta)
 		chest.update_context(guard.global_position, show_controls and state.can_switch_stance
 			and not equipment_stand.is_open() and not _menu_navigation, _last_input_was_gamepad)
 	_magic.show_charge(state.spell, guard.spell_origin(), motion.ranged_direction(state.spell), state.state_time)
-	if not motion.has_aim() and state.facing != facing_before and state.state in [&"walk", &"run"]:
-		_recent_turn_ms = Time.get_ticks_msec()
-		_previous_facing = facing_before
+	if state.channeling:
+		_update_lightning(delta)
+	else:
+		_magic.stop_channel()
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
 	_refresh_stand()
@@ -535,8 +542,8 @@ func request_spell() -> bool:
 	return _cast(_selected_spell)
 
 
-func _cast(kind: StringName) -> bool:
-	if equipment_stand.is_open() or not motion.request_cast(kind):
+func _cast(kind: StringName, held := false) -> bool:
+	if equipment_stand.is_open() or not motion.request_cast(kind, held):
 		return false
 	_play_spell(kind, 0, guard.spell_origin())
 	return true
@@ -549,6 +556,8 @@ func request_pistol(side: StringName = &"near") -> bool:
 func set_spell(kind: StringName) -> bool:
 	if not SpellBook.SPELLS.has(kind):
 		return false
+	if kind != _selected_spell:
+		_end_lightning()
 	_selected_spell = kind
 	_spell_picker.select(SpellBook.SPELLS.keys().find(kind))
 	_refresh_action_hint()
@@ -557,10 +566,19 @@ func set_spell(kind: StringName) -> bool:
 
 func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_remaining: float) -> void:
 	var direction := motion.ranged_direction(kind)
-	# Keep the emitter and its firing axis, then use the lightning spell's
-	# beam, collision, impact and sound without touching the E selection.
+	# A Tesla discharge remains a single pulse even if lightning is selected.
+	if kind == &"lightning" and motion.channel_active():
+		_next_arc = -frame_remaining
+		_play_spell(kind, 1, source)
+		return
 	if kind == Guns.TESLA:
 		kind = &"lightning"
+	_play_spell(kind, 1, source)
+	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
+		_spell_blockers(kind, source), frame_remaining, _in_crypt)
+
+
+func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
 	var obstacles: Array[Rect2] = []
 	if not _in_crypt:
 		var rack := equipment_stand.get_node(^"Rack") as Sprite2D
@@ -569,9 +587,76 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 		var height := guard.global_position.y - source.y
 		if height <= base.get_center().y - picture.position.y:
 			obstacles.append(base.grow(float(SpellBook.projectile(kind).radius)))
-	_play_spell(kind, 1, source)
-	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
-		obstacles, frame_remaining, _in_crypt)
+	return obstacles
+
+
+func _lightning_target(cursor: Vector2) -> Dictionary:
+	if _in_crypt:
+		return _encounter.lightning_target(cursor)
+	if cursor.is_finite() and _training_target == &"opponent" and _health[&"opponent"] > 0:
+		var point := Sweep.lightning_contact(opponent, cursor)
+		if point.is_finite():
+			return {&"target": 0, &"point": point, &"feet": opponent.global_position}
+	return {}
+
+
+func _update_lightning(delta: float) -> void:
+	var palm := guard.spell_origin()
+	var feet := guard.global_position
+	var height := feet.y - palm.y
+	var radius: float = SpellBook.SPELLS.lightning.radius
+	var bounds := (global_transform * _floor.world_rect()).grow(-radius)
+	var blockers := _spell_blockers(&"lightning", palm)
+	var axis := motion.ranged_direction(&"lightning")
+	var selected := _lightning_target(motion.aim_target())
+	# A hovered body supplies the depth independently of the height of the
+	# body part under the pointer. Another demon cannot steal this selection.
+	var base := Vector2(palm.x, feet.y)
+	var origin := Vector2(feet.x, palm.y)
+	var end: Vector2
+	var contact: Dictionary
+	if not selected.is_empty():
+		end = selected.point
+		var floor_end: Vector2 = selected.feet
+		var path := floor_end - feet
+		var limit := Flight.ray_exit(feet, path.normalized(), bounds, blockers)
+		var blocked := limit < path.length()
+		if blocked:
+			end = origin.lerp(end, limit / path.length())
+		contact = {&"fraction": INF if blocked else 1.0, &"target": selected.target}
+		if _in_crypt:
+			var prop := _props.contact(height, origin, end, radius, floor_end.y - end.y)
+			if prop.fraction < contact.fraction:
+				contact = prop
+	else:
+		# Check the reach of the extended hand as well as the forward ray.
+		var reach := base - feet
+		var safe := Flight.ray_exit(feet, reach.normalized(), bounds, blockers)
+		if safe < reach.length():
+			end = origin + reach.normalized() * safe
+			contact = _spell_contact(height, origin, end, radius)
+		else:
+			end = palm
+			contact = _spell_contact(height, origin, palm, radius)
+			if not is_finite(contact.fraction):
+				origin = palm
+				end = palm + axis * Flight.ray_exit(base, axis, bounds, blockers)
+				contact = _spell_contact(height, origin, end, radius)
+	var hit := is_finite(contact.fraction)
+	if hit:
+		end = origin.lerp(end, contact.fraction)
+	var first := not _magic.channel_active()
+	_magic.channel(palm, end, delta)
+	if not first:
+		_next_arc -= delta
+	# Changing targets moves the arc immediately but never resets the damage clock.
+	while _next_arc <= 0.0:
+		_next_arc += ARC_INTERVAL
+		if hit:
+			var impulse := origin.direction_to(end)
+			_on_spell_struck(contact.target, &"lightning", end, axis if impulse.is_zero_approx() else impulse, not first)
+			_magic.channel_impact(end)
+		first = false
 
 
 func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
@@ -593,10 +678,14 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) 
 	return {&"fraction": fraction, &"target": 0}
 
 
-func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2) -> void:
+func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2, sustained := false) -> void:
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
 	spec.pause = firearm_pause if firearm else spell_pause
+	if sustained:
+		spec.damage = ARC_DAMAGE
+		spec.pause = 0.0
+		spec.reaction = &"hit_reaction"
 	if _in_crypt:
 		if target < 0:
 			if not _props.break_object(-target - 1, direction):
@@ -604,16 +693,19 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		elif not _encounter.spell_hit(target, spec, direction, kind):
 			return
 	elif _training_target == &"opponent":
-		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, spec.pause)
+		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, spec.pause, sustained)
 		if _record_training_hit(&"opponent", spec.reaction, direction, hit) >= 0.0:
 			_opponent_hits += 1
-			_feedback_event(&"blood", point, direction)
+			if not sustained:
+				_feedback_event(&"blood", point, direction)
 		else:
 			return
 	else:
 		practice_target.hits += 1
-	motion.hitstop(spec.pause)
-	_feedback_event(&"bullet" if firearm else kind, point, direction)
+	if not motion.channel_active():
+		motion.hitstop(spec.pause)
+	if not sustained:
+		_feedback_event(&"bullet" if firearm else kind, point, direction)
 	_refresh_controls()
 
 
@@ -631,31 +723,19 @@ func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_inputs.clear()
-		_clear_direction_chord()
-		if motion != null:
-			motion.cancel_triggers()
+		_release_inputs()
 
 
-func _clear_direction_chord() -> void:
-	_recent_turn_ms = -1
-	_previous_facing = 0
+func _release_inputs() -> void:
+	_inputs.clear()
+	if motion != null:
+		motion.cancel_triggers()
+		_end_lightning()
 
 
-func _request_jump_input(direction: Vector2) -> void:
-	var facing := motion.facing()
-	var backstep_facing := 0
-	if absf(direction.x) > 0.26:
-		if direction.x * facing < 0.0:
-			backstep_facing = facing
-		elif not motion.has_aim() and _recent_turn_ms >= 0 and Time.get_ticks_msec() - _recent_turn_ms <= DIRECTION_CHORD_MS \
-				and direction.x * _previous_facing < 0.0:
-			backstep_facing = _previous_facing
-	_clear_direction_chord()
-	if backstep_facing != 0:
-		motion.request_backstep(backstep_facing)
-	else:
-		request_jump(direction, _run_requested())
+func _end_lightning() -> void:
+	motion.release_channel()
+	_magic.stop_channel()
 
 
 func request_jump(axis := Vector2.ZERO, running := false) -> bool:
@@ -734,7 +814,6 @@ func _set_room(crypt: bool) -> void:
 
 
 func _place_player(point: Vector2, facing: int) -> void:
-	_clear_direction_chord()
 	_inputs.clear()
 	_victim = -1
 	_feedback.clear()
@@ -766,11 +845,23 @@ func _refresh_passage() -> void:
 	var restart := "Menu" if _last_input_was_gamepad else "R"
 	_passage.text = "%s   %s" % [key, "Return to Training Yard" if _in_crypt else "Enter Demon Arena"]
 	if not _in_crypt:
+		_boss_health.hide()
 		_room_status.text = "Training Yard · east passage"
-	elif _health[&"player"] == 0:
-		_room_status.text = "Defeated\n%s Restart encounter" % restart
-	else:
-		_room_status.text = "Demon Arena   ·   %d alive\nWest passage   ·   %s Restart" % [_encounter.living_count(), restart]
+		_room_detail.text = "%d gold" % _gold
+		return
+	var wave := _encounter.progress()
+	_boss_health.visible = wave.phase == &"boss" and _health[&"player"] > 0
+	var title := "Demons defeated   %d / %d" % [wave.killed, wave.total]
+	if _health[&"player"] == 0:
+		title = "Defeated"
+	elif wave.phase == &"boss":
+		_boss_health.max_value = wave.boss_health_max
+		_boss_health.value = wave.boss_health
+		title = "Ash Sovereign   %d / %d" % [wave.boss_health, wave.boss_health_max]
+	elif wave.phase == &"cleared":
+		title = "Victory · Gate destroyed"
+	_room_status.text = title
+	_room_detail.text = "%d gold   ·   %s Restart" % [_gold, restart]
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
@@ -866,8 +957,7 @@ func set_debug_panel_visible(enabled: bool, navigate: bool = false) -> void:
 	_debug_toggle.set_pressed_no_signal(_debug_panel.visible)
 	_menu_navigation = _debug_panel.visible and navigate
 	if enabled:
-		_inputs.clear()
-		motion.cancel_triggers()
+		_release_inputs()
 	for control: Control in _menu_controls:
 		control.focus_mode = Control.FOCUS_ALL if _menu_navigation else Control.FOCUS_NONE
 	if _menu_navigation:
@@ -890,6 +980,7 @@ func set_combat_effects(enabled: bool) -> void:
 	effects_enabled = enabled
 	_effects_toggle.set_pressed_no_signal(enabled)
 	_effects.visible = enabled
+	_props.set_effects_enabled(enabled)
 	if not enabled:
 		_feedback.clear()
 		_shake_age = INF
@@ -944,7 +1035,6 @@ func reset_training(target: StringName = &"both") -> bool:
 	if target != &"both" and target not in COMBATANTS:
 		return false
 	if target != &"opponent":
-		_clear_direction_chord()
 		_inputs.clear()
 		_feedback.clear()
 		_shake_age = INF
@@ -988,6 +1078,8 @@ func snapshot() -> Dictionary:
 		&"encounter": _encounter.snapshot() if _in_crypt else [],
 		&"cleared": _in_crypt and _encounter.cleared(),
 		&"breakables": _props.footprints().size(),
+		&"arena": _encounter.progress() if _in_crypt else {},
+		&"gold": _gold, &"gold_piles": _props.gold_piles(), &"run_locked": _run_locked,
 		&"buffered_inputs": _inputs.size(),
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
@@ -1292,7 +1384,6 @@ func _set_controls_hint(gamepad: bool) -> void:
 	_encounter.set_gamepad(gamepad)
 	if gamepad:
 		motion.clear_aim()
-		_clear_direction_chord()
 	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
@@ -1308,8 +1399,8 @@ func _firearm_hint(side: StringName) -> String:
 
 
 func _refresh_action_hint() -> void:
-	var actions := ("Stick Move   LT Dash   RB Run   L3 Jump / Backstep   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
+	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
+		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
 	if guard.has_firearm():
 		var main := _firearm_hint(&"far" if guard.held_item(&"near").is_empty() else &"near")
 		var off := _firearm_hint(&"far")
@@ -1320,7 +1411,8 @@ func _refresh_action_hint() -> void:
 			buttons += "   Y Thrust" if _last_input_was_gamepad else "   MMB Thrust"
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", buttons)
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
-	_actions.text = "%s   E · %s   Z Cycle" % [actions, SpellBook.SPELLS[_selected_spell].label]
+	var cast_key := "Hold E" if _selected_spell == &"lightning" else "E"
+	_actions.text = "%s   %s · %s   Z Cycle" % [actions, cast_key, SpellBook.SPELLS[_selected_spell].label]
 	if _in_crypt:
 		_actions.text += "\n" + ("LB Execute" if _last_input_was_gamepad else
 			"F Execute   Wheel Weapons   1 Sword   2 Axe   3 Pistol   4 Rifle   5 Halberd   6 Greatsword")
@@ -1353,7 +1445,7 @@ func _refresh_training_state(state: Dictionary) -> void:
 	]
 	if state.get(&"airborne_attack", false):
 		status = "%s air attack · %s" % ["Main" if state.attack_side == &"near" else "Off", status]
-	if _run_locked or not _last_input_was_gamepad:
+	if not _last_input_was_gamepad:
 		status += "    Caps Lock · Run %s" % ("ON" if _run_locked else "OFF")
 	if _in_crypt:
 		status += "    Dash " + ("ready" if state.dash_cooldown <= 0.001 else "%.1fs" % state.dash_cooldown)

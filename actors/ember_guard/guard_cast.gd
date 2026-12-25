@@ -3,6 +3,7 @@ extends RefCounted
 
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const RELEASE := 0.255
+const HOLD := 0.30
 const DURATION := 0.60
 const COOLDOWN := 0.80
 
