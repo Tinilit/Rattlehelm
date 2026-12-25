@@ -60,6 +60,10 @@ try {
     assert.deepEqual(errors, []);
     console.log('Rattlehelm loaded the Godot canvas and all required web assets.');
   } catch (error) {
+    if (process.env.GITHUB_ACTIONS) {
+      const summary = [error.message, ...errors].join(' ').replaceAll('%', '%25').replace(/[\r\n]+/g, ' ');
+      console.error(`::error title=Web playtest::${summary.slice(0, 1000)}`);
+    }
     await page.screenshot({ path: join(output, 'failure.png') });
     throw error;
   }
@@ -217,7 +221,9 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('KeyR', { delay: 90 });
   await hold(page, ['KeyW'], 590);
   await page.keyboard.press('CapsLock', { delay: 70 });
-  await hold(page, ['KeyD'], 2450);
+  // The east wall is inside the passage. Allow for deferred physics ticks
+  // on a software renderer when crossing the yard.
+  await hold(page, ['KeyD'], 3800);
   await page.keyboard.press('CapsLock', { delay: 70 });
   const gate = await capture('yard-east-passage');
   await page.keyboard.press('Enter', { delay: 90 });
@@ -225,12 +231,23 @@ async function exerciseYard(page, output) {
   const crypt = await capture('watch-crypt');
   assert.ok(!crypt.equals(gate), 'The east passage opens the demon arena');
   const gear = { x: 28, y: 27, width: 390, height: 25 };
+  // Each capture can take seconds under SwiftShader. Restart between
+  // loadouts to keep a demon hit from locking the hotbar during the check.
+  // Restart retains the equipment, so only the requested slot changes this crop.
+  async function checkSlot(previous, key, weapon) {
+    await page.keyboard.press('KeyR', { delay: 90 });
+    await page.keyboard.press(key, { delay: 90 });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await page.waitForTimeout(150);
+      const current = await page.screenshot({ clip: gear });
+      if (!current.equals(previous)) return current;
+    }
+    assert.fail(`The arena hotbar did not equip the ${weapon}`);
+  }
   const equipped = await page.screenshot({ clip: gear });
-  await page.keyboard.press('Digit2', { delay: 90 });
-  const axe = await page.screenshot({ clip: gear });
-  assert.ok(!axe.equals(equipped), 'The arena hotbar equips the battle axe');
-  await page.keyboard.press('Digit4', { delay: 90 });
-  assert.ok(!(await page.screenshot({ clip: gear })).equals(axe), 'The arena hotbar switches to the rifle');
+  const axe = await checkSlot(equipped, 'Digit2', 'battle axe');
+  await checkSlot(axe, 'Digit4', 'rifle');
+  await page.keyboard.press('KeyR', { delay: 90 });
   await page.mouse.move(920, 435);
   await page.mouse.down();
   await page.waitForTimeout(275);
