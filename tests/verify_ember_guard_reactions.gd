@@ -226,7 +226,7 @@ func _check_recovery_policy() -> void:
 
 func _trace_reaction(rig: EmberGuard, motion: RefCounted, ticks: int) -> Dictionary:
 	var origin := rig.global_position
-	var shadow := rig.get_node_or_null(^"GroundShadow") as Polygon2D
+	var shadow := rig.get_node_or_null(^"GroundShadow") as Node2D
 	var spans := _limb_spans(rig.diagnostics())
 	var result := {"states": [], "height": 0.0, "y_error": 0.0, "shadow_error": 0.0, "locked": true,
 		"maximum_x": origin.x, "minimum_x": origin.x, "limb_error": 0.0, "grips": true,

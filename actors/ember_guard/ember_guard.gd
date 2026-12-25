@@ -72,7 +72,7 @@ const DETACHABLE: Array[StringName] = [
 
 @onready var _skeleton: Skeleton2D = $Skeleton
 @onready var _paint: Node2D = $PaintedParts
-@onready var _ground_shadow: Polygon2D = $GroundShadow
+@onready var _ground_shadow: Node2D = $GroundShadow
 @onready var _back_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/BackMount
 @onready var _front_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/FrontMount
 @onready var _helmet_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/Neck/Head/HelmetMount
@@ -125,7 +125,19 @@ var _grip_depths: Dictionary[StringName, int] = {}
 var _far_grip_masks: Dictionary[StringName, ShaderMaterial] = {}
 
 
+func _draw_ground_shadow() -> void:
+	# The pool hides and shows the same footprint. A canvas polygon
+	# avoids rewriting an indexed mesh each time a slot becomes visible.
+	_ground_shadow.draw_colored_polygon(PackedVector2Array([
+		Vector2(-40, 0), Vector2(-35, -3.5), Vector2(-23, -6.1), Vector2(-7, -7),
+		Vector2(10, -6.8), Vector2(26, -5.3), Vector2(38, -2), Vector2(41, 0.7),
+		Vector2(34, 3.9), Vector2(20, 5.9), Vector2(2, 6.9), Vector2(-14, 6.5),
+		Vector2(-29, 4.7), Vector2(-38, 2.4),
+	]), Color.WHITE)
+
+
 func _ready() -> void:
+	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.visible = show_ground_shadow
 	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
 		_bones[StringName(str(node.name).to_snake_case())] = node as Bone2D
