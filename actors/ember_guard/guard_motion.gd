@@ -72,6 +72,9 @@ const AIR_IMPULSE_TIME := 0.044
 
 enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 
+## Seconds of simulation time. Zero keeps AI and preview stances under explicit control.
+var auto_relax_after := 0.0
+
 var _rig: EmberGuard
 var _state := &"idle"
 var _facing := 1
@@ -80,6 +83,7 @@ var _phase := 0.0
 var _plane_velocity := Vector2.ZERO
 var _gait_direction := Vector2.ZERO
 var _stance := COMBAT_STANCE
+var _time_out_of_combat := 0.0
 var _relaxed_clock := 0.0
 var _stance_transition := false
 var _pose: Dictionary
@@ -176,6 +180,7 @@ func facing() -> int:
 func set_stance(stance: StringName) -> bool:
 	if not _can_switch_stance() or stance not in [COMBAT_STANCE, RELAXED_STANCE]:
 		return false
+	_time_out_of_combat = 0.0
 	if stance == _stance:
 		return true
 	_stance = stance
@@ -189,6 +194,19 @@ func set_stance(stance: StringName) -> bool:
 
 func toggle_stance() -> bool:
 	return set_stance(RELAXED_STANCE if _stance == COMBAT_STANCE else COMBAT_STANCE)
+
+
+func _advance_auto_relax(step: float) -> void:
+	if auto_relax_after <= 0.0 or _stance != COMBAT_STANCE:
+		return
+	if _damage != null or not _attack.is_empty() or _state in [&"cast", &"backstep"] \
+			or not _held_triggers.is_empty() or not _pending_shots.is_empty():
+		_time_out_of_combat = 0.0
+		return
+	_time_out_of_combat += step
+	# A jump, crafting or looting can delay the transition without restarting the clock.
+	if _time_out_of_combat >= auto_relax_after - EPSILON:
+		set_stance(RELAXED_STANCE)
 
 
 func _free_on_ground() -> bool:
@@ -592,6 +610,7 @@ func reset(facing: int = 0) -> void:
 	_blend_time = 0.0
 	_blend_duration = 0.0
 	_stance_transition = false
+	_time_out_of_combat = 0.0
 	_relaxed_clock = 0.0
 	_settle_from = {}
 	if facing != 0:
@@ -725,6 +744,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			if _stance == RELAXED_STANCE:
 				_relaxed_clock += step
 			_step_movement(step, axis, running, bounds, area)
+		# Count the firing tick before the shot queue clears, even for guns with no recoil.
+		_advance_auto_relax(step)
 		if not can_fire:
 			# Preserve cooldown progression while casting or recovering.
 			_advance_triggers(step)

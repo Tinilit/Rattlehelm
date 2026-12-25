@@ -180,6 +180,7 @@ func _ready() -> void:
 	_magic.struck.connect(_on_spell_struck)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
 	motion = Motion.new(guard, &"relaxed")
+	motion.auto_relax_after = 3.0
 	get_window().focus_exited.connect(_clear_direction_chord)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)

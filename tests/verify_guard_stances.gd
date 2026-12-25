@@ -1,6 +1,7 @@
 extends SceneTree
 
 const RIG := preload("res://actors/ember_guard/EmberGuard.tscn")
+const YARD := preload("res://game/Main.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
@@ -32,6 +33,7 @@ func _run() -> void:
 	_check_gait(true)
 	_check_attacks()
 	_check_damage_recovery()
+	_check_player_auto_relax()
 	print("Ember Guard stance checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -477,6 +479,53 @@ func _check_damage_recovery() -> void:
 		and recovered.can_switch_stance and motion.set_stance(&"relaxed"),
 		"Damage selects combat and stance controls return after the grounded recovery", [immediate.state, seen, recovered.state])
 	fixture.rig.free()
+
+
+func _check_player_auto_relax() -> void:
+	var yard := YARD.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	yard.set_training_target(&"opponent")
+	var motion: MOTION = yard.motion
+	motion.aim_at(Vector2(100, 435))
+	var started := motion.request_attack()
+	yard.tick(motion.snapshot().state_duration, Vector2.ZERO, false)
+	yard.tick(3.0 - TICK, Vector2.ZERO, false)
+	var ready := motion.get_stance() == &"combat"
+	yard.tick(TICK, Vector2.ZERO, false)
+	_expect(started and ready and motion.get_stance() == &"relaxed" and motion.snapshot().stance_transitioning
+		and yard.opponent_motion.get_stance() == &"combat",
+		"Only the player starts lowering the weapon exactly three seconds after the swing ends")
+	yard.tick(0.06, Vector2.ZERO, false)
+	_expect(motion.request_attack() and motion.get_stance() == &"combat" and motion.snapshot().time == 0.0,
+		"An attack immediately interrupts automatic lowering")
+	yard.tick(motion.snapshot().state_duration + 2.9, Vector2.ZERO, false)
+	var cast := motion.request_cast(&"fire")
+	yard.tick(MOTION.CAST.DURATION + 2.5, Vector2.ZERO, false)
+	yard.tick(0.25, Vector2.LEFT, false)
+	_expect(cast and motion.get_stance() == &"combat", "A cast restarts the full combat timeout")
+	yard.tick(0.5, Vector2.LEFT, true)
+	_expect(motion.get_stance() == &"relaxed" and motion.snapshot().state == &"run"
+		and not motion.snapshot().stance_transitioning, "Walking, running and cursor aim allow a smooth return to carry")
+
+	yard.reset_training()
+	yard.set_loadout(&"rifle")
+	var held := motion.set_trigger(&"near", true)
+	yard.tick(3.4, Vector2.ZERO, false)
+	_expect(held and motion.get_stance() == &"combat", "Sustained automatic fire keeps the rifle raised")
+	motion.set_trigger(&"near", false)
+	yard.tick(2.9, Vector2.ZERO, false)
+	var swapped: bool = yard.set_loadout(&"tesla")
+	var fired := motion.request_shot()
+	yard.tick(2.95, Vector2.ZERO, false)
+	_expect(swapped and fired and motion.get_stance() == &"combat", "A shot with zero recoil refreshes the timeout")
+	var hit := motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
+	yard.tick(3.0, Vector2.ZERO, false)
+	_expect(hit and motion.get_stance() == &"combat", "Time spent recovering from damage is excluded")
+	yard.tick(0.6, Vector2.ZERO, false)
+	_expect(motion.get_stance() == &"relaxed", "The weapon lowers again after recovery and three quiet seconds")
+	yard.free()
 
 
 func _actor(stance: StringName = &"", near: StringName = &"falchion", far: StringName = &"") -> Dictionary:
