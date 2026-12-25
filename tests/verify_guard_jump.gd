@@ -363,16 +363,14 @@ func _check_rifle_jump(facing: int) -> void:
 	yard.set_physics_process(false)
 	var rig: EmberGuard = yard.guard
 	var motion: MOTION = yard.motion
-	rig.position = yard.chest.global_position + Vector2(-66 * facing, 4)
-	yard.request_chest()
-	yard.tick(1.6, Vector2.ZERO, false)
-	var ready := rig.two_handed_item() == &"rifle" and motion.get_stance() == &"relaxed"
+	motion.reset(facing)
+	var ready: bool = yard.set_loadout(&"rifle") and rig.two_handed_item() == &"rifle" and motion.get_stance() == &"relaxed"
 	var lifted: bool = ready and yard.request_jump()
 	yard.tick(0.38, Vector2.ZERO, false)
 	var apex := rig.diagnostics()
 	yard.tick(0.55, Vector2.ZERO, false)
 	_expect(lifted and apex.visual_lift > 40.0 and not motion.is_jumping() and _planted_feet(rig.diagnostics().contacts)
-		and motion.get_stance() == &"relaxed", "The chest rifle jumps and lands in relaxed carry facing %d" % facing)
+		and motion.get_stance() == &"relaxed", "The rifle jumps and lands in relaxed carry facing %d" % facing)
 
 	var shots: Array[Vector2] = []
 	var on_round := func(_kind: StringName, point: Vector2, _dir: int, _remaining: float) -> void:

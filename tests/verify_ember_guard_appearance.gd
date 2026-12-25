@@ -301,9 +301,10 @@ func _check_live_workshop() -> void:
 		and guard.equipped_moustache().is_empty() and preview_figure.equipped_moustache().is_empty(),
 		"The Workshop keeps independent armor overrides and facial hair choices")
 	for figure: EmberGuard in [guard, preview_figure]:
-		_expect(not figure.get_part(&"neck").visible and not figure.get_part(&"scarf_tail").visible
-			and figure.get_part(&"head").visible and figure.get_part(&"torso").visible,
-			"The player and Workshop keep both scarf layers hidden after changing armor")
+		var neck := figure.get_part(&"neck")
+		_expect(neck.visible and neck.texture == EmberGuard.GORGET and neck.is_pixel_opaque(Vector2.ZERO)
+			and not figure.get_part(&"scarf_tail").visible and figure.get_part(&"head").visible
+			and figure.get_part(&"torso").visible, "The player and Workshop keep the gorget fitted after changing armor")
 	var panel := stand.get_node(^"%EquipmentPanel") as Control
 	_expect(root.get_visible_rect().encloses(panel.get_global_rect()), "The complete Workshop fits the game's viewport")
 	_press_pad(JOY_BUTTON_B)
@@ -363,9 +364,18 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	_check_burst(stand, shots, &"near", "Rifle Burst")
 	stand.select_item(&"near", &"tesla")
 	stand.set_preview_mode(&"main_attack")
-	preview._physics_process(0.16)
-	_expect(modes.text == "Main-hand Lightning" and preview._effects._beams.size() == 1,
-		"The Tesla Gun preview uses the lightning animation")
+	shots.clear()
+	var continuous := true
+	for frame in floori(preview.BURST_DURATION * 60.0):
+		preview._physics_process(1.0 / 60.0)
+		# The raised hand emits its first arc after the aiming windup.
+		if not shots.is_empty():
+			continuous = continuous and preview._effects.channel_active(&"near") \
+				and preview._effects.arc(&"near").start.distance_to(figure.pistol_origin()) < 0.05
+	preview._physics_process(1.0 / 60.0)
+	_expect(modes.text == "Main-hand Lightning" and shots.has(&"near") and continuous
+		and not preview._effects.channel_active(&"near"),
+		"The Tesla preview keeps one arc on the muzzle throughout the burst and ends it on release")
 	_expect(stand.select_item(&"near", &"falchion") and not off.disabled and stand.select_item(&"far", &"smg")
 		and stand.set_preview_mode(&"thrust") and stand.set_preview_mode(&"off_attack"),
 		"Switching back to a blade with an SMG restores thrust and off-hand fire")

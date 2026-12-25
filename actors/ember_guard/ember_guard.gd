@@ -3,6 +3,7 @@ extends Node2D
 ## Bones own the pose and sockets. One sibling list owns paint order.
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
+const GORGET := preload("res://actors/ember_guard/art/center/gorget.svg")
 const POSES := preload("res://actors/ember_guard/guard_stances.gd")
 const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
@@ -137,13 +138,6 @@ func _draw_ground_shadow() -> void:
 	]), Color.WHITE)
 
 
-func _draw_neck_shadow() -> void:
-	# Behind both the jaw and collar, exposed only as they turn apart.
-	_bones[&"neck"].draw_colored_polygon(PackedVector2Array([
-		Vector2(-10, -6), Vector2(10, -6), Vector2(9, 3), Vector2(-9, 3),
-	]), Color("48271f"))
-
-
 func _ready() -> void:
 	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.visible = show_ground_shadow
@@ -157,11 +151,7 @@ func _ready() -> void:
 			_lower_legs[id] = paint
 		else:
 			_add_paint(id, _paint_driver(id))
-	# The neck image is the scarf wrap. Its bone still anchors the head.
-	_sprites[&"neck"].visible = show_scarf
 	_sprites[&"scarf_tail"].visible = show_scarf
-	if not show_scarf:
-		_bones[&"neck"].draw.connect(_draw_neck_shadow)
 	_add_paint(&"far_pauldron", _bones[&"far_upper_arm"])
 	_add_paint(&"hair_rear", _bones[&"head"])
 	_add_paint(&"hair_front", _bones[&"head"])
@@ -1073,6 +1063,8 @@ func _order_head_layers() -> void:
 
 
 func _equipped_part_texture(id: StringName, registered: Texture2D) -> Texture2D:
+	if id == &"neck" and not show_scarf:
+		return GORGET
 	if id == &"belt":
 		return WAIST_ARMOR.texture_for(_armor, registered == ART.PROFILE_PARTS[&"belt"].texture)
 	if id in ARMOR_EQUIPMENT.PARTS:
@@ -1334,6 +1326,8 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		var wrist_to_grip := Vector2.from_angle(hand_angle) * HAND
 		var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
 		var socket_px: Vector2 = item.grip_px[side]
+		if rifle and side == &"far":
+			socket_px = hold.get(&"rifle_support_px", socket_px)
 		var socket_bias := blade_frame * (socket_px - item.pivot_px as Vector2)
 		centers.append(shoulder + wrist_to_grip - socket_bias)
 		offsets.append(socket_bias)

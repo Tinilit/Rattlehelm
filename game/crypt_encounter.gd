@@ -14,6 +14,7 @@ const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
+const Ability := preload("res://game/sovereign_ability.gd")
 const Marker := preload("res://game/demon_marker.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
@@ -25,7 +26,7 @@ const TYPES := [&"fiend", &"imp", &"brute", &"boss"]
 const BOSS := 3
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 const HEALTH := [46, 34, 76]
-const PACE := [1.0, 1.23, 0.83, 0.72]
+const PACE := [1.0, 1.23, 0.83, 0.89]
 const RESISTANCE := [1.0, 1.15, 0.52, 0.21]
 const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86]
 const SPAWN_OFFSETS := [
@@ -93,6 +94,11 @@ var _spawned := 0
 var _total := 0
 var _killed := 0
 var _boss_index := -1
+var _power: Ability
+var _power_delay := 0.0
+var _shaft := PackedVector2Array()
+var _last_player_position: Vector2
+var _player_velocity: Vector2
 var _cleared := false
 var _reserved := -1
 var _button_label := "F"
@@ -111,6 +117,11 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2) -> void:
 	_portal.position = portal_position
 	_portal.hide()
 	get_parent().get_node(^"WatchCrypt").add_child(_portal)
+	_power = Ability.new()
+	_power.name = "SovereignAbility"
+	_power.hide()
+	_power.release.connect(func(kind: StringName, point: Vector2) -> void: feedback.emit(kind, point, Vector2.UP))
+	get_parent().get_node(^"WatchCrypt").add_child(_power)
 
 
 func set_obstacles(boxes: Array[Rect2]) -> void:
@@ -127,6 +138,8 @@ func reset() -> void:
 	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max))
 	_killed = 0
 	_boss_index = -1
+	_power_delay = 0.0
+	_shaft.clear()
 	_cleared = false
 	_tick = 0
 	_next_spawn = 0.0
@@ -134,6 +147,7 @@ func reset() -> void:
 		enemy.health = 0
 		_disperse(enemy)
 	if _portal != null:
+		_power.cancel()
 		_portal.reset()
 		_portal.visible = _active
 	if _active:
@@ -151,6 +165,7 @@ func set_active(active: bool, player_health: int) -> void:
 		# The ruin survives a trip back to the Yard. Only restart repairs it.
 		_portal.visible = active
 		if not active:
+			_power.cancel()
 			_reserved = -1
 			for enemy in _enemies:
 				enemy.health = 0
@@ -258,6 +273,7 @@ func _try_spawn() -> void:
 		enemy.rig.show()
 		if boss:
 			_boss_index = slot
+			_last_player_position = _player.position
 			_next_spawn = INF
 		else:
 			_spawned += 1
@@ -304,6 +320,11 @@ func tick(delta: float) -> void:
 	_next_spawn -= delta
 	if _next_spawn < 0.00001:
 		_try_spawn()
+	if _boss_index >= 0 and not _cleared:
+		_player_velocity = ((_player.position - _last_player_position) / delta).limit_length(240.0)
+		_last_player_position = _player.position
+		if _player_health <= 0:
+			_power.cancel()
 	var player := _player_motion.combat_snapshot()
 	_prepare_floor()
 	var count := _centers.size()
@@ -339,7 +360,7 @@ func tick(delta: float) -> void:
 		var body := enemy.solid_index
 		if body >= 0:
 			_floor.update_footprint(body)
-		var running := enemy.intent == &"flank" or distance > 115
+		var running := enemy.intent == &"flank" or distance > (64 if enemy.kind == BOSS else 115)
 		enemy.motion.advance_2d(step, movement, running, _floor)
 		if paint:
 			enemy.motion.flush_paint()
@@ -381,6 +402,12 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 	if enemy.health <= 0 or _player_health <= 0:
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
 		return Vector2.ZERO
+	var boss := enemy.kind == BOSS
+	if boss:
+		if not _power.kind.is_empty():
+			_advance_power(enemy, delta, target_height)
+			return Vector2.ZERO
+		_power_delay = maxf(0, _power_delay - delta)
 	if action.state not in [&"idle", &"walk", &"run"]:
 		enemy.intent = &"attack" if action.state == &"attack" else &"damage_reaction"
 		return Vector2.ZERO
@@ -388,8 +415,15 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 	var center := enemy.rig.position
 	var offset := _player.position - center
 	var facing := signf(offset.x)
-	enemy.motion.aim_at(_player.position)
-	var boss := enemy.kind == BOSS
+	# At point blank the player's feet are inside the rig's aim dead zone.
+	# Keep the boss facing the incoming side until his wind-up starts.
+	enemy.motion.aim_at(center + Vector2(facing * 180, 0) if boss else _player.position)
+	if boss and _boss_phase(enemy) > 1 and _power_delay <= 0:
+		_power.start(_boss_phase(enemy), center, _player.position, _bounds.grow(-15))
+		enemy.intent = _power.kind
+		_power_delay = 3.2 if _power.kind == &"shockwave" else 2.7
+		feedback.emit(&"spawn", center, Vector2.UP)
+		return Vector2.ZERO
 	var side := 1.0 if enemy.formation % 2 == 0 else -1.0
 	var lane: float = [0, -16, 16][(enemy.formation >> 1) % 3]
 	# Alternate shoulders. Route around the player through a free depth lane
@@ -397,17 +431,13 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 	var goal := _player.position + Vector2(side * 60.0, lane)
 	var room := _bounds.grow(-16)
 	if boss:
-		# The axe head sweeps beyond the haft. Back out to blade range,
-		# or circle the player if a wall blocks the retreat.
-		side = -facing if facing != 0 else 1.0
-		var x := _player.position.x + side * 139.0
-		if x < room.position.x or x > room.end.x:
-			side *= -1.0
-		goal = (_player.position + Vector2(side * 139.0, 0)).clamp(room.position, room.end)
+		# Move into the lane even at touching distance. Never back off
+		# through the player just to bring the outside blade into range.
+		goal = _player.position - Vector2(facing * minf(58.0, absf(offset.x)), 0)
 	elif not room.has_point(goal):
 		side = -facing
 		goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
-	var flank := side == facing and absf(offset.x) < 190.0
+	var flank := not boss and side == facing and absf(offset.x) < 190.0
 	if flank:
 		var turn := -1.0 if enemy.formation % 4 == 1 else 1.0
 		if not room.has_point(_player.position + Vector2(0, turn * 52.0)):
@@ -417,13 +447,19 @@ func _intent(enemy: Demon, delta: float, action: Dictionary, target_height: floa
 			goal.x = center.x
 	var in_reach := absf(offset.x) <= 74 and absf(offset.x) > 24
 	if boss:
-		in_reach = absf(offset.x) <= 155 and absf(offset.x) >= 120
+		# Close the gap before committing if a retreating player would
+		# already be beyond the sweep by the end of the wind-up.
+		var retreat := maxf(0, _player_velocity.x * facing)
+		enemy.motion.movement_multiplier = pursuit_multiplier * lerpf(PACE[BOSS], 1.11, smoothstep(95, 200, retreat))
+		in_reach = absf(offset.x) + 0.31 * retreat <= 155
 	if not flank and in_reach and absf(offset.y) <= 19:
 		if enemy.cooldown <= 0 and target_height < 29.0:
 			var heavy: bool = enemy.kind == 2 or (action.attack_id + enemy.formation) % 4 == 2
 			var attack := &"overhead" if heavy and absf(offset.x) < 66 else &"horizontal"
 			if boss:
 				attack = BOSS_ATTACKS[action.attack_id % BOSS_ATTACKS.size()]
+				if attack == &"heavy" and (absf(offset.x + 0.54 * _player_velocity.x) > 185 or absf(_player_velocity.y) > 50):
+					attack = &"horizontal"
 			if enemy.motion.request_attack(attack, &"near", facing):
 				enemy.intent = &"attack"
 				enemy.cooldown = attack_recovery / PACE[enemy.kind]
@@ -475,13 +511,43 @@ func cleared() -> bool:
 	return _cleared
 
 
+func _boss_phase(enemy: Demon) -> int:
+	if enemy == null or enemy.health <= 0:
+		return 0
+	if enemy.health * 3 <= enemy.health_max:
+		return 3
+	return 2 if enemy.health * 3 <= enemy.health_max * 2 else 1
+
+
+func _advance_power(enemy: Demon, delta: float, height: float) -> void:
+	# Match the common heavy axe's 0.54 s downswing to the warning's end.
+	var windup := Ability.WINDUP - 0.54
+	if _power.elapsed < windup and _power.elapsed + delta >= windup:
+		if enemy.motion.request_attack(&"heavy", &"near", enemy.motion.facing()):
+			# This swing channels the floor effect. It must not also hit with
+			# the axe if a finisher reserves and then releases the boss.
+			enemy.last_dealt = enemy.motion.combat_snapshot().attack_id
+	var wave := _power.kind == &"shockwave"
+	if not _power.advance(delta, _player.position, height):
+		return
+	var kind := &"ground_knockback" if wave else &"stagger"
+	var direction := (_player.position - _power.origin).normalized()
+	var damage := maxi(1, roundi((18 if wave else 23) * damage_multiplier))
+	var hit := Combat.apply_damage(_player_motion, _player_health, kind, direction, damage)
+	if not hit.is_empty():
+		_damage_player(kind, direction, hit, _player.global_position)
+		if hit.fatal:
+			_power.cancel()
+
+
 func progress() -> Dictionary:
 	var phase := &"cleared" if _cleared else (&"boss" if _boss_index >= 0 else &"wave")
 	var boss := _enemies[_boss_index] if _boss_index >= 0 else null
 	return {&"phase": phase, &"total": _total, &"spawned": _spawned, &"killed": _killed,
 		&"boss_index": _boss_index, &"boss_health": boss.health if boss != null else 0,
 		&"boss_health_max": boss.health_max if boss != null else roundi(boss_health * health_multiplier),
-		&"portal_broken": _cleared}
+		&"boss_phase": _boss_phase(boss), &"ability": _power.kind if _power != null else &"",
+		&"portal_broken": _cleared, &"portal_destroyed": _cleared and _portal.destroyed()}
 
 
 func snapshot() -> Array[Dictionary]:
@@ -529,6 +595,8 @@ func reserve_execution(index: int) -> bool:
 	if not _vulnerable(enemy, enemy.motion.combat_snapshot()):
 		return false
 	_reserved = index
+	if index == _boss_index:
+		_power.cancel()
 	enemy.marker.hide()
 	enemy.rig.modulate = Color.WHITE
 	return true
@@ -661,15 +729,20 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	var fatal := amount == enemy.health
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
-	if enemy.motion.receive_hit(profile, direction, fatal):
+	var casting := enemy.kind == BOSS and not _power.kind.is_empty()
+	var phase := _boss_phase(enemy) if enemy.kind == BOSS else 0
+	if (not casting or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
 		enemy.painted_bounds = Rect2()
 		enemy.pending_time = 0.0
 		enemy.propelled = profile.knockback_velocity > 0
 	elif fatal:
 		return false
 	enemy.health -= amount
+	if phase > 0 and _boss_phase(enemy) != phase:
+		_power_delay = 0.0
 	if fatal:
 		if enemy.kind == BOSS:
+			_power.cancel()
 			_cleared = true
 			_portal.shatter()
 			feedback.emit(&"wall", portal_position - Vector2(0, 120), Vector2.DOWN)
@@ -738,14 +811,25 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 	if not _active or _player_health <= 0:
 		return
 	var enemy := _enemies[index]
-	if enemy.health == 0:
+	if enemy.health == 0 or (enemy.kind == BOSS and not _power.kind.is_empty()):
 		return
 	if serial != enemy.last_swing:
+		if enemy.kind == BOSS:
+			_shaft.clear()
 		enemy.last_swing = serial
 		swing.emit(enemy.rig, side, current[0])
 	if serial == enemy.last_dealt:
 		return
 	var point := Combat.guard_contact(enemy.rig, _player, previous, current)
+	if enemy.kind == BOSS and not point.is_finite():
+		# The double axe's painted haft occupies x=39..1240 at y=270.
+		# Sweep that wood between the same live poses as the cutting edge.
+		var axe := enemy.rig.get_part(&"near_item")
+		var shaft := PackedVector2Array([axe.to_global(axe.offset + Vector2(39, 270)),
+			axe.to_global(axe.offset + Vector2(1240, 270))])
+		if (_player.position.x - enemy.rig.position.x) * enemy.motion.facing() >= 0:
+			point = Combat.guard_contact(enemy.rig, _player, shaft if _shaft.is_empty() else _shaft, shaft)
+		_shaft = shaft
 	if not point.is_finite():
 		return
 	var attack: StringName = enemy.motion.combat_snapshot().attack
@@ -758,10 +842,14 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 	if hit.is_empty():
 		return
 	enemy.last_dealt = serial
+	enemy.motion.hitstop(hit.pause)
+	_damage_player(kind, direction, hit, point)
+
+
+func _damage_player(kind: StringName, direction: Vector2, hit: Dictionary, point: Vector2) -> void:
 	_player_health -= hit.amount
 	if hit.fatal:
 		_floor_dirty = true
-	enemy.motion.hitstop(hit.pause)
 	player_hit.emit(kind, direction, hit.amount, hit.fatal)
 	impact.emit(point)
 

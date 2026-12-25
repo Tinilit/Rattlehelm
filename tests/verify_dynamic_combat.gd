@@ -25,6 +25,7 @@ func _run() -> void:
 	_check_props()
 	_check_feedback()
 	_check_crowd_hits()
+	_check_reward()
 	_yard.set_combat_effects(false)
 	_yard.free()
 	print("Combat integration failures: %d" % _failed)
@@ -263,6 +264,53 @@ func _check_crowd_hits() -> void:
 	_yard._on_strike_sampled(&"near", 701, first, first)
 	_expect(hits.size() == 7 and impacts.size() == 2 and _yard.motion.snapshot().hitstop > 0,
 		"The next swing has its own target list and impact pause")
+
+
+func _check_reward() -> void:
+	var arena = _yard._encounter
+	var chest = _yard.boss_chest
+	var center: Vector2 = _yard._crypt_floor.world_rect().get_center()
+	arena.wave_min = 10
+	arena.wave_max = 10
+	arena.max_demons = 1
+	arena.demon_types = 1
+	arena.spawn_interval = 0.1
+	_yard.restart_encounter()
+	for i in 10:
+		arena.spell_hit(0, {&"reaction": &"hit_reaction", &"damage": 500}, Vector2.RIGHT)
+		_step(7)
+	_step(85)
+	_expect(arena.progress().phase == &"boss" and _yard._boss_ability.visible
+		and "Phase 1" in _yard._boss_ability.text, "Boss health and phase appear together")
+	arena.spell_hit(arena.progress().boss_index, {&"reaction": &"hit_reaction", &"damage": 500}, Vector2.RIGHT)
+	_yard.guard.position = center
+	_step(55)
+	_expect(not chest.visible and not _yard.request_chest(), "No loot before the gate finishes collapsing")
+	_step(28)
+	_expect(arena.progress().portal_destroyed and chest.visible and not chest.landed()
+		and chest.position.y < arena.portal_position.y - 120 and not chest.has_loot(),
+		"The gate launches a chest above the arena, with no midair pickup")
+	_step(59)
+	_expect(chest.landed() and chest.position.is_equal_approx(center)
+		and _yard.guard.position.distance_to(center) < 0.01, "Landing at the center never displaces a player underneath")
+	_yard.guard.position = center + Vector2(-66, 4)
+	var drop: StringName = chest.reward()
+	_key(KEY_ENTER)
+	_step(39)
+	_expect(chest.is_open() and chest._lift > 0.95 and chest.has_loot(),
+		"The lid opens and reveals the item before the handoff")
+	_step(55)
+	_expect(drop in chest.REWARDS and _yard.guard.two_handed_item() == drop
+		and not chest.has_loot() and not _yard.request_chest(), "The boss reward equips once and uses both hands")
+	_yard.guard.position = _yard.CRYPT_DOOR
+	_key(KEY_ENTER)
+	_expect(not chest.visible and _yard.chest.has_loot(), "The training chest is independent of the arena reward")
+	_key(KEY_ENTER)
+	_step(3)
+	_expect(chest.landed() and chest.is_open() and not chest.has_loot(), "A return trip cannot duplicate boss loot")
+	_key(KEY_BACKSPACE)
+	_step(1)
+	_expect(not chest.visible and not arena.cleared(), "Restart clears the old chest and starts a new wave")
 
 
 func _expect(ok: bool, message: String) -> void:

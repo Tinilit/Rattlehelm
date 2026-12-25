@@ -1,15 +1,16 @@
 extends Node2D
-## The yard controls the approach and awards the item at the pickup pose.
+## Both rooms use the same knee, lid and weapon handoff sequence.
 
 const CHEST := preload("res://content/rooms/training/loot-chest.png")
-const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
-const REWARD := GUNS.RIFLE
+const REWARDS := LOOT.REWARDS
 const BOX_SOURCE := Rect2(42, 744, 1170, 435)
 const LID_SOURCE := Rect2(81, 132, 1090, 394)
 const FOOTING := Rect2(-39, -16, 78, 19)
 const REACH := Vector2(84, 40)
 const OPEN_TIME := 0.18
+const FLIGHT_TIME := 0.62
+const BOUNCE_TIME := 0.26
 
 @onready var _hint: Label = $Hint
 
@@ -17,26 +18,76 @@ var _open := false
 var _taken := false
 var _lift := 0.0
 var _item_facing := 1.0
+var _reward: StringName
+var _pool: Array[StringName] = []
+var _boss := false
+var _air_time := 0.0
+var _from := Vector2.ZERO
+var _destination := Vector2.ZERO
+
+
+func _ready() -> void:
+	if visible:
+		_refill()
+
+
+func _refill() -> void:
+	# Random order without long streaks. An interrupted opening never rerolls.
+	if _pool.is_empty():
+		_pool.assign(REWARDS)
+		_pool.shuffle()
+		if _pool.back() == _reward:
+			_pool.push_front(_pool.pop_back())
+	_reward = _pool.pop_back()
+	_taken = false
+
+
+func reward() -> StringName:
+	return _reward
+
+
+func reset_boss() -> void:
+	_boss = true
+	_air_time = 0.0
+	z_index = 0
+	hide()
+	close()
+
+
+func launch(from: Vector2, destination: Vector2) -> void:
+	reset_boss()
+	_refill()
+	_from = from
+	_destination = destination
+	global_position = from
+	_air_time = FLIGHT_TIME + BOUNCE_TIME
+	z_index = 1
+	show()
+	reset_physics_interpolation()
+
+
+func landed() -> bool:
+	return visible and _air_time <= 0.0
 
 
 func footprint() -> Rect2:
-	return global_transform * FOOTING
+	return global_transform * FOOTING if landed() else Rect2()
 
 
 func in_reach(player_position: Vector2) -> bool:
-	return (to_local(player_position) / REACH).length_squared() <= 1.0
+	return landed() and (to_local(player_position) / REACH).length_squared() <= 1.0
 
 
 func update_context(player_position: Vector2, show_hint: bool, gamepad := false) -> void:
 	var nearby := in_reach(player_position)
-	if _open and not nearby:
+	if _open and not nearby and not (_boss and _taken):
 		close()
 	if nearby and not _open:
 		_item_facing = -1.0 if player_position.x > global_position.x else 1.0
 	_hint.visible = show_hint and nearby and has_loot()
 	if _hint.visible:
 		var key := "RT" if gamepad else "Enter"
-		_hint.text = "%s   %s" % [key, "Take rifle" if _open else "Open chest"]
+		_hint.text = "%s   %s" % [key, LOOT.item(_reward).label if _open else "Open chest"]
 
 
 func is_open() -> bool:
@@ -44,22 +95,33 @@ func is_open() -> bool:
 
 
 func has_loot() -> bool:
-	return not _taken
+	return landed() and not _taken
 
 
 func open() -> void:
+	if not has_loot():
+		return
 	_hint.hide()
 	_open = true
 
 
 func advance(delta: float) -> void:
+	if _air_time > 0.0:
+		_air_time = maxf(0, _air_time - delta)
+		var t := 1.0 - maxf(0, _air_time - BOUNCE_TIME) / FLIGHT_TIME
+		var bounce := minf(1.0, _air_time / BOUNCE_TIME)
+		var lift := 4.0 * (92.0 * t * (1.0 - t) + 21.0 * bounce * (1.0 - bounce))
+		global_position = _from.lerp(_destination, t) - Vector2(0, lift)
+		if landed():
+			z_index = 0
+		queue_redraw()
 	if _open and _lift < 1.0:
 		_lift = move_toward(_lift, 1.0, delta / OPEN_TIME)
 		queue_redraw()
 
 
 func take_loot() -> bool:
-	if not _open or _taken:
+	if not _open or not has_loot():
 		return false
 	_taken = true
 	queue_redraw()
@@ -68,16 +130,20 @@ func take_loot() -> bool:
 
 func close() -> void:
 	_open = false
-	_taken = false
+	if _taken and not _boss:
+		_refill()
 	_lift = 0.0
 	_hint.hide()
 	queue_redraw()
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.22))
+	var height := maxf(0, _destination.y - global_position.y) if _air_time > 0.0 else 0.0
+	var size := 1.0 - 0.56 * smoothstep(0, 200, height)
+	draw_set_transform(Vector2(0, height), 0.0, Vector2(1.0, 0.22) * size)
 	draw_circle(Vector2.ZERO, 50.0, Color(0.10, 0.07, 0.08, 0.28), true, -1.0, true)
-	draw_set_transform(Vector2.ZERO)
+	var tilt := -0.19 * signf(_destination.x - _from.x) * sin(PI * maxf(0, _air_time - BOUNCE_TIME) / FLIGHT_TIME)
+	draw_set_transform(Vector2.ZERO, tilt)
 	var raised := smoothstep(0.0, 1.0, _lift)
 	# The front of the lid turns away, exposing the inside above the rear hinge.
 	if raised > 0.0:
@@ -99,10 +165,10 @@ func _draw() -> void:
 		draw_set_transform(center, 0.0, Vector2(1.0, 0.55))
 		for radius in range(25, 3, -2):
 			draw_circle(Vector2.ZERO, radius, Color(1.0, 0.64, 0.20, 0.045 * reveal))
-		var rifle: Dictionary = GUNS.ITEMS[REWARD]
+		var item := LOOT.item(_reward)
 		var grip := LOOT.PICKUP_GRIP - LOOT.CHEST_OFFSET
 		grip.x *= _item_facing
 		grip.y += (1.0 - reveal) * 16.0
 		draw_set_transform(grip, deg_to_rad(LOOT.PICKUP_DEG) * _item_facing,
-			Vector2(_item_facing, 1.0) * float(rifle.units_per_px))
-		draw_texture(rifle.texture, -rifle.pivot_px, Color(1, 1, 1, reveal))
+			Vector2(_item_facing, 1.0) * float(item.units_per_px))
+		draw_texture(item.texture, -item.grip_px.near, Color(1, 1, 1, reveal))

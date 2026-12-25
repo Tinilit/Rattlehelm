@@ -13,6 +13,8 @@
 [ext_resource type="Script" path="res://game/crypt_encounter.gd" id="11"]
 [ext_resource type="AudioStream" path="res://content/audio/craft.wav" id="12"]
 
+[ext_resource type="PackedScene" path="res://game/LootChest.tscn" id="13"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button"]
 content_margin_left = 8.0
 content_margin_top = 4.0
@@ -105,6 +107,9 @@ z_index = -1
 [node name="CryptEncounter" type="Node" parent="."]
 script = ExtResource("11")
 
+[node name="BossChest" parent="." instance=ExtResource("13")]
+visible = false
+
 [node name="EquipmentStand" parent="." instance=ExtResource("9")]
 position = Vector2(438, 507)
 
@@ -184,6 +189,13 @@ unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
 theme_override_font_sizes/font_size = 13
 
+[node name="Ammo" type="Label" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.99, 0.78, 0.45, 1)
+theme_override_font_sizes/font_size = 14
+
 [node name="RoomPanel" type="PanelContainer" parent="Overlay/Controls"]
 unique_name_in_owner = true
 anchors_preset = 1
@@ -214,6 +226,14 @@ mouse_filter = 2
 theme_override_styles/background = SubResource("StyleBoxFlat_health_track")
 theme_override_styles/fill = SubResource("StyleBoxFlat_health_fill")
 show_percentage = false
+
+[node name="BossAbility" type="Label" parent="Overlay/Controls/RoomPanel/Progress"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.53, 0.32, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
 
 [node name="RoomDetail" type="Label" parent="Overlay/Controls/RoomPanel/Progress"]
 unique_name_in_owner = true
@@ -376,7 +396,7 @@ tooltip_text = "Restore health in place. Reset to revive a defeated guard."
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 26)
 size_flags_horizontal = 3
-text = "Reset · R"
+text = "Reset · Backspace"
 tooltip_text = "Restore health, motion and starting positions"
 
 [node name="Diagnostics" type="HBoxContainer" parent="Overlay/Controls/DebugPanel/Content"]

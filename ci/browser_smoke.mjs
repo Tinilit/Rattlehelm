@@ -107,7 +107,7 @@ async function exerciseYard(page, output) {
   const forward = await capture('yard-depth-forward');
   assert.ok(!inland.equals(initial) && !forward.equals(inland), 'W and S move the visible guard across the floor');
 
-  await page.keyboard.press('KeyR');
+  await page.keyboard.press('Backspace');
   await page.keyboard.press('CapsLock', { delay: 70 });
   await hold(page, ['KeyA', 'KeyW'], 380);
   await hold(page, ['KeyA'], 560);
@@ -148,7 +148,7 @@ async function exerciseYard(page, output) {
   assert.ok((await page.screenshot({ clip: menu })).equals(beforeMenu), 'I closes the equipment panel');
   await capture('yard-new-equipment');
 
-  await page.keyboard.press('KeyR', { delay: 80 });
+  await page.keyboard.press('Backspace', { delay: 80 });
   await page.keyboard.press('KeyP', { delay: 80 });
   const airStatus = { x: 27, y: 75, width: 78, height: 20 };
   const inactive = await page.screenshot({ clip: airStatus });
@@ -168,7 +168,7 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('KeyP', { delay: 80 });
   await page.keyboard.press('KeyP', { delay: 80 });
 
-  await page.keyboard.press('KeyR');
+  await page.keyboard.press('Backspace');
   await hold(page, ['KeyD'], 720);
   const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
   await checkSwing(page, hitCounter, 'left', 'yard-main-hit', output);
@@ -183,7 +183,7 @@ async function exerciseYard(page, output) {
   const afterCombo = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-combo-hits.png') });
   assert.ok(!afterCombo.equals(beforeCombo), 'The equipped combo scores hits on the practice target');
 
-  await page.keyboard.press('KeyR');
+  await page.keyboard.press('Backspace');
   await page.keyboard.press('KeyT', { delay: 90 });
   await page.keyboard.press('BracketLeft', { delay: 90 });
   await page.waitForTimeout(180);
@@ -218,7 +218,7 @@ async function exerciseYard(page, output) {
   const panel = await page.screenshot({ path: join(output, 'yard-debug.png') });
   assert.ok(!panel.equals(beforePanel), 'The exported game opens its debug controls');
   await page.keyboard.press('KeyV', { delay: 90 });
-  await page.keyboard.press('KeyR', { delay: 90 });
+  await page.keyboard.press('Backspace', { delay: 90 });
   await hold(page, ['KeyW'], 590);
   await page.keyboard.press('CapsLock', { delay: 70 });
   // The east wall is inside the passage. Allow for deferred physics ticks
@@ -235,7 +235,7 @@ async function exerciseYard(page, output) {
   // loadouts to keep a demon hit from locking the hotbar during the check.
   // Restart retains the equipment, so only the requested slot changes this crop.
   async function checkSlot(previous, key, weapon) {
-    await page.keyboard.press('KeyR', { delay: 90 });
+    await page.keyboard.press('Backspace', { delay: 90 });
     await page.keyboard.press(key, { delay: 90 });
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(150);
@@ -247,8 +247,15 @@ async function exerciseYard(page, output) {
   const equipped = await page.screenshot({ clip: gear });
   const axe = await checkSlot(equipped, 'Digit2', 'battle axe');
   await checkSlot(axe, 'Digit4', 'rifle');
-  await page.keyboard.press('KeyR', { delay: 90 });
+  await page.keyboard.press('Backspace', { delay: 90 });
   await page.mouse.move(920, 435);
+  await page.mouse.down();
+  await page.waitForTimeout(275);
+  await page.mouse.up();
+  await page.keyboard.press('KeyR', { delay: 65 });
+  await page.waitForTimeout(335);
+  await capture('arena-reload');
+  await page.keyboard.press('Backspace', { delay: 90 });
   await page.mouse.down();
   await page.waitForTimeout(275);
   await page.keyboard.press('Shift', { delay: 65 });
@@ -262,7 +269,7 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(470);
   await page.screenshot({ path: join(output, 'arena-combat.png') });
   await page.keyboard.up('KeyE');
-  await page.keyboard.press('KeyR', { delay: 90 });
+  await page.keyboard.press('Backspace', { delay: 90 });
   await page.waitForTimeout(160);
   await page.keyboard.press('Enter', { delay: 90 });
   await page.waitForTimeout(130);

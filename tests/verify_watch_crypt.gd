@@ -91,6 +91,7 @@ func _run() -> void:
 	yard.restart_encounter()
 	_check_arena(yard, encounter)
 	_check_integration(yard, encounter)
+	_check_boss_combat(yard, encounter)
 	_check_guardian(yard, encounter)
 	var crypt_health: int = yard.snapshot().player_health
 	_check(_walk_to(yard, CRYPT_APPROACH) and yard.request_passage() and yard.snapshot().room == &"training_yard"
@@ -350,6 +351,100 @@ func _check_integration(yard: Node2D, arena: Node) -> void:
 	arena.spawn_interval = 1.5
 
 
+func _summon(yard: Node2D, arena: Node, player: Vector2, boss: Vector2) -> EmberGuard:
+	arena.wave_max = 10
+	arena.max_demons = 1
+	arena.spawn_interval = 0.1
+	yard.restart_encounter()
+	for i in 10:
+		arena.spell_hit(0, {&"damage": 500, &"reaction": &"stagger"}, Vector2.RIGHT)
+		for frame in 6:
+			arena.tick(STEP)
+	for frame in 35:
+		arena.tick(STEP)
+	yard.guard.position = player
+	var rig := yard.get_node(^"Demon1") as EmberGuard
+	rig.position = boss
+	return rig
+
+
+func _wait_for_power(yard: Node2D, arena: Node, ability: StringName) -> bool:
+	for frame in 100:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if arena.progress().ability == ability:
+			return true
+	return false
+
+
+func _check_boss_combat(yard: Node2D, arena: Node) -> void:
+	for side: int in [-1, 1]:
+		var center := Vector2(632, 548)
+		var rig := _summon(yard, arena, center + Vector2(side * 26, 0), center)
+		var hits := _received.size()
+		for frame in 35:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(_received.size() == hits + 1 and arena.snapshot()[0].facing == side
+			and absf(rig.position.x - center.x) < 1 and arena.progress().boss_phase == 1,
+			"The active haft connects once at touching distance without backing up, facing %d" % side)
+	_summon(yard, arena, Vector2(480, 548), Vector2(316, 548))
+	for frame in 180:
+		yard.tick(STEP, Vector2.RIGHT, true)
+		if yard.snapshot().player_health < 100:
+			break
+	_check(yard.snapshot().player_health < 100 and yard.guard.position.x < 1100,
+		"The guardian catches a running player and hits before the wall")
+
+	for dodge: bool in [false, true]:
+		_summon(yard, arena, Vector2(733, 548), Vector2(540, 548))
+		var damage := {&"damage": 120, &"reaction": &"hit_reaction"}
+		arena.spell_hit(0, damage, Vector2.LEFT)
+		var warned := _wait_for_power(yard, arena, &"shockwave")
+		for frame in 53:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(warned and arena.progress().boss_phase == 2 and yard.snapshot().player_health == 100,
+			"The second phase gives a damage-free warning before its expanding wave")
+		if dodge:
+			yard.request_jump()
+		for frame in 67:
+			yard.tick(STEP, Vector2.ZERO, false)
+		var expected := 100 if dodge else 82
+		_check(yard.snapshot().player_health == expected and arena.progress().ability.is_empty(),
+			"A jump clears the passing wave" if dodge else "The wave hits a grounded player just once")
+		arena.spell_hit(0, damage, Vector2.LEFT)
+		warned = _wait_for_power(yard, arena, &"eruption")
+		for frame in 53:
+			yard.tick(STEP, Vector2.DOWN if dodge else Vector2.ZERO, true)
+		_check(warned and arena.progress().boss_phase == 3 and yard.snapshot().player_health == expected,
+			"The third phase locks three ground warnings before any fire damage")
+		for frame in 56:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(yard.snapshot().player_health == (100 if dodge else 59) and arena.progress().ability.is_empty(),
+			"Leaving the marked lane avoids all three vents" if dodge else "The marked volley hits a stationary player once")
+
+	_summon(yard, arena, Vector2(733, 548), Vector2(540, 548))
+	arena.spell_hit(0, {&"damage": 120, &"reaction": &"hit_reaction"}, Vector2.LEFT)
+	_wait_for_power(yard, arena, &"shockwave")
+	arena.spell_hit(0, {&"damage": 500, &"reaction": &"stagger"}, Vector2.LEFT)
+	var cancelled: bool = arena.progress().ability.is_empty() and not arena.progress().portal_destroyed
+	for frame in 74:
+		arena.tick(STEP)
+	_check(cancelled and arena.cleared() and not arena.progress().portal_destroyed and yard.snapshot().player_health == 100,
+		"A lethal hit cancels the pending cast and starts the gate collapse")
+	arena.tick(STEP)
+	_check(arena.progress().portal_destroyed, "The portal reports destruction only after the last stone falls")
+	for leave: bool in [false, true]:
+		_summon(yard, arena, CRYPT_APPROACH, Vector2(540, 548))
+		arena.spell_hit(0, {&"damage": 240, &"reaction": &"hit_reaction"}, Vector2.LEFT)
+		var started := _wait_for_power(yard, arena, &"eruption")
+		var reset: bool = yard.request_passage() if leave else yard.restart_encounter()
+		_check(started and reset and arena.progress().ability.is_empty()
+			and not yard.get_node(^"WatchCrypt/SovereignAbility").visible,
+			"Leaving the crypt clears marks" if leave else "Restart clears marks before they erupt")
+		if leave:
+			yard.request_passage()
+	arena.wave_max = 15
+
+
 func _check_guardian(yard: Node2D, arena: Node) -> void:
 	var fatal := {&"damage": 1000, &"reaction": &"knockdown"}
 	var effects: Array[StringName] = []
@@ -411,7 +506,7 @@ func _check_guardian(yard: Node2D, arena: Node) -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 	state = arena.progress()
 	_check(state.phase == &"cleared" and state.portal_broken and state.boss_health == 0 and arena.cleared()
-		and arena.living_count() == 0 and effects.count(&"spawn") == total + 1 and arena.footprints().is_empty(),
+		and state.portal_destroyed and arena.living_count() == 0 and effects.count(&"spawn") == total + 1 and arena.footprints().is_empty(),
 		"The arch shatters on the boss's death and stays empty past the next spawn interval")
 	arena.max_demons = 15
 	arena.spawn_interval = 1.5

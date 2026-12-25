@@ -15,7 +15,7 @@ var contact_query: Callable
 var _shots: Array[Dictionary] = []
 var _pool: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
-var _channel: Dictionary = {}
+var _channels: Dictionary = {}
 var _bursts: Array[Dictionary] = []
 var _charging := &""
 var _palm := Vector2.ZERO
@@ -36,7 +36,7 @@ func clear() -> void:
 		_reclaim(shot)
 	_shots.clear()
 	_beams.clear()
-	stop_channel()
+	_channels.clear()
 	_bursts.clear()
 	_charging = &""
 	queue_redraw()
@@ -134,26 +134,31 @@ func _impact(kind: StringName, point: Vector2) -> void:
 	impacted.emit(kind, point)
 
 
-func channel(source: Vector2, end: Vector2, delta: float) -> void:
-	# One live arc follows the palm. Never accumulate short-lived beams per frame.
-	_channel.start = source
-	_channel.end = end
-	_channel.age = 0.0
-	_channel.phase = float(_channel.get(&"phase", 0.0)) + delta * 38.0
+func channel(source: Vector2, end: Vector2, delta: float, emitter := &"spell") -> void:
+	# One live beam per emitter. A pair of guns may be released independently.
+	if not _channels.has(emitter):
+		_channels[emitter] = {&"age": 0.0, &"phase": 2.4 if emitter == &"far" else 0.0}
+	var beam: Dictionary = _channels[emitter]
+	beam.start = source
+	beam.end = end
+	beam.phase += delta * 38.0
 	queue_redraw()
 
 
-func channel_active() -> bool:
-	return not _channel.is_empty()
+func channel_active(emitter := &"spell") -> bool:
+	return _channels.has(emitter)
+
+
+func arc(emitter := &"spell") -> Dictionary:
+	return _channels.get(emitter, {})
 
 
 func channel_impact(point: Vector2) -> void:
 	_impact(&"lightning", point)
 
 
-func stop_channel() -> void:
-	if not _channel.is_empty():
-		_channel.clear()
+func stop_channel(emitter := &"spell") -> void:
+	if _channels.erase(emitter):
 		queue_redraw()
 
 
@@ -188,11 +193,11 @@ func _draw() -> void:
 			_bolt(_charging, center, _direction, 0.18 + phase * 0.36, _charge_time)
 	for shot: Dictionary in _shots:
 		_bolt(shot.kind, to_local(shot.position), shot.direction, 1.0, shot.age)
-	if not _channel.is_empty():
-		_draw_beam(_channel)
+	for live: Dictionary in _channels.values():
+		_draw_beam(live)
 		var glow := Color(0.51, 0.82, 1.0, 0.42)
-		for point: Vector2 in [_channel.start, _channel.end]:
-			draw_circle(to_local(point), 8.0 + sin(_channel.phase), glow, true, -1, true)
+		for point: Vector2 in [live.start, live.end]:
+			draw_circle(to_local(point), 8.0 + sin(live.phase), glow, true, -1, true)
 			draw_circle(to_local(point), 3.6, WHITE, true, -1, true)
 	for beam: Dictionary in _beams:
 		_draw_beam(beam)

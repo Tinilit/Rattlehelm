@@ -450,19 +450,42 @@ func _check_tesla(rig: EmberGuard) -> void:
 			var cursor: Vector2 = _yard.get_canvas_transform() * aim
 			_mouse_button(cursor, button, true)
 			_yard.tick(STEP, Vector2.ZERO, false)
-			var beams: Array = _yard._magic._beams
-			_check(_released.size() == 1 and _released[0].kind == &"tesla" and beams.size() == 1
-				and _yard._magic._shots.is_empty() and beams[0].start.distance_to(muzzle) < 0.05
-				and _impacts.size() == 1 and _impacts[0].is_equal_approx(beams[0].end)
-				and _yard.snapshot().opponent_health == 100 - BOOK.SPELLS.lightning.damage,
-				"Tesla %s fires a lightning arc from the emitter and strikes once facing %d" % [side, facing])
-			_yard.tick(0.03, Vector2.ZERO, false)
-			_check(muzzle.distance_to(rig.pistol_origin(side)) < 0.05, "The active arc stays attached to the emitter")
-			_yard.tick(0.8, Vector2.ZERO, false)
+			var beam: Dictionary = _yard._magic.arc(side)
+			_check(_released.size() == 1 and _released[0].kind == &"tesla" and not beam.is_empty()
+				and _yard._magic._shots.is_empty() and beam.start.distance_to(muzzle) < 0.05
+				and _impacts.size() == 1 and _impacts[0].is_equal_approx(beam.end)
+				and _yard.snapshot().opponent_health == 100 - _yard.ARC_DAMAGE,
+				"Tesla %s fires from the emitter and strikes once facing %d" % [side, facing])
+			var continuous := true
+			# Move away from the solid Workshop rack, clear of the muzzle.
+			for frame in 100:
+				_yard.tick(STEP, Vector2.DOWN, false)
+				var live: Dictionary = _yard._magic.arc(side)
+				continuous = continuous and not live.is_empty() and live.start.distance_to(rig.pistol_origin(side)) < 0.05
+			_check(continuous and _yard._magic._beams.is_empty() and not rig.pistol_origin(side).is_equal_approx(muzzle),
+				"One live arc tracks the moving emitter between damage ticks")
 			_mouse_button(cursor, button, false)
+			_check(not _yard._magic.channel_active(side), "Trigger release immediately ends the Tesla arc")
 			_yard.tick(0.5, Vector2.ZERO, false)
-			_check(_released.size() == 3 and beams.is_empty() and _yard.request_spell()
-				and _yard.motion.snapshot().spell == &"ice", "Tesla pulses stop on release and preserve the E spell")
+			_check(_released.size() == 5 and _yard.request_spell()
+				and _yard.motion.snapshot().spell == &"ice", "Tesla ticks stop on release and preserve the E spell")
+	_reset()
+	_yard.set_loadout(&"tesla")
+	rig.equip_hand(&"far", &"tesla")
+	_yard.motion.aim_at(rig.position + Vector2(420, -104))
+	_yard.tick(0.25, Vector2.ZERO, false)
+	for hand in EmberGuard.SIDES:
+		_yard.motion.set_trigger(hand, true)
+	_yard.tick(0.14, Vector2.ZERO, false)
+	_check(_yard._magic.channel_active(&"near") and _yard._magic.channel_active(&"far")
+		and _yard._magic.arc(&"near").start.distance_to(_yard._magic.arc(&"far").start) > 2.0,
+		"Two Tesla Guns draw independent arcs")
+	_yard.motion.set_trigger(&"near", false)
+	_yard.tick(0.05, Vector2.ZERO, false)
+	_check(not _yard._magic.channel_active(&"near") and _yard._magic.channel_active(&"far"),
+		"Releasing the main trigger preserves off-hand lightning")
+	_yard._release_inputs()
+	_check(not _yard._magic.channel_active(&"far"), "Losing focus immediately stops the other emitter")
 	_reset()
 	_yard.set_loadout(&"tesla")
 	var east: float = _yard._floor.wall_x(1)
@@ -471,12 +494,25 @@ func _check_tesla(rig: EmberGuard) -> void:
 	_yard.tick(0.25, Vector2.ZERO, false)
 	_yard.request_selected_attack()
 	_yard.tick(STEP, Vector2.ZERO, false)
-	_check(_impacts.size() == 1 and _impacts[0].x <= east and _yard._magic._beams.is_empty(),
+	_check(_impacts.size() == 1 and _impacts[0].x <= east and _yard._magic._beams.is_empty() and not _yard._magic.channel_active(&"near"),
 		"The Tesla emitter cannot fire through the room boundary")
+
+
+func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
+	if reward == &"rifle":
+		return _holds_rifle(rig)
+	if rig.two_handed_item() != reward or not rig.get_part(&"near_item").visible \
+			or rig.get_part(&"far_item").visible or not rig.held_item(&"far").is_empty():
+		return false
+	for side: StringName in EmberGuard.SIDES:
+		if rig.get_grip_point(side).global_position.distance_to(rig.two_hand_socket(side)) > 0.05:
+			return false
+	return true
 
 
 func _check_chest(rig: EmberGuard) -> void:
 	var chest: Node2D = _yard.chest
+	var claimed: Array[StringName] = []
 	for facing: int in [1, -1]:
 		_reset()
 		_yard.set_loadout(&"near")
@@ -496,31 +532,37 @@ func _check_chest(rig: EmberGuard) -> void:
 			and not _yard.request_attack() and not _yard.request_chest(), "Enter kneels before opening, facing %d" % facing)
 		_yard.tick(0.19, Vector2.ZERO, false)
 		_check(chest.is_open() and chest.has_loot() and rig.held_item(&"far").is_empty(), "The lid opens before the weapon leaves")
+		var reward: StringName = chest.reward()
+		claimed.append(reward)
 		_yard.tick(0.14, Vector2.ZERO, false)
 		var trigger := chest.global_position + Vector2(-30 * facing, -42)
 		var palm := rig.get_grip_point(&"far").global_position
 		_yard.tick(0.02, Vector2.ZERO, false)
-		_check(not chest.has_loot() and _holds_rifle(rig)
+		_check(not chest.has_loot() and _holds_reward(rig, reward)
 			and rig.get_grip_point(&"near").global_position.distance_to(trigger) < 0.4
 			and rig.get_grip_point(&"far").global_position.distance_to(palm) < 0.6,
-			"Both hands lift the rifle without snapping at the handoff, facing %d" % facing)
+			"Both hands lift %s without snapping at the handoff, facing %d" % [reward, facing])
 		_yard.tick(0.60, Vector2.ZERO, false)
-		_check(_yard.motion.snapshot().state == &"idle" and _holds_rifle(rig)
-			and not _yard.request_chest(), "Standing up keeps the rifle fitted and prevents a second claim")
+		_check(_yard.motion.snapshot().state == &"idle" and _holds_reward(rig, reward)
+			and not _yard.request_chest(), "Standing up keeps the reward fitted and prevents a second claim")
 		_yard.tick(0.31, Vector2(-facing, 0), false)
 		_check(not chest.is_open() and chest.has_loot(), "Walking out of reach closes and refills the test chest")
 		_yard.tick(0.27, Vector2(facing, 0), false)
 		var reopened: bool = _yard.request_chest()
+		var refill: StringName = chest.reward()
+		claimed.append(refill)
 		_yard.tick(1.6, Vector2.ZERO, false)
-		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == &"rifle" and _holds_rifle(rig),
-			"Returning to the chest equips one shared rifle again")
+		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == refill and _holds_reward(rig, refill),
+			"Returning to the chest equips the next shared weapon")
+	_check(claimed.has(&"greatsword") and claimed.has(&"battle_axe") and claimed.has(&"halberd") and claimed.has(&"rifle"),
+		"A random chest cycle yields all four two-handed weapons")
 	_reset()
 	_yard.set_loadout(&"greatsword")
 	rig.position = chest.global_position + Vector2(0, 30)
 	_yard.request_chest()
 	_yard.tick(2.65, Vector2.ZERO, false)
 	_check(_yard.motion.snapshot().state == &"idle" and _yard._floor.contains(rig.position)
-		and _holds_rifle(rig),
+		and _holds_reward(rig, chest.reward()),
 		"An approach from the front navigates around the chest and replaces a two-handed weapon")
 	_reset()
 	_yard.set_loadout(&"dual")

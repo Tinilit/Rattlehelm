@@ -22,6 +22,8 @@ const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+const AMMO := preload("res://actors/ember_guard/guard_ammo.gd")
+const RELOAD := preload("res://actors/ember_guard/guard_reload.gd")
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const STUMBLE := preload("res://actors/ember_guard/guard_stumble.gd")
 const ATTACKS := preload("res://actors/ember_guard/guard_attack_poses.gd")
@@ -142,6 +144,7 @@ var _craft_item := -1
 var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
 var _loot_facing := 1
+var _loot_reward: StringName
 var _spell := &""
 var _holding_lightning := false
 var _cast_cooldown := 0.0
@@ -153,6 +156,9 @@ var _shot_cooldown: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _recoil: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _gun_lift := 0.0
 var _firing_side := &"near"
+var _ammo: AMMO
+var _reload: RELOAD
+var _reload_base: Dictionary
 var front_kick_enabled := false
 var _front_kick: FRONT_KICK
 var _air_attack := false
@@ -205,6 +211,8 @@ func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE) -> void:
 
 func configure_player(speed: float, dash_duration: float, dash_cooldown: float, dash_speed: float) -> void:
 	_player = true
+	if _ammo == null:
+		reset_ammo()
 	front_kick_enabled = true
 	movement_multiplier = speed
 	_dash_duration = maxf(STEP, dash_duration)
@@ -249,7 +257,7 @@ func toggle_stance() -> bool:
 func _advance_auto_relax(step: float) -> void:
 	if auto_relax_after <= 0.0 or _stance != COMBAT_STANCE:
 		return
-	if _damage != null or not _attack.is_empty() or _state in [&"cast", &"dash", &"finisher"] \
+	if _damage != null or not _attack.is_empty() or _state in [&"cast", &"dash", &"finisher", &"reload"] \
 			or not _held_triggers.is_empty() or not _pending_shots.is_empty():
 		_time_out_of_combat = 0.0
 		return
@@ -505,7 +513,7 @@ func _launch_jump(height: float, delay: float) -> void:
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if is_dashing() or _state == &"finisher":
+	if is_dashing() or _state in [&"finisher", &"reload"]:
 		return false
 	var automatic := _player and attack.is_empty() and side.is_empty() and not is_jumping() and not _air_attack
 	if _player and not is_jumping():
@@ -585,9 +593,10 @@ func request_craft() -> bool:
 	return true
 
 
-func request_loot(spot: Vector2, facing_direction: int) -> bool:
-	if not _can_switch_stance() or not spot.is_finite():
+func request_loot(spot: Vector2, facing_direction: int, reward: StringName) -> bool:
+	if not _can_switch_stance() or not spot.is_finite() or reward not in LOOT.REWARDS:
 		return false
+	_loot_reward = reward
 	_loot_spot = spot
 	_loot_facing = facing_direction
 	_face(_loot_facing)
@@ -652,6 +661,85 @@ func ranged_direction(kind: StringName) -> Vector2:
 	return _rig.spell_direction() if _aim_world.is_finite() else Vector2(_facing, 0)
 
 
+func firing_side() -> StringName:
+	return _firing_side
+
+
+func trigger_held(side: StringName) -> bool:
+	return not is_reloading() and _held_triggers.get(side) == _rig.held_item(side)
+
+
+func ammo(side: StringName) -> Dictionary:
+	return _ammo.snapshot(side, _rig.held_item(side)) if _player else {}
+
+
+func reset_ammo() -> void:
+	# Room passages reset the pose but only a new run replenishes ammunition.
+	_ammo = AMMO.new()
+
+
+func consume_execution_round(side: StringName) -> bool:
+	return _player and _ammo.consume(side, _rig.held_item(side))
+
+
+func is_reloading() -> bool:
+	return _reload != null
+
+
+func request_reload() -> bool:
+	if not _player or not _free_on_ground() or not _pending_shots.is_empty():
+		return false
+	var targets: Array[StringName] = []
+	for side: StringName in SIDES:
+		if _ammo.can_reload(side, _rig.held_item(side)):
+			targets.append(side)
+	if targets.is_empty():
+		return false
+	_reload = RELOAD.new(targets)
+	_stance = COMBAT_STANCE
+	_reload_base = _standing_pose(_rig.motion_base_pose())
+	_state_time = 0.0
+	_speed = 0.0
+	_phase = 0.0
+	_clear_foot_locks()
+	_settle_from = {}
+	_change_state(&"reload", 0.11)
+	return true
+
+
+func _auto_reload() -> void:
+	if not _player or not _free_on_ground():
+		return
+	for side: StringName in SIDES:
+		var gun := _rig.held_item(side)
+		if not _ammo.loaded(side, gun) and _ammo.can_reload(side, gun):
+			request_reload()
+			return
+
+
+func _step_reload(step: float) -> void:
+	_state_time += step
+	_track_aim(step)
+	var rising := _state_time >= _reload.duration - 0.15
+	_gun_lift = move_toward(_gun_lift, float(rising), step / 0.14)
+	_apply_pose(_reload.sample(_reload_base, _state_time), step)
+
+
+func _resolve_reload() -> void:
+	for side: StringName in SIDES:
+		if _rig.held_item(side) != _reload_base[_side_key(side, "item")]:
+			cancel_triggers()
+			_change_state(&"idle", MOVEMENT_BLEND)
+			return
+	if _state_time < _reload.duration - EPSILON:
+		return
+	# Commit only after standing up. A reaction or a dash can interrupt the
+	# entire sequence, including the handoff between two magazines.
+	for side: StringName in _reload.sides:
+		_ammo.refill(side, _rig.held_item(side))
+	_change_state(&"idle", MOVEMENT_BLEND)
+
+
 func _can_fire(side: StringName = &"") -> bool:
 	if is_dashing():
 		return false
@@ -667,10 +755,14 @@ func _can_fire(side: StringName = &"") -> bool:
 func set_trigger(side: StringName, pressed: bool) -> bool:
 	if not pressed:
 		return _held_triggers.erase(side)
-	if not _rig.is_automatic(side) or (not _can_fire(side) and not cancel_recovery()):
+	var gun := _rig.held_item(side)
+	if not _rig.is_automatic(side) or (_player and not _ammo.loaded(side, gun) and not _ammo.can_reload(side, gun)):
 		return false
-	_held_triggers[side] = _rig.held_item(side)
-	request_shot(side)
+	if not is_reloading() and not _can_fire(side) and not cancel_recovery():
+		return false
+	_held_triggers[side] = gun
+	if not is_reloading():
+		request_shot(side)
 	return true
 
 
@@ -681,6 +773,8 @@ func cancel_triggers() -> void:
 
 func request_shot(side: StringName = &"near") -> bool:
 	if not _rig.is_firearm(side) or side in _pending_shots or not _shot_ready(side):
+		return false
+	if _player and not _ammo.loaded(side, _rig.held_item(side)):
 		return false
 	if not _can_fire(side) and not cancel_recovery():
 		return false
@@ -722,7 +816,7 @@ func _advance_triggers(step: float) -> void:
 			continue
 		if _held_triggers[side] != _rig.held_item(side):
 			_held_triggers.erase(side)
-		elif _shot_ready(side):
+		elif not is_reloading() and _shot_ready(side):
 			request_shot(side)
 
 
@@ -730,10 +824,12 @@ func _release_shots(frame_remaining: float) -> void:
 	# Both triggers can fire in the same tick, each from its own painted muzzle.
 	for side: StringName in _pending_shots:
 		var gun := _rig.held_item(side)
-		if GUNS.ITEMS.has(gun):
+		if GUNS.ITEMS.has(gun) and (not _player or _ammo.consume(side, gun)):
 			_firing_side = side
 			if _player:
 				_ready_at[_gun_slot(side)] = _gun_clock + float(GUNS.CADENCE[gun])
+				if not _ammo.loaded(side, gun) and not _ammo.can_reload(side, gun):
+					_held_triggers.erase(side)
 			else:
 				_shot_cooldown[side] = GUNS.CADENCE[gun]
 			_recoil[side] = GUNS.RECOVERY[gun]
@@ -836,6 +932,8 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	_reload = null
+	_reload_base = {}
 	_dash_cooldown = 0.0
 	_dash_remaining = 0.0
 	_dash_axis = Vector2.ZERO
@@ -904,6 +1002,9 @@ func snapshot() -> Dictionary:
 		duration = _finisher_duration
 		phase = _finisher_time / duration
 		state_time = _finisher_time
+	elif is_reloading():
+		duration = _reload.duration
+		phase = _state_time / duration
 	elif _state == &"craft":
 		duration = CRAFT.DURATION
 		phase = _state_time / duration
@@ -923,6 +1024,9 @@ func snapshot() -> Dictionary:
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
 		&"spell": _spell, &"cast_cooldown": _cast_cooldown, &"channeling": channel_active(),
 		&"shot_pending": not _pending_shots.is_empty(), &"pistol_recoil": _recoil_time(),
+		&"ammo": {&"near": ammo(&"near"), &"far": ammo(&"far")} if _player else {},
+		&"reload_progress": phase if is_reloading() else 0.0,
+		&"reload_side": _reload.side_at(_state_time) if is_reloading() else &"",
 		&"attack_item": _attack_item,
 		&"time": _attack_time, &"active": attacking and _inside(_profile.active),
 		&"trail": attacking and _inside(_profile.trail), &"profile": _profile.duplicate(true),
@@ -940,7 +1044,7 @@ func snapshot() -> Dictionary:
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
 		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and not _looting() \
-			and _state not in [&"cast", &"craft", &"dash", &"finisher"],
+			and _state not in [&"cast", &"craft", &"dash", &"finisher", &"reload"],
 	}
 
 
@@ -997,6 +1101,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _attack_step(step)
 		elif _damage != null:
 			step = _reaction_step(step)
+		elif is_reloading():
+			step = minf(step, _reload.duration - _state_time)
 		elif _state in [&"craft", &"loot"]:
 			var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
 			step = minf(step, duration - _state_time)
@@ -1030,6 +1136,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_approach_loot(step, bounds, area)
 		elif _state == &"craft":
 			_step_craft(step)
+		elif is_reloading():
+			_step_reload(step)
 		elif _state == &"loot":
 			_step_loot(step)
 		elif _state == &"cast":
@@ -1057,6 +1165,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 func _resolve_state(axis: Vector2) -> void:
 	if _damage != null:
 		_resolve_reaction()
+	elif is_reloading():
+		_resolve_reload()
 	elif _state in [&"craft", &"loot"]:
 		var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
 		if _state_time >= duration - EPSILON:
@@ -1068,6 +1178,7 @@ func _resolve_state(axis: Vector2) -> void:
 			_resume_gait()
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
+	_auto_reload()
 
 
 func _step_craft(step: float) -> void:
@@ -1107,7 +1218,7 @@ func _approach_loot(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 func _step_loot(step: float) -> void:
 	var before := _state_time
 	_state_time += step
-	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time)
+	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward)
 	if before < LOOT.OPEN and _state_time >= LOOT.OPEN:
 		loot_opened.emit()
 	if before < LOOT.TAKE and _state_time >= LOOT.TAKE:
@@ -1979,6 +2090,9 @@ func _idle_pose(base: Dictionary) -> Dictionary:
 
 
 func _change_state(state: StringName, duration: float) -> void:
+	if _state == &"reload":
+		_reload = null
+		_reload_base = {}
 	if state not in [&"attack", &"cast"]:
 		_moving_action = false
 	var stance_change := _is_stance_transitioning()

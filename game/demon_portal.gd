@@ -35,11 +35,17 @@ func shatter() -> void:
 		queue_redraw()
 
 
+func destroyed() -> bool:
+	return _break_time >= BREAK_DURATION
+
+
 func advance(delta: float) -> void:
-	if _break_time >= BREAK_DURATION:
+	if destroyed():
 		return
 	if _break_time >= 0.0:
 		_break_time = minf(BREAK_DURATION, _break_time + delta)
+		if is_equal_approx(_break_time, BREAK_DURATION):
+			_break_time = BREAK_DURATION
 	_time += delta
 	_flash = maxf(0.0, _flash - delta)
 	queue_redraw()

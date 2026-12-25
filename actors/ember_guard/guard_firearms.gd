@@ -31,8 +31,10 @@ const ITEMS := {
 		&"end_px": TESLA_GRIP + PISTOL.HANDLE_AXIS * 170.0, &"muzzle_px": Vector2(1407, 338),
 	},
 }
-const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, TESLA: 0.40}
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, TESLA: 0.20}
 const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, TESLA: 0.0}
+# Loaded / reserve. The Tesla gun has no ballistic magazine.
+const AMMUNITION := {PISTOL.ID: Vector2i(8, 32), SMG: Vector2i(24, 96), RIFLE: Vector2i(30, 120)}
 
 
 static func guard_pose(base: Dictionary) -> Dictionary:

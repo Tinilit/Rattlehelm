@@ -504,7 +504,7 @@ func _check_training_controls() -> void:
 	var lethal: bool = yard.call(&"apply_training_hit", &"opponent", &"death", Vector2.LEFT)
 	var refused: bool = not yard.call(&"heal_training", &"opponent")
 	var terminal := _yard_state(yard)
-	_press_key(KEY_R)
+	_press_key(KEY_BACKSPACE)
 	var reset := _yard_state(yard)
 	_expect(healed.opponent_health == 100 and healed_in_place and lethal and refused \
 		and terminal.opponent_health == 0 and reset.opponent_health == 100 and reset.opponent_state == &"idle",

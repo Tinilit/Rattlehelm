@@ -143,6 +143,7 @@ func _run() -> void:
 			"Lightning uses encounter damage and stops at the first live target")
 		_check_retarget(yard)
 		_check_arc_cover(yard)
+		_check_tesla_retarget(yard)
 	else:
 		_check(false, "Reach the Watch Crypt")
 	yard.free()
@@ -167,7 +168,7 @@ func _check_channel(yard: Node) -> void:
 			yard.motion.aim_at(yard.opponent.position - Vector2(0, 105))
 			yard.tick(1.0 / 60.0, Vector2.LEFT * facing, false)
 			if i >= 16:
-				var arc: Dictionary = yard._magic._channel
+				var arc: Dictionary = yard._magic.arc()
 				follows = follows and yard.snapshot().channeling and not arc.is_empty() and \
 					yard.guard.spell_origin().is_equal_approx(arc.start) and yard._magic._beams.is_empty()
 		var health: int = yard.snapshot().opponent_health
@@ -224,7 +225,7 @@ func _check_retarget(yard: Node) -> void:
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
 	wave = arena.snapshot()
 	_check(wave[0].health == 38 and wave[1].health == 30 and yard.motion.facing() == -1 and
-		yard.guard.position.x > 576 and yard._magic._channel.end.distance_to(first.position) < 120.0,
+		yard.guard.position.x > 576 and yard._magic.arc().end.distance_to(first.position) < 120.0,
 		"Switch across the player while running without restarting E or adding a free pulse")
 	_hold_cast(false)
 
@@ -248,6 +249,41 @@ func _check_arc_cover(yard: Node) -> void:
 		if i == 33:
 			_check(arena.snapshot()[0].health == 38, "The next pulse reaches the demon through the cleared path")
 	_hold_cast(false)
+
+
+func _check_tesla_retarget(yard: Node) -> void:
+	var arena = yard._encounter
+	arena.demon_types = 1
+	arena.spawn_interval = 0.1
+	yard.restart_encounter()
+	yard.set_loadout(&"tesla")
+	yard.set_training_stance(&"combat")
+	yard.guard.position = Vector2(565, 547)
+	for i in 17:
+		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+	var first := yard.get_node(^"Demon1") as EmberGuard
+	var second := yard.get_node(^"Demon2") as EmberGuard
+	first.position = Vector2(735, 547)
+	second.position = Vector2(918, 581)
+	yard.motion.aim_at(second.position - Vector2(0, 102))
+	yard.motion.set_trigger(&"near", true)
+	yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+	var wave: Array = arena.snapshot()
+	_check(wave[0].health == 46 and wave[1].health == 38, "Held Tesla can target a second lane")
+	for i in 6:
+		yard.motion.aim_at(first.position - Vector2(0, 100))
+		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
+	wave = arena.snapshot()
+	var beam: Dictionary = yard._magic.arc(&"near")
+	_check(wave[0].health == 46 and wave[1].health == 38 and not beam.is_empty()
+		and beam.end.distance_to(first.position) < 120 and yard.guard.position.x > 565,
+		"Tesla tracks a new target while running before the next damage tick")
+	for i in 7:
+		yard.motion.aim_at(first.position - Vector2(0, 100))
+		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
+	wave = arena.snapshot()
+	_check(wave[0].health == 38 and wave[1].health == 38, "Only the newly aimed demon takes the next tick")
+	yard.motion.set_trigger(&"near", false)
 
 
 func _ready_case(yard: Node, kind: StringName, facing: int, offset: Vector2) -> void:

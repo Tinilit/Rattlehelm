@@ -127,8 +127,7 @@ func _place_figure() -> void:
 func _show_shot(kind: StringName, point: Vector2, _facing: int, _time: float) -> void:
 	var direction := _figure.pistol_direction(ATTACK_SIDES[_mode])
 	if kind == Motion.GUNS.TESLA:
-		_effects.muzzle_flash(&"lightning", point, direction)
-		_effects.show_lightning(point, point + direction * 82.0)
+		_effects.channel(point, point + direction * 82.0, 0.0, ATTACK_SIDES[_mode])
 	else:
 		_effects.muzzle_flash(kind, point, direction)
 
@@ -150,6 +149,12 @@ func _preview_shots(side: StringName, delta: float) -> void:
 		_motion.set_trigger(side, false)
 		delta -= held
 	_motion.advance(delta, 0.0, false)
+	if _effects.channel_active(side):
+		if _motion.trigger_held(side):
+			var point := _figure.pistol_origin(side)
+			_effects.channel(point, point + _figure.pistol_direction(side) * 82.0, delta, side)
+		else:
+			_effects.stop_channel(side)
 
 
 func _physics_process(delta: float) -> void:
