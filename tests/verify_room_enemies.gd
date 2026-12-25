@@ -29,6 +29,23 @@ func _run() -> void:
 	_stage.add_child(room)
 	_check_spikes()
 	_stage.add_child(_encounter)
+	# Approach the passage while still in the Yard. More than one physics
+	# tick per rendered frame must not allocate the whole patrol at once.
+	for tick in 10:
+		_encounter.prepare_slots(3)
+	var first := _stage.get_node_or_null(^"Demon1") as EmberGuard
+	_check(first != null and not first.visible and not _stage.has_node(^"Demon2")
+		and _encounter.snapshot().is_empty() and _encounter.footprints().is_empty(),
+		"One hidden spare per frame budget stays outside the encounter")
+	for frame in Encounter.PREPARE_INTERVAL + 1:
+		await process_frame
+	_encounter.prepare_slots(3)
+	_check(first != null and first.armor_id() == &"chainmail" and not first.visible
+		and _encounter.live_positions().is_empty(), "A later frame equips the first sentry without exposing it")
+	for frame in Encounter.PREPARE_INTERVAL + 1:
+		await process_frame
+	_encounter.prepare_slots(3)
+	_encounter.set_gamepad(true)
 	_stage.add_child(_player)
 	_player.position = Vector2(128, 516)
 	var motion := Motion.new(_player)
@@ -44,6 +61,10 @@ func _run() -> void:
 	_encounter.start_room(FLOOR, sentries, [PIT])
 	_encounter.set_active(true, 100)
 	var portal := room.get_node(^"DemonPortal")
+	_check(_encounter._enemies[0].rig == first and first.visible
+		and _encounter._enemies[0].marker.button_label == "LB"
+		and _encounter.snapshot()[1].outfit == &"imp" and _encounter.snapshot()[2].outfit == &"brute",
+		"Prepared, partly equipped and cold slots activate in order with current controls and correct skins")
 	_check(_encounter.live_positions().values() == Array(sentries) and _encounter.living_count() == 3
 		and _encounter.progress().spawned == 3 and not _encounter.cleared(),
 		"Each sentry starts at its room-local location, including those beyond the first viewport")

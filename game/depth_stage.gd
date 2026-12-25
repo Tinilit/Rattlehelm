@@ -17,6 +17,7 @@ var falling := false
 var safe := Plan.ENTRY
 
 var _background := Backdrop.new()
+var _upcoming: Plan
 var _entry := Door.new()
 var _camera: Camera2D
 var _struck: Array[Dictionary] = []
@@ -68,19 +69,37 @@ func configure(enabled: bool) -> void:
 		_struck[i].clear()
 
 
+func prepare_entry() -> void:
+	_background.prepare(plan)
+
+
 func next() -> void:
-	plan = Plan.new(plan.number + 1,run_seed)
+	plan = _upcoming if _upcoming != null else Plan.new(plan.number + 1, run_seed)
+	_upcoming = null
 	configure(true)
 
 
 func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool) -> void:
 	var target := clampf(player.position.x + 90.0, 640.0, plan.width - 640.0)
-	_camera.position.x = lerpf(_camera.position.x, target, 1.0 - exp(-10.0*delta))
-	_entry.advance(delta,true)
-	gate.advance(delta,encounter.cleared())
+	if _camera.position.x != target:
+		var next_x := lerpf(_camera.position.x, target, 1.0 - exp(-10.0 * delta))
+		_camera.position.x = target if absf(next_x - target) < 0.01 else next_x
+	# Allow for camera shake and interpolation. Simulation and damage
+	# clocks keep advancing even for scenery outside this view.
+	var center := _camera.position.x
+	_entry.visible = absf(_entry.position.x - center) < 840
+	gate.visible = absf(gate.position.x - center) < 840
+	_entry.advance(delta, true)
+	gate.advance(delta, encounter.cleared())
+	if encounter.cleared():
+		if _upcoming == null:
+			_upcoming = Plan.new(plan.number + 1, run_seed)
+		_background.prepare(_upcoming)
+		encounter.prepare_slots(_upcoming.enemies.size())
 	var victims: Dictionary[int, Vector2]
 	for i in plan.spikes.size():
 		var trap := traps[i]
+		trap.visible = absf(trap.position.x - center) < 780
 		trap.advance(delta)
 		if not trap.active():
 			continue

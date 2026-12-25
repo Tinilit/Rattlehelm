@@ -48,7 +48,7 @@ func advance(delta: float) -> void:
 	cycle += floori((next - STRIKE) / PERIOD) - floori((_clock - STRIKE) / PERIOD)
 	var previous := _clock
 	_clock = fposmod(next, PERIOD)
-	if (_clock >= WARNING and _clock < REST) or (previous >= WARNING and previous < REST):
+	if visible and ((_clock >= WARNING and _clock < REST) or (previous >= WARNING and previous < REST)):
 		_redraw()
 
 

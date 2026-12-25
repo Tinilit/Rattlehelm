@@ -71,6 +71,7 @@ func _run() -> void:
 	_step(24)
 	_check(not yard.request_passage() and not yard.snapshot().exit_open and yard._camera.position.x > 1300,
 		"The camera tracks right, but a live wave locks the exit")
+	_check(stage.gate.visible and not stage._entry.visible, "Only the nearby door is drawn at the east wall")
 	_check(yard._floor.move(yard.guard.position, Vector2(1000, 0)).x < stage.plan.bounds.end.x,
 		"The new east wall stops the player past the door")
 	yard.guard.position = Plan.ENTRY
@@ -82,15 +83,27 @@ func _run() -> void:
 	arena.spell_hit(arena.progress().boss_index, FINISH, Vector2.RIGHT)
 	_step(12)
 	yard.guard.position = stage.plan.exit
+	_check(not stage.gate.visible and stage._upcoming != null, "Hidden exit lifts while the next floor is prepared")
 	_check(stage.gate.lift > 0 and not yard.request_passage(), "The player cannot pass through moving bars")
-	_step(120)
+	var original: ArrayMesh = stage._background._floor
+	for frame in 16:
+		await process_frame
+		_step(1)
+	var prepared: ArrayMesh = stage._background._pending.mesh
+	_check(prepared != null and stage._background._floor == original,
+		"Staging the next patrol floor leaves the previous floor in view")
+	_step(104)
 	_check(yard.snapshot().exit_open and yard.request_passage(), "The gate opens after the boss")
 	_check(yard.snapshot().depth == 2 and not arena.progress().portal_room and not arena._portal.visible
 		and arena.living_count() == stage.plan.enemies.size() and not yard.boss_chest.visible
 		and yard._camera.position.x == 640 and yard.guard.position == Plan.ENTRY,
 		"Entering room 2 resets the camera, retires the reward chest and deploys the patrol")
+	_check(stage._background._floor == prepared, "Entry uses the completed floor without rebuilding it")
+	_check(not stage.gate.visible and stage._entry.visible, "Room entry restores the west door")
+	var floor_mesh: ArrayMesh = stage._background._floor
 	var placements: PackedVector2Array = stage.plan.enemies
 	yard.restart_encounter()
+	_check(floor_mesh != null and stage._background._floor == floor_mesh, "Restart retains the same static floor mesh")
 	_check(stage.plan.enemies == placements and not arena._portal.visible, "Restart reuses the plan without a portal")
 	for id in arena.live_positions():
 		if id != 0:

@@ -34,7 +34,7 @@ class Grid:
 	var columns := PackedFloat32Array()
 	var rows := PackedFloat32Array()
 	var points := PackedVector2Array()
-	var offsets := PackedVector2Array()
+	var strips: Array[PackedVector2Array] = []
 	var depths := PackedFloat32Array()
 	var faces: Array[PackedInt32Array] = []
 	var indices := PackedInt32Array()
@@ -111,34 +111,32 @@ func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
 	var edge_x := cuff_edge * lateral_per_span.x
 	var edge_y := cuff_edge * lateral_per_span.y
 	var vertices := PackedVector2Array()
-	var offsets := _grid.offsets
+	# Each row of the registered leg is one affine strip. Transform the
+	# packed span in native code instead of visiting every vertex here.
+	var strips := _grid.strips
 	var depths := _grid.depths
-	vertices.resize(offsets.size())
-	var strip := shin_bind
-	var previous_depth := -INF
-	for index in offsets.size():
+	for index in strips.size():
 		var depth := depths[index]
-		if depth != previous_depth:
-			previous_depth = depth
-			if depth <= flex_start:
-				strip = shin_bind
-			elif depth >= 0.0:
-				strip = boot_bind
-			else:
-				var t := inverse_lerp(flex_start, 0.0, depth)
-				var weight := _flex_weight(t)
-				var across := shin_bind.x.lerp(boot_bind.x, weight)
-				var along := shin_bind.y.lerp(boot_bind.y, weight)
-				# Restore part of the width lost when the two rotated binds cancel each other.
-				var expected_scale := lerpf(shin_scale, _units_per_px, weight)
-				var lost_width := expected_scale / maxf(across.length(), expected_scale * 0.5)
-				var retained_scale := lerpf(1.0, lost_width, CUFF_WIDTH_RESTORE)
-				# Move the cuff toward the outside bend with zero offset at both rigid binds.
-				var edge_fade := sin(t * PI)
-				edge_fade *= edge_fade
-				strip = Transform2D(across * retained_scale + edge_x * edge_fade,
-					along * retained_scale + edge_y * edge_fade, ankle + cuff_center * edge_fade)
-		vertices[index] = strip * offsets[index]
+		var strip: Transform2D
+		if depth <= flex_start:
+			strip = shin_bind
+		elif depth >= 0.0:
+			strip = boot_bind
+		else:
+			var t := inverse_lerp(flex_start, 0.0, depth)
+			var weight := _flex_weight(t)
+			var across := shin_bind.x.lerp(boot_bind.x, weight)
+			var along := shin_bind.y.lerp(boot_bind.y, weight)
+			# Restore part of the width lost when the two rotated binds cancel each other.
+			var expected_scale := lerpf(shin_scale, _units_per_px, weight)
+			var lost_width := expected_scale / maxf(across.length(), expected_scale * 0.5)
+			var retained_scale := lerpf(1.0, lost_width, CUFF_WIDTH_RESTORE)
+			# Move the cuff toward the outside bend with zero offset at both rigid binds.
+			var edge_fade := sin(t * PI)
+			edge_fade *= edge_fade
+			strip = Transform2D(across * retained_scale + edge_x * edge_fade,
+				along * retained_scale + edge_y * edge_fade, ankle + cuff_center * edge_fade)
+		vertices.append_array(strip * strips[index])
 	polygon = vertices
 	if _surface.get_surface_count() == 0:
 		# Only a change of view needs new UVs and indices. Streaming the
@@ -213,8 +211,11 @@ func _build_grid(spec: Dictionary) -> Grid:
 			var offset := point - _ankle_px
 			grid.points.append(point)
 			grid.normalized_uv.append(point / size)
-			grid.offsets.append(offset)
-			grid.depths.append(offset.dot(_rest_axis))
+			var depth := offset.dot(_rest_axis)
+			if grid.depths.is_empty() or grid.depths[-1] != depth:
+				grid.depths.append(depth)
+				grid.strips.append(PackedVector2Array())
+			grid.strips[-1].append(offset)
 
 	var bands: Array = PAINTED_ROWS.get(size, [])
 	var stride := grid.columns.size()

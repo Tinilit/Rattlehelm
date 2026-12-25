@@ -93,6 +93,9 @@ var _swapped: Dictionary[StringName, Dictionary] = {}
 var _depths: Dictionary = DRAW_DEPTHS.duplicate()
 var _sorted_depths: Dictionary = {}
 var _registered_view: Dictionary = {}
+var _guard_template: Dictionary = {}
+var _painted_hands: Dictionary[StringName, Dictionary] = {}
+var _painted_items: Dictionary[StringName, StringName] = {}
 var _contacts: Array[Dictionary] = []
 var _knees: Dictionary[StringName, float] = {}
 var _pose: Dictionary = {}
@@ -209,6 +212,7 @@ func grip_pose_count() -> int:
 
 
 func set_grip_pose(index: int) -> void:
+	_guard_template = {}
 	var fitting: Dictionary = POLISH.FITTINGS[1]
 	var choice: Dictionary = GRIP_POSES.STANCES[clampi(index, 0, grip_pose_count() - 1)]
 	_variant_index = 1
@@ -297,6 +301,7 @@ func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = 
 		if style.get(&"fingers", {}).is_empty():
 			return false
 		_held_styles[side] = grip_style
+	_guard_template = {}
 	_held_items[side] = item_id
 	if not two_handed_item().is_empty():
 		_held_items[&"far"] = &""
@@ -313,6 +318,7 @@ func set_hand_pose(side: StringName, style: StringName) -> bool:
 	if not _hand_styles[side][style].get(&"fingers", {}).is_empty():
 		return false
 	_empty_styles[side] = style
+	_guard_template = {}
 	if _held_items[side].is_empty() and two_handed_item().is_empty():
 		_refresh_hand(side)
 	return true
@@ -413,7 +419,7 @@ func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2
 
 func kick_entry() -> Dictionary:
 	var entry := {&"pelvis": to_local(_bones[&"pelvis"].global_position)}
-	for sole: Dictionary in _contacts:
+	for sole: Dictionary in _foot_contacts():
 		entry[sole.side] = sole
 	return entry
 
@@ -469,6 +475,16 @@ func set_facing(direction: int) -> void:
 
 
 func motion_base_pose(hands_free := false) -> Dictionary:
+	if hands_free:
+		return _build_guard_pose(true)
+	# Fittings and grip axes only change when equipping. Animation code
+	# can still edit its own copy without contaminating the next frame.
+	if _guard_template.is_empty():
+		_guard_template = _build_guard_pose(false)
+	return _guard_template.duplicate()
+
+
+func _build_guard_pose(hands_free: bool) -> Dictionary:
 	var near := &"" if hands_free else held_item(&"near")
 	var far := &"" if hands_free else held_item(&"far")
 	if GUNS.is_long_gun(near):
@@ -929,6 +945,10 @@ func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
 	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
+	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
+		return
+	_painted_hands[side] = pose
+	_painted_items[side] = item
 	var gripping := not _open_cast_palm(side) and (not item.is_empty() or (not hands_free and not two_handed_item().is_empty()))
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	var item_layer := _side_id(side, "item")
@@ -1271,11 +1291,15 @@ func _fit_chain(origin: Vector2, target: Vector2, lengths: Vector2, bend: float,
 
 func _ankle_target(id: StringName, sole: Vector2, pitch: float) -> Vector2:
 	var spec: Dictionary = _parts[id]
-	var scale_factor := _scale(id)
+	var scale_factor: float = spec.units_per_px
+	var end: Vector2 = spec.end_px
+	var center := ((spec.sole_px as Vector2) - end).rotated(pitch) * scale_factor
+	# The registered sole is already on the bottom edge of a flat boot.
+	if pitch == 0.0:
+		return sole - center
 	var bottom := -INF
 	for pixel: Vector2 in spec.sole_outline_px:
-		bottom = maxf(bottom, (pixel - (spec.end_px as Vector2)).rotated(pitch).y * scale_factor)
-	var center := ((spec.sole_px as Vector2) - (spec.end_px as Vector2)).rotated(pitch) * scale_factor
+		bottom = maxf(bottom, (pixel - end).rotated(pitch).y * scale_factor)
 	return sole - Vector2(center.x, bottom)
 
 
@@ -1308,8 +1332,17 @@ func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pitch: float, po
 	var floor_y := float(pose.get(_side_id(side, "floor_y"), 0.0 if side == &"near" else -2.2))
 	_contacts.append({&"side": side, &"point": sole + chain[1] - ankle, &"floor_y": floor_y,
 		&"heel": _painted_point(art, heel), &"toe": _painted_point(art, toe),
-		&"support_point": _sole_support(art), &"pitch": pitch,
+		&"support_point": Vector2.INF, &"pitch": pitch,
 		&"planted": pose.get(_side_id(side, "planted"), true)})
+
+
+func _foot_contacts() -> Array[Dictionary]:
+	# A grounded pose fits the ankle from its pitch. Only kick setup and
+	# diagnostics also need the exact supporting pixel after body roll.
+	for contact: Dictionary in _contacts:
+		if contact.support_point == Vector2.INF:
+			contact.support_point = _sole_support(_side_id(contact.side, "lower_leg"))
+	return _contacts
 
 
 func _sole_support(art: StringName) -> Vector2:
@@ -1355,6 +1388,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var release := smoothstep(0.0, 0.42, pose.get(&"cast_weight", 0.0))
 	# Both wrists share a feasible translation. Keep their separation rigid and clamp before IK.
 	for iteration in 18:
+		var previous := hilt
 		for index in centers.size() - int(is_equal_approx(release, 1.0)):
 			var center := centers[index]
 			var loosen := release if index == 1 else 0.0
@@ -1364,6 +1398,8 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 				hilt = center + (offset / length if length > 0.001 else Vector2.DOWN) * min_span * (1.0 - loosen)
 			elif length > max_span + 30.0 * loosen:
 				hilt = center + offset * ((max_span + 30.0 * loosen) / length)
+		if previous == hilt:
+			break
 	var shared := pose.duplicate()
 	for index in SIDES.size():
 		var side: StringName = SIDES[index]
@@ -1550,7 +1586,6 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 		contact.point = frame * (contact.point as Vector2)
 		contact.heel = frame * (contact.heel as Vector2)
 		contact.toe = frame * (contact.toe as Vector2)
-		contact.support_point = _sole_support(_side_id(contact.side, "lower_leg"))
 		contact.pitch += roll
 		if grounded_shape or not is_zero_approx(roll):
 			contact.floor_y = 0.0
@@ -1572,7 +1607,7 @@ func _contact_outline(id: StringName) -> Array:
 	return spec.get(&"contact_outline_px", [spec.pivot_px])
 
 
-func _side_id(side: StringName, suffix: String) -> StringName:
+static func _side_id(side: StringName, suffix: String) -> StringName:
 	var keys: Dictionary = _side_keys[side]
 	if not keys.has(suffix):
 		keys[suffix] = StringName(str(side) + "_" + suffix)
@@ -1586,7 +1621,9 @@ func _paint_id(id: StringName) -> StringName:
 func _part_spec(id: StringName) -> Dictionary:
 	if id == &"far_pauldron":
 		return _parts[&"far_upper_arm"]
-	return _active_grip_specs.get(id, _parts.get(id, {}))
+	if _active_grip_specs.has(id):
+		return _active_grip_specs[id]
+	return _parts[id] if _parts.has(id) else {}
 
 
 func _place_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
@@ -1614,8 +1651,13 @@ func _set_bone(id: StringName, at: Vector2, rotation: float) -> void:
 
 func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 	var mount := _attachments[id]
-	mount.rotation = rotation
-	mount.scale = Vector2.ONE * amount
+	# The shared transform changes with the bone, but the art's local
+	# registration usually stays fixed for the entire animation.
+	var size := Vector2.ONE * amount
+	if mount.rotation != rotation:
+		mount.rotation = rotation
+	if mount.scale != size:
+		mount.scale = size
 	_sprites[id].global_transform = mount.global_transform
 
 
@@ -1705,7 +1747,7 @@ func diagnostics() -> Dictionary:
 	return {
 		&"name": _pose.name, &"reason": _pose.reason, &"support": _pose.support,
 		&"variant": POLISH.FITTINGS[_variant_index].name, &"knees": _knees.duplicate(), &"legs": _leg,
-		&"joints": joints, &"bones": LINKS, &"layers": layers, &"contacts": _contacts.duplicate(true),
+		&"joints": joints, &"bones": LINKS, &"layers": layers, &"contacts": _foot_contacts().duplicate(true),
 		&"hands": hands, &"hand_contact": hand_contact,
 		&"two_hand_sockets": {} if two_handed_item().is_empty() or _pose.has(&"hands_free") else {
 			&"near": to_local(two_hand_socket(&"near")), &"far": to_local(two_hand_socket(&"far"))},

@@ -87,6 +87,8 @@ func _draw_vortex(angle: float, size: float, opacity: float) -> void:
 
 func _draw_sparks() -> void:
 	# Light is drawn into the opening while the surrounding cinders rise.
+	var sparks := PackedVector2Array()
+	var colors := PackedColorArray()
 	for i in 11:
 		var life := fposmod(_time * 0.72 + i * 0.618, 1.0)
 		var radius := 76.0 - life * 57.0
@@ -94,20 +96,28 @@ func _draw_sparks() -> void:
 		var p := CENTRE + ray * Vector2(1, 1.28) * radius
 		var light := sin(PI * life)
 		_glow(p, Vector2(10, 10), light * 0.70)
-		draw_line(p, p + ray.orthogonal() * light * 5.0, Color(1, 0.93, 0.55, light), 1.3, true)
+		sparks.append(p)
+		sparks.append(p + ray.orthogonal() * light * 5.0)
+		colors.append(Color(1, 0.93, 0.55, light))
+	draw_multiline_colors(sparks, colors, 1.3, true)
 
 
 func _draw_embers() -> void:
 	# Deterministic lifetimes bound both draw count and memory during the fight.
+	var embers := PackedVector2Array()
+	var colors := PackedColorArray()
 	for i in 36:
 		var life := fposmod(_time * (0.42 + 0.13 * (i % 5)) + i * 0.618, 1.0)
 		var x := sin(i * 5.81) * 116.0 + sin(i + life * 7.0) * 8.0
 		var y := -21.0 - life * (205.0 + 32.0 * (i % 5))
 		var heat := sin(PI * life)
 		var point := Vector2(x, y)
-		draw_line(point, point + Vector2(1, 2 + i % 4), Color(1, 0.32 + heat * 0.50, 0.21, heat), 1.5, true)
+		embers.append(point)
+		embers.append(point + Vector2(1, 2 + i % 4))
+		colors.append(Color(1, 0.32 + heat * 0.50, 0.21, heat))
 		if i % 3 == 0:
 			_glow(point, Vector2(10, 13), heat * 0.56)
+	draw_multiline_colors(embers, colors, 1.5, true)
 
 
 func _draw_burst(remaining: float) -> void:
@@ -120,10 +130,13 @@ func _draw_burst(remaining: float) -> void:
 	draw_set_transform(_spawn, 0.0, Vector2(1, 0.26))
 	draw_arc(Vector2.ZERO, 18.0 + 68.0 * sqrt(life), 0.0, TAU, 40, Color(1, 0.72, 0.24, remaining), 3.0, true)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	var rays := PackedVector2Array()
 	for i in 17:
 		var dir := Vector2.from_angle(i * TAU / 17.0) * Vector2(1.0, 1.29)
 		var p := sweep + dir * (24 + 72 * life + (i % 3) * 8)
-		draw_line(p, p + dir * 22.0 * remaining, Color(1, 0.91, 0.58, remaining), 2.0, true)
+		rays.append(p)
+		rays.append(p + dir * 22.0 * remaining)
+	draw_multiline(rays, Color(1, 0.91, 0.58, remaining), 2.0, true)
 
 
 # Cut along masonry seams in the original gate texture. Keep the two feet

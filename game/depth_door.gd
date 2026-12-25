@@ -6,20 +6,32 @@ const DURATION := 0.62
 var lift := 0.0
 var _time := 0.0
 var _entry := false
+var _lights := Node2D.new()
+
+
+func _ready() -> void:
+	add_child(_lights)
+	_lights.draw.connect(_draw_lights)
 
 
 func setup(x: float, entry: bool) -> void:
 	position = Vector2(x, 475)
 	_entry = entry
 	lift = 1.0 if entry else 0.0
+	visible = entry
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	queue_redraw()
+	_lights.queue_redraw()
 
 
 func advance(delta: float, cleared: bool) -> void:
+	var previous := lift
 	lift = move_toward(lift, 1.0 if cleared or _entry else 0.0, delta / DURATION)
 	_time += delta
-	queue_redraw()
+	if visible:
+		if lift != previous:
+			queue_redraw()
+		_lights.queue_redraw()
 
 
 func _draw() -> void:
@@ -39,17 +51,23 @@ func _draw() -> void:
 		_grille(268.0 * opened)
 	var signal_color := glow if lift > 0 else Color("ed5436")
 	_gem(Vector2(0,-333),signal_color)
+
+
+# The grille and its rivets only change when the door lifts. The flames
+# and direction marks have a separate draw list for their ongoing motion.
+func _draw_lights() -> void:
 	for side in [-1,1]:
 		_flame(Vector2(side*114,-141),side)
-	if opened > 0.8:
+	if smoothstep(0.0, 1.0, lift) > 0.8:
+		var glow := Color("f1a351") if _entry else Color("69eed4")
 		var sign_x := -1 if _entry else 1
 		var x := sign_x * sin(3*_time) * 4
 		for offset in [-9,10]:
 			var base := Vector2(x + sign_x*offset,-86)
 			var arrow := PackedVector2Array([base+Vector2(-8*sign_x,-14),
 				base+Vector2(6*sign_x,0),base+Vector2(-8*sign_x,14)])
-			draw_polyline(arrow,INK,8,true)
-			draw_polyline(arrow,glow,4,true)
+			_lights.draw_polyline(arrow,INK,8,true)
+			_lights.draw_polyline(arrow,glow,4,true)
 
 
 func _grille(travel: float) -> void:
@@ -102,12 +120,12 @@ func _gem(center: Vector2, tint: Color) -> void:
 
 func _flame(base: Vector2, side: int) -> void:
 	var wobble := sin(_time * 8.4 + side) * 3
-	draw_set_transform(base)
+	_lights.draw_set_transform(base)
 	for i in range(6,0,-1):
-		draw_circle(Vector2(0,-10),9.5*i+wobble,Color(1,0.42,0.08,0.055))
-	draw_colored_polygon(PackedVector2Array([Vector2(-14,0),Vector2(-17,-18),
+		_lights.draw_circle(Vector2(0,-10),9.5*i+wobble,Color(1,0.42,0.08,0.055))
+	_lights.draw_colored_polygon(PackedVector2Array([Vector2(-14,0),Vector2(-17,-18),
 		Vector2(-9,-13),Vector2(wobble-9,-35),Vector2(wobble+2,-46),Vector2(2,-30),
 		Vector2(13,-16),Vector2(15,-24),Vector2(18,-11),Vector2(12,0)]),Color("ed6725"))
-	draw_colored_polygon(PackedVector2Array([Vector2(-10,0),Vector2(-8,-15),
+	_lights.draw_colored_polygon(PackedVector2Array([Vector2(-10,0),Vector2(-8,-15),
 		Vector2(-5,-10),Vector2(wobble,-30),Vector2(9,-8),Vector2(7,0)]),Color("ffdc79"))
-	draw_set_transform(Vector2.ZERO)
+	_lights.draw_set_transform(Vector2.ZERO)

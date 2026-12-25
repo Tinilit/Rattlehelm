@@ -206,12 +206,15 @@ var _air_reaction_clock := false
 var _air_impulse := Vector2.ZERO
 
 
-func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE) -> void:
+func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE, paint_initial := true) -> void:
 	_rig = rig
 	_facing = -1 if _rig.transform.x.x < 0.0 else 1
 	_pose = _rig.motion_base_pose()
 	if initial_stance == RELAXED_STANCE:
 		_stance = RELAXED_STANCE
+	# A pooled demon is re-equipped and reset before it is first shown.
+	if not paint_initial:
+		return
 	if _stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(_pose):
 		_set_pose(_standing_pose(_pose))
 
@@ -225,6 +228,26 @@ func configure_player(speed: float, dash_duration: float, dash_cooldown: float, 
 	_dash_duration = maxf(STEP, dash_duration)
 	_dash_interval = maxf(0.0, dash_cooldown)
 	_dash_speed = maxf(0.0, dash_speed)
+
+
+func combat_state() -> StringName:
+	return _state
+
+
+func visual_height() -> float:
+	return _visual_height
+
+
+func plane_knockback_velocity() -> Vector2:
+	return _knockback
+
+
+func attack_id() -> int:
+	return _serial
+
+
+func attack_name() -> StringName:
+	return _attack
 
 
 func combat_snapshot() -> Dictionary:
@@ -243,7 +266,7 @@ func facing() -> int:
 
 
 func set_stance(stance: StringName) -> bool:
-	if not _can_switch_stance() or stance not in [COMBAT_STANCE, RELAXED_STANCE]:
+	if not can_switch_stance() or stance not in [COMBAT_STANCE, RELAXED_STANCE]:
 		return false
 	_time_out_of_combat = 0.0
 	if stance == _stance:
@@ -278,7 +301,7 @@ func _free_on_ground() -> bool:
 	return _state in [&"idle", &"walk", &"run"] and _damage == null and _hitstop <= EPSILON and not _loot_spot.is_finite()
 
 
-func _can_switch_stance() -> bool:
+func can_switch_stance() -> bool:
 	return _free_on_ground() and _held_triggers.is_empty() and _pending_shots.is_empty() and _recoil_time() <= EPSILON
 
 
@@ -370,7 +393,7 @@ func _step_dash(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 
 func cancel_recovery() -> bool:
 	if not _player:
-		return _can_switch_stance()
+		return can_switch_stance()
 	if _hitstop > EPSILON or _damage != null or is_jumping() or is_dashing() or _looting():
 		return false
 	if not _spell.is_empty() and (_holding_lightning or _cast_time < CAST.RELEASE + 0.045 - EPSILON):
@@ -551,7 +574,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			or _attack_time > _profile.combo.y + EPSILON):
 		return false
 	if attack == &"kick":
-		if not _can_switch_stance():
+		if not can_switch_stance():
 			return false
 	elif not shared.is_empty() and not single_heavy:
 		if _jump_in_flight() or _air_attack:
@@ -588,7 +611,7 @@ func _looting() -> bool:
 
 
 func request_craft() -> bool:
-	if not _can_switch_stance():
+	if not can_switch_stance():
 		return false
 	_lower_firearms()
 	_speed = 0.0
@@ -612,7 +635,7 @@ func request_craft() -> bool:
 
 
 func request_loot(spot: Vector2, facing_direction: int, reward: StringName) -> bool:
-	if not _can_switch_stance() or not spot.is_finite() or reward not in LOOT.REWARDS:
+	if not can_switch_stance() or not spot.is_finite() or reward not in LOOT.REWARDS:
 		return false
 	_loot_reward = reward
 	_loot_spot = spot
@@ -1090,7 +1113,7 @@ func snapshot() -> Dictionary:
 		&"state": _state, &"phase": phase, &"locomotion_state": locomotion,
 		&"attacking": attacking, &"airborne_attack": _air_attack,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
-		&"can_switch_stance": _can_switch_stance(),
+		&"can_switch_stance": can_switch_stance(),
 		&"attack": _attack, &"attack_side": _attack_side, &"attack_id": _serial,
 		&"spell": _spell, &"cast_time": _cast_time, &"cast_side": _cast_side,
 		&"cast_cooldown": _cast_cooldown, &"channeling": channel_active(),
@@ -2010,7 +2033,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 			_match_gait_phase(running)
 		_change_state(next, 0.065 if _player else MOVEMENT_BLEND)
 	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running)), 1.0)
-	var gait := base.merged(LOCOMOTION.sample(_phase, running,
+	var gait := base
+	gait.merge(LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
 		_rig.held_profile(&"near"), _rig.held_profile(&"far")), true)
 	if GUNS.is_long_gun(_rig.two_handed_item()):
@@ -2234,7 +2258,7 @@ func _set_pose(pose: Dictionary) -> void:
 		pose[&"cast_weight"] = CAST.reach(_cast_time)
 	_pose = pose
 	var painted := pose
-	var aiming := _rig.has_firearm() and _gun_lift > 0.0 and _damage == null and not _looting()
+	var aiming := _gun_lift > 0.0 and _rig.has_firearm() and _damage == null and not _looting()
 	if aiming or not _spell.is_empty():
 		painted = pose.duplicate()
 		painted[&"aim_direction"] = _aim_direction if has_aim() and not _aim_direction.is_zero_approx() else Vector2.RIGHT
@@ -2300,7 +2324,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 	var changing_side := not target_side.is_empty() and target_side != previous_side
 	var layer_pose := target if changing_side or weight >= 0.5 else _blend_from
 	for key: Variant in result.keys():
-		var field := str(key)
+		var field: String = key
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
 		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
 		if key in [&"hands_free", &"craft_weight", &"craft_item"]:
@@ -2408,4 +2432,4 @@ func _clear_foot_locks() -> void:
 
 
 func _side_key(side: StringName, field: String) -> StringName:
-	return StringName(str(side) + "_" + field)
+	return EmberGuard._side_id(side, field)

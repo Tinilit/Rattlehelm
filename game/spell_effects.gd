@@ -10,6 +10,7 @@ const FLIGHT := preload("res://game/ranged_trajectory.gd")
 const BEAM_LIFE := 0.12
 const BURST_LIFE := 0.22
 const WHITE := Color("fff6df")
+const IMPACT_RAY_COUNT := 7
 
 var contact_query: Callable
 var _shots: Array[Dictionary] = []
@@ -21,10 +22,14 @@ var _charging := &""
 var _palm := Vector2.ZERO
 var _charge_time := 0.0
 var _direction := Vector2.RIGHT
+var _impact_rays := PackedVector2Array()
 
 
 func show_charge(kind: StringName, palm: Vector2, direction: Vector2, time: float) -> void:
-	_charging = kind if time < CAST.RELEASE else &""
+	var visible_charge := kind if time < CAST.RELEASE else &""
+	if visible_charge.is_empty() and _charging.is_empty():
+		return
+	_charging = visible_charge
 	_palm = palm
 	_direction = direction
 	_charge_time = time
@@ -112,6 +117,9 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 
 
 func advance(delta: float) -> void:
+	# Charges and sustained channels request a redraw when their owner updates them.
+	if _shots.is_empty() and _beams.is_empty() and _bursts.is_empty():
+		return
 	_age(_beams, delta, BEAM_LIFE)
 	_age(_bursts, delta, BURST_LIFE)
 	for index in range(_shots.size() - 1, -1, -1):
@@ -193,9 +201,10 @@ func _age(effects: Array[Dictionary], delta: float, lifetime: float) -> void:
 
 
 func _draw() -> void:
+	var local := global_transform.affine_inverse()
 	if not _charging.is_empty():
 		var phase := smoothstep(0.025, 0.19, _charge_time)
-		var center := to_local(_palm) + _direction * 4.0
+		var center := local * _palm + _direction * 4.0
 		if _charging == &"lightning":
 			var flicker := sin(_charge_time * 85.0)
 			_arc(PackedVector2Array([center + Vector2(-5, -5), center + Vector2(0, -1),
@@ -205,17 +214,17 @@ func _draw() -> void:
 		else:
 			_bolt(_charging, center, _direction, 0.18 + phase * 0.36, _charge_time)
 	for shot: Dictionary in _shots:
-		_bolt(shot.kind, to_local(shot.position), shot.direction, 1.0, shot.age)
+		_bolt(shot.kind, local * shot.position, shot.direction, 1.0, shot.age)
 	for live: Dictionary in _channels.values():
-		_draw_beam(live)
+		_draw_beam(live, local)
 		var glow := Color(0.51, 0.82, 1.0, 0.42)
 		for point: Vector2 in [live.start, live.end]:
-			draw_circle(to_local(point), 8.0 + sin(live.phase), glow, true, -1, true)
-			draw_circle(to_local(point), 3.6, WHITE, true, -1, true)
+			draw_circle(local * point, 8.0 + sin(live.phase), glow, true, -1, true)
+			draw_circle(local * point, 3.6, WHITE, true, -1, true)
 	for beam: Dictionary in _beams:
-		_draw_beam(beam)
+		_draw_beam(beam, local)
 	for burst: Dictionary in _bursts:
-		_draw_burst(burst)
+		_draw_burst(burst, local * burst.position)
 
 
 func _bolt(kind: StringName, center: Vector2, axis: Vector2, amount: float, age: float) -> void:
@@ -246,9 +255,9 @@ func _bolt(kind: StringName, center: Vector2, axis: Vector2, amount: float, age:
 		Vector2(-1, 3), Vector2(-5, 4)]), spec.color)
 
 
-func _draw_beam(beam: Dictionary) -> void:
-	var start := to_local(beam.start)
-	var end := to_local(beam.end)
+func _draw_beam(beam: Dictionary, local: Transform2D) -> void:
+	var start: Vector2 = local * beam.start
+	var end: Vector2 = local * beam.end
 	var distance := start.distance_to(end)
 	var axis := (end - start).normalized()
 	var fade := 1.0 - smoothstep(0.022, BEAM_LIFE, beam.age)
@@ -275,9 +284,8 @@ func _arc(points: PackedVector2Array, alpha: float) -> void:
 	draw_polyline(points, Color(0.93, 1.0, 1.0, alpha), 1.4, true)
 
 
-func _draw_burst(burst: Dictionary) -> void:
+func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 	var spec := BOOK.projectile(burst.kind)
-	var point := to_local(burst.position)
 	var phase := float(burst.age) / BURST_LIFE
 	var fade := 1.0 - phase
 	if burst.flash:
@@ -303,15 +311,23 @@ func _draw_burst(burst: Dictionary) -> void:
 		return
 	draw_arc(point, 5.0 + 17.0 * phase, 0.0, TAU, 26, Color(spec.color, 0.68 * fade), 2.1, true)
 	draw_circle(point, 5.0 * fade, Color(spec.light, fade), true, -1.0, true)
-	for index in 7:
-		var ray := Vector2.from_angle(TAU * index / 7.0 + 0.17)
+	if _impact_rays.is_empty():
+		for index in IMPACT_RAY_COUNT:
+			_impact_rays.append(Vector2.from_angle(TAU * index / IMPACT_RAY_COUNT + 0.17))
+	var streaks := PackedVector2Array()
+	var light := Color(spec.light, fade)
+	for index in _impact_rays.size():
+		var ray := _impact_rays[index]
 		var tip := point + ray * (5.0 + (13.0 + 2.0 * (index % 3)) * phase)
 		if burst.kind == &"ice":
 			var cross := ray.orthogonal() * 2.7 * fade
 			draw_colored_polygon(PackedVector2Array([tip + ray * 5.0 * fade, tip + cross,
-				tip - ray * 2.0, tip - cross]), Color(spec.light, fade))
+				tip - ray * 2.0, tip - cross]), light)
 		else:
-			draw_line(tip, tip - ray * (3.0 + 4.0 * fade), Color(spec.light, fade), 1.8, true)
+			streaks.append(tip)
+			streaks.append(tip - ray * (3.0 + 4.0 * fade))
+	if not streaks.is_empty():
+		draw_multiline(streaks, light, 1.8, true)
 
 
 func _shape(frame: Transform2D, points: PackedVector2Array, color: Color) -> void:

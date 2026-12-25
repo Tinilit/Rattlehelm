@@ -220,6 +220,7 @@ var _impact_position := Vector2.ZERO
 var _ground_age := GROUND_EFFECT_LENGTH
 var _ground_position := Vector2.ZERO
 var _trail: Array[Dictionary] = []
+var _effects_drawn := false
 
 
 func _ready() -> void:
@@ -557,10 +558,19 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_props.update_visibility(guard.position)
 		_gold += _props.advance_gold(delta, guard.position, _health[&"player"] > 0 and state.visual_height <= 0.0)
 	else:
+		# Split the first demon's setup across the approach to the east
+		# passage. No rig is spawned into combat before crossing the door.
+		if guard.position.x > YARD_DOOR.x - 450.0:
+			_stage.prepare_entry()
+		if guard.position.x > YARD_DOOR.x - 340.0:
+			_encounter.prepare_slots(1)
 		chest.advance(delta)
 	_active_chest().update_context(guard.global_position, show_controls and state.can_switch_stance
 		and not equipment_stand.is_open() and not _menu_navigation, _last_input_was_gamepad)
-	_magic.show_charge(state.spell, guard.spell_origin(), motion.ranged_direction(state.spell), state.cast_time)
+	if state.spell.is_empty():
+		_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
+	else:
+		_magic.show_charge(state.spell, guard.spell_origin(), motion.ranged_direction(state.spell), state.cast_time)
 	if state.channeling:
 		_update_lightning(delta)
 	else:
@@ -1055,9 +1065,10 @@ func _refresh_passage() -> void:
 		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.NAMES[_stage.plan.theme],
 			"Exit open →" if _encounter.cleared() else "%d left" % _encounter.living_count()]
 	_room_status.text = title
-	_room_detail.text = "%d gold   ·   %s Restart" % [_gold, restart]
 	if _encounter.cleared() and _health[&"player"] > 0:
 		_room_detail.text = "%d gold   ·   East passage →" % _gold
+	else:
+		_room_detail.text = "%d gold   ·   %s Restart" % [_gold, restart]
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
@@ -1351,10 +1362,7 @@ func _refresh_solids() -> void:
 
 
 func _can_equip() -> bool:
-	if _stage.falling:
-		return false
-	var state := motion.snapshot()
-	return state.can_switch_stance
+	return not _stage.falling and motion.can_switch_stance()
 
 
 func _refresh_stand() -> void:
@@ -1409,7 +1417,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if current.size() != 2:
 		return
 	_diagnostics.record_sweep(previous, current)
-	var attack: StringName = motion.combat_snapshot().attack
+	var attack: StringName = motion.attack_name()
 	if attack_id != _last_swing:
 		_last_swing = attack_id
 		_swing_paused = false
@@ -1726,7 +1734,7 @@ func _refresh_training_state(state: Dictionary) -> void:
 		status += "    Dash " + ("ready" if state.dash_cooldown <= 0.001 else "%.1fs" % state.dash_cooldown)
 	var guard_grounded := false
 	if not _in_crypt and _training_target == &"opponent":
-		var opponent_state: StringName = opponent_motion.snapshot().state
+		var opponent_state: StringName = opponent_motion.combat_state()
 		guard_grounded = opponent_state == &"grounded"
 		status += "    Guard  %d HP · %s" % [_health[&"opponent"], str(opponent_state).replace("_", " ")]
 	_get_up_button.disabled = player_state != &"grounded" and not guard_grounded
@@ -1758,10 +1766,11 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 	_ground_age += delta
 	_feedback.advance(delta, guard, motion.is_dashing())
 	_shake_age += delta
-	_camera.offset = Vector2.ZERO
 	if _shake_age < shake_duration:
 		var decay := 1.0 - _shake_age / shake_duration
 		_camera.offset = Vector2(sin(_shake_age * 110.0), cos(_shake_age * 93.0) * 0.5) * shake_intensity * _shake_weight * decay
+	elif _camera.offset != Vector2.ZERO:
+		_camera.offset = Vector2.ZERO
 	while not _trail.is_empty() and _trail[0].age >= TRAIL_LENGTH:
 		_trail.pop_front()
 	for sample: Dictionary in _trail:
@@ -1773,10 +1782,13 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 				_trail.clear()
 			if _trail.is_empty() or (_trail.back().tip as Vector2).distance_squared_to(segment[1]) > 0.04:
 				_trail.append({&"root": segment[0], &"tip": segment[1], &"age": 0.0, &"attack_id": state.attack_id})
-	_effects.queue_redraw()
+	# Redraw once after expiry or an interrupted attack to clear the canvas.
+	if _effects_drawn or not _trail.is_empty() or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH:
+		_effects.queue_redraw()
 
 
 func _draw_effects() -> void:
+	_effects_drawn = not _trail.is_empty() or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH
 	for index in range(1, _trail.size()):
 		var earlier: Dictionary = _trail[index - 1]
 		var later: Dictionary = _trail[index]

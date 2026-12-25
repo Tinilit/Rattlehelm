@@ -139,4 +139,4 @@ static func _arm_angles(item: StringName, near: bool, phase: float, effort: floa
 
 
 static func _side_key(side: StringName, field: String) -> StringName:
-	return StringName(str(side) + "_" + field)
+	return EmberGuard._side_id(side, field)
