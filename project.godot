@@ -151,6 +151,10 @@ yard_equipment={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":73), Object(InputEventJoypadButton,"button_index":9)]
 }
+yard_inventory={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194306)]
+}
 yard_reload={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":82), Object(InputEventJoypadButton,"button_index":1)]

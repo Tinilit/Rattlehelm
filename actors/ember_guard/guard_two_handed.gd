@@ -5,17 +5,18 @@ const SCALE := 0.09
 const HAFT_SCALE := 0.088
 # Every prop matches the Greatsword's distance between palms in rig units.
 const GRIP_SPAN := 191.0 * SCALE
+const AIR_HEAVY_DURATION := 0.74
 const ITEMS := {
 	&"greatsword": {
 		"label": "Greatsword", "profile": &"heavy", "units_per_px": SCALE,
-		"texture": preload("res://actors/ember_guard/art/props/two-handed/greatsword.png"),
+		"texture": preload("res://actors/ember_guard/art/props/two-handed/greatsword.svg"),
 		"pivot_px": Vector2(370, 150), "grip_px": {&"near": Vector2(179, 150), &"far": Vector2(370, 150)}, "end_px": Vector2(1257, 150),
 		"hit_from_px": Vector2(496, 150), "hit_to_px": Vector2(1253, 150),
 		"impact_scale": 1.28, "strike_pause": 0.056,
 	},
 	&"battle_axe": {
 		"label": "Battle Axe", "profile": &"heavy", "units_per_px": HAFT_SCALE,
-		"texture": preload("res://actors/ember_guard/art/props/two-handed/battle-axe.png"),
+		"texture": preload("res://actors/ember_guard/art/props/two-handed/battle-axe.svg"),
 		"pivot_px": Vector2(595, 270), "grip_px": {&"near": Vector2(595.0 - GRIP_SPAN / HAFT_SCALE, 270), &"far": Vector2(595, 270)},
 		"end_px": Vector2(1324, 411), "hit_from_px": Vector2(1050, 486), "hit_to_px": Vector2(1310, 441),
 		"reverse_from_px": Vector2(1050, 55), "reverse_to_px": Vector2(1310, 99),
@@ -24,7 +25,7 @@ const ITEMS := {
 	},
 	&"halberd": {
 		"label": "Halberd", "profile": &"heavy", "units_per_px": HAFT_SCALE,
-		"texture": preload("res://actors/ember_guard/art/props/two-handed/halberd.png"),
+		"texture": preload("res://actors/ember_guard/art/props/two-handed/halberd.svg"),
 		"pivot_px": Vector2(1062, 215), "grip_px": {&"near": Vector2(1062.0 - GRIP_SPAN / HAFT_SCALE, 215), &"far": Vector2(1062, 215)},
 		"end_px": Vector2(1936, 215), "hit_from_px": Vector2(1464, 364), "hit_to_px": Vector2(1686, 335),
 		"thrust_from_px": Vector2(1666, 217), "thrust_to_px": Vector2(1936, 215),
@@ -51,8 +52,27 @@ const GUARD := {
 	&"near_item": &"greatsword", &"far_item": &"",
 }
 # Blade origin relative to the waist, unwrapped blade angle, hips and chest.
-const HEAVY_CLOCK := [0.0, .154, .315, .376, .470, .540, .619, .714, .802, 1.08]
+const HEAVY_CLOCK := [0.0, .154, .315, .376, .470, .540, .563, .586, .610,
+	.635, .659, .690, .729, .761, .822, .901, 1.08]
 const HEAVY := [
+	[Vector2(28, -44), -96.0, Vector2(-7, 4), -13.0],
+	[Vector2(-22, -68), -183.0, Vector2(-13, 7), -22.0],
+	[Vector2(-22, -69), -187.0, Vector2(-11, 7), -20.0],
+	[Vector2(10, -64), -145.0, Vector2(-1, 5), -9.0],
+	[Vector2(47, -43), -78.0, Vector2(8, 5), 12.0],
+	[Vector2(53, -32), -65.0, Vector2(11, 5), 16.0],
+	[Vector2(52, -17), -52.0, Vector2(13, 6), 21.0],
+	[Vector2(46, 0), -37.0, Vector2(15, 6), 28.0],
+	[Vector2(35, 10), -21.0, Vector2(16, 6), 34.0],
+	[Vector2(29, 14), -13.0, Vector2(17, 7), 36.0],
+	[Vector2(26, 17), -3.0, Vector2(17, 7), 35.0],
+	[Vector2(22, 20), 8.0, Vector2(16, 6), 31.0],
+	[Vector2(20, 20), 15.0, Vector2(14, 5), 28.0],
+	[Vector2(20, 17), 9.0, Vector2(10, 4), 25.0],
+	[Vector2(25, 7), -9.0, Vector2(6, 3), 20.0],
+]
+const BOSS_HEAVY_CLOCK := [0.0, .154, .315, .376, .470, .540, .619, .714, .802, 1.08]
+const BOSS_HEAVY := [
 	[Vector2(28, -44), -96., Vector2(-7, 4), -13.],
 	[Vector2(-22, -68), -183., Vector2(-13, 7), -22.],
 	[Vector2(-22, -69), -187., Vector2(-11, 7), -20.],
@@ -123,11 +143,11 @@ static func gait(pose: Dictionary, phase: float, running: bool, relaxed_stance: 
 	return pose
 
 
-static func profile(attack: StringName) -> Dictionary:
+static func profile(attack: StringName, airborne: bool = false) -> Dictionary:
 	var keys: Array = TIMING.get(attack, [])
 	if keys.is_empty():
 		return {}
-	var duration: float = keys[0]
+	var duration: float = AIR_HEAVY_DURATION if airborne and attack == &"heavy" else keys[0]
 	var active := Vector2(keys[1], keys[2]) * duration
 	var chained := attack not in [&"heavy", &"air_cut"]
 	return {"duration": duration, "startup": active.x, "active": active,
@@ -137,30 +157,37 @@ static func profile(attack: StringName) -> Dictionary:
 
 
 static func sample(attack: StringName, seconds: float, timing: Dictionary,
-		base: Dictionary, airborne: bool) -> Dictionary:
+		base: Dictionary, airborne: bool, preserve_pattern: bool = false) -> Dictionary:
 	var pose := base.duplicate()
 	var duration := float(timing.duration)
 	var active: Vector2 = timing.active
 	var rest := [base.two_hand_hilt, base.two_hand_deg, Vector2.ZERO, 0.0]
 	var clock := [0.0, active.x - .065 * duration, lerpf(active.x, active.y, .46),
 		active.y + .11 * duration, duration]
-	var rows: Array = [rest] + SWORD.get(attack, HEAVY) + [rest]
+	var frames: Array = SWORD.get(attack, [])
+	var key_seconds := seconds
 	if attack == &"heavy":
-		clock = HEAVY_CLOCK
+		clock = BOSS_HEAVY_CLOCK if preserve_pattern else HEAVY_CLOCK
+		frames = BOSS_HEAVY if preserve_pattern else HEAVY
+		key_seconds *= float(clock.back()) / duration
+	var rows: Array = [rest] + frames + [rest]
 	var index := 0
-	while index < clock.size() - 2 and seconds > clock[index + 1]:
+	while index < clock.size() - 2 and key_seconds > clock[index + 1]:
 		index += 1
-	var progress := clampf(inverse_lerp(clock[index], clock[index + 1], seconds), 0.0, 1.0)
+	var progress := clampf(inverse_lerp(clock[index], clock[index + 1], key_seconds), 0.0, 1.0)
 	var eased := smoothstep(0.0, 1.0, progress)
 	var weight := eased if index in [0, clock.size() - 2] else lerpf(progress, eased, .35)
 	var from: Array = rows[index]
 	var to: Array = rows[index + 1]
 	var torso := lerpf(from[3], to[3], weight)
 	var hip_shift := (from[2] as Vector2).lerp(to[2], weight)
-	# Carry the hilt with the chest after contact and ease back into the original recovery.
+	# The heavy follow-through is keyed with the shoulder turn. The other
+	# authored patterns keep their own overlapping chest and hilt offsets.
 	var peak := lerpf(active.y, duration, .35)
 	var follow_weight := smoothstep(active.y, peak, seconds) * (1.0 - smoothstep(peak, duration, seconds))
-	var follow: Vector4 = FOLLOW_THROUGH.get(attack, Vector4.ZERO) * follow_weight
+	var follow := Vector4.ZERO
+	if attack != &"heavy" or preserve_pattern:
+		follow = FOLLOW_THROUGH.get(attack, Vector4.ZERO) * follow_weight
 	var chest := torso + follow.w
 	pose.two_hand_hilt = (from[0] as Vector2).lerp(to[0], weight) + Vector2(follow.x, follow.y)
 	# These keys retain their signed arc even when they pass -180 degrees.

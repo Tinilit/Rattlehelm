@@ -18,10 +18,61 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_appearance()
+	_check_gorget()
 	await _check_live_workshop()
 	await _check_crafting()
 	print("Ember Guard appearance checks: %d passed, %d failed." % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+
+func _check_gorget() -> void:
+	# Compare the fitted portion of the old scarf, excluding the loose knot
+	# and pointed tip. The collar still uses its original canvas and pivot.
+	var scarf: Image = EmberGuard.ART.PARTS[&"neck"].texture.get_image()
+	var leather := EmberGuard.GORGET.get_image()
+	var covered := 0
+	var samples := 0
+	for x in range(90, 310, 4):
+		for y in range(32, 134, 4):
+			if scarf.get_pixel(x, y).a > 0.9:
+				samples += 1
+				covered += int(leather.get_pixel(x, y).a > 0.9)
+	_expect(leather.get_size() == scarf.get_size() and covered >= samples * 0.87,
+		"The gorget preserves the fitted scarf coverage under the jaw (%d/%d)" % [covered, samples])
+	var guard := GUARD.instantiate() as EmberGuard
+	guard.show_scarf = false
+	root.add_child(guard)
+	var motion := Motion.new(guard)
+	for kit: StringName in guard.armor_ids():
+		guard.equip_armor(kit)
+		var joined := true
+		for face in HEADS:
+			guard.equip_head(face)
+			for facing in [-1, 1]:
+				motion.reset(facing)
+				for step in 12:
+					joined = joined and _neck_joined(guard)
+					motion.advance_in_place(1.0 / 24.0, true)
+		_expect(joined, "%s keeps a continuous neck between head and torso at rest and running" % kit)
+	guard.free()
+
+
+func _neck_joined(guard: EmberGuard) -> bool:
+	var neck := guard.get_part(&"neck")
+	var head := guard.get_part(&"head")
+	var torso := guard.get_part(&"torso")
+	# Probe in game units along the moving neck's axes, in either facing.
+	var frame := neck.global_transform.orthonormalized()
+	var skull := head.global_transform.affine_inverse() * frame
+	var chest := torso.global_transform.affine_inverse() * frame
+	var collar := neck.global_transform.affine_inverse() * frame
+	for x in range(-12, 13):
+		for y in range(-6, 5):
+			var p := Vector2(x, y)
+			if not neck.is_pixel_opaque(collar * p) and not head.is_pixel_opaque(skull * p) \
+					and not torso.is_pixel_opaque(chest * p):
+				return false
+	return neck.visible and not guard.get_part(&"scarf_tail").visible
 
 
 func _check_crafting() -> void:

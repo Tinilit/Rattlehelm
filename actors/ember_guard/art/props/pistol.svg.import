@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hltdamdj1fj8"
-path="res://.godot/imported/battle-axe.png-c93f756a22979b53c91e271b036af0fd.ctex"
+uid="uid://pscy4i7biy8t"
+path="res://.godot/imported/pistol.svg-0fd7cf7b41c2c520cc82d9c315f28c3d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/props/two-handed/battle-axe.png"
-dest_files=["res://.godot/imported/battle-axe.png-c93f756a22979b53c91e271b036af0fd.ctex"]
+source_file="res://actors/ember_guard/art/props/pistol.svg"
+dest_files=["res://.godot/imported/pistol.svg-0fd7cf7b41c2c520cc82d9c315f28c3d.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

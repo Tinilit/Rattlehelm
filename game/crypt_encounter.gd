@@ -6,6 +6,7 @@ signal swing(actor: EmberGuard, side: StringName, position: Vector2)
 signal ground_impact(position: Vector2, fatal: bool, target: StringName)
 signal player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal enemy_hit(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
+signal damage_number(actor: EmberGuard, amount: int)
 signal feedback(kind: StringName, point: Vector2, direction: Vector2)
 signal obstacle_hit(point: Vector2, direction: Vector2)
 
@@ -24,6 +25,7 @@ const SOLID_HALF_EXTENT := Vector2(11, 6)
 const CROWD_SPACING := Vector2(158, 78)
 const TYPES := [&"fiend", &"imp", &"brute", &"boss"]
 const BOSS := 3
+const MARKER_HEIGHT := 204
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 const HEALTH := [46, 34, 76]
 const PACE := [1.0, 1.23, 0.83, 0.89]
@@ -208,6 +210,7 @@ func _acquire_slot() -> int:
 	enemy.marker.z_index = 2
 	get_parent().add_child(enemy.marker)
 	enemy.motion = Motion.new(enemy.rig)
+	enemy.motion.preserve_two_handed_patterns = true
 	enemy.motion.simulation_step = 1.0 / 30.0
 	enemy.motion.defer_paint = true
 	enemy.motion.strike_sampled.connect(_enemy_strike.bind(index))
@@ -387,7 +390,7 @@ func tick(delta: float) -> void:
 		enemy.rig.modulate = tint
 		enemy.marker.visible = _vulnerable(enemy, pose)
 		if enemy.marker.visible:
-			var height := 95 if pose.state in [&"grounded", &"knockdown"] else 204
+			var height := 95 if pose.state in [&"grounded", &"knockdown"] else MARKER_HEIGHT
 			enemy.marker.position = enemy.rig.position - Vector2(0, height * absf(enemy.rig.scale.y) + pose.visual_height)
 
 
@@ -636,7 +639,7 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 	var first := Vector2.INF
 	var attack: StringName = _player_motion.combat_snapshot().attack
 	var effect := Combat.attack_effect(_player, side, attack, Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction"))
-	var damage := maxi(1, roundi(Combat.DAMAGE_BY_REACTION.get(effect.kind, 0) * effect.scale))
+	var damage := Combat.melee_damage(effect.kind, effect.scale)
 	var stop: float = pause if pause > 0 else effect.pause
 	for index in _enemies.size():
 		var enemy := _enemies[index]
@@ -752,6 +755,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 				_next_spawn = 0.65
 	enemy.flash = 0.095
 	enemy.marker.hide()
+	damage_number.emit(enemy.rig, amount)
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
 	if effect.is_empty():
 		effect = &"armour" if enemy.kind in [2, BOSS] else &"demon"

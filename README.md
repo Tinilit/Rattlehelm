@@ -13,12 +13,13 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Cycle weapon loadouts | Mouse wheel | — |
 | Equip an arena loadout | 1–0 | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
-| Start or continue the combo | Left click | A |
+| One-handed combo or two-handed heavy cut | Left click | A |
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
 | Direct main-hand attack | Left click opens with the main hand when equipped | R3 |
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Thrust with a compatible weapon | Middle click | Y |
-| Reload equipped firearms | R | B while standing |
+| Kneel and reload while stationary | R | B while standing |
+| Inventory in either room | Tab to open, Tab or Esc to close | — |
 | Craft | J | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
@@ -38,7 +39,7 @@ Running is on by default. **Caps Lock** toggles walking and running. The HUD sho
 
 Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Casting briefly frees the off hand, then restores its grip. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
-The HUD shows the magazine and reserve for each equipped gun. The pistol starts with **8 + 32** rounds, the SMG with **24 + 96**, and the rifle with **30 + 120**. Press **R** or **B** to kneel and reload. An empty magazine starts a reload automatically once grounded. Hold the trigger to resume automatic fire when the guard stands up. A dash or hit interrupts the reload. Changing weapons or rooms keeps the counts. Restarting the encounter or resetting the player replenishes them.
+The HUD shows the magazine and reserve for each equipped gun. The pistol starts with **8 + 32** rounds, the SMG with **24 + 96**, and the rifle with **30 + 120**. Press **R** or **B** to kneel and reload. Even on empty, reloads require a fresh button press while stationary. Moving, dashing or taking a hit cancels the action before any ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. Changing weapons or rooms keeps the counts. Restarting the encounter or resetting the player replenishes them.
 
 Hold a **Tesla Gun** trigger for continuous lightning. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. The guns use energy, leaving ammunition and the selected **E** spell untouched. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
@@ -67,21 +68,29 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 
 Use the wheel to cycle all loadouts, including the training combinations. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
-Approach a demon with a diamond marker and press **F** or **LB**. At 15% health or less, even the boss is vulnerable. You can also execute ordinary demons during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. **R** resets the arena, including health and breakable objects. The west passage returns to the Yard with your current health and gear.
+Approach a demon with a diamond marker and press **F** or **LB**. At 15% health or less, even the boss is vulnerable. You can also execute ordinary demons during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. **Backspace** resets the arena, including health and breakable objects. The west passage returns to the Yard with your current health and gear.
 
 Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, vulnerability and knockback.
 
+## Inventory
+
+Press **Tab** to pause the Yard or the Arena. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** restores the initial layout. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
+
+The backpack starts with the Workshop gear, including a pair of each one-handed weapon. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
+
 ## Attacks and movement
+
+Floating numbers report HP lost per target. Red numbers show incoming damage and gold highlights hits of 20 or more. The straw target shows the intended damage of each hit.
 
 With a single one-handed weapon in Combat, the empty arm follows the relaxed swing while the equipped hand stays ready. This works with a weapon in either hand.
 
 The guard returns to Relaxed after **3 seconds out of combat**, even while walking, running or moving the cursor. Attacking or taking a hit readies the guard immediately. Holding a trigger keeps the weapon raised. You can still switch stances with **C** or **Back / View**.
 
-The third hit of a completed automatic melee combo has a **5% chance** to become a front kick in place of the overhead cut. The roll happens once when that hit starts. The kick deals five base damage and sends the enemy stumbling back. Directly selected attacks, shooting, changing weapons mid-combo and airborne attacks skip this roll.
+The third hit of a completed one-handed melee combo has a **5% chance** to become a front kick in place of the overhead cut. The roll happens once when that hit starts. The kick deals five base damage and sends the enemy stumbling back. Directly selected attacks, shooting, changing weapons mid-combo and airborne attacks skip this roll.
 
 With two blades, repeated combo input links a main-hand slash to an off-hand reverse slash and a main-hand overhead slash. Both hands can attack during a jump with their usual inputs. The guard keeps moving and can land while the swing finishes.
 
-The Greatsword, Battle Axe and Halberd share the same two-handed grip and Greatsword animations. The default combo chains a diagonal slash, a reverse slash and an overhead cut. **RMB** winds up the heavy cut, **MMB** thrusts, and attacking midair plays the aerial cut. The axe uses its opposing bit on the reverse cut. The halberd's spike supplies its thrust contact.
+The Greatsword, Battle Axe and Halberd use one heavy cut. **LMB** and **RMB** trigger the same shoulder-led swing. The airborne version uses a shorter clock. Both hands stay on the grip through contact and recovery.
 
 The rifle, SMGs and Tesla Gun can begin or continue firing during a jump. The guard keeps a focused expression until the last held trigger is released. Move away from the cursor and jump to leap backward while keeping your aim. Press jump again during ascent, at the apex or on descent to jump a second time. You can steer the second jump without restarting an attack or burst.
 
@@ -122,6 +131,7 @@ godot --headless --path . --script tests/verify_guard_close_combat.gd
 godot --headless --path . --script tests/verify_guard_spellcasting.gd
 godot --headless --path . --script tests/verify_guard_ranged.gd
 godot --headless --path . --script tests/verify_guard_reload.gd
+godot --headless --path . --script tests/verify_inventory.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
 godot --headless --path . --script tests/verify_player_actions.gd

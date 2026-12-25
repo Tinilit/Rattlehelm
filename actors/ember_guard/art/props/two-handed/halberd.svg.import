@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g1g8qapww686"
-path="res://.godot/imported/smg.png-0e3bf41479c06da1b9f1922a6da656b8.ctex"
+uid="uid://mtjjlmoasfym"
+path="res://.godot/imported/halberd.svg-816cdc92b955ad45bd7ef633233028dd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/props/smg.png"
-dest_files=["res://.godot/imported/smg.png-0e3bf41479c06da1b9f1922a6da656b8.ctex"]
+source_file="res://actors/ember_guard/art/props/two-handed/halberd.svg"
+dest_files=["res://.godot/imported/halberd.svg-816cdc92b955ad45bd7ef633233028dd.ctex"]
 
 [params]
 
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

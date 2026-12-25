@@ -50,6 +50,7 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		material.set_shader_parameter(&"tone", skin.tone)
 		_materials[kind] = material
 	for part: StringName in EXPOSED:
+		rig.get_part(part).use_parent_material = false
 		rig.get_part(part).material = _materials[kind]
 	# Preserve facing when a pool slot changes archetype.
 	var basis := rig.transform

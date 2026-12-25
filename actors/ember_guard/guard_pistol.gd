@@ -11,7 +11,7 @@ const HANDLE_AXIS := Vector2(cos(deg_to_rad(GRIP_ANGLE)), sin(deg_to_rad(GRIP_AN
 const HANDLE_CENTER := Vector2(110, 126) - HANDLE_AXIS * 22.0
 const PAINT := {
 	&"label": "Ember Pistol", &"profile": &"pistol",
-	&"texture": preload("res://actors/ember_guard/art/props/pistol.png"),
+	&"texture": preload("res://actors/ember_guard/art/props/pistol.svg"),
 	&"units_per_px": 0.108, &"pivot_px": HANDLE_CENTER,
 	&"end_px": HANDLE_CENTER + HANDLE_AXIS * 68.0, &"muzzle_px": Vector2(387, 74),
 }

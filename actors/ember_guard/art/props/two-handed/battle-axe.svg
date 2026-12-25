@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1366" height="550" viewBox="0 0 1366 550" stroke-linejoin="round">
+  <!-- The two edges reflect across the same line as the grip sockets. -->
+  <defs>
+    <g id="bit">
+      <path fill="#474449" stroke="#160f12" stroke-width="16"
+            d="M1031 250L1063 218Q1091 176 1058 145Q1030 117 976 143L944 161
+               Q968 96 1014 63L1029 68L1031 51Q1075 20 1147 15Q1217 11 1275 44
+               L1273 56L1288 53Q1330 82 1350 154L1302 130Q1237 103 1210 154
+               L1201 195L1225 250Z"/>
+      <path fill="#89827b" d="M964 140Q1015 31 1146 26Q1288 21 1331 132Q1231 81 1198 158
+               L1190 204L1168 225L1142 137L1104 111L1061 115L1097 130L1054 122L1014 121Z"/>
+      <path fill="#b1a99b" d="M1006 119L1063 72L1139 54L1230 52L1289 84L1300 114L1260 106
+               L1278 96L1228 102L1241 93L1204 108L1174 135L1136 97L1158 97L1121 84Z"/>
+      <path fill="#302b30" d="M1052 128L1110 152L1137 177L1107 166L1149 202L1121 192
+               L1151 222L1057 242L1081 200Q1094 164 1052 128Z"/>
+      <path fill="#e3dac2" d="M962 139Q979 99 1013 74L1034 79L1039 55Q1089 25 1148 23
+               Q1217 19 1266 48L1263 64L1286 61Q1316 82 1336 134L1293 95
+               L1234 68L1197 62L1158 66L1169 59Q1041 61 962 139Z"/>
+      <path fill="#fff8de" d="M976 121L1009 82L1006 97ZM1051 56Q1107 24 1184 26L1138 35
+               L1152 39L1089 47L1076 53L1088 44ZM1220 35L1257 48L1257 58Z"/>
+      <path fill="#160f12" d="M963 137Q1011 87 1061 75L1013 101ZM1050 81L1081 60L1079 70L1126 58Z
+               M1165 66L1189 57L1228 62L1216 64L1259 79L1194 65ZM1278 86L1308 99L1327 126Z
+               M1001 119L1034 86L1011 121ZM1028 125L1059 97L1046 119L1071 106L1052 126Z
+               M1097 110L1115 94L1106 111ZM1148 127L1167 151L1170 171Z
+               M1214 136L1221 106L1225 125L1230 99L1234 118L1245 104L1244 118Z
+               M1198 188L1173 215L1214 225ZM1118 156L1087 145L1075 131Z"/>
+      <path fill="#fff1cc" d="M1194 155L1204 122L1228 113ZM1127 71L1140 69L1096 85Z"/>
+    </g>
+    <g id="wrap">
+      <path fill="#763e28" stroke="#160f12" stroke-width="9" d="M0 297L23 243L65 241L40 297L26 301Z"/>
+      <path fill="#452521" d="M8 292L19 267L17 278L48 262L37 293L28 297Z"/>
+      <path fill="#aa6232" d="M16 270L27 247L55 245L49 254L29 257Z"/>
+      <path fill="#e8a35a" d="M24 257L28 248L44 248Z"/>
+      <path fill="#352324" d="M42 268L53 253L41 280L29 285Z"/>
+    </g>
+    <g id="collar">
+      <path fill="#a86432" stroke="#160f12" stroke-width="11" d="M0 237L11 232L32 237L32 302L24 309L3 305Z"/>
+      <path fill="#ffdb85" d="M6 244L18 239L28 245L28 254L6 259Z"/>
+      <path fill="#633922" d="M7 283L26 275L26 301L10 300Z"/>
+    </g>
+    <g id="pin">
+      <circle r="22" fill="#160f12"/>
+      <path fill="#a86432" d="M-15 -6L-7 -15L10 -11L15 4L4 15L-13 10Z"/>
+      <path fill="#ffdb85" d="M-14 -4L-7 -15L10 -11L6 -7L-7 -3L-13 6Z"/>
+    </g>
+  </defs>
+
+  <!-- Ash shaft and overlapping leather winding. -->
+  <path fill="#763e28" stroke="#160f12" stroke-width="16"
+        d="M52 243L941 244L1248 239L1275 248L1278 286L1248 301L620 294L53 297Z"/>
+  <path fill="#aa6232" d="M598 250L947 251L1053 245L1034 265L912 264L967 258L772 261L805 264L591 270Z"/>
+  <path fill="#452521" d="M676 288L697 279L840 275L792 282L1063 268L1032 290Z"/>
+  <path fill="#160f12" d="M710 270L887 266L847 271ZM925 278L1055 270L1018 280Z"/>
+  <path fill="#e99f46" d="M698 251L827 253L771 257L698 256ZM915 254L1038 248L1002 254Z"/>
+  <use xlink:href="#wrap" x="72"/><use xlink:href="#wrap" x="113"/><use xlink:href="#wrap" x="154"/>
+  <use xlink:href="#wrap" x="195"/><use xlink:href="#wrap" x="236"/><use xlink:href="#wrap" x="277"/>
+  <use xlink:href="#wrap" x="318"/><use xlink:href="#wrap" x="359"/><use xlink:href="#wrap" x="400"/>
+  <use xlink:href="#wrap" x="441"/><use xlink:href="#wrap" x="482"/><use xlink:href="#wrap" x="523"/>
+  <use xlink:href="#wrap" x="564"/><use xlink:href="#wrap" x="605"/><use xlink:href="#wrap" x="646"/>
+  <use xlink:href="#collar" x="674"/>
+  <path fill="#a86432" stroke="#160f12" stroke-width="15"
+        d="M12 254L36 230L76 235L95 254L89 289L67 310L31 306L12 287Z"/>
+  <path fill="#633922" d="M20 279L46 287L82 272L81 287L63 302L33 298Z"/>
+  <path fill="#e99f46" d="M19 259L39 238L73 243L70 256L36 269L20 268Z"/>
+  <path fill="#ffdb85" d="M24 257L41 239L64 242L40 250L34 260Z"/>
+  <use xlink:href="#collar" x="69"/>
+
+  <use xlink:href="#bit"/>
+  <use xlink:href="#bit" transform="translate(0 540) scale(1 -1)"/>
+  <path fill="#160f12" d="M1058 206L1209 193L1233 238L1234 323L1207 349L1148 338L1182 328L1084 338L1050 303Z"/>
+  <path fill="#a86432" stroke="#160f12" stroke-width="15" d="M1035 226L1216 199L1245 240L1249 298L1213 338L1034 311Z"/>
+  <path fill="#633922" d="M1045 282L1160 294L1212 286L1238 246L1240 294L1208 330L1045 305Z"/>
+  <path fill="#e99f46" d="M1045 233L1212 208L1235 240L1211 260L1148 244L1053 260Z"/>
+  <path fill="#ffdb85" d="M1059 233L1212 208L1223 224L1202 220L1122 233L1140 226Z"/>
+  <path fill="#352324" d="M1080 247L1133 233L1094 245ZM1149 301L1169 303L1187 312L1139 306Z
+        M1118 269L1142 252L1129 273L1147 264L1126 289Z"/>
+  <path fill="#160f12" d="M1236 226L1274 233L1296 251L1296 288L1271 308L1236 312Z"/>
+  <path fill="#89827b" d="M1249 239L1271 244L1286 257L1284 278L1270 292L1250 294Z"/>
+  <path fill="#e3dac2" d="M1250 239L1272 244L1284 258L1267 254L1250 258Z"/>
+  <path fill="#474449" d="M1251 280L1285 271L1284 283L1273 293L1251 299Z"/>
+  <use xlink:href="#pin" x="1090" y="271"/>
+  <use xlink:href="#pin" x="1187" y="269"/>
+  <use xlink:href="#collar" transform="translate(1012 -54) scale(1.34 1.2)"/>
+</svg>

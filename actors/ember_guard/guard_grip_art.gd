@@ -164,7 +164,7 @@ const BLUNT_SWING := preload("res://content/audio/club_swing.wav")
 
 const ITEMS := {
 	&"dagger": {
-		"texture": preload("res://actors/ember_guard/art/props/dagger.png"),
+		"texture": preload("res://actors/ember_guard/art/props/dagger.svg"),
 		"units_per_px": 0.035,
 		"pivot_px": Vector2(235, 132),
 		"end_px": Vector2(1373, 126),

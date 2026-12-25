@@ -12,7 +12,6 @@ sys.path.insert(0, str(REPO / "actors" / "ember_guard" / "review"))
 from render_belt_review import INK, MUTED, TEXT, lab_frame, paper  # noqa: E402
 
 ART = REPO / "actors" / "skeleton_swordsman" / "art"
-FALCHION = REPO / "actors" / "ember_guard" / "art" / "arms" / "falchion.png"
 LABEL = ImageFont.truetype(TEXT, 20)
 NOTE = ImageFont.truetype(TEXT, 16)
 
@@ -38,7 +37,7 @@ def modules(stills, output):
         ("Femurs", ["near-thigh", "far-thigh"]), ("Lower legs and feet", ["near-lower-leg", "far-lower-leg"]),
         ("Closed hands", ["near-closed", "far-closed"]), ("Support hand", ["far-support"]),
         ("Palm, thumb and fingers", ["near-grip-palm", "near-grip-thumb", "near-grip-fingers"]),
-        ("Shared falchion", [FALCHION]),
+        ("Shared falchion", [stills / "falchion.png"]),
     ]
     for index, (label, pieces) in enumerate(cells):
         x, y = 486 + index % 4 * 253, 109 + index // 4 * 250

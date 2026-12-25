@@ -84,7 +84,7 @@
     "units_per_px": 0.077780774
   },
   "weapon": {
-    "path": "falchion.png",
+    "path": "falchion.svg",
     "pivot_px": [
       144.496707,
       96.65311

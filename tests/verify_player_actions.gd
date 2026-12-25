@@ -108,9 +108,9 @@ func _check_movement() -> void:
 func _check_flow() -> void:
 	_setup(&"battle_axe")
 	_check(_motion.request_attack(), "Begin axe attack")
-	_motion.advance(0.32, 0, false)
+	_motion.advance(0.62, 0, false)
 	_check(not _motion.request_attack(&"kick") and not _motion.cancel_recovery(), "Active hit cannot be cut short by a regular action")
-	_motion.advance(0.05, 0, false)
+	_motion.advance(0.12, 0, false)
 	_check(_motion.request_attack(&"kick"), "Kick during axe recovery")
 	_motion.advance(0.48, 0, false)
 	_check(_motion.cancel_recovery() and _rig.equip_hand(&"near", &"pistol"), "Switch during kick recovery")
@@ -122,9 +122,9 @@ func _check_flow() -> void:
 	_motion.advance(0.31, 0, false)
 	_check(_motion.cancel_recovery() and _rig.equip_hand(&"near", &"halberd") and _motion.request_attack(), "Switch to halberd after spell")
 	_motion.advance(0.75, 0, false)
-	_check(_strikes == [&"horizontal", &"kick", &"horizontal"] and _releases == [&"pistol", &"lightning"],
+	_check(_strikes == [&"heavy", &"kick", &"heavy"] and _releases == [&"pistol", &"lightning"],
 		"Mixed chain releases exactly once per action")
-	_setup(&"greatsword")
+	_setup(&"falchion")
 	_motion.request_attack()
 	_motion.request_attack()
 	_motion.advance(0.47, 0, false)
@@ -135,7 +135,7 @@ func _check_flow() -> void:
 
 func _check_combo_kicks() -> void:
 	_check(is_equal_approx(_motion.combo_kick_chance, 0.05), "Default kick substitution chance")
-	for item: StringName in [&"falchion", &"dagger", &"greatsword", &"battle_axe", &"halberd"]:
+	for item: StringName in [&"falchion", &"dagger"]:
 		for chance: float in [0.0, 1.0]:
 			_setup(item)
 			_motion.combo_kick_chance = chance
@@ -148,6 +148,15 @@ func _check_combo_kicks() -> void:
 			_motion.advance(1.4, 0, false)
 			var expected := &"kick" if chance == 1.0 else &"overhead"
 			_check(_strikes == [&"horizontal", &"reverse", expected], "%s combo ends in exactly one %s" % [item, expected])
+	for item: StringName in [&"greatsword", &"battle_axe", &"halberd"]:
+		_setup(item)
+		_motion.combo_kick_chance = 1.0
+		_check(_motion.request_attack(&"", &"far"), "%s secondary input starts the heavy strike" % item)
+		_motion.advance(.76, 0.0, false)
+		var unqueued := not _motion.request_attack(&"", &"near")
+		_motion.advance(.40, 0.0, false)
+		_check(unqueued and _strikes == [&"heavy"] and not _motion.snapshot().attacking,
+			"%s completes one heavy strike without a chained strike or combo kick" % item)
 	for explicit in 3:
 		_setup(&"falchion")
 		for link in 3:

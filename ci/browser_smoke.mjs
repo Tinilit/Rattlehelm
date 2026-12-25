@@ -78,6 +78,15 @@ async function exerciseYard(page, output) {
   const capture = (file) => page.screenshot({ clip, path: join(output, `${file}.png`) });
   const stanceStatus = { x: 24, y: 75, width: 420, height: 25 };
   const relaxed = await page.screenshot({ clip: stanceStatus });
+  const title = { x: 143, y: 65, width: 172, height: 44 };
+  const beforeBag = await page.screenshot({ clip: title });
+  await page.keyboard.press('Tab', { delay: 85 });
+  await page.waitForTimeout(280);
+  assert.ok(!(await page.screenshot({ clip: title })).equals(beforeBag), 'Tab opens Inventory on the Web canvas');
+  await page.screenshot({ path: join(output, 'yard-inventory.png') });
+  await page.keyboard.press('Tab', { delay: 85 });
+  await page.waitForTimeout(190);
+  assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'Tab closes Inventory and restores the HUD');
   await page.keyboard.press('KeyC', { delay: 85 });
   await page.waitForTimeout(230);
   assert.ok(!(await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C switches the displayed stance');

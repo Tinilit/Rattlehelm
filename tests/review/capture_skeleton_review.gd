@@ -13,6 +13,8 @@ func _run() -> void:
 		return
 	_output = args[0]
 	var result := DirAccess.make_dir_recursive_absolute(_output)
+	if result == OK:
+		result = EmberGuard.ART.FALCHION.texture.get_image().save_png(_output.path_join("falchion.png"))
 	if result != OK:
 		quit(result)
 		return

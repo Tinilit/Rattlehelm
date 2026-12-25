@@ -49,9 +49,13 @@ static func attack_effect(actor: EmberGuard, side: StringName, attack: StringNam
 	return {&"kind": kind, &"scale": scale, &"pause": actor.held_strike_pause(side)}
 
 
+static func melee_damage(kind: StringName, impact_scale: float) -> int:
+	return maxi(1, roundi(DAMAGE_BY_REACTION.get(kind, 0) * impact_scale))
+
+
 static func apply_hit(receiver: Motion, health: int, kind: StringName, direction: Vector2,
 		impact_scale: float = 1.0, weapon_pause: float = 0.0) -> Dictionary:
-	var raw := health if kind == &"death" else maxi(1, roundi(DAMAGE_BY_REACTION.get(kind, 0) * impact_scale))
+	var raw := health if kind == &"death" else melee_damage(kind, impact_scale)
 	return apply_damage(receiver, health, kind, direction, raw, weapon_pause)
 
 

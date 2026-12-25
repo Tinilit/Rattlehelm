@@ -5,6 +5,7 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const YARD := preload("res://game/Main.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
+const AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const TICK := 1.0 / 120.0
 
 var _rig: EmberGuard
@@ -25,6 +26,7 @@ func _run() -> void:
 	_motion.spell_released.connect(_record_shot)
 	_check_magazines()
 	_check_interruption()
+	_check_movement()
 	_check_automatic()
 	_check_empty_reserve()
 	_check_pose(&"rifle", &"", 1)
@@ -104,15 +106,68 @@ func _check_interruption() -> void:
 		"Even a late interruption leaves both counts intact")
 
 
+func _check_movement() -> void:
+	_equip(&"rifle")
+	_motion.consume_execution_round(&"near")
+	var start := _rig.position
+	var before := _motion.ammo(&"near")
+	_motion.request_reload()
+	_motion.aim_at(start + Vector2(-210, -125))
+	_motion.advance(0.46, 0, false)
+	_expect(_motion.is_reloading() and _rig.position == start, "Changing the aim alone does not cancel the kneel")
+	var previous: Vector2 = _rig.diagnostics().hands.far.grip
+	_motion.advance(TICK, 1, true)
+	var cancelled := _motion.snapshot()
+	_expect(cancelled.state == &"run" and cancelled.reload_progress == 0.0 and cancelled.reload_side == &""
+		and _rig.position.x > start.x and cancelled.facing == -1 and not _motion.request_reload(),
+		"Running cancels immediately, preserves aim and prevents restarting while moving")
+	var largest := 0.0
+	for i in 20:
+		var grip: Vector2 = _rig.diagnostics().hands.far.grip
+		largest = maxf(largest, previous.distance_to(grip))
+		previous = grip
+		_motion.advance(TICK, 1, true)
+	_motion.advance(1.4, 0, false)
+	_expect(largest < 13.0 and _motion.ammo(&"near") == before and not _motion.is_reloading()
+		and _rig.two_hand_socket(&"far").distance_to(_rig.get_grip_point(&"far").global_position) < 0.05,
+		"Interrupted rifle support regrips smoothly (max step %.1f) and standing still never restarts the reload" % largest)
+	_equip(&"smg", &"pistol")
+	var floor_area := AREA.new(Rect2(_rig.position - Vector2(300, 300), Vector2(600, 600)))
+	_motion.consume_execution_round(&"near")
+	_motion.consume_execution_round(&"far")
+	_motion.request_reload()
+	_motion.advance(_motion.snapshot().state_duration - TICK, 0, false)
+	_motion.advance_2d(0.20, Vector2.DOWN, false, floor_area)
+	_expect(_motion.snapshot().state == &"walk" and _motion.ammo(&"near").loaded == 23
+		and _motion.ammo(&"far").loaded == 7 and _motion.ammo(&"near").reserve == 96
+		and _motion.ammo(&"far").reserve == 32,
+		"Depth movement on the last frame cancels both magazines before the transfer")
+	_motion.advance(0.3, 0, false)
+	_motion.request_reload()
+	_motion.hitstop(0.05)
+	_motion.advance(TICK, -1, false)
+	_expect(not _motion.is_reloading(), "Even movement during hitstop immediately cancels reload")
+	_motion.advance(0.1, 0, false)
+	var wall := _rig.position.x
+	var kneeling := _motion.request_reload()
+	_motion.advance(0.3, 0, false)
+	_motion.advance(TICK, -1, false, Vector2(wall, wall + 100.0))
+	_expect(kneeling and not _motion.is_reloading() and _rig.position.x == wall,
+		"Attempted movement into a wall cancels even without a position change")
+
+
 func _check_automatic() -> void:
 	_equip(&"rifle")
 	_motion.set_trigger(&"near", true)
-	_motion.advance(3.67, 0, false)
-	_expect(_shots.size() == 30 and _motion.is_reloading() and _motion.ammo(&"near").loaded == 0,
-		"Held rifle fires a complete magazine before kneeling")
-	_motion.advance(1.19, 0, false)
+	_motion.advance(5.0, 0, false)
+	_expect(_shots.size() == 30 and not _motion.is_reloading() and _motion.ammo(&"near").loaded == 0
+		and _motion.ammo(&"near").reserve == 120 and _motion.snapshot().can_switch_stance
+		and _rig.diagnostics().expression == &"neutral" and not _motion.request_shot(),
+		"Holding an empty rifle never reloads, fires or locks the stance")
+	_expect(_motion.request_reload(), "Explicit input starts a kneeling reload on an empty gun")
+	_motion.advance(1.22, 0, false)
 	_expect(_shots.size() == 32 and _motion.ammo(&"near").loaded == 28 and _motion.ammo(&"near").reserve == 90,
-		"Automatic fire resumes across a long frame after a completed reload")
+		"Automatic fire resumes across a long frame only after the manual reload completes")
 	_motion.request_reload()
 	_motion.advance(0.4, 0, false)
 	_motion.set_trigger(&"near", false)
@@ -126,9 +181,18 @@ func _check_automatic() -> void:
 	_motion.set_trigger(&"near", true)
 	_motion.advance(0.16, 0, false)
 	_expect(_motion.is_jumping() and not _motion.is_reloading() and not _motion.request_reload() and _shots.size() == 1,
-		"An empty aerial weapon waits for landing")
-	_motion.advance(0.5, 0, false)
-	_expect(_motion.is_reloading() and _motion.snapshot().visual_height == 0.0, "Auto reload starts after touching down")
+		"An empty aerial weapon cannot reload in the air")
+	_motion.advance(1.9, 0, false)
+	_expect(not _motion.is_reloading() and _motion.snapshot().visual_height == 0.0 and _shots.size() == 1
+		and _motion.ammo(&"near").loaded == 0, "Landing does not start a reload even with the trigger held")
+	_motion.request_reload()
+	_motion.advance(0.4, 0, false)
+	_motion.advance(TICK, -1, false)
+	_motion.advance(1.25, 0, false)
+	_expect(not _motion.is_reloading() and _shots.size() == 1 and _motion.ammo(&"near").loaded == 0
+		and _motion.ammo(&"near").reserve == 96, "A dry trigger never restarts an interrupted reload")
+	_motion.set_trigger(&"near", true)
+	_motion.request_reload()
 	_motion.cancel_triggers()
 	_motion.advance(1.4, 0, false)
 	_expect(_shots.size() == 1 and not _motion.trigger_held(&"near") and _motion.ammo(&"near").loaded == 24,
@@ -217,6 +281,19 @@ func _check_yard() -> void:
 	yard.tick(0.40, Vector2.ZERO, false)
 	_expect(yard.snapshot().state == &"reload" and yard.snapshot().ammo.near.loaded == 29
 		and yard.snapshot().reload_progress > 0.3 and yard._ammo.visible, "R starts a visible reload instead of resetting the yard")
+	yard.tick(TICK, Vector2.UP, false)
+	yard.tick(1.4, Vector2.ZERO, false)
+	_expect(yard.snapshot().state == &"idle" and yard.snapshot().ammo.near.loaded == 29
+		and yard.snapshot().ammo.near.reserve == 120, "Moving cancels the yard reload and clears its progress")
+	var button := InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_B
+	button.pressed = true
+	root.push_input(button, true)
+	button.pressed = false
+	root.push_input(button, true)
+	yard.tick(0.4, Vector2.ZERO, false)
+	_expect(yard.snapshot().state == &"reload", "B on the controller starts a fresh manual reload")
+	yard.motion.set_trigger(&"near", true)
 	yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	yard.tick(1.0, Vector2.ZERO, false)
 	_expect(yard.snapshot().ammo.near.loaded == 30 and yard.snapshot().ammo.near.reserve == 119,

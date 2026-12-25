@@ -17,6 +17,7 @@ func _run() -> void:
 	_yard = MAIN.instantiate()
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
+	_check_numbers()
 	_yard.motion.attack_started.connect(func(id, _side, _serial): _hits.append(id))
 	_yard.motion.spell_released.connect(func(kind, _point, _facing, _delta): _shots.append(kind))
 	_check_input()
@@ -54,6 +55,54 @@ func _click(button := MOUSE_BUTTON_LEFT) -> void:
 	root.push_input(event, true)
 	event.pressed = false
 	root.push_input(event, true)
+
+
+func _check_numbers() -> void:
+	var numbers = _yard._feedback.numbers
+	_yard.set_training_target(&"straw")
+	var center: Vector2 = _yard.practice_target.contact_center()
+	var blade := PackedVector2Array([center - Vector2(35, 0), center + Vector2(20, 0)])
+	var miss := PackedVector2Array([blade[0] - Vector2(0, 90), blade[1] - Vector2(0, 90)])
+	_yard._on_strike_sampled(&"near", 300, miss, miss)
+	_expect(numbers._live.is_empty(), "Missed swings never produce damage numbers")
+	_yard._on_strike_sampled(&"near", 300, blade, blade)
+	_yard._on_strike_sampled(&"near", 300, blade, blade)
+	_expect(numbers._live.size() == 1 and numbers._live[0].center.y < center.y
+		and numbers._live[0].text == str(_yard.Combat.melee_damage(&"hit_reaction", _yard.guard.held_impact_scale(&"near"))),
+		"Repeated samples on the straw stand display the equivalent melee damage once")
+	_step(48)
+	_expect(numbers._live.is_empty(), "Damage numbers expire independently of the impact flash")
+	for item: StringName in [&"pistol", &"fire", &"tesla"]:
+		_yard.reset_training()
+		_yard.set_training_target(&"opponent")
+		_yard.set_loadout(&"near" if item == &"fire" else item)
+		_yard.guard.position = Vector2(530, 548)
+		_yard.opponent.position = Vector2(741, 548)
+		_yard.motion.aim_at(_yard.opponent.position - Vector2(0, 100))
+		var started: bool = _yard.request_spell() if item == &"fire" else _yard.request_pistol()
+		for frame in 70:
+			_step(1)
+			if not numbers._live.is_empty():
+				break
+		var lost: int = 100 - _yard.snapshot().opponent_health
+		_expect(started and lost > 0 and numbers._live.size() == 1 and numbers._live[0].text == str(lost),
+			"%s displays the actual damage dealt to the sparring guard" % item)
+	_yard.reset_training()
+	_yard.set_training_health(&"opponent", 3)
+	_yard.apply_training_hit(&"opponent", &"stagger")
+	_yard.apply_training_hit(&"opponent", &"stagger")
+	_yard.apply_training_hit(&"player", &"hit_reaction")
+	_expect(numbers._live.size() == 2 and numbers._live[0].text == "3" and numbers._live[1].text == "−12"
+		and numbers._live[0].color != numbers._live[1].color,
+		"Overkill is capped at remaining HP, corpses stay silent and incoming damage has its own color and sign")
+	_yard.set_combat_effects(false)
+	_yard.reset_training()
+	_yard.apply_training_hit(&"player", &"stagger")
+	_expect(numbers._live.is_empty(), "Disabling combat effects clears and suppresses numbers")
+	_yard.set_combat_effects(true)
+	_yard.reset_training()
+	_yard.set_training_target(&"straw")
+	_yard.set_loadout(&"near")
 
 
 func _check_input() -> void:
@@ -104,7 +153,9 @@ func _check_buffer() -> void:
 	_yard.restart_encounter()
 	_key(KEY_2)
 	_click()
-	_step(16)
+	# Queue at contact even when an axe has a longer wind-up than a sword.
+	var active: Vector2 = _yard.motion.snapshot().profile.active
+	_step(roundi((active.x + active.y) * 0.5 / STEP))
 	_yard.motion.hitstop(0.035)
 	_key(KEY_4)
 	_click()
@@ -261,6 +312,9 @@ func _check_crowd_hits() -> void:
 	_yard._on_strike_sampled(&"near", 700, last, last)
 	_expect(hits.size() == 4 and impacts.size() == 1 and is_zero_approx(_yard.motion.snapshot().hitstop),
 		"A later target takes damage without restarting hitstop, feedback or previous hits")
+	var numbers = _yard._feedback.numbers
+	_expect(numbers._live.size() == 4 and numbers._live[0].center.distance_to(numbers._live[1].center) > 25,
+		"A cleave displays one separately positioned number for each damaged demon")
 	_yard._on_strike_sampled(&"near", 701, first, first)
 	_expect(hits.size() == 7 and impacts.size() == 2 and _yard.motion.snapshot().hitstop > 0,
 		"The next swing has its own target list and impact pause")
@@ -283,6 +337,9 @@ func _check_reward() -> void:
 	_expect(arena.progress().phase == &"boss" and _yard._boss_ability.visible
 		and "Phase 1" in _yard._boss_ability.text, "Boss health and phase appear together")
 	arena.spell_hit(arena.progress().boss_index, {&"reaction": &"hit_reaction", &"damage": 500}, Vector2.RIGHT)
+	var numbers = _yard._feedback.numbers
+	_expect(numbers._live.size() == 1 and numbers._live[0].text == str(arena.progress().boss_health_max),
+		"Even a fatal blow displays only the boss's remaining health")
 	_yard.guard.position = center
 	_step(55)
 	_expect(not chest.visible and not _yard.request_chest(), "No loot before the gate finishes collapsing")

@@ -1,0 +1,320 @@
+extends SceneTree
+## Exercise the backpack through the live Yard and real modal input events.
+
+const YARD := preload("res://game/Main.tscn")
+const INVENTORY := preload("res://game/guard_inventory.gd")
+const PACK := preload("res://game/guard_backpack.gd")
+const STEP := 1.0 / 120.0
+
+var _yard
+var _inventory: INVENTORY
+var _pack: PACK
+var _guard: EmberGuard
+var _checks := 0
+var _failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_yard = YARD.instantiate()
+	root.add_child(_yard)
+	_yard.set_physics_process(false)
+	_yard.set_combat_effects(false)
+	await process_frame
+	_inventory = _yard.inventory
+	_pack = _inventory.pack
+	_guard = _yard.guard
+	_check_modal()
+	_check_armor_slots()
+	_check_hands()
+	_check_grid_drag()
+	_check_chest_stock()
+	_yard.free()
+	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
+	quit(1 if _failures > 0 else 0)
+
+
+func _check_modal() -> void:
+	_key(KEY_TAB)
+	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
+		"Tab opens the live inventory and pauses the Yard")
+	var state: Dictionary = _yard.snapshot()
+	var origin := _guard.position
+	_key(KEY_SHIFT)
+	_key(KEY_SPACE)
+	_key(KEY_E)
+	_key(KEY_I)
+	_key(KEY_ENTER)
+	_click(Vector2(554, 619))
+	_yard.tick(.4, Vector2.RIGHT, true)
+	var frozen: Dictionary = _yard.snapshot()
+	_expect(_guard.position == origin and frozen.state == state.state and frozen.attack_id == state.attack_id
+		and frozen.buffered_inputs == 0 and not frozen.equipment_open and frozen.room == state.room,
+		"Movement, combat, passage and Workshop input stay out of the paused room")
+	_key(KEY_TAB)
+	_expect(not paused and not _inventory.visible and _yard.get_node(^"Overlay/Controls").visible,
+		"Tab closes the inventory and restores controls")
+	_expect(_yard.request_attack(), "The normal attack route works again after closing")
+	_yard.tick(.12, Vector2.ZERO, false)
+	var attack: Dictionary = _yard.snapshot()
+	_key(KEY_TAB)
+	var near_before := _guard.held_item(&"near")
+	_click(_item_point(_item(&"weapon", &"dagger")), MOUSE_BUTTON_RIGHT)
+	_yard.tick(.35, Vector2.RIGHT, true)
+	var during: Dictionary = _yard.snapshot()
+	_expect(paused and _inventory.visible and _guard.held_item(&"near") == near_before
+		and during.attack_id == attack.attack_id and is_equal_approx(during.time, attack.time),
+		"The inventory freezes an attack and shows gear without permitting a mid-swing change")
+	_key(KEY_ESCAPE)
+	_yard.tick(1.0, Vector2.ZERO, false)
+	_expect(not paused and not _inventory.visible and not _yard.snapshot().attacking,
+		"Escape closes the inventory and the frozen action resumes")
+
+
+func _check_armor_slots() -> void:
+	_key(KEY_TAB)
+	var cap := _item(&"helmet", &"leather_cap")
+	var body := _item(&"armor", &"plate")
+	var legs := _item(&"legs", &"chainmail")
+	_click(_item_point(legs), MOUSE_BUTTON_RIGHT)
+	_click(_item_point(body), MOUSE_BUTTON_RIGHT)
+	_drag(_item_point(cap), _slot_center(&"helmet"))
+	_expect(_guard.helmet_id() == &"leather_cap" and _guard.armor_id() == &"plate"
+		and _guard.equipped_leg_set() == &"chainmail" and _pack.worn[&"helmet"] == cap.index
+		and _pack.worn[&"armor"] == body.index and _pack.worn[&"legs"] == legs.index,
+		"Head, body and leg gear equip independently through grid and paper-doll input")
+	_expect(cap.available == 0 and body.available == 0 and legs.available == 0 and _valid_grid(),
+		"Single-copy worn pieces leave their backpack cells available")
+	_click(_slot_center(&"helmet"), MOUSE_BUTTON_RIGHT)
+	_click(_slot_center(&"armor"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.helmet_id().is_empty() and _guard.armor_id() == &"ember_guard"
+		and _guard.equipped_leg_set() == &"chainmail" and cap.available == 1 and body.available == 1,
+		"Removing the cap and plate returns them to stock and restores base body clothing")
+	_click(_slot_center(&"legs"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.equipped_leg_set() == &"ember_guard" and legs.available == 1 and _valid_grid(),
+		"Removing legwear restores the base trousers and boots independently")
+	_click(INVENTORY.EXIT.get_center())
+	_expect(not paused and not _inventory.visible, "The inventory close button unpauses the room")
+
+
+func _check_hands() -> void:
+	_key(KEY_TAB)
+	var dagger := _item(&"weapon", &"dagger")
+	var greatsword := _item(&"weapon", &"greatsword")
+	var dagger_stock := int(dagger.stock)
+	_click(_item_point(dagger), MOUSE_BUTTON_RIGHT)
+	_drag(_item_point(dagger), _slot_center(&"far"))
+	_expect(_guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far") == &"dagger"
+		and dagger.stock == dagger_stock and dagger.available == dagger_stock - 2,
+		"Two copies of a one-handed item can occupy both hands")
+	_click(_item_point(greatsword), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.two_handed_item() == &"greatsword" and not _pack.worn.has(&"far")
+		and greatsword.available == 0 and dagger.available == dagger_stock,
+		"A two-handed weapon reserves both hands and returns the two daggers")
+	_drag(_item_point(dagger), _slot_center(&"far"))
+	_expect(_guard.held_item(&"near").is_empty() and _guard.held_item(&"far") == &"dagger"
+		and greatsword.available == 1 and dagger.available == dagger_stock - 1,
+		"An off-hand drop replaces the two-handed grip and puts the shared weapon back")
+	_drag(_slot_center(&"far"), _slot_center(&"near"))
+	_expect(_guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far").is_empty(),
+		"Dragging between hand slots swaps a one-handed grip")
+	_drag(_slot_center(&"near"), _item_point(greatsword))
+	_expect(_guard.held_item(&"near") == &"dagger", "A blocked drop keeps the equipped weapon in hand")
+	_drag(_slot_center(&"near"), _slot_center(&"far"))
+	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.held_item(&"far").is_empty() and dagger.available == dagger_stock and _valid_grid(),
+		"Removing the off-hand item restores its available copy")
+	_key(KEY_TAB)
+
+
+func _check_grid_drag() -> void:
+	_key(KEY_TAB)
+	var stock_layout := _layout()
+	var item := {}
+	var destination := Vector2i(-1, -1)
+	for candidate: Dictionary in _pack.items:
+		if candidate.available <= 0 or candidate.size.x < 2:
+			continue
+		destination = _free_cell(candidate)
+		if destination.x >= 0:
+			item = candidate
+			break
+	_expect(not item.is_empty(), "A multi-cell item has a different legal grid destination")
+	if item.is_empty():
+		_key(KEY_TAB)
+		return
+	var grab := Vector2i.RIGHT
+	_drag(_grid_point(item.cell + grab), _grid_point(destination + grab))
+	_expect(item.cell == destination and _valid_grid(),
+		"Dragging a multi-cell item from its second cell preserves its grab offset")
+	_drag(_grid_point(destination + grab), _grid_point(Vector2i(PACK.GRID.x, 0)))
+	_expect(item.cell == destination and _valid_grid(), "A drop beyond the backpack keeps the prior placement")
+	# Put the dragged tile's first cell over an occupied tile.
+	var occupied := Vector2i(-1, -1)
+	for other: Dictionary in _pack.items:
+		if (other.index != item.index and other.available > 0 and other.cell.x + item.size.x <= PACK.GRID.x
+				and other.cell.y + item.size.y <= PACK.GRID.y):
+			occupied = other.cell
+			break
+	_expect(occupied.x >= 0, "The fixture has a reachable occupied cell")
+	if occupied.x >= 0:
+		_drag(_grid_point(destination + grab), _grid_point(occupied + grab))
+		_expect(item.cell == destination and _valid_grid(), "An overlapping drop keeps the prior placement")
+	_key(KEY_TAB)
+	_key(KEY_TAB)
+	_expect(item.cell == destination and _valid_grid(), "Closing and reopening preserves a custom grid position")
+	_click(INVENTORY.SORT.get_center())
+	_expect(_layout() == stock_layout and _valid_grid(), "Sort restores the registered layout without overlapping items")
+	_key(KEY_TAB)
+
+
+func _check_chest_stock() -> void:
+	_yard.reset_training()
+	_yard.set_loadout(&"near")
+	var chest: Node2D = _yard.chest
+	var reward: StringName = chest.reward()
+	var item := _item(&"weapon", reward)
+	var prior_stock := int(item.stock)
+	_guard.position = chest.global_position + Vector2(-66, 4)
+	_key(KEY_ENTER)
+	for frame in 210:
+		_yard.tick(STEP, Vector2.ZERO, false)
+	_expect(not chest.has_loot() and _guard.two_handed_item() == reward and item.stock == prior_stock + 1,
+		"Collecting the live chest reward adds precisely one copy and equips it")
+	_key(KEY_ENTER)
+	_yard.tick(.2, Vector2.ZERO, false)
+	_key(KEY_TAB)
+	_expect(item.stock == prior_stock + 1 and item.available == prior_stock
+		and _pack.worn[&"near"] == item.index and _valid_grid(),
+		"Reopening preserves the worn reward and the spare copy without duplicate collection")
+	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.two_handed_item().is_empty() and item.available == prior_stock + 1,
+		"Unequipping the chest reward puts its copy back in the backpack")
+	_key(KEY_TAB)
+	_guard.position = _yard.YARD_DOOR
+	_key(KEY_ENTER)
+	var arrival: Dictionary = _yard.snapshot()
+	_key(KEY_TAB)
+	_yard.tick(.5, Vector2.RIGHT, true)
+	var frozen: Dictionary = _yard.snapshot()
+	_expect(arrival.room == &"watch_crypt" and paused and _inventory.visible and _valid_grid()
+		and frozen.encounter == arrival.encounter and item.available == prior_stock + 1,
+		"The backpack keeps collected copies across rooms and pauses the live Crypt encounter")
+	_key(KEY_TAB)
+
+
+func _item(kind: StringName, id: StringName) -> Dictionary:
+	for item: Dictionary in _pack.items:
+		if item.slot == kind and item.id == id:
+			return item
+	return {}
+
+
+func _item_point(item: Dictionary) -> Vector2:
+	return _grid_point(item.cell)
+
+
+func _grid_point(cell: Vector2i) -> Vector2:
+	return INVENTORY.GRID_ORIGIN + (Vector2(cell) + Vector2.ONE * .5) * INVENTORY.CELL
+
+
+func _slot_center(slot: StringName) -> Vector2:
+	return INVENTORY.SLOTS[slot].get_center()
+
+
+func _layout() -> Array[Vector2i]:
+	var positions: Array[Vector2i] = []
+	for item: Dictionary in _pack.items:
+		positions.append(item.cell)
+	return positions
+
+
+func _valid_grid() -> bool:
+	var used: Array[Rect2i] = []
+	var bounds := Rect2i(Vector2i.ZERO, PACK.GRID)
+	for item: Dictionary in _pack.items:
+		if item.available < 0 or item.available != item.stock - _pack.worn.values().count(item.index):
+			return false
+		if item.available == 0:
+			continue
+		var area := Rect2i(item.cell, item.size)
+		if not bounds.encloses(area):
+			return false
+		for occupied: Rect2i in used:
+			if area.intersects(occupied):
+				return false
+		used.append(area)
+	return true
+
+
+func _free_cell(item: Dictionary) -> Vector2i:
+	for y in PACK.GRID.y - item.size.y + 1:
+		for x in PACK.GRID.x - item.size.x + 1:
+			var cell := Vector2i(x, y)
+			if cell == item.cell:
+				continue
+			var destination := Rect2i(cell, item.size)
+			var clear := true
+			for other: Dictionary in _pack.items:
+				if (other.index != item.index and other.available > 0
+						and destination.intersects(Rect2i(other.cell, other.size))):
+					clear = false
+					break
+			if clear:
+				return cell
+	return Vector2i(-1, -1)
+
+
+func _key(code: Key) -> void:
+	var pressed := InputEventKey.new()
+	pressed.physical_keycode = code
+	pressed.keycode = code
+	pressed.pressed = true
+	root.push_input(pressed, true)
+	var released := pressed.duplicate() as InputEventKey
+	released.pressed = false
+	root.push_input(released, true)
+
+
+func _click(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	_pointer(at)
+	_mouse(at, button, true)
+	_mouse(at, button, false)
+
+
+func _drag(from: Vector2, to: Vector2) -> void:
+	_pointer(from)
+	_mouse(from, MOUSE_BUTTON_LEFT, true)
+	_pointer(to, MOUSE_BUTTON_MASK_LEFT)
+	_mouse(to, MOUSE_BUTTON_LEFT, false)
+
+
+func _pointer(at: Vector2, buttons: int = 0) -> void:
+	var point := _inventory.get_global_transform_with_canvas() * at
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.global_position = point
+	event.button_mask = buttons
+	root.push_input(event, true)
+
+
+func _mouse(at: Vector2, button: MouseButton, pressed: bool) -> void:
+	var point := _inventory.get_global_transform_with_canvas() * at
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func _expect(value: bool, title: String) -> void:
+	_checks += 1
+	if value:
+		print("PASS ", title)
+	else:
+		_failures += 1
+		push_error(title)

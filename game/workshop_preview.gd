@@ -23,6 +23,7 @@ const OPTIONS := {
 
 @onready var _viewport: SubViewport = $Viewport
 
+var inventory_view := false
 var _figure: EmberGuard
 var _motion: Motion
 var _effects: SpellEffects
@@ -87,7 +88,7 @@ func mode_available(mode: StringName) -> bool:
 		&"thrust":
 			return _motion.attack_available(&"thrust")
 		&"air_attack":
-			return _motion.attack_available(&"air_cut", &"near") if shared else _motion.attack_available(&"horizontal")
+			return _motion.attack_available(&"heavy", &"near") if shared else _motion.attack_available(&"horizontal")
 	return OPTIONS.has(mode)
 
 
@@ -120,6 +121,10 @@ func current_mode() -> StringName:
 
 func _place_figure() -> void:
 	var long_blade := not _figure.two_handed_item().is_empty() and not _figure.is_firearm(&"near")
+	if inventory_view:
+		_figure.scale = Vector2.ONE * (1.43 if long_blade else 1.53)
+		_figure.position = Vector2(108 if long_blade else 122, 291)
+		return
 	_figure.scale = Vector2.ONE * (0.56 if long_blade or _mode in [&"jump", &"air_attack"] else 0.70)
 	_figure.position = Vector2(_viewport.size.x * 0.5 - 10.0, _viewport.size.y - 13.0)
 

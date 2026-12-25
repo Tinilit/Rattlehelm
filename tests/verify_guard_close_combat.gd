@@ -13,8 +13,7 @@ const GRIP_PIXELS := {
 	&"battle_axe": [Vector2(399.65909, 270), Vector2(595, 270)],
 	&"halberd": [Vector2(866.65909, 215), Vector2(1062, 215)],
 }
-const GROUND_ATTACKS := [&"horizontal", &"reverse", &"overhead", &"heavy", &"thrust"]
-const COMBO := [&"horizontal", &"reverse", &"overhead"]
+const GROUND_ATTACKS := [&"heavy"]
 
 var _failures := 0
 var _greatsword_frames: Dictionary[int, Array] = {}
@@ -33,9 +32,9 @@ func _run() -> void:
 	_check_front_kick()
 	_check_stumble()
 	await _check_input()
-	await _check_rooms(&"greatsword", &"horizontal", 75.0)
-	await _check_rooms(&"battle_axe", &"horizontal", 85.0)
-	await _check_rooms(&"halberd", &"thrust", 103.0)
+	await _check_rooms(&"greatsword", 75.0)
+	await _check_rooms(&"battle_axe", 85.0)
+	await _check_rooms(&"halberd", 103.0)
 	await _check_crypt_kick()
 	print("Close combat verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -111,30 +110,37 @@ func _check_weapon(weapon: StringName) -> void:
 					emitted[attack] = true
 			motion.strike_sampled.connect(take_sample)
 			var previous: Dictionary = rig.diagnostics().joints
-			var active: Vector2 = timeline.profile.active
-			var peak_sample := roundi(lerpf(active.y, float(timeline.profile.duration), .35) / STEP)
+			var contact_bend := 0.0
+			var finish_bend := 0.0
 			for frame in ceili(float(timeline.profile.duration) / STEP) + 2:
 				motion.advance(STEP, 0.0, false)
 				worst = maxf(worst, _grip_error(rig))
 				depth_correct = depth_correct and _grip_depth_correct(rig)
 				var joints: Dictionary = rig.diagnostics().joints
 				same_arm_pattern = same_arm_pattern and _uses_sword_arm_pattern(rig, joints)
-				if frame + 1 == peak_sample and attack in [&"horizontal", &"heavy"]:
-					_check(_wrist_bend(rig, joints) < 110.0, "%s %s follows through without folding either wrist back, facing %d"
-						% [weapon, attack, facing])
+				var strike_time := (frame + 1) * STEP
+				if strike_time >= .625 and strike_time <= .92:
+					var bend := _wrist_bend(rig, joints)
+					finish_bend = maxf(finish_bend, bend)
+					if strike_time >= .65 and strike_time <= timeline.profile.active.y:
+						contact_bend = maxf(contact_bend, bend)
 				arm_error = maxf(arm_error, _arm_error(rig, joints))
 				elbow_step = max(elbow_step, (joints.near_forearm as Vector2).distance_to(previous.near_forearm),
 					(joints.far_forearm as Vector2).distance_to(previous.far_forearm))
 				previous = joints
 				frames.append(_rig_frame(rig, joints))
+			_check(contact_bend > 0.0 and contact_bend < 42.0 and finish_bend < 62.0,
+				"%s keeps the wrists open at forward contact and through the finish (facing %d; %.2f / %.2f degrees)"
+					% [weapon, facing, contact_bend, finish_bend])
 			motion.strike_sampled.disconnect(take_sample)
 		motion.reset(facing)
 		_check(motion.request_jump(), "%s can jump" % weapon)
 		for frame in 16:
 			motion.advance(STEP, 0.0, false)
 			frames.append(_rig_frame(rig))
-		_check(motion.request_attack() and motion.snapshot().attack == &"air_cut",
-			"%s enters its air action" % weapon)
+		_check(motion.request_attack() and motion.snapshot().attack == &"heavy"
+			and motion.snapshot().profile == ITEMS.profile(&"heavy", true),
+			"%s uses the same heavy attack in the air with its shorter clock" % weapon)
 		for frame in 105:
 			motion.advance(STEP, 0.0, false)
 			worst = maxf(worst, _grip_error(rig))
@@ -175,19 +181,18 @@ func _check_weapon(weapon: StringName) -> void:
 		_check(elbow_step < 10.0, "%s elbows stay continuous through the windup and recovery (max step %.2f)" % [weapon, elbow_step])
 	_check(emitted.size() == GROUND_ATTACKS.size(), "%s samples each real weapon edge only in its strike window" % weapon)
 	motion.reset()
-	_check(motion.request_attack(&"thrust"), "%s thrust capability" % weapon)
-	motion.reset()
 	var sequence: Array[StringName] = []
 	motion.attack_started.connect(func(id: StringName, _hand: StringName, _serial: int): sequence.append(id))
-	if motion.request_attack():
-		for expected in range(2):
-			motion.advance(.16, 0.0, false)
-			motion.request_attack()
-			for frame in 140:
-				if sequence.size() >= expected + 2:
-					break
-				motion.advance(STEP, 0.0, false)
-	_check(sequence == COMBO, "%s chains its authored order" % weapon)
+	var heavy_only := motion.attack_available(&"heavy", &"near") and motion.attack_available(&"heavy", &"far")
+	for attack: StringName in [&"horizontal", &"reverse", &"overhead", &"thrust", &"air_cut"]:
+		heavy_only = heavy_only and not motion.attack_available(attack) and not motion.request_attack(attack)
+	var primary := motion.request_attack(&"", &"near")
+	motion.advance(.77, 0.0, false)
+	var unqueued: bool = not motion.request_attack(&"", &"far") and motion.snapshot().queued_attack.is_empty()
+	motion.advance(.40, 0.0, false)
+	var secondary := motion.request_attack(&"", &"far")
+	_check(heavy_only and primary and secondary and unqueued and sequence == [&"heavy", &"heavy"],
+		"%s has one independent heavy strike for both hands and no combo or thrust" % weapon)
 	_check(rig.equip_hand(&"near", &"falchion") and rig.equip_hand(&"far", &"dagger")
 		and rig.two_handed_item().is_empty()
 		and rig.get_part(&"far_fingers").material == null and rig.get_part(&"far_thumb").material == null,
@@ -355,6 +360,8 @@ func _check_heavy_sweep() -> void:
 		motion.request_attack(&"heavy")
 		var previous: Vector2 = _blade_trace(rig)[-1]
 		var previous_joints: Dictionary = rig.diagnostics().joints
+		var initial_shoulders: Vector2 = previous_joints.far_upper_arm - previous_joints.near_upper_arm
+		var shoulder_turn := 0.0
 		var previous_axis := _blade_axis(rig)
 		var unwrapped := rad_to_deg(previous_axis.angle())
 		var extreme := unwrapped
@@ -374,6 +381,8 @@ func _check_heavy_sweep() -> void:
 			planted = planted and legs.near.heel.distance_to(heel_positions.near.heel) < .06 \
 				and legs.far.heel.distance_to(heel_positions.far.heel) < .06
 			var joints: Dictionary = rig.diagnostics().joints
+			var shoulders: Vector2 = joints.far_upper_arm - joints.near_upper_arm
+			shoulder_turn = maxf(shoulder_turn, rad_to_deg(initial_shoulders.angle_to(shoulders)))
 			continuous = continuous and tip.distance_to(previous) < 22.0 \
 				and joints.near_forearm.distance_to(previous_joints.near_forearm) < 11.0 \
 				and joints.far_forearm.distance_to(previous_joints.far_forearm) < 11.0
@@ -381,9 +390,9 @@ func _check_heavy_sweep() -> void:
 			previous = tip
 			previous_axis = axis
 			previous_joints = joints
-		_check(total >= 200.0 and total <= 220.0 and continuous and above_ground and planted,
-			"Heavy swing keeps a %.1f-degree signed arc, continuous elbows, an elevated tip and fixed boots (facing %d, motion %s, feet %s, blade %s)" %
-			[total, facing, continuous, planted, above_ground])
+		_check(total >= 200.0 and total <= 220.0 and shoulder_turn > 29.0 and continuous and above_ground and planted,
+			"Heavy swing keeps a %.1f-degree arc, %.1f-degree shoulder turn, continuous elbows, clear blade and fixed boots (facing %d, motion %s, feet %s, blade %s)" %
+			[total, shoulder_turn, facing, continuous, planted, above_ground])
 		motion.request_attack(&"heavy")
 		motion.advance(.36, 0.0, false)
 		var interrupted_at := _blade_trace(rig)[-1]
@@ -636,17 +645,19 @@ func _check_input() -> void:
 		_check(yard.snapshot().opponent_health == 52 and yard.motion.snapshot().attack.is_empty(),
 			"The active heavy arc cuts the sparring guard once and ends without a chain (facing %d, health %d)" %
 			[facing, yard.snapshot().opponent_health])
-	for weapon: StringName in [&"battle_axe", &"halberd"]:
+	for weapon: StringName in GRIP_PIXELS:
 		for facing: int in [1, -1]:
 			yard.reset_training()
 			yard.set_loadout(weapon)
 			yard.motion.reset(facing)
 			_mouse(MOUSE_BUTTON_MIDDLE)
-			_check(yard.motion.snapshot().attack == &"thrust", "%s uses the Greatsword thrust input" % weapon)
-			yard.reset_training()
-			yard.motion.reset(facing)
-			_mouse(MOUSE_BUTTON_RIGHT)
-			_check(yard.motion.snapshot().attack == &"heavy", "%s uses the Greatsword heavy input" % weapon)
+			_check(yard.motion.snapshot().attack.is_empty(), "%s ignores thrust input" % weapon)
+			for button: MouseButton in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				yard.reset_training()
+				yard.motion.reset(facing)
+				_mouse(button)
+				_check(yard.motion.snapshot().attack == &"heavy", "%s mouse button %d starts the shared heavy attack"
+					% [weapon, button])
 	yard.reset_training()
 	yard.guard.equip_hand(&"near", &"")
 	yard.motion.aim_at(yard.guard.global_position + Vector2(200, -95))
@@ -677,16 +688,17 @@ func _check_input() -> void:
 	var labels: Array[String] = []
 	for index in picker.item_count:
 		labels.append(picker.get_item_text(index))
-	_check(opened and "Heavy Attack" in labels and "Off-hand Attack" not in labels
-		and workshop.set_preview_mode(&"thrust"), "Greatsword previews its heavy attack and thrust")
+	_check(opened and labels.count("Heavy Attack") == 1 and "Off-hand Attack" not in labels
+		and not workshop.set_preview_mode(&"thrust") and workshop.set_preview_mode(&"off_attack")
+		and workshop.set_preview_mode(&"air_attack"),
+		"Greatsword previews its heavy strike on the ground and in the air")
 	workshop.select_item(&"near", &"")
 	_check(not workshop.set_preview_mode(&"thrust") and workshop.preview_mode() == &"relaxed_idle",
 		"The Workshop removes unavailable attacks and resets their previews")
-	_check(workshop.select_item(&"near", &"halberd") and workshop.set_preview_mode(&"thrust")
-		and preview.two_handed_item() == &"halberd", "Halberd equips and previews its thrust")
-	_check(workshop.select_item(&"near", &"battle_axe") and workshop.set_preview_mode(&"thrust")
-		and preview.two_handed_item() == &"battle_axe" and workshop.set_preview_mode(&"off_attack"),
-		"Battle Axe previews the shared heavy and thrust poses")
+	for weapon: StringName in [&"halberd", &"battle_axe"]:
+		_check(workshop.select_item(&"near", weapon) and preview.two_handed_item() == weapon
+			and not workshop.set_preview_mode(&"thrust") and workshop.set_preview_mode(&"air_attack"),
+			"%s Workshop preview uses the shared heavy strike in the air" % weapon)
 	workshop.select_item(&"near", &"greatsword")
 	_check(opened and occupied.disabled and preview.two_handed_item() == &"greatsword"
 		and yard.motion.snapshot().state == &"idle", "Workshop reserves the support slot and previews without attacking")
@@ -695,7 +707,7 @@ func _check_input() -> void:
 	yard.queue_free()
 
 
-func _check_rooms(weapon: StringName, attack: StringName, distance: float) -> void:
+func _check_rooms(weapon: StringName, distance: float) -> void:
 	# Hit a live sparring guard and then the first active swordsman through the shared sweep system.
 	var yard := YARD.instantiate()
 	root.add_child(yard)
@@ -704,7 +716,7 @@ func _check_rooms(weapon: StringName, attack: StringName, distance: float) -> vo
 	yard.set_training_target(&"opponent")
 	_check(yard.set_loadout(weapon), "%s has a Training Tools loadout" % weapon)
 	yard.opponent.position = yard.guard.position + Vector2(distance, 0)
-	yard.request_attack(attack, &"near", 1.0)
+	yard.request_attack(&"heavy", &"near", 1.0)
 	yard.tick(.94, Vector2.ZERO, false)
 	_check(yard.snapshot().opponent_health < 100, "%s contacts the Yard guard" % weapon)
 	yard.reset_training()
@@ -714,8 +726,9 @@ func _check_rooms(weapon: StringName, attack: StringName, distance: float) -> vo
 		yard.free()
 		return
 	var target := yard.get_node(^"Demon1") as EmberGuard
-	yard.guard.position = target.position - Vector2(distance + 10.0, 0)
-	yard.request_attack(attack, &"near", 1.0)
+	# Start the slow windup outside the demon's opener and let it move into the arc.
+	yard.guard.position = target.position - Vector2(113.0, 0)
+	yard.request_attack(&"heavy", &"near", 1.0)
 	for frame in 105:
 		yard.tick(STEP, Vector2.ZERO, false)
 	_check(yard.snapshot().encounter[0].health < 46, "%s scores against a live Crypt demon" % weapon)

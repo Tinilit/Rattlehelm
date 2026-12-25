@@ -125,10 +125,10 @@ func _check_second_launch() -> void:
 		for side in EmberGuard.SIDES:
 			var grip := rig.get_grip_point(side).global_position
 			fitted = fitted and grip.distance_to(rig.two_hand_socket(side)) < SPACE_EPSILON
-	_expect(started and accepted and before.active and after.active and after.attack == &"air_cut"
+	_expect(started and accepted and before.active and after.active and after.attack == &"heavy"
 		and before.attack_id == after.attack_id and before.time == after.time and after.facing == -1
 		and strikes.size() == 1 and fitted and not motion.is_jumping() and not motion.snapshot().attacking,
-		"Second jump redirects an active two-hand cut without changing its grips, timing, or strike ID")
+		"Second jump redirects an active two-hand heavy strike without changing its grips, timing, or strike ID")
 	motion.strike_started.disconnect(strike_listener)
 	rig.free()
 

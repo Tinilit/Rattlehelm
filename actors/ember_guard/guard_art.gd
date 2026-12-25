@@ -8,7 +8,7 @@ const HEAD_EXPRESSIONS := {
 }
 
 const FALCHION := {
-	"texture": preload("res://actors/ember_guard/art/arms/falchion.png"),
+	"texture": preload("res://actors/ember_guard/art/arms/falchion.svg"),
 	"units_per_px": 0.070019473,
 	"pivot_px": Vector2(144.497, 96.6531),
 	"end_px": Vector2(1019.18, 107.713),

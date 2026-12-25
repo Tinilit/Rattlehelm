@@ -6,6 +6,7 @@ signal sound_event(id: StringName, position: Vector2)
 signal damage_event(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal ground_contact(target: StringName, position: Vector2, fatal: bool)
 
+const Inventory := preload("res://game/guard_inventory.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Target := preload("res://game/practice_target.gd")
 const Diagnostics := preload("res://game/training_diagnostics.gd")
@@ -201,6 +202,7 @@ var _reticle_active := false
 var _training_speed := 1.0
 var _menu_navigation := false
 var _run_locked := true
+var inventory := Inventory.new()
 var _gold := 0
 var _last_input_was_gamepad := false
 var _menu_controls: Array[Control] = []
@@ -246,6 +248,7 @@ func _ready() -> void:
 	_encounter.ground_impact.connect(_on_ground_impact)
 	_encounter.player_hit.connect(_on_crypt_player_hit)
 	_encounter.enemy_hit.connect(damage_event.emit)
+	_encounter.damage_number.connect(_show_damage)
 	_passage.pressed.connect(request_passage)
 	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
@@ -259,13 +262,20 @@ func _ready() -> void:
 	motion.loot_taken.connect(_take_chest_weapon)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
+	$Overlay.add_child(inventory)
+	inventory.bind(guard)
+	inventory.equipment_changed.connect(_on_equipment_changed)
+	inventory.closed.connect(func() -> void:
+		$Overlay/Controls.show()
+		_refresh_stand()
+		_update_pointer())
 	equipment_stand.bind(guard)
 	equipment_stand.opened.connect(func() -> void:
 		_inputs.clear()
 		set_debug_panel_visible(false))
 	equipment_stand.equipment_changed.connect(_on_equipment_changed)
 	_setup_training_controls()
-	_refresh_controls()
+	_on_equipment_changed(&"near", guard.held_item(&"near"))
 	_refresh_stand()
 	_refresh_passage()
 
@@ -283,7 +293,7 @@ func _run_requested() -> bool:
 
 
 func _pointer_over_menu() -> bool:
-	return equipment_stand.is_open() or get_viewport().gui_get_hovered_control() != null \
+	return inventory.visible or equipment_stand.is_open() or get_viewport().gui_get_hovered_control() != null \
 		or (_debug_panel.visible and _debug_panel.get_global_rect().has_point(get_viewport().get_mouse_position()))
 
 
@@ -323,7 +333,14 @@ func _input(event: InputEvent) -> void:
 		_set_controls_hint(false)
 	if not show_controls or event.is_echo():
 		return
-	if event.is_action_pressed(&"yard_toggle_run") and not equipment_stand.is_open() and not _debug_panel.visible:
+	if event.is_action_pressed(&"yard_inventory") and not equipment_stand.is_open() and not _menu_navigation:
+		if _health[&"player"] > 0 and not inventory.visible:
+			_release_inputs()
+			$Overlay/Controls.hide()
+			inventory.open(_health[&"player"], _gold, _can_equip())
+			_update_pointer()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"yard_toggle_run") and not equipment_stand.is_open() and not _debug_panel.visible:
 		_run_locked = not _run_locked
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"yard_passage") and (request_chest() or request_passage()):
@@ -341,7 +358,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo() or equipment_stand.is_open():
+	if event.is_echo() or equipment_stand.is_open() or inventory.visible:
 		return
 	if _training_input(event):
 		get_viewport().set_input_as_handled()
@@ -495,6 +512,8 @@ func _finish_execution() -> void:
 
 
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
+	if inventory.visible:
+		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
 	_drain_inputs(delta)
@@ -753,6 +772,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 			return
 	else:
 		practice_target.hits += 1
+		_show_straw_damage(spec.damage)
 	if not motion.channel_active():
 		motion.hitstop(spec.pause)
 	if not sustained:
@@ -836,6 +856,7 @@ func _take_chest_weapon() -> void:
 	var box := _active_chest()
 	if not box.in_reach(guard.global_position) or not box.take_loot():
 		return
+	inventory.pack.collect(box.reward())
 	guard.equip_hand(&"near", box.reward())
 	_on_equipment_changed(&"near", box.reward())
 
@@ -966,6 +987,7 @@ func _refresh_passage() -> void:
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
 	_health[&"player"] -= amount
+	_show_damage(guard, amount)
 	_flash_time[&"player"] = HIT_FLASH_LENGTH
 	_feedback_event(&"blood", guard.global_position - Vector2(0, 94), direction)
 	damage_event.emit(&"player", kind, direction, amount, fatal)
@@ -980,6 +1002,8 @@ func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, hel
 			return motion.set_trigger(selected_side, true)
 		return request_pistol(selected_side)
 	var attack := &"" if _in_crypt else _attack_selection
+	if _heavy_only():
+		attack = &"heavy"
 	if side.is_empty() and attack.is_empty():
 		selected_side = &""
 	return request_attack(attack, selected_side, move_axis)
@@ -989,8 +1013,12 @@ func set_training_stance(mode: StringName) -> bool:
 	return not equipment_stand.is_open() and motion.set_stance(mode)
 
 
+func _heavy_only() -> bool:
+	return not guard.two_handed_item().is_empty() and not guard.is_firearm(&"near")
+
+
 func set_attack_selection(id: StringName) -> bool:
-	if not ATTACK_LABELS.has(id):
+	if not ATTACK_LABELS.has(id) or _heavy_only() != (id == &"heavy"):
 		return false
 	_attack_selection = id
 	_attack_picker.select(ATTACK_LABELS.keys().find(id))
@@ -1134,6 +1162,8 @@ func reset_training(target: StringName = &"both") -> bool:
 		return target != &"opponent" and restart_encounter()
 	if target != &"both" and target not in COMBATANTS:
 		return false
+	if target == &"opponent":
+		_feedback.numbers.clear()
 	if target != &"opponent":
 		_inputs.clear()
 		_feedback.clear()
@@ -1260,6 +1290,13 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 			_loadout = id
 			break
 	_refresh_loadout_picker()
+	var heavy := _heavy_only()
+	(%MainAttack as Button).text = "Heavy attack" if heavy else "Main attack"
+	(%FarAttack as Button).visible = not heavy
+	for i in _attack_picker.item_count:
+		_attack_picker.set_item_disabled(i, (ATTACK_LABELS.keys()[i] == &"heavy") != heavy)
+	if heavy or _attack_selection == &"heavy":
+		set_attack_selection(&"heavy" if heavy else &"")
 	_trail.clear()
 	_refresh_controls()
 
@@ -1279,6 +1316,7 @@ func _record_training_hit(target: StringName, kind: StringName, direction: Vecto
 	if hit.is_empty():
 		return -1.0
 	_health[target] -= hit.amount
+	_show_damage(_combatant(target), hit.amount)
 	_flash_time[target] = HIT_FLASH_LENGTH
 	damage_event.emit(target, kind, direction, hit.amount, hit.fatal)
 	return hit.pause
@@ -1314,7 +1352,9 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if not Combat.lane_ok(guard, target):
 		return
 	var point: Vector2
-	var effect := Combat.attack_effect(guard, side, attack, _reaction_preset)
+	var fallback: StringName = _reaction_preset if _training_target == &"opponent" \
+		else Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction")
+	var effect := Combat.attack_effect(guard, side, attack, fallback)
 	var sound := STRAW_SOUND
 	if _training_target == &"opponent":
 		if attack_id == _last_opponent_attack or _health[&"opponent"] == 0:
@@ -1335,6 +1375,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	else:
 		if not practice_target.accept_sweep(attack_id, previous, current):
 			return
+		_show_straw_damage(Combat.melee_damage(effect.kind, effect.scale))
 		point = practice_target.impact_point(current)
 	motion.hitstop(pause)
 	strike_contact.emit(side, attack_id, point)
@@ -1350,6 +1391,24 @@ func _play_swing(actor: EmberGuard, side: StringName, point: Vector2, attack: St
 		_sounds.stream = actor.held_swing_sound(side, attack)
 		_sounds.pitch_scale = randf_range(0.93, 1.07) * (0.84 if attack == &"heavy" else 1.0)
 		_sounds.play()
+
+
+func _show_damage(actor: EmberGuard, amount: int) -> void:
+	if not effects_enabled:
+		return
+	var head := actor.get_part(&"head")
+	var bounds := head.global_transform * head.get_rect()
+	var anchor := Vector2(bounds.get_center().x, bounds.position.y - 24)
+	if _in_crypt and actor != guard:
+		# Leave room for the execution prompt before a follow-up hit makes
+		# the enemy vulnerable. A label keeps its position after a knockback.
+		anchor.y = minf(anchor.y, actor.global_position.y - CryptEncounter.MARKER_HEIGHT * absf(actor.scale.y) - 26)
+	_feedback.numbers.add(amount, anchor, actor == guard)
+
+
+func _show_straw_damage(amount: int) -> void:
+	if effects_enabled:
+		_feedback.numbers.add(amount, practice_target.contact_center() - Vector2(0, Target.TARGET_RADIUS + 25))
 
 
 func _show_impact(point: Vector2, sound: AudioStream) -> void:
@@ -1418,7 +1477,6 @@ func _setup_training_controls() -> void:
 	set_debug_panel_visible(false)
 	set_attack_selection(&"")
 	set_spell(SpellBook.DEFAULT)
-	_refresh_loadout_picker()
 	set_training_target(&"straw")
 	set_reaction_preset(&"hit_reaction")
 	set_training_speed(1.0)
@@ -1504,7 +1562,10 @@ func _firearm_hint(side: StringName) -> String:
 func _refresh_action_hint() -> void:
 	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
 		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
-	if guard.has_firearm():
+	if _heavy_only():
+		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
+		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
+	elif guard.has_firearm():
 		var main := _firearm_hint(&"far" if guard.held_item(&"near").is_empty() else &"near")
 		var off := _firearm_hint(&"far")
 		var buttons := "A %s" % main if _last_input_was_gamepad else "LMB %s" % main
@@ -1514,6 +1575,8 @@ func _refresh_action_hint() -> void:
 			buttons += "   Y Thrust" if _last_input_was_gamepad else "   MMB Thrust"
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", buttons)
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
+	if not _last_input_was_gamepad:
+		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 	var cast_key := "Hold E" if _selected_spell == &"lightning" else "E"
 	_actions.text = "%s   %s · %s   Z Cycle" % [actions, cast_key, SpellBook.SPELLS[_selected_spell].label]
 	if _in_crypt:

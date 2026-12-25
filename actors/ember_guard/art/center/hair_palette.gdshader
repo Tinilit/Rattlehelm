@@ -16,5 +16,7 @@ void fragment() {
 	dyed = mix(dyed, light.rgb, smoothstep(0.33, 0.75, value));
 	// Preserve the original silver forelock separately from darker hair fibers.
 	dyed = mix(dyed, paint.rgb, smoothstep(0.67, 0.82, value));
-	COLOR = vec4(dyed, paint.a) * actor_color;
+	paint = vec4(dyed, paint.a);
+	bool weapon = false;
+#include "res://actors/ember_guard/art/ink.gdshaderinc"
 }

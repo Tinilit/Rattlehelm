@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtig84067n653"
-path="res://.godot/imported/greatsword.png-d1ef8083b4e9d91c41bdd0574ff9eba5.ctex"
+uid="uid://xrm2ashb2ta1"
+path="res://.godot/imported/smg.svg-ebb3633219ffb169478feaf5fcd1b00d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/props/two-handed/greatsword.png"
-dest_files=["res://.godot/imported/greatsword.png-d1ef8083b4e9d91c41bdd0574ff9eba5.ctex"]
+source_file="res://actors/ember_guard/art/props/smg.svg"
+dest_files=["res://.godot/imported/smg.svg-ebb3633219ffb169478feaf5fcd1b00d.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

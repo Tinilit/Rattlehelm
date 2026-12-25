@@ -3,6 +3,7 @@ extends Node2D
 ## reference the equipped textures, never a second animated character.
 
 const LowerLeg := preload("res://actors/ember_guard/guard_lower_leg.gd")
+const DamageNumbers := preload("res://game/damage_numbers.gd")
 const MAX_FLECKS := 240
 const GHOST_LIFE := 0.13
 const PALETTE := {
@@ -44,6 +45,7 @@ class Fleck:
 	var size: float
 	var material: StringName
 
+var numbers := DamageNumbers.new()
 var _random := RandomNumberGenerator.new()
 var _live: Array[Fleck] = []
 var _free: Array[Fleck] = []
@@ -63,6 +65,7 @@ var _dash_fade := 0.0
 
 
 func _ready() -> void:
+	add_child(numbers)
 	# A single white brush gives the dust a soft rim. Streaks sample its
 	# centre strip and solid shards sample just the opaque centre pixel.
 	_brush.width = 64
@@ -114,6 +117,7 @@ func _synthesize(kind: StringName, spec: Array) -> AudioStreamWAV:
 
 
 func clear() -> void:
+	numbers.clear()
 	_free.append_array(_live)
 	_live.clear()
 	_ghosts.clear()
@@ -187,6 +191,7 @@ func _emit(kind: StringName, at: Vector2, axis: Vector2, count: int) -> void:
 
 
 func advance(delta: float, actor: EmberGuard, dashing: bool) -> void:
+	numbers.advance(delta)
 	if not _sounds.is_empty():
 		_play_sounds()
 	if not dashing and _live.is_empty() and _ghosts.is_empty() and _dash_fade <= 0:

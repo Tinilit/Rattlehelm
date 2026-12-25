@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://w566dau5oprm"
-path="res://.godot/imported/falchion.png-775f2908f5cbc76b67e0e82bfb2e3780.ctex"
+uid="uid://diqk3vmaqf1pb"
+path="res://.godot/imported/greatsword.svg-61e87b397ea843139a3c8ad03d71c880.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/arms/falchion.png"
-dest_files=["res://.godot/imported/falchion.png-775f2908f5cbc76b67e0e82bfb2e3780.ctex"]
+source_file="res://actors/ember_guard/art/props/two-handed/greatsword.svg"
+dest_files=["res://.godot/imported/greatsword.svg-61e87b397ea843139a3c8ad03d71c880.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

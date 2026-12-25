@@ -13,20 +13,20 @@ const ITEMS := {
 	PISTOL.ID: PISTOL.PAINT,
 	SMG: {
 		&"label": "Ember SMG", &"profile": &"smg",
-		&"texture": preload("res://actors/ember_guard/art/props/smg.png"),
+		&"texture": preload("res://actors/ember_guard/art/props/smg.svg"),
 		&"units_per_px": 0.089, &"pivot_px": SMG_GRIP,
 		&"end_px": SMG_GRIP + PISTOL.HANDLE_AXIS * 70.0, &"muzzle_px": Vector2(499, 96),
 	},
 	RIFLE: {
 		&"label": "Ember Rifle", &"profile": &"rifle",
-		&"texture": preload("res://actors/ember_guard/art/props/rifle.png"),
+		&"texture": preload("res://actors/ember_guard/art/props/rifle.svg"),
 		&"units_per_px": 0.052, &"pivot_px": TRIGGER,
 		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
 		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
 	},
 	TESLA: {
 		&"label": "Tesla Gun", &"profile": TESLA,
-		&"texture": preload("res://actors/ember_guard/art/props/tesla.png"),
+		&"texture": preload("res://actors/ember_guard/art/props/tesla.svg"),
 		&"units_per_px": 0.0365, &"pivot_px": TESLA_GRIP,
 		&"end_px": TESLA_GRIP + PISTOL.HANDLE_AXIS * 170.0, &"muzzle_px": Vector2(1407, 338),
 	},

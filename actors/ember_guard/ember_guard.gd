@@ -73,6 +73,9 @@ const DETACHABLE: Array[StringName] = [
 @export var show_scarf := true
 
 @onready var _skeleton: Skeleton2D = $Skeleton
+const INK := preload("res://actors/ember_guard/art/ink.tres")
+const WEAPON_INK := preload("res://actors/ember_guard/art/weapon.tres")
+
 @onready var _paint: Node2D = $PaintedParts
 @onready var _ground_shadow: Node2D = $GroundShadow
 @onready var _back_mount: Marker2D = $Skeleton/Root/Body/Pelvis/Torso/BackMount
@@ -139,6 +142,7 @@ func _draw_ground_shadow() -> void:
 
 
 func _ready() -> void:
+	_paint.material = INK
 	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.visible = show_ground_shadow
 	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
@@ -147,6 +151,7 @@ func _ready() -> void:
 		if id in [&"near_lower_leg", &"far_lower_leg"]:
 			var paint := LOWER_LEG_PAINT.new()
 			paint.name = id
+			paint.use_parent_material = true
 			_paint.add_child(paint)
 			_lower_legs[id] = paint
 		else:
@@ -874,6 +879,11 @@ func _add_paint(id: StringName, driver: Node2D) -> void:
 	var sprite := Sprite2D.new()
 	sprite.name = id
 	sprite.centered = false
+	if id in [&"near_item", &"far_item"]:
+		sprite.material = WEAPON_INK
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		sprite.use_parent_material = true
 	_paint.add_child(sprite)
 	_sprites[id] = sprite
 	var mount := RemoteTransform2D.new()
@@ -1046,9 +1056,8 @@ func _register_facial_hair() -> void:
 
 func _refresh_hair_color() -> void:
 	var material := HEAD_EQUIPMENT.hair_material(_hair_color_id)
-	_sprites[&"hair_rear"].material = material
-	_sprites[&"hair_front"].material = material
-	for layer: StringName in FACIAL_HAIR.SLOTS:
+	for layer: StringName in [&"hair_rear", &"hair_front"] + FACIAL_HAIR.SLOTS:
+		_sprites[layer].use_parent_material = material == null
 		_sprites[layer].material = material
 
 
@@ -1377,11 +1386,13 @@ func _update_far_grip_occlusion() -> void:
 		if not shared or not overlay.visible or _depths[id] < _depths[&"torso"]:
 			if mask != null and overlay.material == mask:
 				overlay.material = null
+				overlay.use_parent_material = true
 			continue
 		if mask == null:
 			mask = ShaderMaterial.new()
 			mask.shader = TWO_HANDED_GRIP_OCCLUSION
 			_far_grip_masks[id] = mask
+		overlay.use_parent_material = false
 		overlay.material = mask
 		# The fingers wrap over the shaft where the offhand clears the torso.
 		var to_torso := torso.global_transform.affine_inverse() * overlay.global_transform

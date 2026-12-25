@@ -85,6 +85,8 @@ var defer_paint := false
 var _pending_paint: Dictionary = {}
 var execution_invulnerable := false
 var combo_kick_chance := 0.05
+## Encounter actors can retain their authored two-handed attack patterns.
+var preserve_two_handed_patterns := false
 
 # Player-only action rules. Reviews and AI keep the original animation clock.
 var _player := false
@@ -152,6 +154,9 @@ var _aim_world := Vector2.INF
 var _aim_direction := Vector2.ZERO
 var _pending_shots: Array[StringName] = []
 var _held_triggers: Dictionary[StringName, StringName] = {}
+# Remember a physically held trigger on an empty magazine without treating
+# the character as firing or scheduling a shot until a manual reload completes.
+var _dry_triggers: Dictionary[StringName, StringName] = {}
 var _shot_cooldown: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _recoil: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _gun_lift := 0.0
@@ -425,14 +430,16 @@ func _step_finisher(step: float) -> void:
 	elif item.is_empty():
 		pose = CAST.sample(pose, CAST.RELEASE * phase / 0.52, false)
 	else:
-		var timing := _attack_profile(&"overhead", _finisher_hand)
+		var shared := not _rig.two_handed_item().is_empty()
+		var attack := &"heavy" if shared and not preserve_two_handed_patterns else &"overhead"
+		var timing := _attack_profile(attack, _finisher_hand)
 		var contact := (float(timing.active.x) + float(timing.active.y)) * 0.5
 		var t := contact * phase / 0.52 if phase <= 0.52 else lerpf(contact, timing.duration, (phase - 0.52) / 0.48)
-		if _rig.two_handed_item().is_empty():
-			pose = ATTACKS.sample(&"overhead", _finisher_hand, t, pose,
-				_rig.held_profile(_finisher_hand), _rig.held_tempo(_finisher_hand))
+		if shared:
+			pose = TWO_HANDED.sample(attack, t, timing, pose, false, preserve_two_handed_patterns)
 		else:
-			pose = TWO_HANDED.sample(&"overhead", t, timing, pose, false)
+			pose = ATTACKS.sample(attack, _finisher_hand, t, pose,
+				_rig.held_profile(_finisher_hand), _rig.held_tempo(_finisher_hand))
 	_apply_pose(pose, step)
 	if before < impact - EPSILON and _finisher_time >= impact - EPSILON:
 		finisher_impact.emit()
@@ -515,6 +522,13 @@ func _launch_jump(height: float, delay: float) -> void:
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	if is_dashing() or _state in [&"finisher", &"reload"]:
 		return false
+	var shared := _rig.two_handed_item()
+	var single_heavy := shared in TWO_HANDED.ITEMS and not preserve_two_handed_patterns
+	if single_heavy and attack != &"kick":
+		if attack not in [&"", &"heavy"] or _attack == &"heavy":
+			return false
+		attack = &"heavy"
+		side = &"near"
 	var automatic := _player and attack.is_empty() and side.is_empty() and not is_jumping() and not _air_attack
 	if _player and not is_jumping():
 		var change_action := _state == &"cast" or _front_kick != null or attack == &"kick" \
@@ -531,11 +545,10 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	if attacking and (not _queued_attack.is_empty() or _profile.combo == Vector2.ZERO
 			or _attack_time > _profile.combo.y + EPSILON):
 		return false
-	var shared := _rig.two_handed_item()
 	if attack == &"kick":
 		if not _can_switch_stance():
 			return false
-	elif not shared.is_empty():
+	elif not shared.is_empty() and not single_heavy:
 		if _jump_in_flight() or _air_attack:
 			if attacking:
 				return false
@@ -687,7 +700,7 @@ func is_reloading() -> bool:
 
 
 func request_reload() -> bool:
-	if not _player or not _free_on_ground() or not _pending_shots.is_empty():
+	if not _player or _state != &"idle" or not _free_on_ground() or not _pending_shots.is_empty():
 		return false
 	var targets: Array[StringName] = []
 	for side: StringName in SIDES:
@@ -705,16 +718,6 @@ func request_reload() -> bool:
 	_settle_from = {}
 	_change_state(&"reload", 0.11)
 	return true
-
-
-func _auto_reload() -> void:
-	if not _player or not _free_on_ground():
-		return
-	for side: StringName in SIDES:
-		var gun := _rig.held_item(side)
-		if not _ammo.loaded(side, gun) and _ammo.can_reload(side, gun):
-			request_reload()
-			return
 
 
 func _step_reload(step: float) -> void:
@@ -736,7 +739,11 @@ func _resolve_reload() -> void:
 	# Commit only after standing up. A reaction or a dash can interrupt the
 	# entire sequence, including the handoff between two magazines.
 	for side: StringName in _reload.sides:
-		_ammo.refill(side, _rig.held_item(side))
+		var gun := _rig.held_item(side)
+		_ammo.refill(side, gun)
+		if _dry_triggers.get(side) == gun:
+			_held_triggers[side] = gun
+			_dry_triggers.erase(side)
 	_change_state(&"idle", MOVEMENT_BLEND)
 
 
@@ -754,10 +761,16 @@ func _can_fire(side: StringName = &"") -> bool:
 
 func set_trigger(side: StringName, pressed: bool) -> bool:
 	if not pressed:
-		return _held_triggers.erase(side)
+		var was_dry := _dry_triggers.erase(side)
+		return _held_triggers.erase(side) or was_dry
 	var gun := _rig.held_item(side)
-	if not _rig.is_automatic(side) or (_player and not _ammo.loaded(side, gun) and not _ammo.can_reload(side, gun)):
+	if not _rig.is_automatic(side):
 		return false
+	if _player and not _ammo.loaded(side, gun):
+		if not _ammo.can_reload(side, gun):
+			return false
+		_dry_triggers[side] = gun
+		return true
 	if not is_reloading() and not _can_fire(side) and not cancel_recovery():
 		return false
 	_held_triggers[side] = gun
@@ -768,6 +781,7 @@ func set_trigger(side: StringName, pressed: bool) -> bool:
 
 func cancel_triggers() -> void:
 	_held_triggers.clear()
+	_dry_triggers.clear()
 	_pending_shots.clear()
 
 
@@ -828,8 +842,10 @@ func _release_shots(frame_remaining: float) -> void:
 			_firing_side = side
 			if _player:
 				_ready_at[_gun_slot(side)] = _gun_clock + float(GUNS.CADENCE[gun])
-				if not _ammo.loaded(side, gun) and not _ammo.can_reload(side, gun):
-					_held_triggers.erase(side)
+				if not _ammo.loaded(side, gun):
+					var held := _held_triggers.erase(side)
+					if held and _ammo.can_reload(side, gun):
+						_dry_triggers[side] = gun
 			else:
 				_shot_cooldown[side] = GUNS.CADENCE[gun]
 			_recoil[side] = GUNS.RECOVERY[gun]
@@ -1058,6 +1074,11 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	var axis := move_axis.limit_length()
+	# Cancel on movement intent, even against a wall or during hitstop.
+	# No elapsed time from this frame can complete a cancelled reload.
+	if is_reloading() and not axis.is_zero_approx():
+		cancel_triggers()
+		_change_state(&"idle", MOVEMENT_BLEND)
 	var remaining := delta
 	while remaining > EPSILON:
 		if _state == &"dead":
@@ -1178,7 +1199,6 @@ func _resolve_state(axis: Vector2) -> void:
 			_resume_gait()
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
-	_auto_reload()
 
 
 func _step_craft(step: float) -> void:
@@ -1392,7 +1412,10 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 		return {}
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
-		return TWO_HANDED.profile(attack) if side == &"near" else {}
+		if side != &"near" or (not preserve_two_handed_patterns and attack != &"heavy"):
+			return {}
+		var air_heavy := not preserve_two_handed_patterns and _jump_in_flight()
+		return TWO_HANDED.profile(attack, air_heavy)
 	if side not in SIDES or _rig.held_item(side).is_empty():
 		return {}
 	var weapon := _rig.held_profile(side)
@@ -1403,6 +1426,8 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 
 
 func attack_available(attack: StringName, side: StringName = &"") -> bool:
+	if attack == &"heavy" and _rig.two_handed_item() in TWO_HANDED.ITEMS and not preserve_two_handed_patterns:
+		return true
 	if side.is_empty():
 		side = _automatic_hand(attack)
 	return not _attack_profile(attack, side).is_empty()
@@ -1610,7 +1635,7 @@ func _attack_pose(locomotion: Dictionary = {}) -> Dictionary:
 	var base := _rig.motion_base_pose() if locomotion.is_empty() else locomotion
 	var shared := _rig.two_handed_item()
 	if not shared.is_empty():
-		return TWO_HANDED.sample(_attack, _attack_time, _profile, base, _air_attack)
+		return TWO_HANDED.sample(_attack, _attack_time, _profile, base, _air_attack, preserve_two_handed_patterns)
 	return ATTACKS.sample(_attack, _attack_side, _attack_time, base,
 		_weapon_profile, _rig.held_tempo(_attack_side), _air_attack)
 
@@ -2093,6 +2118,7 @@ func _change_state(state: StringName, duration: float) -> void:
 	if _state == &"reload":
 		_reload = null
 		_reload_base = {}
+		_state_time = 0.0
 	if state not in [&"attack", &"cast"]:
 		_moving_action = false
 	var stance_change := _is_stance_transitioning()
@@ -2210,6 +2236,10 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = bool(_blend_from.get(key, true)) and bool(target.get(key, true))
 		elif field.ends_with("_wrist_alignment"):
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
+		elif key == &"rifle_support_px":
+			# Return from the magazine to the fore-end on interrupted reloads.
+			var socket: Vector2 = _blend_from.get(key, GUNS.SUPPORT)
+			result[key] = socket.lerp(target.get(key, GUNS.SUPPORT), weight)
 		elif key == &"cast_weight":
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
 		elif field.ends_with("_floor_y"):
