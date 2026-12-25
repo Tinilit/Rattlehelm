@@ -31,6 +31,23 @@ func _check_crafting() -> void:
 	await process_frame
 	var rig := yard.guard as EmberGuard
 	var sound := yard.get_node(^"CraftSound") as AudioStreamPlayer2D
+	# Observe the actual prop through the inspection and release, including the pool refill.
+	var previous := -1
+	for cycle in 2:
+		var seen := {}
+		var stable := true
+		for index in Motion.CRAFT.ITEM_COUNT:
+			stable = yard.request_craft() and stable
+			yard.tick(0.34, Vector2.ZERO, false)
+			var prop := int(rig._workpiece.item)
+			stable = stable and rig._workpiece.visible and prop != previous and not yard.request_craft()
+			seen[prop] = true
+			previous = prop
+			yard.tick(1.10, Vector2.ZERO, false)
+			stable = stable and rig._workpiece.visible and rig._workpiece.item == prop
+			yard.tick(0.24, Vector2.ZERO, false)
+			stable = stable and not rig._workpiece.visible
+		_expect(stable and seen.has_all(range(10)), "Craft cycle %d shows ten distinct stable props" % (cycle + 1))
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_J
 	for kit: StringName in [&"rifle", &"dual_smgs", &"greatsword", &"dual"]:

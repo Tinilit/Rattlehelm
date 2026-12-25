@@ -106,6 +106,8 @@ var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
 var _craft_pose: Dictionary
+var _craft_item := -1
+var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
 var _loot_facing := 1
 var _spell := &""
@@ -341,6 +343,15 @@ func request_craft() -> bool:
 	_blend_from = _blend_from.duplicate()
 	_rig.capture_hand_targets(_blend_from)
 	_craft_pose = _rig.motion_base_pose(true)
+	# Keep the last prop out of the first draw when the pool refills.
+	var previous := -1
+	if _craft_pool.is_empty():
+		previous = _craft_item
+		_craft_pool.assign(range(CRAFT.ITEM_COUNT))
+		_craft_pool.erase(previous)
+	_craft_item = _craft_pool.pop_at(randi_range(0, _craft_pool.size() - 1))
+	if previous >= 0:
+		_craft_pool.append(previous)
 	return true
 
 
@@ -761,6 +772,7 @@ func _step_craft(step: float) -> void:
 		_set_pose(_craft_pose)
 		return
 	var pose := CRAFT.sample(_craft_pose, _state_time)
+	pose.craft_item = _craft_item
 	pose[&"hands_free"] = true
 	_apply_pose(pose, step)
 
@@ -1634,7 +1646,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		var field := str(key)
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
 		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
-		if key in [&"hands_free", &"craft_weight"]:
+		if key in [&"hands_free", &"craft_weight", &"craft_item"]:
 			if not target.has(key):
 				result.erase(key)
 		elif field == "layers" or field == "attack_side":

@@ -102,6 +102,20 @@ const HANDS := {
 				"grip_axis_offset_deg": -81.8,
 			},
 		},
+		&"rifle_support": {
+			&"palm": {
+				"texture": preload("res://actors/ember_guard/art/hands/far-rifle-support.png"),
+				"units_per_px": 0.0128,
+				"pivot_px": Vector2(275, 650),
+				"end_px": Vector2(858.487767, 426.020032),
+				"palm_center_px": Vector2(858.487767, 426.020032),
+				"grip_px": Vector2(858.487767, 426.020032),
+				"anatomical_hand": &"left",
+				"view": &"cupped_under_barrel",
+				"thumb_side": &"upper_far",
+				"grip_axis_offset_deg": -81.8,
+			},
+		},
 		&"weapon_grip": {
 			&"thumb_order": &"in_front_of_item",
 			&"thumb": {

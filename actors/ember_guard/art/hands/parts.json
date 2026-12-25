@@ -232,5 +232,29 @@
       630.0,
       174.0
     ]
+  },
+  "far_rifle_support": {
+    "path": "far-rifle-support.png",
+    "pivot_px": [
+      275,
+      650
+    ],
+    "end_px": [
+      858.487767,
+      426.020032
+    ],
+    "palm_center_px": [
+      858.487767,
+      426.020032
+    ],
+    "units_per_px": 0.0128,
+    "anatomical_hand": "left",
+    "view": "cupped_under_barrel",
+    "thumb_side": "upper_far",
+    "grip_px": [
+      858.487767,
+      426.020032
+    ],
+    "grip_axis_offset_deg": -81.8
   }
 }

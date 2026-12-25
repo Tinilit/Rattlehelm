@@ -1,6 +1,9 @@
 extends RefCounted
 ## Cup the work in one palm, polish it with the other and lift it for inspection.
 
+const Workpiece := preload("res://actors/ember_guard/guard_workpieces.gd")
+const ITEM_COUNT := Workpiece.Kind.COUNT
+
 const GATHER := 0.23
 const RESTORE := 1.38
 const DURATION := 1.65
@@ -32,31 +35,3 @@ static func sample(base: Dictionary, time: float) -> Dictionary:
 	pose.far_hand_deg = lerpf(base.far_hand_deg, -38.0 + 6.0 * slide, reach)
 	pose.near_hand_deg = lerpf(base.near_hand_deg, -2.0 + 9.0 * press, reach)
 	return pose
-
-
-class Workpiece extends Node2D:
-	# Draw between the palms. The parent glove can use a different texture scale.
-	func fit(rig: Node2D, pose: Dictionary) -> void:
-		var weight: float = pose.get(&"craft_weight", 0.0)
-		visible = weight > 0.0
-		if visible:
-			var palm: Vector2 = rig.get_grip_point(&"far").global_position
-			var turn := deg_to_rad(pose.far_hand_deg + 38.0)
-			var center := rig.to_local(palm) + Vector2(2, -5).rotated(turn)
-			global_transform = rig.global_transform * Transform2D(turn, center)
-			modulate.a = weight
-
-
-	func _draw() -> void:
-		var a := Vector2(-5, -1)
-		var b := Vector2(-2, -4)
-		var c := Vector2(3, -4)
-		var d := Vector2(5, -1)
-		var e := Vector2(0, 4)
-		var facet := Vector2(-1, -1)
-		var edge := PackedVector2Array([a, b, c, d, e, a])
-		draw_colored_polygon(edge.slice(0, 5), Color("36c3b8"))
-		draw_colored_polygon(PackedVector2Array([facet, c, d, e]), Color("146283"))
-		draw_colored_polygon(PackedVector2Array([a, b, c, facet]), Color("bfffe4"))
-		draw_polyline(edge, Color("19232f"), 1.2, true)
-		draw_line(b, facet, Color.WHITE, 1.1, true)

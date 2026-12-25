@@ -305,6 +305,11 @@ func _extended(rig: EmberGuard, side: StringName) -> bool:
 
 
 func _holds_rifle(rig: EmberGuard) -> bool:
+	var support := rig.get_part(&"far_hand")
+	if support.texture != EmberGuard.GRIP_ART.HANDS.far.rifle_support.palm.texture \
+			or not support.visible or support.get_index() < rig.get_part(&"near_item").get_index() \
+			or rig.get_part(&"far_fingers").visible or rig.get_part(&"far_thumb").visible:
+		return false
 	if rig.two_handed_item() != &"rifle" or not rig.held_item(&"far").is_empty() \
 			or not rig.get_part(&"near_item").visible or rig.get_part(&"far_item").visible:
 		return false
@@ -430,6 +435,16 @@ func _check_tesla(rig: EmberGuard) -> void:
 			_yard.opponent.position = rig.position + Vector2(200 * facing, 0)
 			_yard.motion.aim_at(aim)
 			_yard.tick(0.22, Vector2.ZERO, false)
+			var body := rig.get_part(StringName(side + "_item"))
+			var palm := rig.get_part(StringName(side + "_hand")).get_index()
+			var thumb := rig.get_part(StringName(side + "_thumb")).get_index()
+			var fingers := rig.get_part(StringName(side + "_fingers")).get_index()
+			var order := thumb < body.get_index() and body.get_index() < palm and palm < fingers
+			if side == &"far":
+				order = palm < body.get_index() and body.get_index() < fingers and fingers < thumb
+			var handle := body.to_global(body.offset + Vector2(356, 595))
+			_check(order and handle.distance_to(rig.get_grip_point(side).global_position) < 0.05,
+				"Tesla grip wraps the wood from the %s side facing %d" % [side, facing])
 			var muzzle := rig.pistol_origin(side)
 			var button := MOUSE_BUTTON_LEFT if side == &"near" else MOUSE_BUTTON_RIGHT
 			var cursor: Vector2 = _yard.get_canvas_transform() * aim

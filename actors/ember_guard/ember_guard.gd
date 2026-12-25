@@ -34,6 +34,7 @@ const CLOSED_STYLE := &"closed"
 const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
 const THUMB_BEHIND := &"behind_item"
 const THUMB_IN_FRONT := &"in_front_of_item"
+const GRIP_PALM_IN_FRONT: Array[StringName] = [&"thumb", &"item", &"hand", &"fingers"]
 const GRIP_THUMB_BEHIND: Array[StringName] = [&"hand", &"thumb", &"item", &"fingers"]
 const GRIP_THUMB_IN_FRONT: Array[StringName] = [&"hand", &"item", &"fingers", &"thumb"]
 const LINKS := [
@@ -906,7 +907,7 @@ func _hand_style(side: StringName) -> StringName:
 	if _open_cast_palm(side):
 		return &"support"
 	if side == &"far" and not two_handed_item().is_empty():
-		return GRIP_STYLE
+		return &"rifle_support" if two_handed_item() == GUNS.RIFLE else GRIP_STYLE
 	if not _held_items[side].is_empty():
 		return _held_styles[side]
 	var override: StringName = _pose.get(_side_id(side, "empty_style"), &"")
@@ -1047,7 +1048,12 @@ func _order_grip(side: StringName, depth: int) -> void:
 
 
 func _grip_paint_order(side: StringName) -> Array[StringName]:
-	return GRIP_THUMB_BEHIND if _thumb_order(side) == THUMB_BEHIND else GRIP_THUMB_IN_FRONT
+	if _thumb_order(side) == THUMB_BEHIND:
+		# The wide Tesla grip sits under the entire back of the glove.
+		if side == &"near" and held_item(side) == GUNS.TESLA:
+			return GRIP_PALM_IN_FRONT
+		return GRIP_THUMB_BEHIND
+	return GRIP_THUMB_IN_FRONT
 
 
 func _thumb_order(side: StringName) -> StringName:
@@ -1321,6 +1327,9 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	_fit_art(&"near_item", angle, item.units_per_px)
 	_depths.merge(FAR_RESERVE_DEPTHS, true)
 	_depths.merge({&"near_hand": 110, &"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
+	# The cupped glove is one silhouette on the viewer side of the fore-end.
+	if rifle and not _open_cast_palm(&"far"):
+		_depths[&"far_hand"] = _depths[&"far_fingers"]
 	_depths[&"far_thumb"] = 114 if _thumb_order(&"far") == THUMB_IN_FRONT else 46
 	_depths[&"near_thumb"] = 114 if _thumb_order(&"near") == THUMB_IN_FRONT else 111
 

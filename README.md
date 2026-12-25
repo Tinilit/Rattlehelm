@@ -35,7 +35,7 @@ Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember S
 
 **Tesla Gun** fires a lightning arc from the emitter on the equipped hand. Hold its attack button to repeat every 0.40 s. The arc stops at the first target or obstruction. Pick the gun from **V → Loadout** or equip it in either hand in the Workshop. Your **E** spell stays selected.
 
-Press **J** to play a short crafting action. The guard stows both weapons, rolls a small crystal between the palms with matching rubbing sounds and takes the weapons back. Damage interrupts the action. This is a reusable animation and has no inventory cost or reward.
+Press **J** to play a short crafting action. The guard stows both weapons, works a small object between the palms with matching rubbing sounds and takes the weapons back. Each set of ten crafts shows all ten objects in random order, with no consecutive repeats. Damage interrupts the action. This is a reusable animation and has no inventory cost or reward.
 
 With mouse input the guard faces the cursor and backpedals when moving away from it, including with melee weapons. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
