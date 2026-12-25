@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      quick_publish:
+        description: Publish main to Pages without running the Godot or Chromium tests
+        type: boolean
+        default: false
       publish_work_preview:
         description: Publish the work playtest at /playtest/
         type: boolean
@@ -19,6 +23,9 @@ defaults:
   run:
     shell: bash
 
+env:
+  QUICK_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.quick_publish }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -26,19 +33,25 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: env.QUICK_PUBLISH != 'true'
         with:
           node-version: '22.19.0'
       - name: Install Godot Standard and matching templates
         run: |
           ci/install_godot.sh "$RUNNER_TEMP/rattlehelm-tools"
           echo "$RUNNER_TEMP/rattlehelm-tools" >> "$GITHUB_PATH"
-      - name: Import and launch
+      - name: Import project
         run: |
           mkdir -p build/logs build/web
           godot --headless --path . --import 2>&1 | tee build/logs/import.log
+          if grep -E '(^ERROR:|SCRIPT ERROR:)' build/logs/import.log; then exit 1; fi
+      - name: Launch the game
+        if: env.QUICK_PUBLISH != 'true'
+        run: |
           godot --headless --path . --quit-after 120 2>&1 | tee build/logs/launch.log
           if grep -E '(^ERROR:|SCRIPT ERROR:)' build/logs/*.log; then exit 1; fi
       - name: Verify the Ember Guard and Training Yard
+        if: env.QUICK_PUBLISH != 'true'
         run: |
           for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish verify_guard_plane verify_ember_guard_equipment verify_guard_stances verify_ember_guard_appearance verify_ember_guard_attack_depth verify_guard_armor verify_guard_helmets verify_guard_jump verify_guard_air_attacks verify_guard_close_combat verify_guard_spellcasting verify_guard_ranged verify_guard_reload verify_skeleton_swordsman verify_watch_crypt verify_player_actions verify_dynamic_combat; do
             godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/logs/$suite.log"
@@ -51,10 +64,12 @@ jobs:
           cp ui/fonts/*-LICENSE.txt build/web/
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > build/web/build-id.json
       - name: Install Chromium for testing
+        if: env.QUICK_PUBLISH != 'true'
         run: |
           npm ci --prefix ci
           ci/node_modules/.bin/playwright install --with-deps chromium
       - name: Start HTTP server and test in Chromium
+        if: env.QUICK_PUBLISH != 'true'
         env:
           RATTLEHELM_BUILD_SHA: ${{ github.sha }}
           RATTLEHELM_EXERCISE_YARD: '1'
@@ -120,12 +135,25 @@ jobs:
       - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         if: steps.tip.outputs.current == 'true'
         id: deployment
+      - name: Confirm the published revision
+        if: steps.tip.outputs.current == 'true' && env.QUICK_PUBLISH == 'true'
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for attempt in {1..15}; do
+            if curl -fsSL "${PAGE_URL%/}/build-id.json?rev=$GITHUB_SHA&attempt=$attempt" | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha'; then
+              echo "Published $GITHUB_SHA to $PAGE_URL"
+              exit 0
+            fi
+            sleep 4
+          done
+          exit 1
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        if: steps.tip.outputs.current == 'true'
+        if: steps.tip.outputs.current == 'true' && env.QUICK_PUBLISH != 'true'
         with:
           node-version: '22.19.0'
       - name: Verify the HTTPS deployment
-        if: steps.tip.outputs.current == 'true'
+        if: steps.tip.outputs.current == 'true' && env.QUICK_PUBLISH != 'true'
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           RATTLEHELM_BUILD_SHA: ${{ github.sha }}
