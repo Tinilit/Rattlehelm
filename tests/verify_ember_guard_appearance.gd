@@ -236,10 +236,11 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	_expect(&"pistol" in _picker_items(main) and &"pistol" in _picker_items(off),
-		"Both Workshop weapon lists include the Ember Pistol")
-	for near: StringName in [&"pistol", &"falchion", &"dagger", &""]:
-		for far: StringName in [&"falchion", &"dagger", &"pistol", &""]:
+	var single_hand := [&"", &"falchion", &"dagger", &"pistol", &"smg"]
+	_expect(_picker_items(main) == [&""] + guard.held_item_ids() and _picker_items(off) == single_hand,
+		"The Workshop offers the SMG in both hands and the rifle in the main hand only")
+	for near: StringName in single_hand:
+		for far: StringName in single_hand:
 			var equipped: bool = stand.select_item(&"near", near) and not off.disabled and stand.select_item(&"far", far)
 			_expect(equipped and guard.held_item(&"near") == near and guard.held_item(&"far") == far
 				and figure.held_item(&"near") == near and figure.held_item(&"far") == far
@@ -257,14 +258,44 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var shots: Array[StringName] = []
 	preview._motion.spell_released.connect(func(kind: StringName, point: Vector2, _facing: int, _time: float) -> void:
 		for side: StringName in [&"near", &"far"]:
-			if kind == &"pistol" and figure.pistol_origin(side).is_equal_approx(point):
+			if figure.held_item(side) == kind and figure.pistol_origin(side).is_equal_approx(point):
 				shots.append(side))
 	for mode: StringName in [&"main_attack", &"off_attack"]:
 		var label := "Main-hand Shot" if mode == &"main_attack" else "Off-hand Shot"
-		_expect(stand.set_preview_mode(mode) and modes.text == label, "Dual pistols offer a %s preview" % label)
+		_expect(stand.set_preview_mode(mode) and modes.text == label, "Dual pistols offer the %s preview" % label)
 		preview._physics_process(0.01)
 		preview._physics_process(0.15)
 	_expect(shots == [&"near", &"far"], "Each shot preview fires from its own muzzle")
+	stand.select_item(&"near", &"smg")
+	stand.select_item(&"far", &"smg")
+	_expect(not stand.set_preview_mode(&"thrust") and not stand.set_preview_mode(&"air_attack"),
+		"Paired SMGs omit blade attacks")
+	_check_burst(stand, shots, &"near", "Main-hand Burst")
+	_check_burst(stand, shots, &"far", "Off-hand Burst")
+	_expect(stand.select_item(&"near", &"rifle") and off.disabled and guard.held_item(&"far").is_empty()
+		and figure.two_handed_item() == &"rifle" and stand.preview_mode() == &"relaxed_idle"
+		and not stand.select_item(&"far", &"smg"), "Equipping a rifle ends the off-hand preview and reserves both hands")
+	var rifle_modes := _picker_items(modes)
+	_expect(&"off_attack" not in rifle_modes and &"thrust" not in rifle_modes and &"air_attack" not in rifle_modes
+		and &"kick" in rifle_modes, "The rifle keeps front kicks and removes unavailable melee and off-hand previews")
+	_check_burst(stand, shots, &"near", "Rifle Burst")
+	_expect(stand.select_item(&"near", &"falchion") and not off.disabled and stand.select_item(&"far", &"smg")
+		and stand.set_preview_mode(&"thrust") and stand.set_preview_mode(&"off_attack"),
+		"Switching back to a blade with an SMG restores thrust and off-hand fire")
+
+
+func _check_burst(stand: Node, shots: Array[StringName], side: StringName, label: String) -> void:
+	var preview := stand.get_node(^"%PreviewFigure")
+	var mode := &"main_attack" if side == &"near" else &"off_attack"
+	shots.clear()
+	_expect(stand.set_preview_mode(mode) and stand.get_node(^"%PreviewMode").text == label,
+		"The Workshop offers the %s preview" % label)
+	for frame in 30:
+		preview._physics_process(1.0 / 60.0)
+	var count := shots.size()
+	preview._physics_process(0.20)
+	_expect(count >= 2 and shots.size() == count and shots.count(side) == count,
+		"%s fires several rounds from its own muzzle and pauses" % label)
 
 
 func _picker_items(picker: OptionButton) -> Array[StringName]:

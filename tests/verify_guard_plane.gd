@@ -1,6 +1,7 @@
 extends SceneTree
 
 const RIG := preload("res://actors/ember_guard/EmberGuard.tscn")
+const MAIN := preload("res://game/Main.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
@@ -26,6 +27,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_floor_geometry()
+	_check_run_toggle()
 	_check_speeds()
 	_check_gait_profiles()
 	_check_run_body()
@@ -48,6 +50,50 @@ func _check_floor_geometry() -> void:
 	area.set_solid_footprints([])
 	_expect(area.move(Vector2(35, 50), Vector2(80, 0)).is_equal_approx(Vector2(90, 50)),
 		"Removing a solid restores travel while the perimeter still contains the footprint")
+
+
+func _caps_lock() -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_CAPSLOCK
+	key.pressed = true
+	root.push_input(key)
+	key.echo = true
+	root.push_input(key)
+	key.echo = false
+	key.pressed = false
+	root.push_input(key)
+
+
+func _check_run_toggle() -> void:
+	var yard := MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	Input.action_press(&"yard_up")
+	yard._physics_process(0.15)
+	_expect(yard.motion.snapshot().state == &"walk", "Movement starts in walk mode")
+	_caps_lock()
+	yard._physics_process(0.15)
+	_expect(yard.motion.snapshot().state == &"run", "Caps Lock persists through key repeat and release")
+	yard.reset_training()
+	yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	yard.set_debug_panel_visible(true, true)
+	_caps_lock()
+	yard.set_debug_panel_visible(false)
+	yard._request_jump_input(Vector2.UP)
+	yard._physics_process(0.25)
+	_expect(absf(yard.motion.snapshot().air_plane_velocity.y) > LOCOMOTION.WALK_SPEED,
+		"The run toggle survives a focus change, ignores menu input and powers takeoff from rest")
+	yard.reset_training()
+	_caps_lock()
+	Input.action_press(&"yard_run")
+	yard._physics_process(0.15)
+	var held: bool = yard.motion.snapshot().state == &"run"
+	Input.action_release(&"yard_run")
+	yard._physics_process(0.15)
+	Input.action_release(&"yard_up")
+	_expect(held and yard.motion.snapshot().state == &"walk",
+		"After toggling off, holding Shift or RB runs only until release")
+	yard.free()
 
 
 func _check_speeds() -> void:

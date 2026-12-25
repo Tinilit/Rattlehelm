@@ -1,0 +1,70 @@
+extends RefCounted
+## Weapon registration and trigger timing. A rifle uses one rigid sprite and two sockets.
+
+const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
+const SMG := &"smg"
+const RIFLE := &"rifle"
+const SMG_GRIP := Vector2(92, 202)
+const TRIGGER := Vector2(586, 346)
+const SUPPORT := Vector2(1390, 316)
+const ITEMS := {
+	PISTOL.ID: PISTOL.PAINT,
+	SMG: {
+		&"label": "Ember SMG", &"profile": &"smg",
+		&"texture": preload("res://actors/ember_guard/art/props/smg.png"),
+		&"units_per_px": 0.089, &"pivot_px": SMG_GRIP,
+		&"end_px": SMG_GRIP + PISTOL.HANDLE_AXIS * 70.0, &"muzzle_px": Vector2(499, 96),
+	},
+	RIFLE: {
+		&"label": "Ember Rifle", &"profile": &"rifle",
+		&"texture": preload("res://actors/ember_guard/art/props/rifle.png"),
+		&"units_per_px": 0.052, &"pivot_px": TRIGGER,
+		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
+		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
+	},
+}
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125}
+const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115}
+
+
+static func guard_pose(base: Dictionary) -> Dictionary:
+	return base.merged({
+		&"near_item": RIFLE, &"far_item": &"",
+		&"pelvis": Vector2(-3.0, -57.5), &"pelvis_deg": -4.0,
+		&"near_sole": Vector2(-17.0, 0.0), &"far_sole": Vector2(20.0, -2.2),
+		&"torso_deg": 8.0, &"head_deg": -1.5, &"neck_deg": -2.0,
+		&"two_hand_hilt": Vector2(19, -20), &"two_hand_deg": 0.0,
+	}, true)
+
+
+static func carry(base: Dictionary, clock: float, relaxed: bool, moving := false, running := false) -> Dictionary:
+	var stride := sin(clock * TAU)
+	var bounce := cos(clock * TAU * 2.0)
+	var pose := base.duplicate()
+	if relaxed and not moving:
+		pose.torso_deg = 3.0 + stride * 0.9
+		pose.head_deg = 0.0
+		pose.neck_deg = -1.0
+		pose.pelvis += Vector2(0.0, 0.6 * stride)
+	var reach := Vector2(15, -10) if relaxed else Vector2(19, -20)
+	var sway := 1.7 if running else 0.85
+	pose.two_hand_hilt = reach + Vector2(stride, bounce) * sway
+	pose.two_hand_deg = (15.0 + stride * sway * 1.6) if relaxed else 0.0
+	return pose
+
+
+static func aim(pose: Dictionary, direction: Vector2, weight: float, recoil: float) -> void:
+	# Bring the stock to the shoulder. Elevation rotates the entire weapon.
+	var angle := direction.angle()
+	var carry_angle := deg_to_rad(pose.get(&"two_hand_deg", 15.0))
+	var carry_grip: Vector2 = pose.get(&"two_hand_hilt", Vector2(15, -10))
+	# Extend in front of the face at steep elevations rather than swinging
+	# the stock across the eyes. Keep the bore parallel to the aim line.
+	var sight := Vector2(19, -20) + Vector2(16.0 * direction.y * direction.y, 9.0 * direction.y)
+	sight -= direction * 3.5 * recoil
+	pose[&"two_hand_hilt"] = carry_grip.lerp(sight, weight)
+	pose[&"two_hand_deg"] = rad_to_deg(lerp_angle(carry_angle, angle - 0.062 * recoil, weight))
+	pose[&"head_deg"] += 1.8 * recoil + rad_to_deg(angle) * 0.23 * weight
+	pose[&"neck_deg"] += rad_to_deg(angle) * 0.12 * weight
+	if recoil > 0.45:
+		pose[&"expression"] = &"effort"

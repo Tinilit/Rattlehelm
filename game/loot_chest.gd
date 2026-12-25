@@ -2,7 +2,9 @@ extends Node2D
 ## The yard controls the approach and awards the item at the pickup pose.
 
 const CHEST := preload("res://content/rooms/training/loot-chest.png")
-const PISTOL := preload("res://actors/ember_guard/art/props/pistol.png")
+const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
+const REWARD := GUNS.RIFLE
 const BOX_SOURCE := Rect2(42, 744, 1170, 435)
 const LID_SOURCE := Rect2(81, 132, 1090, 394)
 const FOOTING := Rect2(-39, -16, 78, 19)
@@ -34,7 +36,7 @@ func update_context(player_position: Vector2, show_hint: bool, gamepad := false)
 	_hint.visible = show_hint and nearby and has_loot()
 	if _hint.visible:
 		var key := "RT" if gamepad else "Enter"
-		_hint.text = "%s   %s" % [key, "Take pistol" if _open else "Open chest"]
+		_hint.text = "%s   %s" % [key, "Take rifle" if _open else "Open chest"]
 
 
 func is_open() -> bool:
@@ -97,5 +99,10 @@ func _draw() -> void:
 		draw_set_transform(center, 0.0, Vector2(1.0, 0.55))
 		for radius in range(25, 3, -2):
 			draw_circle(Vector2.ZERO, radius, Color(1.0, 0.64, 0.20, 0.045 * reveal))
-		draw_set_transform(center, -0.24 * _item_facing, Vector2(_item_facing, 1.0))
-		draw_texture_rect(PISTOL, Rect2(-21, -12, 42, 24), false, Color(1, 1, 1, reveal))
+		var rifle: Dictionary = GUNS.ITEMS[REWARD]
+		var grip := LOOT.PICKUP_GRIP - LOOT.CHEST_OFFSET
+		grip.x *= _item_facing
+		grip.y += (1.0 - reveal) * 16.0
+		draw_set_transform(grip, deg_to_rad(LOOT.PICKUP_DEG) * _item_facing,
+			Vector2(_item_facing, 1.0) * float(rifle.units_per_px))
+		draw_texture(rifle.texture, -rifle.pivot_px, Color(1, 1, 1, reveal))

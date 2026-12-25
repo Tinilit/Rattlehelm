@@ -49,11 +49,11 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 		var safe := FLIGHT.ray_exit(feet, muzzle_reach.normalized(), bounds, blockers)
 		if safe <= muzzle_length:
 			var blocked := feet + muzzle_reach.normalized() * safe - Vector2(0, height)
-			_burst(kind, blocked, true)
+			muzzle_flash(kind, blocked, direction)
 			_impact(kind, blocked)
 			return
 	var limit := FLIGHT.ray_exit(ground, direction, bounds, blockers)
-	_burst(kind, source, true)
+	muzzle_flash(kind, source, direction)
 	if limit <= 0.0:
 		_impact(kind, source)
 		return
@@ -99,12 +99,13 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 
 
 func _impact(kind: StringName, point: Vector2) -> void:
-	_burst(kind, point, false)
+	_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": false})
 	impacted.emit(kind, point)
 
 
-func _burst(kind: StringName, point: Vector2, release_flash: bool) -> void:
-	_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": release_flash})
+func muzzle_flash(kind: StringName, point: Vector2, direction := Vector2.RIGHT) -> void:
+	_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": true, &"axis": direction})
+	queue_redraw()
 
 
 func _age(effects: Array[Dictionary], delta: float, lifetime: float) -> void:
@@ -137,7 +138,7 @@ func _draw() -> void:
 func _bolt(kind: StringName, center: Vector2, axis: Vector2, amount: float, age: float) -> void:
 	var spec := BOOK.projectile(kind)
 	var orientation := Transform2D(axis.angle(), center).scaled_local(Vector2.ONE * amount)
-	if kind == &"pistol":
+	if BOOK.GUNS.ITEMS.has(kind):
 		draw_line(center - axis * 16.0, center, Color(spec.color, 0.50), 2.6, true)
 		draw_line(center - axis * 5.0, center + axis * 2.0, spec.light, 3.2, true)
 		draw_circle(center, 2.1, WHITE, true, -1, true)
@@ -196,6 +197,18 @@ func _draw_burst(burst: Dictionary) -> void:
 	var phase := float(burst.age) / BURST_LIFE
 	var fade := 1.0 - phase
 	if burst.flash:
+		if burst.kind in [BOOK.GUNS.RIFLE, BOOK.GUNS.SMG]:
+			var intensity := 1.0 - smoothstep(0.0, 0.073, burst.age)
+			if intensity <= 0.0:
+				return
+			var size := 1.0 if burst.kind == BOOK.GUNS.RIFLE else 0.72
+			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(Vector2.ONE * size * intensity)
+			var bloom := PackedVector2Array([Vector2(0, -3), Vector2(12, -10), Vector2(9, -4),
+				Vector2(29, 0), Vector2(11, 3), Vector2(15, 9), Vector2(0, 3)])
+			_shape(frame, bloom, Color("ff922b"))
+			_shape(frame.scaled_local(Vector2(0.7, 0.55)), bloom, WHITE)
+			draw_circle(point, 10.0 * intensity, Color(spec.light, 0.38 * intensity), true, -1, true)
+			return
 		if burst.kind == &"pistol":
 			for i in 5:
 				var ray := Vector2.from_angle(TAU * i / 5.0)

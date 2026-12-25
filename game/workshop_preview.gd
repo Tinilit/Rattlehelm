@@ -3,7 +3,9 @@ extends SubViewportContainer
 
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
+const SpellEffects := preload("res://game/spell_effects.gd")
 const REPEAT_PAUSE := 0.42
+const BURST_DURATION := 0.39
 const ATTACK_SIDES := {&"main_attack": &"near", &"off_attack": &"far"}
 const OPTIONS := {
 	&"relaxed_idle": "Relaxed Idle",
@@ -23,6 +25,7 @@ const OPTIONS := {
 
 var _figure: EmberGuard
 var _motion: Motion
+var _effects: SpellEffects
 var _mode: StringName = &"relaxed_idle"
 var _repeat := 0.0
 
@@ -37,6 +40,9 @@ func open(source: EmberGuard) -> void:
 		_figure.show_ground_shadow = true
 		_viewport.add_child(_figure)
 		_motion = Motion.new(_figure, &"relaxed")
+		_effects = SpellEffects.new()
+		_viewport.add_child(_effects)
+		_motion.spell_released.connect(_show_shot)
 		_viewport.size_changed.connect(_place_figure)
 	_place_figure()
 	sync_appearance(source)
@@ -47,6 +53,7 @@ func open(source: EmberGuard) -> void:
 
 func close() -> void:
 	set_physics_process(false)
+	_motion.reset()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
@@ -75,7 +82,7 @@ func mode_available(mode: StringName) -> bool:
 			if shared and mode == &"off_attack":
 				return _motion.attack_available(&"heavy", &"near")
 			var side: StringName = ATTACK_SIDES[mode]
-			return _figure.held_item(side) == &"pistol" or _motion.attack_available(&"horizontal", side)
+			return _figure.is_firearm(side) or _motion.attack_available(&"horizontal", side)
 		&"thrust":
 			return _motion.attack_available(&"thrust")
 		&"air_attack":
@@ -84,8 +91,11 @@ func mode_available(mode: StringName) -> bool:
 
 
 func mode_label(mode: StringName) -> String:
-	if ATTACK_SIDES.has(mode) and _figure.held_item(ATTACK_SIDES[mode]) == &"pistol":
-		return "Main-hand Shot" if mode == &"main_attack" else "Off-hand Shot"
+	if ATTACK_SIDES.has(mode) and _figure.is_firearm(ATTACK_SIDES[mode]):
+		if not _figure.two_handed_item().is_empty():
+			return "Rifle Burst"
+		var hand := "Main-hand" if mode == &"main_attack" else "Off-hand"
+		return hand + (" Burst" if _figure.is_automatic(ATTACK_SIDES[mode]) else " Shot")
 	return "Heavy Attack" if mode == &"off_attack" and not _figure.two_handed_item().is_empty() else OPTIONS[mode]
 
 
@@ -94,6 +104,7 @@ func set_mode(mode: StringName) -> bool:
 		return false
 	_mode = mode
 	_repeat = 0.0
+	_effects.clear()
 	_motion.reset()
 	_motion.set_stance(&"relaxed" if mode in [&"relaxed_idle", &"walk", &"run", &"jump"] else &"combat")
 	_place_figure()
@@ -105,12 +116,38 @@ func current_mode() -> StringName:
 
 
 func _place_figure() -> void:
-	var shared := not _figure.two_handed_item().is_empty()
-	_figure.scale = Vector2.ONE * (0.56 if shared or _mode in [&"jump", &"air_attack"] else 0.70)
+	var long_blade := not _figure.two_handed_item().is_empty() and not _figure.is_firearm(&"near")
+	_figure.scale = Vector2.ONE * (0.56 if long_blade or _mode in [&"jump", &"air_attack"] else 0.70)
 	_figure.position = Vector2(_viewport.size.x * 0.5 - 10.0, _viewport.size.y - 13.0)
 
 
+func _show_shot(kind: StringName, point: Vector2, _facing: int, _time: float) -> void:
+	_effects.muzzle_flash(kind, point, _figure.pistol_direction(ATTACK_SIDES[_mode]))
+
+
+func _preview_shots(side: StringName, delta: float) -> void:
+	_effects.advance(delta)
+	if _repeat <= 0.0:
+		_repeat = REPEAT_PAUSE
+		if _figure.is_automatic(side):
+			_motion.set_trigger(side, true)
+			_repeat += BURST_DURATION
+		else:
+			_motion.request_shot(side)
+	# Split the frame at trigger release so a slow preview cannot extend a burst.
+	var held := _repeat - REPEAT_PAUSE
+	_repeat -= delta
+	if held > 0.0 and _repeat <= REPEAT_PAUSE:
+		_motion.advance(held, 0.0, false)
+		_motion.set_trigger(side, false)
+		delta -= held
+	_motion.advance(delta, 0.0, false)
+
+
 func _physics_process(delta: float) -> void:
+	if ATTACK_SIDES.has(_mode) and _figure.is_firearm(ATTACK_SIDES[_mode]):
+		_preview_shots(ATTACK_SIDES[_mode], delta)
+		return
 	match _mode:
 		&"walk", &"run":
 			_motion.advance_in_place(delta, _mode == &"run")
@@ -132,12 +169,7 @@ func _physics_process(delta: float) -> void:
 						_place_figure()
 						_motion.request_attack(_mode)
 					&"thrust": _motion.request_attack(_mode)
-					&"main_attack", &"off_attack":
-						var side: StringName = ATTACK_SIDES[_mode]
-						if _figure.held_item(side) == &"pistol":
-							_motion.request_shot(side)
-						else:
-							_motion.request_attack(&"", side)
+					&"main_attack", &"off_attack": _motion.request_attack(&"", ATTACK_SIDES[_mode])
 				_repeat = REPEAT_PAUSE
 		_:
 			_motion.advance(delta, 0.0, false)

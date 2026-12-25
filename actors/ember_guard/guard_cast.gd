@@ -22,6 +22,6 @@ static func sample(pose: Dictionary, time: float, relaxed: bool) -> Dictionary:
 		pose[&"two_hand_deg"] += 59.0 * separation
 	elif not pose.has(&"two_hand_hilt") and not relaxed and not pose.near_item.is_empty():
 		pose[&"near_grip"] += Vector2(-5.0, 11.0) * separation
-		var lowered := PISTOL.GRIP_ANGLE + 20.0 if pose.near_item == PISTOL.ID else -16.0
+		var lowered := PISTOL.GRIP_ANGLE + 20.0 if pose.near_item in [PISTOL.ID, &"smg"] else -16.0
 		pose[&"near_weapon_deg"] = lerpf(pose.near_weapon_deg, lowered, separation)
 	return pose

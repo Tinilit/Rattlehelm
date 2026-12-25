@@ -51,6 +51,10 @@ yard_run={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194325), Object(InputEventJoypadButton,"button_index":10)]
 }
+yard_toggle_run={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194329)]
+}
 yard_attack={
 "deadzone": 0.2,
 "events": [Object(InputEventMouseButton,"button_index":1), Object(InputEventJoypadButton,"button_index":0)]

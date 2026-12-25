@@ -43,9 +43,9 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 		func(id: StringName) -> bool:
 			var info: Dictionary = rig.call(&"held_item_info", id)
 			return not info.two_handed)
-	check.call(catalog == [&"falchion", &"dagger", &"pistol"],
-		"Both hands offer Falchion, Dagger and Ember Pistol", catalog)
-	var choices := [&"", &"falchion", &"dagger", &"pistol"]
+	check.call(catalog == [&"falchion", &"dagger", &"pistol", &"smg"],
+		"Both hands offer Falchion, Dagger, Ember Pistol and SMG", catalog)
+	var choices := [&""] + catalog
 	var spans := {}
 	var errors := []
 	for near: StringName in choices:
@@ -54,12 +54,13 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 			for side: StringName in HANDS:
 				var chosen := near if side == &"near" else far
 				var edge: PackedVector2Array = rig.call(&"weapon_segment", side)
-				if not equipped or rig.call(&"held_item", side) != chosen or edge.size() != (0 if chosen in [&"", &"pistol"] else 2):
+				var expected := 2 if chosen in [&"falchion", &"dagger"] else 0
+				if not equipped or rig.call(&"held_item", side) != chosen or edge.size() != expected:
 					errors.append([near, far, side])
 				if edge.size() == 2:
 					spans[chosen] = edge[0].distance_to(edge[1])
 	check.call(errors.is_empty() and spans.get(&"dagger", INF) + 10.0 < spans.get(&"falchion", 0.0),
-		"All sixteen hand combinations use only their registered melee edges", [errors, spans])
+		"All 25 hand combinations use only their registered melee edges", [errors, spans])
 	rig.call(&"set_grip_pose", 0)
 
 

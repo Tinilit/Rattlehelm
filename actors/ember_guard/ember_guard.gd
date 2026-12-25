@@ -8,6 +8,7 @@ const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
+const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED_GRIP_OCCLUSION := preload("res://actors/ember_guard/art/center/two-handed-grip-occlusion.gdshader")
 const FAR_GRIP_OVERLAYS: Array[StringName] = [&"far_fingers", &"far_thumb"]
 const GRIP_POSES := preload("res://actors/ember_guard/guard_grip_poses.gd")
@@ -110,7 +111,7 @@ var _empty_styles: Dictionary[StringName, StringName] = {&"near": CLOSED_STYLE, 
 var _held_styles: Dictionary[StringName, StringName] = {&"near": GRIP_STYLE, &"far": GRIP_STYLE}
 var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
 var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS).merged(TWO_HANDED.ITEMS) \
-	.merged({PISTOL.ID: PISTOL.PAINT})
+	.merged(GUNS.ITEMS)
 var _active_grip_specs: Dictionary = {}
 var _grip_depths: Dictionary[StringName, int] = {}
 var _far_grip_masks: Dictionary[StringName, ShaderMaterial] = {}
@@ -257,10 +258,10 @@ func _valid_hand_art(side: StringName, spec: Dictionary) -> bool:
 func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = GRIP_STYLE) -> bool:
 	if side not in SIDES or (not item_id.is_empty() and not _item_specs.has(item_id)):
 		return false
-	if side == &"far" and (TWO_HANDED.ITEMS.has(item_id) or not two_handed_item().is_empty()):
+	if side == &"far" and (_item_specs.get(item_id, {}).has(&"grip_px") or not two_handed_item().is_empty()):
 		return item_id.is_empty()
 	var shared_before := not two_handed_item().is_empty()
-	var pistol_changed := held_item(side) == PISTOL.ID or item_id == PISTOL.ID
+	var firearm_changed := is_firearm(side) or GUNS.ITEMS.has(item_id)
 	if not item_id.is_empty():
 		var style: Dictionary = _hand_styles[side].get(grip_style, {})
 		if style.get(&"fingers", {}).is_empty():
@@ -269,7 +270,7 @@ func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = 
 	_held_items[side] = item_id
 	if not two_handed_item().is_empty():
 		_held_items[&"far"] = &""
-	if not _pose.is_empty() and (shared_before or not two_handed_item().is_empty() or pistol_changed):
+	if not _pose.is_empty() and (shared_before or not two_handed_item().is_empty() or firearm_changed):
 		_set_pose(_pose, POLISH.FITTINGS[_variant_index])
 		return true
 	_refresh_hand(side)
@@ -297,7 +298,7 @@ func held_item(side: StringName) -> StringName:
 
 func two_handed_item() -> StringName:
 	var main := held_item(&"near")
-	return main if TWO_HANDED.ITEMS.has(main) else &""
+	return main if _item_specs.get(main, {}).has(&"grip_px") else &""
 
 
 func two_hand_socket(side: StringName) -> Vector2:
@@ -324,6 +325,7 @@ func held_item_info(id: StringName) -> Dictionary:
 		&"icon": spec.texture,
 		&"profile": spec.profile,
 		&"two_handed": spec.has(&"grip_px"),
+		&"firearm": GUNS.ITEMS.has(id),
 	}
 
 
@@ -349,7 +351,7 @@ func held_swing_sound(side: StringName, attack: StringName = &"") -> AudioStream
 
 
 func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2Array:
-	if _pose.has(&"looting") or held_profile(side) in [&"none", &"pistol"]:
+	if _pose.has(&"looting") or is_firearm(side) or held_profile(side) == &"none":
 		return PackedVector2Array()
 	var id := _side_id(side, "item")
 	var sprite: Sprite2D = _sprites.get(id)
@@ -390,13 +392,22 @@ func spell_direction() -> Vector2:
 	return _bones[&"far_hand"].global_transform.x.normalized()
 
 
-func has_pistol() -> bool:
-	return held_item(&"near") == PISTOL.ID or held_item(&"far") == PISTOL.ID
+func is_firearm(side: StringName) -> bool:
+	return GUNS.ITEMS.has(held_item(side))
+
+
+func is_automatic(side: StringName) -> bool:
+	return held_item(side) in [GUNS.SMG, GUNS.RIFLE]
+
+
+func has_firearm() -> bool:
+	return is_firearm(&"near") or is_firearm(&"far")
 
 
 func pistol_origin(side: StringName = &"near") -> Vector2:
 	var sprite := _sprites[_side_id(side, "item")]
-	return sprite.to_global(sprite.offset + PISTOL.PAINT.muzzle_px)
+	var spec: Dictionary = GUNS.ITEMS.get(held_item(side), {})
+	return sprite.to_global(sprite.offset + spec.muzzle_px) if not spec.is_empty() else Vector2.INF
 
 
 func pistol_direction(side: StringName = &"near") -> Vector2:
@@ -416,6 +427,8 @@ func set_facing(direction: int) -> void:
 func motion_base_pose(hands_free := false) -> Dictionary:
 	var near := &"" if hands_free else held_item(&"near")
 	var far := &"" if hands_free else held_item(&"far")
+	if near == GUNS.RIFLE:
+		return GUNS.guard_pose(POLISH.FITTINGS[1])
 	if not hands_free and not two_handed_item().is_empty():
 		return TWO_HANDED.guard_pose(POLISH.FITTINGS[1], near)
 	var guard := 6
@@ -858,9 +871,7 @@ func _register_view(profile: bool) -> void:
 
 func _register_hand_paint(side: StringName) -> void:
 	var looting := _pose.has(&"looting")
-	var item := _held_items[side]
-	if looting:
-		item = PISTOL.ID if _picking_up(side) else &""
+	var item := &"" if looting else _held_items[side]
 	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
 	var gripping := not _open_cast_palm(side) and (not item.is_empty() or (not looting and not two_handed_item().is_empty()))
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
@@ -877,13 +888,7 @@ func _register_hand_paint(side: StringName) -> void:
 	_register_grip_part(_side_id(side, "thumb"), pose.get(&"thumb", {}) if gripping else {})
 
 
-func _picking_up(side: StringName) -> bool:
-	return side == &"far" and _pose.get(&"pickup", false)
-
-
 func _hand_style(side: StringName) -> StringName:
-	if _picking_up(side):
-		return GRIP_STYLE
 	if _pose.has(&"looting"):
 		return _pose.get(_side_id(side, "empty_style"), CLOSED_STYLE)
 	if _open_cast_palm(side):
@@ -1050,7 +1055,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	var attack_side: StringName = pose.get(&"attack_side", &"")
 	var carrying := attack_side.is_empty() \
 		and float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT
-	var far_reserved := attack_side == &"near" or (attack_side.is_empty() and not carrying and has_pistol())
+	var far_reserved := attack_side == &"near" or (attack_side.is_empty() and not carrying and has_firearm())
 	# The reserve sits behind the coat. Relaxed carry also passes behind
 	# the thigh, where the forearm reaches past the silhouette.
 	if far_reserved:
@@ -1247,16 +1252,24 @@ func _sole_support(art: StringName) -> Vector2:
 
 func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var item_id := two_handed_item()
-	var item: Dictionary = TWO_HANDED.ITEMS[item_id]
+	var item: Dictionary = _item_specs[item_id]
+	var rifle := item_id == GUNS.RIFLE
 	var hold := pose if pose.get(&"near_item") == item_id and pose.has(&"two_hand_hilt") else motion_base_pose()
 	var target: Vector2 = hold.two_hand_hilt
 	var angle := deg_to_rad(hold.two_hand_deg)
 	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(Vector2.ONE * float(item.units_per_px))
 	var centers: Array[Vector2] = []
 	var offsets: Array[Vector2] = []
+	var hand_angles: Array[float] = []
 	for side: StringName in SIDES:
 		var hand: Dictionary = _active_grip_specs[_side_id(side, "hand")]
-		var wrist_to_grip := Vector2.from_angle(angle - deg_to_rad(hand.grip_axis_offset_deg)) * HAND
+		# The trigger and supporting palm face along the barrel. A blade
+		# instead follows the registered handle axis through each hand.
+		var hand_angle := angle - deg_to_rad(float(hand.grip_axis_offset_deg))
+		if rifle:
+			hand_angle = angle - deg_to_rad(12.0 if side == &"near" else 21.0)
+		hand_angles.append(hand_angle)
+		var wrist_to_grip := Vector2.from_angle(hand_angle) * HAND
 		var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
 		var socket_px: Vector2 = item.grip_px[side]
 		var socket_bias := blade_frame * (socket_px - item.pivot_px as Vector2)
@@ -1281,7 +1294,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	for index in SIDES.size():
 		var side: StringName = SIDES[index]
 		shared[_side_id(side, "grip")] = hilt + offsets[index]
-		shared[_side_id(side, "weapon_deg")] = rad_to_deg(angle)
+		shared[_side_id(side, "socket_hand_deg")] = rad_to_deg(hand_angles[index])
 		# The glove follows its painted grip axis. Keep each elbow on the same
 		# side of its own shoulder-to-wrist line throughout the swing.
 		shared[_side_id(side, "wrist_alignment")] = 0.0
@@ -1329,7 +1342,9 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
 	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
 	var alignment := 0.0
-	if not pose.has(&"looting") and (_active_grip_specs.has(item) or not two_handed_item().is_empty()):
+	if pose.has(_side_id(side, "socket_hand_deg")):
+		hand_angle = deg_to_rad(pose[_side_id(side, "socket_hand_deg")])
+	elif not pose.has(&"looting") and _active_grip_specs.has(item):
 		var native_axis: float = _active_grip_specs[hand].grip_axis_offset_deg
 		var weapon_angle: float = pose.get(_side_id(side, "weapon_deg"), pose.weapon_deg)
 		hand_angle = deg_to_rad(weapon_angle - native_axis)
@@ -1340,13 +1355,14 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var full_reach := UPPER_ARM + FOREARM + HAND - 0.02
 	if pose.has(&"pistol_weight"):
 		var weight: float = pose.pistol_weight
-		if held_item(side) == PISTOL.ID:
+		if is_firearm(side):
 			var recoil: float = pose[_side_id(side, "recoil")]
-			var angle := (pose.aim_direction as Vector2).angle() - recoil * 0.085
+			var kick := 0.054 if is_automatic(side) else 0.085
+			var angle := (pose.aim_direction as Vector2).angle() - recoil * kick
 			# Stagger parallel pistols at the shoulders so both barrels read
 			# in profile. Leave the hand on the same firing axis.
 			var offset := 0.0
-			if side == &"far" and held_item(&"near") == PISTOL.ID:
+			if side == &"far" and is_firearm(&"near"):
 				offset = deg_to_rad(13.0) * (1.0 - float(pose.get(&"cast_weight", 0.0)))
 			var reach := Vector2.from_angle(angle + offset) * (full_reach - HAND)
 			grip = grip.lerp(shoulder + reach + Vector2.from_angle(angle) * HAND, weight)
@@ -1397,7 +1413,7 @@ func _fit_held_paint(side: StringName) -> void:
 	var palm: Dictionary = _active_grip_specs[_side_id(side, "hand")]
 	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
 	var item := _side_id(side, "item")
-	if _active_grip_specs.has(item) and (two_handed_item().is_empty() or _picking_up(side)):
+	if _active_grip_specs.has(item) and two_handed_item().is_empty():
 		_attachments[item].position = Vector2.ZERO
 		_fit_art(item, -_axis(item).angle(), _scale(item))
 	for suffix: String in ["fingers", "thumb"]:

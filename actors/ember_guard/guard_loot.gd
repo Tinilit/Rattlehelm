@@ -1,6 +1,11 @@
 extends RefCounted
 ## Rest on the near knee, raise the lid and bring the loot in close.
 
+const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+# Shared registration for the last frame in the chest and first frame in hand.
+const CHEST_OFFSET := Vector2(66, -4)
+const PICKUP_GRIP := Vector2(36, -46)
+const PICKUP_DEG := -5.0
 const OPEN := 0.44
 const TAKE := 0.74
 const DURATION := 1.24
@@ -17,7 +22,7 @@ static func sample(base: Dictionary, time: float) -> Dictionary:
 	var lift := smoothstep(OPEN, 0.61, time)
 	var dip := smoothstep(0.61, TAKE, time)
 	var lid_follow := lift * (1.0 - dip)
-	var gather := smoothstep(TAKE, 0.95, time) * (1.0 - smoothstep(1.00, DURATION, time))
+	var gather := smoothstep(TAKE, DURATION, time)
 
 	# The forward boot lands first. Roll the trailing boot onto its toe
 	# while the knee settles, then push off in the opposite order.
@@ -36,15 +41,20 @@ static func sample(base: Dictionary, time: float) -> Dictionary:
 
 	# Brace the open near hand on the high knee. The other hand lifts
 	# the lid, dips into the chest and closes around the loot.
-	pose.near_grip = (base.near_grip as Vector2).lerp(Vector2(29, -44), lower)
+	pose.near_grip = (base.near_grip as Vector2).lerp(Vector2(29, -44), lower).lerp(PICKUP_GRIP, dip)
 	pose.near_hand_deg = lerpf(base.near_hand_deg, 20.0, lower)
 	pose.near_wrist_alignment = 0.8 * lower
 	pose.near_empty_style = &"support" if lower > 0.25 else &"closed"
-	var latch := Vector2(65, -32).lerp(Vector2(68, -64), lift).lerp(Vector2(61, -48), dip)
+	var support := (GUNS.SUPPORT - GUNS.TRIGGER).rotated(deg_to_rad(PICKUP_DEG)) * float(GUNS.ITEMS[GUNS.RIFLE].units_per_px)
+	var latch := Vector2(65, -32).lerp(Vector2(68, -64), lift).lerp(PICKUP_GRIP + support, dip)
 	var hand := (base.far_grip as Vector2).lerp(latch, reach)
-	pose.far_grip = hand.lerp(Vector2(45, -68), gather)
+	pose.far_grip = hand
 	pose.far_hand_deg = lerpf(base.far_hand_deg, 29.0 - 43.0 * lift + 17.0 * dip, reach)
 	if time >= TAKE:
-		pose.far_hand_deg = lerpf(-14.0, base.far_hand_deg, smoothstep(1.0, DURATION, time))
+		# Transfer both hands to the rigid rifle as it clears the lid.
+		pose.near_item = GUNS.RIFLE
+		pose.two_hand_hilt = Vector2(35.4, -2.6).lerp(Vector2(15, -10), gather)
+		pose.two_hand_hilt.y -= sin(gather * PI) * 10.0
+		pose.two_hand_deg = lerpf(PICKUP_DEG, 15.0, gather)
 	pose.far_empty_style = &"support" if time >= 0.12 and time < TAKE else &"closed"
 	return pose

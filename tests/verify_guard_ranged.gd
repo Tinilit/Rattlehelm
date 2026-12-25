@@ -219,6 +219,7 @@ func _run() -> void:
 		"An interruption after release leaves the existing round in flight")
 
 	_check_both_hands(rig)
+	_check_automatics(rig)
 	_check_chest(rig)
 	_reset()
 	_yard.set_debug_panel_visible(true)
@@ -301,6 +302,103 @@ func _extended(rig: EmberGuard, side: StringName) -> bool:
 	return shoulder.distance_to(wrist) > EmberGuard.UPPER_ARM + EmberGuard.FOREARM - 0.06
 
 
+func _holds_rifle(rig: EmberGuard) -> bool:
+	if rig.two_handed_item() != &"rifle" or not rig.held_item(&"far").is_empty() \
+			or not rig.get_part(&"near_item").visible or rig.get_part(&"far_item").visible:
+		return false
+	for side: StringName in EmberGuard.SIDES:
+		if rig.get_grip_point(side).global_position.distance_to(rig.two_hand_socket(side)) > 0.05:
+			return false
+	return true
+
+
+func _check_automatics(rig: EmberGuard) -> void:
+	for facing: int in [1, -1]:
+		_reset()
+		_yard.set_loadout(&"rifle")
+		var target := rig.global_position + PISTOL.AIM_ORIGIN + Vector2(220 * facing, 0)
+		var mouse := _yard.get_canvas_transform() * target
+		_yard.motion.aim_at(target)
+		_yard.tick(0.25, Vector2.ZERO, false)
+		_check(_holds_rifle(rig) and not rig.equip_hand(&"far", &"smg")
+			and rig.weapon_segment(&"near").is_empty() and not _yard.request_attack(&"heavy")
+			and not _yard.request_attack(&"thrust"), "The rifle reserves both hands and cannot swing as a blade")
+		_click(mouse, MOUSE_BUTTON_RIGHT)
+		_yard.tick(0.12, Vector2.ZERO, false)
+		_check(_released.is_empty(), "The rifle has no off-hand trigger")
+		_mouse_button(mouse, MOUSE_BUTTON_LEFT, true)
+		var at_rest := rig.pistol_origin()
+		var fitted := true
+		var recoil := 0.0
+		for frame in 120:
+			_yard.tick(STEP, Vector2.ZERO, false)
+			fitted = fitted and _holds_rifle(rig)
+			recoil = maxf(recoil, at_rest.distance_to(rig.pistol_origin()))
+		_mouse_button(mouse, MOUSE_BUTTON_LEFT, false)
+		_yard.tick(0.24, Vector2.ZERO, false)
+		var aligned := true
+		for shot in _released:
+			aligned = aligned and shot.kind == &"rifle" and shot.from.distance_to(at_rest) < 0.1 \
+				and shot.direction.dot(Vector2(facing, 0)) > 0.9999
+		_check(fitted and recoil > 2.0 and aligned and _released.size() == 8
+			and rig.pistol_origin().distance_to(at_rest) < 0.1,
+			"Rifle fires eight rounds in a second and both grips follow recoil facing %d" % facing)
+		if facing == 1:
+			_check(_yard.snapshot().opponent_health < 100, "Rifle bullets damage the target")
+		_yard.set_training_stance(&"relaxed")
+		for axis in [Vector2.ZERO, Vector2.RIGHT, Vector2.LEFT]:
+			_yard.tick(0.28, axis, axis.x < 0.0)
+			fitted = fitted and _holds_rifle(rig)
+		_yard.tick(0.2, Vector2.ZERO, false)
+		_released.clear()
+		var lowered := rig.pistol_direction()
+		_click(_yard.get_canvas_transform() * (rig.global_position + PISTOL.AIM_ORIGIN + Vector2(220 * facing, 0)), MOUSE_BUTTON_LEFT)
+		_yard.tick(STEP, Vector2.ZERO, false)
+		_check(_released.is_empty() and absf(lowered.angle_to(rig.pistol_direction())) < 0.04,
+			"Raising the rifle from relaxed keeps the first frame continuous")
+		_yard.tick(0.3, Vector2.ZERO, false)
+		_check(_released.size() == 1 and _released[0].direction.dot(Vector2(facing, 0)) > 0.9999,
+			"A tap from relaxed fires once after raising the stock")
+		for offset in [Vector2(0, -220), Vector2(20, 40), Vector2(210, -165)]:
+			_yard.motion.aim_at(rig.global_position + offset * Vector2(facing, 1))
+			for frame in 25:
+				_yard.tick(0.01, Vector2.ZERO, false)
+				fitted = fitted and _holds_rifle(rig)
+		_check(fitted, "Rifle grip survives carry, walk, run and steep angles facing %d" % facing)
+		_check(_yard.request_spell(), "Casting with the rifle is allowed")
+		_yard.tick(0.7, Vector2.ZERO, false)
+		_check(_holds_rifle(rig), "The casting hand returns to the fore-end")
+
+	_reset()
+	_yard.set_loadout(&"dual_smgs")
+	var pointer := _yard.get_canvas_transform() * (rig.global_position + Vector2(230, -104))
+	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, true)
+	_mouse_button(pointer, MOUSE_BUTTON_LEFT, true)
+	_yard.tick(0.45, Vector2.ZERO, false)
+	_mouse_button(pointer, MOUSE_BUTTON_LEFT, false)
+	_yard.tick(0.3, Vector2.ZERO, false)
+	_check(_released.size() == 13 and _released.back().kind == &"smg"
+		and _extended(rig, &"near") and _extended(rig, &"far"),
+		"Two SMGs repeat independently at low FPS with fully extended arms")
+	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_yard.tick(0.28, Vector2.ZERO, false)
+	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, false)
+	_check(_released.size() == 13, "Focus loss stops automatic fire")
+	_reset()
+	_yard.set_loadout(&"falchion_smg")
+	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, true)
+	_yard.tick(0.25, Vector2.ZERO, false)
+	_yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
+	_yard.tick(0.9, Vector2.ZERO, false)
+	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, false)
+	_check(_released.size() == 3 and _yard.request_selected_attack(&"near"), "Damage interrupts a burst and the main blade still works")
+	_reset()
+	_mouse_button(pointer, MOUSE_BUTTON_LEFT, true)
+	_yard.tick(0.86, Vector2.ZERO, false)
+	_mouse_button(pointer, MOUSE_BUTTON_LEFT, false)
+	_check(_released.size() == 1 and _released[0].kind == &"pistol", "Holding the standard pistol still fires a single round")
+
+
 func _check_chest(rig: EmberGuard) -> void:
 	var chest: Node2D = _yard.chest
 	for facing: int in [1, -1]:
@@ -322,26 +420,31 @@ func _check_chest(rig: EmberGuard) -> void:
 			and not _yard.request_attack() and not _yard.request_chest(), "Enter kneels before opening, facing %d" % facing)
 		_yard.tick(0.19, Vector2.ZERO, false)
 		_check(chest.is_open() and chest.has_loot() and rig.held_item(&"far").is_empty(), "The lid opens before the weapon leaves")
-		_yard.tick(0.25, Vector2.ZERO, false)
-		_check(not chest.has_loot() and rig.held_item(&"far") == &"pistol"
-			and rig.get_part(&"far_item").visible, "The pistol follows the grasping hand")
+		_yard.tick(0.14, Vector2.ZERO, false)
+		var trigger := chest.global_position + Vector2(-30 * facing, -42)
+		var palm := rig.get_grip_point(&"far").global_position
+		_yard.tick(0.02, Vector2.ZERO, false)
+		_check(not chest.has_loot() and _holds_rifle(rig)
+			and rig.get_grip_point(&"near").global_position.distance_to(trigger) < 0.4
+			and rig.get_grip_point(&"far").global_position.distance_to(palm) < 0.6,
+			"Both hands lift the rifle without snapping at the handoff, facing %d" % facing)
 		_yard.tick(0.60, Vector2.ZERO, false)
-		_check(_yard.motion.snapshot().state == &"idle" and rig.held_item(&"near") == &"falchion"
-			and not _yard.request_chest(), "Standing up preserves the sword and prevents a second claim")
+		_check(_yard.motion.snapshot().state == &"idle" and _holds_rifle(rig)
+			and not _yard.request_chest(), "Standing up keeps the rifle fitted and prevents a second claim")
 		_yard.tick(0.31, Vector2(-facing, 0), false)
 		_check(not chest.is_open() and chest.has_loot(), "Walking out of reach closes and refills the test chest")
 		_yard.tick(0.27, Vector2(facing, 0), false)
 		var reopened: bool = _yard.request_chest()
 		_yard.tick(1.6, Vector2.ZERO, false)
-		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == &"dual_pistols",
-			"Returning for another pistol fills the other hand")
+		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == &"rifle" and _holds_rifle(rig),
+			"Returning to the chest equips one shared rifle again")
 	_reset()
 	_yard.set_loadout(&"greatsword")
 	rig.position = chest.global_position + Vector2(0, 30)
 	_yard.request_chest()
 	_yard.tick(2.65, Vector2.ZERO, false)
 	_check(_yard.motion.snapshot().state == &"idle" and _yard._floor.contains(rig.position)
-		and rig.held_item(&"near") == &"pistol" and rig.held_item(&"far").is_empty(),
+		and _holds_rifle(rig),
 		"An approach from the front navigates around the chest and replaces a two-handed weapon")
 	_reset()
 	_yard.set_loadout(&"dual")
@@ -416,13 +519,15 @@ func _registered_grip(rig: EmberGuard) -> bool:
 
 
 func _click(at: Vector2, button: MouseButton) -> void:
+	_mouse_button(at, button, true)
+	_mouse_button(at, button, false)
+
+
+func _mouse_button(at: Vector2, button: MouseButton, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
 	event.position = at
-	event.pressed = true
-	root.push_input(event, true)
-	event = event.duplicate()
-	event.pressed = false
+	event.pressed = pressed
 	root.push_input(event, true)
 
 
