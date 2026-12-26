@@ -1,5 +1,5 @@
 extends Node
-## The Crypt portal wave and later rooms' fixed patrols share the same rig pool.
+## Portal waves, patrols and reinforcements share the same rig pool.
 
 signal impact(position: Vector2)
 signal swing(actor: EmberGuard, side: StringName, position: Vector2)
@@ -16,6 +16,8 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Ability := preload("res://game/sovereign_ability.gd")
+const Circle := preload("res://game/summoning_circle.gd")
+const Witchfire := preload("res://game/summoning_fire.gd")
 const Execution := preload("res://game/execution_remains.gd")
 const Marker := preload("res://game/demon_marker.gd")
 const Combat := preload("res://game/combat_contact.gd")
@@ -25,17 +27,22 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const HALF_EXTENT := Vector2(14, 7)
 const SOLID_HALF_EXTENT := Vector2(11, 6)
 const CROWD_SPACING := Vector2(158, 78)
-const TYPES := [&"fiend", &"imp", &"brute", &"boss"]
+const TYPES := [&"fiend", &"imp", &"brute", &"boss", &"summoner"]
+const FIEND := 0
 const BOSS := 3
+const SUMMONER := 4
+const SUMMON_LIMIT := 4
+const SUMMON_RECOVERY := 2.3
+const SUMMON_ALERT_RANGE := 730.0
 const ALERT_RANGE := 590.0
 const PREPARE_INTERVAL := 4
 const MARKER_HEIGHT := 204
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 # A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
-const HEALTH := [54, 40, 88]
-const PACE := [1.0, 1.23, 0.83, 0.89]
-const RESISTANCE := [1.0, 1.15, 0.52, 0.21]
-const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86]
+const HEALTH := [54, 40, 88, 0, 68] # The Sovereign uses boss_health.
+const PACE := [1.0, 1.23, 0.83, 0.89, 0.78]
+const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0]
+const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86, 0.0]
 const SPAWN_OFFSETS := [
 	Vector2(-38, 30), Vector2(58, 10), Vector2(-84, 55), Vector2(38, 66),
 	Vector2(-72, -10), Vector2(95, 42), Vector2(-4, 0), Vector2(-24, 63),
@@ -83,6 +90,7 @@ class Demon:
 	var propelled := false
 	var dispersed := true
 	var prepared := false
+	var summoned := false
 
 
 var _enemies: Array[Demon] = []
@@ -96,6 +104,12 @@ var _portal: Portal
 var _bounds: Rect2
 var _portal_room := true
 var _room_positions := PackedVector2Array()
+var _room_slots := 0
+var _with_summoner := false
+var _caster: Demon
+var _circle: Circle
+var _fire: Witchfire
+var _released := false
 var _pits: Array[Rect2] = []
 var _rims: Array[Rect2] = []
 var _execution_banks: WalkableArea
@@ -143,8 +157,10 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2, pits: Array[Rec
 
 # The scrolling camera does not move the floor. All layout and trap geometry
 # is in the actors' shared parent space, including when the scene is translated.
-func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = []) -> void:
+func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = [],
+		with_summoner := false) -> void:
 	_portal_room = false
+	_with_summoner = with_summoner
 	_room_positions = positions.duplicate()
 	_set_floor(bounds, pits)
 	reset()
@@ -152,6 +168,7 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 
 func start_portal_room(bounds: Rect2, pits: Array[Rect2] = []) -> void:
 	_portal_room = true
+	_with_summoner = false
 	_room_positions.clear()
 	_set_floor(bounds, pits)
 	reset()
@@ -176,6 +193,8 @@ func set_obstacles(boxes: Array[Rect2]) -> void:
 
 
 func reset() -> void:
+	_cancel_ritual()
+	_room_slots = 0
 	_reserved = -1
 	_spawned = 0
 	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max)) if _portal_room else _room_positions.size()
@@ -211,6 +230,7 @@ func set_active(active: bool, player_health: int) -> void:
 		# The ruin survives a trip back to the Yard. Only restart repairs it.
 		_portal.visible = active and _portal_room
 		if not active:
+			_cancel_ritual()
 			_power.cancel()
 			_reserved = -1
 			for enemy in _enemies:
@@ -220,6 +240,8 @@ func set_active(active: bool, player_health: int) -> void:
 
 func update_player_health(health: int) -> void:
 	_player_health = health
+	if health <= 0:
+		_cancel_ritual()
 
 
 func set_gamepad(enabled: bool) -> void:
@@ -230,7 +252,8 @@ func set_gamepad(enabled: bool) -> void:
 
 
 func _acquire_slot() -> int:
-	var capacity := max_demons if _portal_room else _total
+	# Lifetime summon counts can grow without increasing the rig budget.
+	var capacity := max_demons if _portal_room else _room_positions.size() + SUMMON_LIMIT
 	var pool_size := mini(_enemies.size(), capacity)
 	for i in pool_size:
 		if _enemies[i].dispersed:
@@ -317,7 +340,9 @@ func _place_patrol() -> void:
 	for point in _room_positions:
 		if kinds.is_empty() or not area.contains(point) or _inside_any(point, _pits):
 			continue
-		if _spawn(point, kinds[_spawned % kinds.size()]) >= 0:
+		# One mage behind the first sentry. Portal waves keep their own roster.
+		var kind := SUMMONER if _with_summoner and _spawned == 1 else kinds[_spawned % kinds.size()]
+		if _spawn(point, kind) >= 0:
 			_spawned += 1
 	# Invalid layout points must never leave an unreachable objective.
 	_total = _spawned
@@ -374,7 +399,7 @@ func _prepare_pose(enemy: Demon, kind: int, facing: int) -> bool:
 	return true
 
 
-func _spawn(point: Vector2, kind: int) -> int:
+func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	var boss := kind == BOSS
 	var slot := _acquire_slot()
 	if slot < 0:
@@ -384,6 +409,9 @@ func _spawn(point: Vector2, kind: int) -> int:
 	if not _prepare_pose(enemy, kind, -1 if _player.position.x < point.x else 1):
 		return -1
 	enemy.prepared = false
+	_room_slots = maxi(_room_slots, slot + 1)
+	enemy.summoned = summoned
+	enemy.painted_bounds = Rect2()
 	enemy.marker.button_label = _button_label
 	enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
 	enemy.rig.reset_physics_interpolation()
@@ -394,15 +422,15 @@ func _spawn(point: Vector2, kind: int) -> int:
 	enemy.last_received = -1
 	enemy.last_dealt = -1
 	enemy.last_swing = -1
-	enemy.cooldown = 0.0
+	enemy.cooldown = 0.35 if kind == SUMMONER else 0.0
 	enemy.flash = 0.0
 	enemy.propelled = false
-	enemy.intent = &"approach" if _portal_room else &"guard"
+	enemy.intent = &"approach" if _portal_room or summoned else &"guard"
 	enemy.dispersed = false
-	enemy.emerging = 0.18 if _portal_room else 0.0
+	enemy.emerging = 0.18 if _portal_room or summoned else 0.0
 	enemy.pending_time = 0.0
 	enemy.last_paint_frame = -1
-	enemy.rig.modulate = Color(1.8, 0.65, 0.45, 0.55) if _portal_room else Color.WHITE
+	enemy.rig.modulate = Color(1.8, 0.65, 0.45, 0.55) if enemy.emerging > 0 else Color.WHITE
 	enemy.rig.show()
 	return slot
 
@@ -431,7 +459,8 @@ func _prepare_floor() -> int:
 		var center := enemy.rig.position
 		# Dormant sentries still occupy real floor, but must not reduce
 		# near actors' paint rate or inflate the local crowd repulsion.
-		if enemy.intent == &"guard" and absf(center.x - _player.position.x) <= ALERT_RANGE:
+		var reach := SUMMON_ALERT_RANGE if enemy.kind == SUMMONER else ALERT_RANGE
+		if enemy.intent == &"guard" and absf(center.x - _player.position.x) <= reach:
 			enemy.intent = &"approach"
 		if enemy.intent != &"guard":
 			engaged += 1
@@ -542,6 +571,99 @@ func tick(delta: float) -> void:
 		if enemy.marker.visible:
 			var height := 95 if state in [&"grounded", &"knockdown"] else MARKER_HEIGHT
 			enemy.marker.position = enemy.rig.position - Vector2(0, height * absf(enemy.rig.scale.y) + enemy.motion.visual_height())
+	# Wait for all movement and secondary impacts before claiming a spawn
+	# point or reusing a slot from the current floor simulation.
+	if _caster != null:
+		_advance_ritual()
+
+
+func _begin_ritual(enemy: Demon) -> void:
+	# A crowded floor delays the next attempt. There is no lifetime quota.
+	enemy.cooldown = 0.35
+	var living := 0
+	for other in _enemies:
+		if other.summoned and other.health > 0:
+			living += 1
+	if living >= SUMMON_LIMIT:
+		return
+	var center := enemy.rig.position
+	var facing := -1 if _player.position.x < center.x else 1
+	var point := _ritual_site(center, facing)
+	if not point.is_finite() or not enemy.motion.request_summon(facing):
+		return
+	if _circle == null:
+		_circle = Circle.new()
+		_circle.name = "SummoningCircle"
+		get_parent().get_node(^"WatchCrypt").add_child(_circle)
+		_fire = Witchfire.new()
+		_circle.add_child(_fire)
+	_caster = enemy
+	enemy.intent = &"summon"
+	_circle.position = point
+	_released = false
+
+
+func _ritual_site(center: Vector2, facing: int) -> Vector2:
+	var floor_space := _bounds.grow_individual(-92, -38, -92, -38)
+	var lane := clampf(center.y, floor_space.position.y + 2, floor_space.end.y - 2)
+	var fallback := Vector2.INF
+	for offset: int in [180, 116, 248, 340, -142, -255]:
+		for depth: int in [0, 45, -45]:
+			var point := Vector2(center.x + offset * facing, lane + depth)
+			if not floor_space.has_point(point) or not _summon_clear(point):
+				continue
+			# A tall urn can hide the star even when its footprint is clear.
+			var obscured := false
+			for box in _obstacles:
+				if box.grow_individual(78, 150, 78, 26).has_point(point):
+					obscured = true
+					break
+			if not obscured:
+				return point
+			if not fallback.is_finite():
+				fallback = point
+	return fallback
+
+
+func _summon_clear(point: Vector2) -> bool:
+	return _floor.contains(point) and not _inside_any(point, _rims) and not _occupied(point)
+
+
+func _advance_ritual() -> void:
+	var state := _caster.motion.combat_state()
+	if _player_health <= 0 or _caster.health <= 0 or state not in [&"summon", &"idle"]:
+		_cancel_ritual()
+		return
+	# One clock drives the palms, floor seal and release. A long tick can
+	# pass both the release and the transition back to idle.
+	var time := _caster.motion.summon_time() if state == &"summon" else Motion.SUMMON_DURATION
+	if time < Motion.SUMMON_RELEASE - Motion.EPSILON:
+		var charge := time / Motion.SUMMON_RELEASE
+		_circle.show_ritual(charge)
+		_fire.charge(_caster.rig, charge)
+		if _spares.is_empty() or not _spares.back().prepared:
+			prepare_slots(mini(_enemies.size() + 1, _room_positions.size() + SUMMON_LIMIT))
+		return
+	if not _released:
+		_fire.hide()
+		# Never slide a warning under the player or spawn inside a newcomer.
+		if not _summon_clear(_circle.position) or _spawn(_circle.position, FIEND, true) < 0:
+			_cancel_ritual()
+			return
+		_spawned += 1
+		_total += 1
+		_released = true
+		_caster.cooldown = SUMMON_RECOVERY
+		feedback.emit(&"spawn", _circle.global_position, Vector2.UP)
+	_circle.show_arrival(inverse_lerp(Motion.SUMMON_RELEASE, Motion.SUMMON_DURATION, time))
+	if state == &"idle":
+		_cancel_ritual()
+
+
+func _cancel_ritual() -> void:
+	if _caster != null:
+		_circle.hide()
+		_caster = null
 
 
 func _disperse(enemy: Demon) -> void:
@@ -560,6 +682,8 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
 		return Vector2.ZERO
 	var boss := enemy.kind == BOSS
+	if action == &"summon":
+		return Vector2.ZERO
 	if boss:
 		if not _power.kind.is_empty():
 			_advance_power(enemy, delta, target_height)
@@ -575,6 +699,11 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	# At point blank the player's feet are inside the rig's aim dead zone.
 	# Keep the boss facing the incoming side until his wind-up starts.
 	enemy.motion.aim_at(center + Vector2(facing * 180, 0) if boss else _player.position)
+	if enemy.kind == SUMMONER:
+		enemy.intent = &"recover"
+		if enemy.cooldown <= 0:
+			_begin_ritual(enemy)
+		return Vector2.ZERO
 	if boss and _boss_phase(enemy) > 1 and _power_delay <= 0:
 		_power.start(_boss_phase(enemy), center, _player.position, _bounds.grow(-15))
 		enemy.intent = _power.kind
@@ -790,9 +919,8 @@ func progress() -> Dictionary:
 
 func snapshot() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	# Fixed patrols occupy the first slots. Do not expose stale boss/guard
-	# entries from the previous room when the new patrol is smaller.
-	var slots := _enemies.size() if _portal_room else _spawned
+	# Repeated summons can reuse the same slot many times.
+	var slots := _enemies.size() if _portal_room else _room_slots
 	for index in slots:
 		var enemy := _enemies[index]
 		var state := enemy.motion.snapshot()
@@ -846,6 +974,8 @@ func reserve_execution(index: int) -> bool:
 	if not _vulnerable(enemy, enemy.motion.combat_state()):
 		return false
 	_reserved = index
+	if enemy == _caster:
+		_cancel_ritual()
 	if index == _boss_index:
 		_power.cancel()
 	enemy.marker.hide()
@@ -997,6 +1127,8 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	var casting := enemy.kind == BOSS and not _power.kind.is_empty()
 	var phase := _boss_phase(enemy) if enemy.kind == BOSS else 0
 	if (not casting or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
+		if enemy == _caster:
+			_cancel_ritual()
 		enemy.painted_bounds = Rect2()
 		enemy.pending_time = 0.0
 		enemy.propelled = profile.knockback_velocity > 0

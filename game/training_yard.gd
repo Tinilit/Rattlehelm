@@ -1171,7 +1171,7 @@ func _enter_house() -> void:
 	_stage.plan = Stage.Plan.new(0, seed_id)
 	_encounter = _home_encounter
 	_encounter.set_gamepad(_last_input_was_gamepad)
-	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies)
+	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], true)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_set_room(true)
 
@@ -1208,7 +1208,7 @@ func _next_room() -> void:
 	_floor = _crypt_floor
 	_place_player(CRYPT_DOOR, 1)
 	_reset_room_props(true)
-	_encounter.start_room(plan.bounds, plan.enemies, plan.pits)
+	_encounter.start_room(plan.bounds, plan.enemies, plan.pits, true)
 	_refresh_passage()
 
 

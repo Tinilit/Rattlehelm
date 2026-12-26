@@ -11,6 +11,8 @@ const SKINS := {
 		armor = &"plate", tone = Color("c44638")},
 	&"brute": {head = preload("res://actors/demon/art/brute.png"), size = 1.08,
 		armor = &"plate", tone = Color("915076")},
+	&"summoner": {head = preload("res://actors/demon/art/summoner.png"), size = 1.03,
+		armor = &"ember_guard", tone = Color("d33540")},
 }
 const EXPOSED := [
 	&"neck", &"near_upper_arm", &"far_upper_arm", &"near_forearm", &"far_forearm",
@@ -26,6 +28,8 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	var skin: Dictionary = SKINS[kind]
 	var sovereign := kind == &"boss"
 	var weapon := &"battle_axe" if sovereign else &"falchion"
+	if kind == &"summoner":
+		weapon = &""
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_armor(skin.armor) \
 			or not rig.equip_leg_set(skin.armor) or not rig.set_part_texture(&"head", skin.head) \
 			or not rig.equip_hand(&"far", &"") or not rig.set_hand_pose(&"far", &"closed") \
@@ -42,8 +46,11 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	if crown != null:
 		crown.position = head.get_rect().position
 		crown.visible = sovereign
+	var tint := Color(1.55, 1.01, 0.67) if sovereign else Color.WHITE
+	if kind == &"summoner":
+		tint = Color(1.48, 0.69, 1.6)
 	for part: StringName in [&"torso", &"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]:
-		rig.get_part(part).self_modulate = Color(1.55, 1.01, 0.67) if sovereign else Color.WHITE
+		rig.get_part(part).self_modulate = tint
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = FLESH

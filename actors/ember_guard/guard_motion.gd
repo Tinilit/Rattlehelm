@@ -21,6 +21,9 @@ const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
+const SUMMON_RELEASE := CAST.SUMMON_RELEASE
+const SUMMON_DURATION := CAST.SUMMON_DURATION
+const PLANTED_DURATION := {&"craft": CRAFT.DURATION, &"loot": LOOT.DURATION, &"summon": SUMMON_DURATION}
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const AMMO := preload("res://actors/ember_guard/guard_ammo.gd")
 const RELOAD := preload("res://actors/ember_guard/guard_reload.gd")
@@ -548,7 +551,7 @@ func _launch_jump(height: float, delay: float) -> void:
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
-	if is_dashing() or _state in [&"finisher", &"reload"]:
+	if is_dashing() or _state in [&"finisher", &"reload", &"summon"]:
 		return false
 	var paired := attack != &"kick" and _can_pair_cast(side)
 	if not _spell.is_empty() and side == _cast_side and attack != &"kick":
@@ -677,6 +680,24 @@ func _clear_cast() -> void:
 	_holding_lightning = false
 	_cast_side = &""
 	_cast_time = 0.0
+
+
+func request_summon(direction: int) -> bool:
+	if _player or not can_switch_stance():
+		return false
+	if not _rig.held_item(&"near").is_empty() or not _rig.held_item(&"far").is_empty():
+		return false
+	if direction != 0:
+		_face(signi(direction))
+	_speed = 0.0
+	_state_time = 0.0
+	_clear_foot_locks()
+	_change_state(&"summon", FOOT_SETTLE)
+	return true
+
+
+func summon_time() -> float:
+	return _state_time if _state == &"summon" else 0.0
 
 
 func request_cast(spell: StringName, held := false) -> bool:
@@ -984,7 +1005,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		return false
 	if not fatal and not _can_take_hit(profile):
 		return false
-	var casting := not _spell.is_empty()
+	var casting := not _spell.is_empty() or _state == &"summon"
 	_clear_cast()
 	_loot_spot = Vector2.INF
 	_lower_firearms()
@@ -1145,12 +1166,12 @@ func snapshot() -> Dictionary:
 	elif is_reloading():
 		duration = _reload.duration
 		phase = _state_time / duration
-	elif _state == &"craft":
-		duration = CRAFT.DURATION
+	elif PLANTED_DURATION.has(_state):
+		duration = PLANTED_DURATION[_state]
 		phase = _state_time / duration
-	elif _state in [&"cast", &"loot"]:
-		duration = CAST.DURATION if _state == &"cast" else LOOT.DURATION
-		state_time = _cast_time if _state == &"cast" else _state_time
+	elif _state == &"cast":
+		duration = CAST.DURATION
+		state_time = _cast_time
 		phase = state_time / duration
 	var locomotion := _state
 	if jumping:
@@ -1188,7 +1209,7 @@ func snapshot() -> Dictionary:
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
 		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and not _looting() \
-			and _state not in [&"cast", &"craft", &"dash", &"finisher", &"reload"],
+			and _state not in [&"cast", &"craft", &"dash", &"finisher", &"reload", &"summon"],
 	}
 
 
@@ -1258,9 +1279,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _reaction_step(step)
 		elif is_reloading():
 			step = minf(step, _reload.duration - _state_time)
-		elif _state in [&"craft", &"loot"]:
-			var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
-			step = minf(step, duration - _state_time)
+		elif PLANTED_DURATION.has(_state):
+			step = minf(step, PLANTED_DURATION[_state] - _state_time)
 		# A swing can cross the spell release on any frame, including the
 		# first tick of a chained attack. Split on both clocks' boundaries.
 		var release_spell := false
@@ -1295,6 +1315,9 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_approach_loot(step, bounds, area)
 		elif _state == &"craft":
 			_step_craft(step)
+		elif _state == &"summon":
+			_state_time += step
+			_apply_pose(CAST.summon(_rig.motion_base_pose(), _state_time), step)
 		elif is_reloading():
 			_step_reload(step, axis, running, bounds, area)
 		elif _state == &"loot":
@@ -1337,9 +1360,8 @@ func _resolve_state(axis: Vector2) -> void:
 		_resolve_reaction()
 	elif is_reloading():
 		_resolve_reload()
-	elif _state in [&"craft", &"loot"]:
-		var duration := CRAFT.DURATION if _state == &"craft" else LOOT.DURATION
-		if _state_time >= duration - EPSILON:
+	elif PLANTED_DURATION.has(_state):
+		if _state_time >= PLANTED_DURATION[_state] - EPSILON:
 			_phase = 0.0
 			_change_state(&"idle", MOVEMENT_BLEND)
 	else:
@@ -1805,7 +1827,7 @@ func _inside(window: Vector2) -> bool:
 
 
 func _can_take_hit(profile: GuardDamageProfile) -> bool:
-	if not _attack.is_empty() or _state == &"cast":
+	if not _attack.is_empty() or _state in [&"cast", &"summon"]:
 		return profile.interrupts_attack
 	if _damage == null:
 		return true
@@ -2302,7 +2324,7 @@ func _change_state(state: StringName, duration: float) -> void:
 			duration = maxf(duration, _blend_duration - _blend_time)
 	else:
 		stance_change = false
-	if _state in [&"walk", &"run"] and state in [&"idle", &"attack"]:
+	if _state in [&"walk", &"run"] and state in [&"idle", &"attack", &"summon"]:
 		_settle_from = _pose
 		_settle_time = 0.0
 	elif state in [&"walk", &"run"]:
@@ -2442,6 +2464,9 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = from
 		elif not target.has(key):
 			result.erase(key)
+	if _blend_from.has(&"summon_sweep") and _damage != null:
+		REACTIONS.drop_summoning_arm(result, _blend_from, target, weight)
+		result.erase(&"summon_sweep")
 	return result
 
 

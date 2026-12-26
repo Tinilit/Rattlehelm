@@ -82,8 +82,10 @@ When the portal collapses, a reward chest lands in the middle of the street. Wal
 
 Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
+Watch for a **hooded summoner** in houses and street patrols beyond Lantern Row. He raises both hands and traces a violet pentagram on the ground. Stagger him before he drops his hands to interrupt the ritual. Each completed cast brings one ordinary fiend through the seal. He can maintain four at once and replaces fallen fiends until killed. The survivors keep fighting after his death.
+
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
-- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat four demons to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each house opens only once.
+- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each house opens only once.
 
 After Lantern Row, each street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to equip its two-handed weapon and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
 

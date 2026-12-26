@@ -37,6 +37,7 @@ func _house() -> void:
 	_step(15)
 	_check(yard._stage.plan.indoors and yard._encounter.living_count() == 4
 		and not yard._encounter._portal.visible and not street.visible, "A fresh indoor patrol replaces the street")
+	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "A summoner guards the house")
 	_check(yard._props.footprints().is_empty(), "No street props block the house")
 	_check(not yard.request_passage(), "No shortcut through the indoor spawn")
 	var box = yard._active_chest()
@@ -86,6 +87,7 @@ func _run() -> void:
 	yard.guard.position = well.position + Vector2(0, 60)
 	_check(not yard.request_passage() and well.spent and yard.mana == 5, "No duplicate drinks by re-entry")
 	yard._next_room()
+	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "Street patrols include a summoner")
 	yard.guard.position = yard._stage.plan.house
 	_check(yard._stage.marker.position == Vector2(yard.guard.position.x, Backdrop.DOOR_CROWN),
 		"Street marker sits above the actual entrance")

@@ -127,12 +127,76 @@ func _run() -> void:
 	_encounter.start_portal_room(FLOOR)
 	_check(_encounter.progress().portal_room and portal.visible and _bursts == 1 and _encounter.living_count() == 1,
 		"Returning to the first room restores the portal and its original capacity")
+	_check_summoner()
 	_encounter.set_active(false, 100)
 	_check(not portal.visible and _encounter.live_positions().is_empty() and not _encounter.trap_hit(-1, 1),
 		"Leaving the hall deactivates enemies and hazards")
 	_stage.free()
 	print("Room enemy failures: %d" % _failures)
 	quit(1 if _failures else 0)
+
+
+func _check_summoner() -> void:
+	const KILL := {&"damage": 1000, &"reaction": &"hit_reaction"}
+	_player.position = Vector2(180, 518)
+	_encounter.update_player_health(10000)
+	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(1850, 503), Vector2(615, 516)]), [PIT], true)
+	var mage := _encounter._enemies[1]
+	var origin := mage.rig.position
+	_advance(73)
+	var seal := _encounter._circle
+	_check(mage.kind == Encounter.SUMMONER and mage.motion.combat_state() == &"summon"
+		and mage.rig.held_item(&"near").is_empty() and mage.rig.held_item(&"far").is_empty()
+		and mage.rig.position == origin and mage.rig.spell_origin(&"near").y < mage.rig.global_position.y - 120
+		and mage.rig.spell_origin(&"far").y < mage.rig.global_position.y - 120,
+		"A hooded mage plants his feet and raises both empty hands")
+	_check(seal != null and seal.visible and not PIT.grow(18).has_point(seal.position)
+		and mage.motion.facing() == -1 and _encounter.living_count() == 2,
+		"The pentagram advertises a clear tile before anything spawns")
+	_encounter.spell_hit(1, {&"damage": 3, &"reaction": &"stagger"}, Vector2.RIGHT)
+	_advance(30)
+	_check(not seal.visible and _encounter.progress().spawned == 2, "A stagger cancels the pending summon")
+	_player.position = origin + Vector2(375, 0)
+	_encounter.reset()
+	_advance(67)
+	var marked := seal.position
+	_check(marked.x > origin.x and mage.motion.facing() == 1, "The next ritual faces the other way")
+	_player.position = marked
+	_advance(42)
+	_check(not seal.visible and _encounter.progress().spawned == 2, "Never spawn inside a player who entered the seal")
+	_player.position = origin + Vector2(375, 0)
+	_encounter.reset()
+	_advance(70)
+	marked = seal.position
+	_encounter.tick(0.55)
+	var adds := _encounter.snapshot()
+	_check(adds.size() == 3 and adds[2].position == marked and adds[2].outfit == &"fiend"
+		and _encounter._enemies[2].rig.held_item(&"near") == &"falchion",
+		"Crossing release on a long tick spawns one ordinary armed fiend at the seal")
+	for i in 90:
+		_encounter.tick(0.25)
+	var cap := 2 + Encounter.SUMMON_LIMIT
+	_check(_encounter.living_count() == cap and _encounter.progress().total == cap,
+		"Repeated casts respect the live reinforcement budget")
+	_encounter.spell_hit(2, KILL, Vector2.LEFT)
+	_advance(160)
+	_check(_encounter.progress().spawned == cap + 1 and _encounter.snapshot().size() == cap
+		and _encounter.living_count() == cap, "After a death the mage can reuse a slot beyond the initial quota")
+	_encounter.spell_hit(0, KILL, Vector2.RIGHT)
+	_encounter.spell_hit(1, KILL, Vector2.LEFT)
+	_advance(45)
+	_check(not _encounter.cleared() and _encounter.living_count() == Encounter.SUMMON_LIMIT,
+		"Summoned fiends survive the caster and still guard the exit")
+	for id in _encounter.live_positions():
+		_encounter.spell_hit(id, KILL, Vector2.RIGHT)
+	_check(_encounter.cleared() and _encounter.progress().killed == cap + 1, "The last fiend opens the exit")
+	_encounter.reset()
+	_advance(73)
+	_check(seal.visible and _encounter.snapshot().size() == 2, "Restart discards old reinforcements")
+	_encounter.spell_hit(1, KILL, Vector2.RIGHT)
+	_advance(140)
+	_check(not seal.visible and _encounter.progress().total == 2 and _encounter.living_count() == 1,
+		"Killing the mage during the ritual stops pending and future casts")
 
 
 func _check_spikes() -> void:

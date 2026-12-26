@@ -210,6 +210,17 @@ static func _recoil(base: Dictionary, track: Array, t: float, direction: float, 
 	return pose
 
 
+# A hit interrupts the ritual with the near hand behind the head. Return
+# around the shoulder, keeping the elbow out of the chest during the blend.
+static func drop_summoning_arm(pose: Dictionary, start: Dictionary, end: Dictionary, weight: float) -> void:
+	var raised: Vector2 = start.near_grip - _shoulder(start, &"near")
+	var resting: Vector2 = end.near_grip - _shoulder(end, &"near")
+	var pitch := lerpf(fposmod(raised.angle(), TAU), resting.angle(), weight)
+	var radius := lerpf(raised.length(), resting.length(), weight)
+	pose.near_grip = _shoulder(pose, &"near") + Vector2.from_angle(pitch) * radius
+	pose.near_hand_deg = lerpf(start.near_hand_deg, end.near_hand_deg, weight)
+
+
 static func _stumble(base: Dictionary, t: float, direction: float, strength: float) -> Dictionary:
 	var pose := _recoil(base, STUMBLE, t, direction, strength, 0.0)
 	if pose.has(&"two_hand_hilt"):
