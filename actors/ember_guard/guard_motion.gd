@@ -2464,9 +2464,6 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = from
 		elif not target.has(key):
 			result.erase(key)
-	if _blend_from.has(&"summon_sweep") and _damage != null:
-		REACTIONS.drop_summoning_arm(result, _blend_from, target, weight)
-		result.erase(&"summon_sweep")
 	return result
 
 

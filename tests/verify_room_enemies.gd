@@ -151,7 +151,7 @@ func _outfit(rig: EmberGuard) -> Dictionary:
 	return paint
 
 
-func _check_summoner_art(rig: EmberGuard, hand_pose: String, profile := false) -> void:
+func _check_summoner_art(rig: EmberGuard, far_pose: String, profile := false) -> void:
 	const ART := "res://actors/demon/art/summoner/"
 	var modules := {
 		&"torso": "profile-torso" if profile else "torso",
@@ -161,7 +161,7 @@ func _check_summoner_art(rig: EmberGuard, hand_pose: String, profile := false) -
 		&"near_upper_arm": "near-upper-arm", &"far_upper_arm": "far-upper-arm",
 		&"near_pauldron": "near-pauldron", &"far_pauldron": "far-pauldron",
 		&"near_forearm": "near-forearm", &"far_forearm": "far-forearm",
-		&"near_hand": "near-" + hand_pose, &"far_hand": "far-" + hand_pose,
+		&"near_hand": "near-closed", &"far_hand": "far-" + far_pose,
 	}
 	for id: StringName in modules:
 		var part := rig.get_painted_part(id)
@@ -175,6 +175,29 @@ func _check_summoner_art(rig: EmberGuard, hand_pose: String, profile := false) -
 		"The hood and integrated cuffs remain clear of stock accessories")
 
 
+func _advance_ritual(rig: EmberGuard, frames: int) -> void:
+	var fist := rig.get_part(&"near_hand").texture
+	var stayed_low := true
+	for frame in frames:
+		_encounter.tick(STEP)
+		if rig.get_part(&"near_hand").texture != fist or rig.spell_origin(&"near").y < rig.global_position.y - 95:
+			stayed_low = false
+	_check(stayed_low, "The near fist stays closed and low throughout the ritual")
+
+
+func _check_ritual_hands(mage: Encounter.Demon, origin: Vector2) -> void:
+	var rig := mage.rig
+	_check_summoner_art(rig, "support")
+	var far_palm := rig.spell_origin(&"far")
+	_check(mage.kind == Encounter.SUMMONER and mage.motion.combat_state() == &"summon"
+		and rig.held_item(&"near").is_empty() and rig.held_item(&"far").is_empty()
+		and rig.position == origin and far_palm.y < rig.global_position.y - 120,
+		"The unarmed mage plants his feet and raises only the far palm")
+	var fire := _encounter._fire
+	_check(fire.is_visible_in_tree() and fire.to_global(fire._palm).is_equal_approx(far_palm),
+		"The ritual spark follows the far palm on the translated stage")
+
+
 func _check_summoner() -> void:
 	const KILL := {&"damage": 1000, &"reaction": &"hit_reaction"}
 	_player.position = Vector2(180, 518)
@@ -185,30 +208,37 @@ func _check_summoner() -> void:
 	mage.rig.set_polish_variant(2)
 	_check_summoner_art(mage.rig, "closed", true)
 	mage.rig.set_polish_variant(1)
-	_advance(73)
-	_check_summoner_art(mage.rig, "support")
+	_advance_ritual(mage.rig, 73)
+	_check_ritual_hands(mage, origin)
 	for cap: StringName in [&"near_pauldron", &"far_pauldron"]:
 		var relative := mage.rig.get_part(cap).rotation - mage.rig.get_part(&"torso").rotation
-		_check(cos(relative) > 0.8, "The raised arms keep the metal shoulder caps upright")
+		_check(cos(relative) > 0.8, "The ritual keeps both metal shoulder caps upright")
 	var seal := _encounter._circle
-	_check(mage.kind == Encounter.SUMMONER and mage.motion.combat_state() == &"summon"
-		and mage.rig.held_item(&"near").is_empty() and mage.rig.held_item(&"far").is_empty()
-		and mage.rig.position == origin and mage.rig.spell_origin(&"near").y < mage.rig.global_position.y - 120
-		and mage.rig.spell_origin(&"far").y < mage.rig.global_position.y - 120,
-		"A hooded mage plants his feet and raises both empty hands")
 	_check(seal != null and seal.visible and not PIT.grow(18).has_point(seal.position)
 		and mage.motion.facing() == -1 and _encounter.living_count() == 2,
 		"The pentagram advertises a clear tile before anything spawns")
+	var near_palm := mage.rig.spell_origin(&"near")
+	var far_palm := mage.rig.spell_origin(&"far")
+	var largest_step := 0.0
 	_encounter.spell_hit(1, {&"damage": 3, &"reaction": &"stagger"}, Vector2.RIGHT)
-	_advance(30)
-	_check(not seal.visible and _encounter.progress().spawned == 2, "A stagger cancels the pending summon")
+	for frame in 30:
+		_encounter.tick(STEP)
+		var next_near := mage.rig.spell_origin(&"near")
+		var next_far := mage.rig.spell_origin(&"far")
+		largest_step = maxf(largest_step, maxf(near_palm.distance_to(next_near), far_palm.distance_to(next_far)))
+		near_palm = next_near
+		far_palm = next_far
+	_check(largest_step < 16.0, "Neither arm snaps on interruption (%.1f px per frame)" % largest_step)
+	_check(not seal.visible and not _encounter._fire.is_visible_in_tree() and _encounter.progress().spawned == 2,
+		"A stagger cancels the pending summon and its spark")
 	_player.position = origin + Vector2(375, 0)
 	_encounter.reset()
-	_advance(67)
+	_advance_ritual(mage.rig, 67)
+	_check_ritual_hands(mage, origin)
 	var marked := seal.position
 	_check(marked.x > origin.x and mage.motion.facing() == 1, "The next ritual faces the other way")
 	_player.position = marked
-	_advance(42)
+	_advance_ritual(mage.rig, 42)
 	_check(not seal.visible and _encounter.progress().spawned == 2, "Never spawn inside a player who entered the seal")
 	_player.position = origin + Vector2(375, 0)
 	_encounter.reset()

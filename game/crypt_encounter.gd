@@ -634,7 +634,7 @@ func _advance_ritual() -> void:
 	if _player_health <= 0 or _caster.health <= 0 or state not in [&"summon", &"idle"]:
 		_cancel_ritual()
 		return
-	# One clock drives the palms, floor seal and release. A long tick can
+	# One clock drives the casting hand, floor seal and release. A long tick can
 	# pass both the release and the transition back to idle.
 	var time := _caster.motion.summon_time() if state == &"summon" else Motion.SUMMON_DURATION
 	if time < Motion.SUMMON_RELEASE - Motion.EPSILON:
