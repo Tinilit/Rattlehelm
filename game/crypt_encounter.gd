@@ -758,6 +758,14 @@ func _advance_power(enemy: Demon, delta: float, height: float) -> void:
 			_power.cancel()
 
 
+# The opponent has committed to a swing but the blade has not reached
+# its first active frame yet. A recovery pose is not a new warning.
+func winding_up(index: int) -> bool:
+	var foe := _enemies[index]
+	return foe.motion.combat_state() == &"attack" and foe.last_swing != foe.motion.attack_id() \
+		and (_player.position.x - foe.rig.position.x) * foe.motion.facing() > 0.0
+
+
 func shockwave_eta(spot: Vector2) -> float:
 	if _power == null or _power.kind != &"shockwave":
 		return INF

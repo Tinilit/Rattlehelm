@@ -6,6 +6,8 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 
 On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, dodge hazards, loot chests and enter the next room. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Keyboard or controller input, opening a menu, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
 
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. Only a guard without a usable weapon will cast a single lightning bolt, at most once every four seconds.
+
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
 | Move across the floor | WASD or arrow keys | Left stick or D-pad |

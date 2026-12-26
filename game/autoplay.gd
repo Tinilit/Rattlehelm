@@ -7,6 +7,7 @@ const Encounter := preload("res://game/crypt_encounter.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Chest := preload("res://game/loot_chest.gd")
 const THINK_TIME := 0.10
+const LAST_RESORT_INTERVAL := 4.0
 const PROJECTION := GuardWalkableArea.GROUND_PROJECTION
 
 var _yard
@@ -17,6 +18,7 @@ var _route: Route
 var _next := 0.0
 var _target := -1
 var _escape_lane := 0.0
+var _spell_delay := LAST_RESORT_INTERVAL
 var _waypoint := Vector2.ZERO
 
 
@@ -30,6 +32,7 @@ func _init(yard) -> void:
 
 func drive(delta: float) -> Vector2:
 	_next -= delta
+	_spell_delay -= delta
 	if _target >= 0:
 		var aim := _arena.aim_point(_target)
 		if aim.is_finite():
@@ -49,7 +52,6 @@ func drive(delta: float) -> Vector2:
 func _release() -> void:
 	_target = -1
 	_yard._cancel_triggers()
-	_yard._end_lightning()
 	_motion.clear_aim()
 
 
@@ -137,20 +139,22 @@ func _fight(index: int, feet: Vector2) -> void:
 	var facing := 1.0 if offset.x >= 0 else -1.0
 	var wave := _arena.progress()
 	var boss: bool = index == wave.boss_index
-	if boss and _evade_boss(wave.ability, offset, facing):
+	var hand := _prepare_weapon()
+	var ranged := _hero.is_firearm(hand)
+	if boss and _evade_boss(wave.ability, offset, facing, ranged or _motion.is_reloading()):
 		return
-	var gun := _loaded_hand()
-	if _motion.is_reloading():
-		_go(feet - Vector2(244.0 * facing, 0))
+	if hand.is_empty():
+		if _motion.is_reloading() or not _motion.cast_hand().is_empty():
+			_go(feet - Vector2(244.0 * facing, 0))
 		return
 	var heavy: bool = _yard._heavy_only()
-	var reach := 132.0 if heavy else 84.0
-	var melee := not _hero.has_firearm() and (not _hero.held_item(&"near").is_empty()
-		or not _hero.held_item(&"far").is_empty())
-	var close := melee and not boss and distance <= reach + 58.0 and absf(offset.y) <= 42.0
-	var space := reach if melee else (213.0 if not gun.is_empty() else 274.0)
-	if boss:
-		space = 410.0
+	var reach := 116.0 if heavy else 80.0
+	var shotgun := _hero.held_item(hand) == &"shotgun"
+	var space := reach
+	if shotgun:
+		space = 165.0
+	elif ranged:
+		space = 410.0 if boss else 213.0
 	var goal := feet - Vector2(facing * space, 0)
 	if boss and wave.ability == &"eruption":
 		# Marks stay where the warning first appeared. Commit to a lane
@@ -163,45 +167,55 @@ func _fight(index: int, feet: Vector2) -> void:
 		_escape_lane = 0.0
 	if absf(goal.x - _hero.position.x) > 19.0 or absf(goal.y - _hero.position.y) > 10.0:
 		_go(goal)
-	if not gun.is_empty():
-		var shotgun := _hero.held_item(gun) == &"shotgun"
+	if ranged:
 		if absf(offset.y) < 22.0 and distance > 53.0 and (not shotgun or distance < 240.0):
-			_yard._end_lightning()
-			if not _motion.trigger_held(gun):
-				_yard.request_selected_attack(gun, 0.0, true)
+			if not _motion.trigger_held(hand):
+				_yard.request_selected_attack(hand, 0.0, true)
 			return
-		_yard._release_trigger(gun)
-	# A sustained arc can track a different depth lane and keeps a dry
-	# loadout viable. A two-handed cut needs the casting hand back first.
-	if heavy and (close or _motion.combat_state() == &"attack"):
-		_yard._end_lightning()
-	elif _motion.cast_hand().is_empty():
-		_yard._cast(&"lightning", true)
-	if close and absf(offset.y) <= 24.0 and distance <= reach + 16.0:
-		_yard.request_selected_attack(&"", facing)
+		_yard._release_trigger(hand)
+		return
+	# Start the windup while closing, so the blade arrives before a
+	# shorter weapon can interrupt it.
+	var windup := 128.0 if heavy and not boss else 49.0
+	if absf(offset.y) <= 24.0 and distance <= reach + windup:
+		_yard.request_selected_attack(hand if _hero.has_firearm() else &"", facing)
 
 
-func _loaded_hand() -> StringName:
-	if not _hero.has_firearm() or _motion.is_reloading():
+func _prepare_weapon() -> StringName:
+	if _motion.is_reloading():
 		return &""
+	var blade := &""
 	var reserve := false
 	for side: StringName in EmberGuard.SIDES:
-		var rounds := _motion.ammo(side)
-		if rounds.is_empty():
+		if _hero.held_item(side).is_empty():
 			continue
+		if not _hero.is_firearm(side):
+			if blade.is_empty():
+				blade = side
+			continue
+		var rounds := _motion.ammo(side)
 		if rounds.loaded > 0:
 			return side
 		reserve = reserve or rounds.reserve > 0
 		_yard._release_trigger(side)
 	if reserve:
-		_yard._end_lightning()
 		_motion.request_reload()
-	elif _yard._owns_loadout(&"near"):
-		_yard.set_loadout(&"near")
+		return &""
+	if not blade.is_empty():
+		return blade
+	# A busy hand may need another tick to reload or swap. Neither is a
+	# reason to cast. The starter falchion stays in the pack after looting.
+	for id: StringName in [&"greatsword", &"battle_axe", &"near", &"dagger"]:
+		if _yard._owns_loadout(id):
+			_yard.set_loadout(id)
+			return &""
+	# Last resort for a completely disarmed character. Never hold a channel.
+	if _spell_delay <= 0.0 and _yard._cast(&"lightning"):
+		_spell_delay = LAST_RESORT_INTERVAL
 	return &""
 
 
-func _evade_boss(ability: StringName, offset: Vector2, facing: float) -> bool:
+func _evade_boss(ability: StringName, offset: Vector2, facing: float, retreat: bool) -> bool:
 	if ability == &"shockwave":
 		var arrival := _arena.shockwave_eta(_hero.position)
 		if arrival > 0.0 and arrival <= 0.46:
@@ -210,13 +224,17 @@ func _evade_boss(ability: StringName, offset: Vector2, facing: float) -> bool:
 				_yard.request_jump()
 			return true
 		return false
-	if not ability.is_empty() or absf(offset.x) > 155.0 or absf(offset.y) >= 46.0:
+	if not ability.is_empty() or absf(offset.x) > 165.0 or absf(offset.y) >= 35.0:
 		return false
-	# Dash through the attacker when a retreat would cross the wall or traps.
+	# With a blade, slip behind a committed swing to counter. A gun needs
+	# space instead. Only take the opposite direction if the floor demands it.
+	if not retreat and not _arena.winding_up(_target):
+		return false
+	var dodge := -facing if retreat else facing
 	var room: Rect2 = _yard._floor.world_rect()
 	var distance: float = _yard.dash_duration * _yard.dash_speed
 	var plan = _yard._stage.plan
-	for direction: float in [-facing, facing]:
+	for direction: float in [dodge, -dodge]:
 		var end := _hero.position + Vector2(direction * distance, 0)
 		if not room.grow(-20).has_point(end):
 			continue

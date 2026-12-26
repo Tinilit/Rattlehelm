@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercise the same controls, actors, drops and exits as the Web game.
 
 const MAIN := preload("res://game/Main.tscn")
+const SpellBook := preload("res://game/spell_book.gd")
 const STEP := 1.0 / 60.0
 var _failed := 0
 
@@ -47,34 +48,50 @@ func _run() -> void:
 	yard._stage.run_seed = 53
 	yard._encounter.wave_max = 10
 	toggle.button_pressed = true
+	var released: Array[StringName] = []
+	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
 	var melee := false
-	var boss := false
+	var boss_melee := false
 	var reward := false
 	var fell := false
 	for frame in 60 * 80:
 		yard.tick(STEP, Vector2.ZERO, false)
 		melee = melee or yard.motion.combat_state() == &"attack"
-		boss = boss or yard._encounter.progress().phase == &"boss"
+		if yard._encounter.progress().phase == &"boss" and yard.motion.combat_state() == &"attack":
+			boss_melee = true
 		reward = reward or (yard.boss_chest.landed() and not yard.boss_chest.has_loot())
 		fell = fell or yard._stage.falling
 		if yard._stage.plan.number == 2 or not toggle.button_pressed:
 			break
 	_check(yard._yard_supplies_checked and melee, "Loot the starter chest and swing the equipped weapon")
-	_check(boss and reward, "Defeat the boss and take the chest before leaving")
+	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
+	_check(released.is_empty(), "The sword must clear the arena without spells")
 	_check(yard._stage.plan.number == 2 and not fell and toggle.button_pressed, "Avoid the pit and continue through the exit")
 	toggle.button_pressed = false
 	_check(yard._autoplay == null and not yard.motion.has_aim(), "Stop clears targeting")
 
+	# Use a known automatic weapon regardless of the random boss reward.
+	_check(yard.set_loadout(&"rifle"), "Equip rifle for the next patrol")
 	toggle.button_pressed = true
 	for frame in 600:
 		yard.tick(STEP, Vector2.ZERO, false)
-		if yard.motion.channel_active() or yard.motion.trigger_held(&"near"):
+		if released.has(&"rifle") and yard.motion.trigger_held(&"near"):
 			break
-	_check(yard.motion.channel_active() or yard.motion.trigger_held(&"near"), "Engage the next patrol")
+	_check(released.has(&"rifle") and yard.motion.trigger_held(&"near"), "Fire real rounds at the patrol")
 	yard.get_window().focus_exited.emit()
 	_check(not toggle.button_pressed and not yard.motion.channel_active() and not yard.motion.trigger_held(&"near"),
 		"Focus loss must release held attacks")
 	toggle.button_pressed = true
+	var reloaded := false
+	for frame in 1200:
+		yard.tick(STEP, Vector2.ZERO, false)
+		reloaded = reloaded or yard.motion.is_reloading()
+		if yard.guard.held_item(&"near") == &"greatsword":
+			break
+	_check(reloaded and yard.guard.held_item(&"near") == &"greatsword",
+		"Reload, then fall back to the acquired greatsword when rounds run out")
+	for id in released:
+		_check(not SpellBook.SPELLS.has(id), "No spell while aiming, reloading or switching weapons")
 	yard._health.player = 0
 	yard._refresh_passage()
 	_check(yard._autoplay == null and not toggle.visible and yard._restart.visible, "Death returns control to Restart")
