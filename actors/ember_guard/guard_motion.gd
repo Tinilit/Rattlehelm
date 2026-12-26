@@ -84,6 +84,8 @@ var simulation_step := STEP
 var defer_paint := false
 var _pending_paint: Dictionary = {}
 var execution_invulnerable := false
+## Set just before a fatal hit on the victim. Never affects ordinary reactions.
+var execution_cut: StringName = &""
 var combo_kick_chance := 0.05
 ## Encounter actors can retain their authored two-handed attack patterns.
 var preserve_two_handed_patterns := false
@@ -1020,7 +1022,12 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var next := _damage.reaction
 	if fatal:
 		next = &"dying"
+		if not execution_cut.is_empty():
+			reaction_blend = maxf(reaction_blend, 0.10)
 		if down:
+			if not execution_cut.is_empty():
+				# Leave time for the reach even when there is no flight phase.
+				_damage.landing_duration = maxf(_damage.landing_duration, 0.42)
 			_set_launch(0.0, 0.0, 0.0, _damage.gravity)
 		elif inherited_height > EPSILON or interrupted_jump:
 			_set_launch(inherited_height, inherited_speed, 0.0, _damage.gravity)
@@ -1058,6 +1065,7 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	execution_cut = &""
 	_reload = null
 	_reload_base = {}
 	_dash_cooldown = 0.0
@@ -1976,6 +1984,8 @@ func _apply_reaction(step: float) -> void:
 		local_direction = -1.0
 	var base := _rig.motion_base_pose()
 	var reaction := REACTIONS.sample(clip, phase, base, local_direction, _damage.intensity)
+	if _fatal and not execution_cut.is_empty():
+		REACTIONS.apply_execution(reaction, execution_cut, _reaction_time, phase, _flight_time <= EPSILON)
 	var pose := _mixed_pose(reaction, step)
 	if _stumble != null:
 		_stumble.apply(pose, base, phase)

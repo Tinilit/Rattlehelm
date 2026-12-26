@@ -16,6 +16,7 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Ability := preload("res://game/sovereign_ability.gd")
+const Execution := preload("res://game/execution_remains.gd")
 const Marker := preload("res://game/demon_marker.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
@@ -60,6 +61,7 @@ const SPAWN_OFFSETS := [
 class Demon:
 	var rig: EmberGuard
 	var marker: Marker
+	var execution: Execution
 	var motion: Motion
 	var solid_index := -1
 	var painted_bounds := Rect2()
@@ -94,6 +96,7 @@ var _portal_room := true
 var _room_positions := PackedVector2Array()
 var _pits: Array[Rect2] = []
 var _rims: Array[Rect2] = []
+var _execution_banks: WalkableArea
 var _obstacles: Array[Rect2] = []
 var _prop_bounds: Array[Rect2] = []
 var _floor: WalkableArea
@@ -113,6 +116,7 @@ var _last_player_position: Vector2
 var _player_velocity: Vector2
 var _cleared := false
 var _reserved := -1
+var _next_cut := &"head"
 var _button_label := "F"
 var _tick := 0
 
@@ -155,6 +159,7 @@ func _set_floor(bounds: Rect2, pits: Array[Rect2]) -> void:
 	_bounds = bounds
 	_floor = WalkableArea.new(bounds, [], HALF_EXTENT)
 	_pits = pits.duplicate()
+	_execution_banks = null if pits.is_empty() else WalkableArea.new(bounds, pits, HALF_EXTENT)
 	_rims.clear()
 	for pit in pits:
 		_rims.append(pit.grow(18.0))
@@ -228,11 +233,11 @@ func _acquire_slot() -> int:
 	for i in pool_size:
 		if _enemies[i].dispersed:
 			return i
-	# A fatal reaction may still be playing. Reuse it at capacity, or for
-	# the boss once the last regular demon is dead.
+	# At capacity the portal can reclaim an ordinary death pose, but a
+	# finisher owns its rig through the last second on the ground.
 	if _enemies.size() >= capacity or _killed == _total:
 		for i in pool_size:
-			if _enemies[i].health <= 0:
+			if _enemies[i].health <= 0 and _enemies[i].execution == null:
 				return i
 		return -1
 	var index := _enemies.size()
@@ -468,6 +473,10 @@ func tick(delta: float) -> void:
 		if enemy.dispersed or index == _reserved or enemy.intent == &"guard":
 			continue
 		var action := enemy.motion.combat_state()
+		if action == &"dead" and enemy.execution != null:
+			if enemy.execution.advance(delta, true):
+				_disperse(enemy)
+			continue
 		# Keep the movement and attack clocks independent of the paint budget.
 		# Spread IK over ticks and avoid rebuilding an unseen intermediate
 		# skeleton when the browser runs multiple ticks for one video frame.
@@ -491,8 +500,12 @@ func tick(delta: float) -> void:
 			_floor.update_footprint(body)
 		var running := enemy.intent == &"flank" or distance > (64 if enemy.kind == BOSS else 115)
 		var impulse := enemy.motion.plane_knockback_velocity() if enemy.propelled else Vector2.ZERO
+		var origin := enemy.rig.position
 		enemy.motion.advance_2d(step, movement, running, _floor)
-		if paint:
+		if enemy.execution != null and _execution_banks != null:
+			# A fatal impulse must not turn a finisher into an instant pit cleanup.
+			enemy.rig.position = _execution_banks.move(origin, enemy.rig.position - origin)
+		if paint or enemy.execution != null:
 			enemy.motion.flush_paint()
 			enemy.last_paint_frame = frame
 		if body >= 0:
@@ -508,7 +521,9 @@ func tick(delta: float) -> void:
 			continue
 		if enemy.propelled:
 			_check_collision(enemy, impulse)
-		if enemy.health == 0 and state == &"dead":
+		if enemy.execution != null:
+			enemy.execution.advance(step, false)
+		elif enemy.health == 0 and state == &"dead":
 			_disperse(enemy)
 			continue
 		enemy.flash = maxf(enemy.flash - step, 0.0)
@@ -532,6 +547,10 @@ func _disperse(enemy: Demon) -> void:
 	enemy.painted_bounds = Rect2()
 	enemy.marker.hide()
 	enemy.rig.hide()
+	if enemy.execution != null:
+		enemy.execution.retire()
+		enemy.execution = null
+		enemy.motion.execution_cut = &""
 
 
 func _intent(enemy: Demon, delta: float, action: StringName, target_height: float, density: float) -> Vector2:
@@ -816,8 +835,18 @@ func execute(index: int, pause := 0.1) -> bool:
 	_reserved = -1
 	var enemy := _enemies[index]
 	var direction := (enemy.rig.position - _player.position).normalized()
-	var point := target_position(index) - Vector2(0, 77)
-	return _hit(index, &"knockdown", direction, enemy.health, pause, point, &"execution")
+	# Freeze the same painted pose the player saw during the reservation.
+	var joint := enemy.rig.get_part(&"head" if _next_cut == &"head" else &"near_forearm")
+	enemy.motion.execution_cut = _next_cut
+	if not _hit(index, &"knockdown", direction, enemy.health, pause, joint.global_position, &"execution"):
+		enemy.motion.execution_cut = &""
+		return false
+	enemy.execution = Execution.new()
+	get_parent().add_child(enemy.execution)
+	var ground := WalkableArea.new(_bounds, _obstacles + _pits, HALF_EXTENT)
+	enemy.execution.launch(enemy.rig, _next_cut, direction, pause, ground)
+	_next_cut = &"arm" if _next_cut == &"head" else &"head"
+	return true
 
 
 # Broad phase for repeated weapon samples between poses. All three damage

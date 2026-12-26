@@ -255,8 +255,12 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	arena.cancel_execution()
 	_check(arena.reserve_execution(0) and arena.execute(0) and not arena.execute(0)
 		and effects.has(&"execution") and arena.living_count() == 2 and arena.footprints().size() == 2,
-		"An execution can be cancelled or finished once and immediately frees its slot")
+		"An execution can be cancelled or finished once and immediately frees its footprint")
 	for frame in 12:
+		arena.tick(STEP)
+	_check(arena.living_count() == 2 and arena.snapshot()[0].visible,
+		"A busy portal cannot recycle the victim during a finisher")
+	for frame in 136:
 		arena.tick(STEP)
 	_check(arena.living_count() == 3 and not arena.cleared() and arena.snapshot().size() == 3
 		and yard.get_node(^"Demon1") == a and arena.snapshot()[0].health == 46,

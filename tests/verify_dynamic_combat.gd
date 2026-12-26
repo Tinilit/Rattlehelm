@@ -31,6 +31,7 @@ func _run() -> void:
 	_check_firearm_impacts()
 	_yard.set_combat_effects(false)
 	_yard.free()
+	_check_execution_deaths()
 	print("Combat integration failures: %d" % _failed)
 	quit(int(_failed != 0))
 
@@ -517,3 +518,122 @@ func _check_firearm_impacts() -> void:
 	_expect(guardian.boss and guardian.health_max - guardian.health == 49 and guardian.reaction == &"stagger",
 		"The guardian takes the full shell without being knocked off his feet")
 	yard.free()
+
+
+func _check_execution_deaths() -> void:
+	# A new game starts with the head variant. Put pressure on a single
+	# pooled rig so an early reuse cannot masquerade as a normal cleanup.
+	_yard = MAIN.instantiate()
+	root.add_child(_yard)
+	_yard.set_physics_process(false)
+	var arena = _yard._encounter
+	arena.demon_types = 1
+	arena.max_demons = 1
+	arena.spawn_interval = 0.1
+	_yard.guard.position = _yard.YARD_DOOR
+	_yard.request_passage()
+	var enemy = arena._enemies[0]
+	var head: Sprite2D = enemy.rig.get_part(&"head")
+	var arm: Sprite2D = enemy.rig.get_part(&"near_forearm")
+	arena.spell_hit(0, {&"damage": 100, &"reaction": &"knockdown"}, Vector2.RIGHT)
+	_expect(enemy.health == 0 and enemy.execution == null and head.visible and arm.visible,
+		"An ordinary lethal knockdown keeps every body part and consumes no execution variant")
+	_yard.restart_encounter()
+	for i in 4:
+		var cut := &"head" if i % 2 == 0 else &"arm"
+		var facing := 1 if i in [0, 3] else -1
+		var down := i >= 2
+		var name := "%s, facing %d, %s" % [cut, facing, "downed" if down else "standing"]
+		var axis := Vector2(facing, 0)
+		enemy.rig.position = Vector2(700, 548)
+		enemy.motion.reset(-facing)
+		_yard.guard.position = enemy.rig.position - axis * 56
+		if down:
+			arena.spell_hit(0, {&"damage": 4, &"reaction": &"knockdown"}, axis)
+			for frame in 72:
+				_step(1)
+				if enemy.motion.combat_state() == &"grounded":
+					break
+			_yard.guard.position = enemy.rig.position - axis * 56
+		else:
+			arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, axis)
+		_step(1)
+		var ready: bool = enemy.marker.visible and (enemy.motion.combat_state() == &"grounded") == down
+		_key(KEY_F)
+		_step(5)
+		_expect(ready and _yard.motion.execution_invulnerable and _yard.motion.facing() == facing
+			and enemy.health > 0 and enemy.execution == null and head.visible and arm.visible,
+			"F reserves the marked target without cutting before contact (%s)" % name)
+		for frame in 24:
+			_step(1)
+			if enemy.execution != null:
+				break
+		var piece = enemy.execution
+		_expect(is_instance_valid(piece) and piece.cut == cut and enemy.health == 0
+			and arena.living_count() == 0 and not enemy.marker.visible,
+			"F removes one victim and alternates the detached part at impact (%s)" % name)
+		if not is_instance_valid(piece):
+			break
+		var paint: Node2D = piece._part.paint
+		var start: Vector2 = paint.global_position
+		var rest := 0
+		var intact := true
+		var at_rest := Vector2.INF
+		var landed := Transform2D.IDENTITY
+		for frame in 180:
+			if enemy.execution == null:
+				break
+			intact = (intact and enemy.execution == piece and paint.is_visible_in_tree() and paint.get_child_count() > 0
+				and enemy.rig.is_visible_in_tree() and head.visible == (cut != &"head")
+				and arm.visible == (cut != &"arm") and enemy.health == 0)
+			if piece.settled and enemy.motion.combat_state() == &"dead":
+				if rest == 0:
+					at_rest = enemy.rig.position
+					landed = paint.global_transform
+					_expect((landed.origin - start).dot(axis) > 90.0, "Loose part flies away from the blow (%s)" % name)
+					var dropped: Sprite2D = piece._weapon.paint.get_child(0)
+					_expect(absf(dropped.global_transform.x.normalized().y) < 0.02,
+						"The weapon comes to rest flat on the floor (%s)" % name)
+					if cut == &"arm":
+						var pose: Dictionary = enemy.rig.diagnostics()
+						_expect(pose.hands.far.grip.distance_to(pose.joints.near_forearm) < 1.5,
+							"The far hand holds the injured elbow through landing (%s)" % name)
+				intact = intact and enemy.rig.position.is_equal_approx(at_rest) and paint.global_transform.is_equal_approx(landed)
+				rest += 1
+			_step(1)
+		_expect(intact and rest >= 57 and rest <= 63,
+			"Body and part rest together for one second after both land (%s, %d frames)" % [name, rest])
+		_expect(enemy.execution == null and not enemy.rig.visible and head.visible and arm.visible
+			and _retired(piece),
+			"Cleanup retires the loose part and restores the hidden sprite (%s)" % name)
+		_step(7)
+		_expect(arena._enemies[0] == enemy and enemy.health == enemy.health_max
+			and enemy.rig.visible and head.visible and arm.visible and enemy.execution == null,
+			"The next portal spawn reuses the complete demon (%s)" % name)
+	enemy.rig.position = _yard.guard.position + Vector2(56, 0)
+	arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
+	_key(KEY_F)
+	_step(18)
+	var interrupted = enemy.execution
+	var in_flight: bool = is_instance_valid(interrupted) and not interrupted.settled
+	_yard.restart_encounter()
+	_expect(in_flight and enemy.execution == null and _retired(interrupted) and head.visible and arm.visible
+		and enemy.health == enemy.health_max, "Restart removes the airborne piece and restores the complete rig")
+	var pit := Rect2(750, 478, 160, 154)
+	var pits: Array[Rect2] = [pit]
+	_yard.guard.position = Vector2(640, 548)
+	arena.start_room(Rect2(100, 470, 1400, 180), PackedVector2Array([Vector2(700, 548)]), pits)
+	enemy.health = 1
+	_expect(arena.reserve_execution(0) and arena.execute(0), "A finisher can start beside a pit")
+	for frame in 90:
+		arena.tick(STEP)
+	_expect(enemy.execution != null and enemy.execution.settled and not pit.has_point(enemy.rig.position)
+		and not pit.has_point(enemy.execution._part.global_position), "Both land on the bank before disappearing")
+	arena.set_active(false, 100)
+	_expect(enemy.execution == null and not enemy.rig.visible and head.visible and arm.visible,
+		"Leaving a room clears a resting execution without waiting for its timer")
+	_yard.free()
+
+
+func _retired(piece: Variant) -> bool:
+	return not is_instance_valid(piece) or piece.is_queued_for_deletion() or not piece.is_inside_tree()

@@ -132,6 +132,47 @@ static func sample(state: StringName, normalized_t: float, base_pose: Dictionary
 	return base
 
 
+## Keep the authored legs, impact and landing. Time the reflex independently
+## of the fall so an already grounded victim can still reach across the chest.
+static func apply_execution(pose: Dictionary, cut: StringName, elapsed: float, phase: float, down: bool) -> void:
+	pose[&"hands_free"] = true
+	pose[&"near_empty_style"] = &"support"
+	pose[&"far_empty_style"] = &"support"
+	var reflex := _hump(_between(elapsed, 0.0, 0.34))
+	var settle := _between(phase, 0.70, 1.0)
+	if cut == &"arm":
+		pose.torso_deg += 13.0 * reflex
+		pose.head_deg += 24.0 * reflex
+		var chest := float(pose.torso_deg)
+		var reach := _between(elapsed, 0.015, 0.17)
+		var draw_in := _between(elapsed, 0.17, 0.36)
+		# Derive both arm targets from the same elbow in the rotating chest
+		# frame. The hidden lower arm only specifies the upper arm's bend.
+		var upper := chest + 83.0 - 24.0 * draw_in + 8.0 * settle
+		_arm_from_angles(pose, &"near", Vector3(upper, chest, chest))
+		var elbow := _shoulder(pose, &"near") + _span(upper, ARM.x)
+		var outside := _shoulder(pose, &"far") + _span(chest + 68.0, 37.0)
+		pose.far_grip = outside.lerp(elbow, reach)
+		pose.far_hand_deg = chest + lerpf(125.0, 174.0, reach)
+		pose[&"far_arm_bend"] = -1.0
+		if reach >= 0.92:
+			pose.far_empty_style = &"closed"
+	else:
+		pose.torso_deg += (7.0 if down else -12.0) * reflex
+		# The shoulders snap back, arms open out, then go slack on impact.
+		var drop := _between(phase, 0.26, 0.78)
+		var near := Vector3(102, 39, 52) + Vector3(27, 28, 35) * reflex
+		var far := Vector3(54, -25, -12) - Vector3(43, 1, 18) * reflex
+		near = near.lerp(Vector3(201, 164, 146), drop) + Vector3(-8, 5, 31) * settle
+		if down:
+			# Sweep the arm off the chest in an arc, keeping the wrist clear
+			# of the floor and the shoulder as the hand travels to the side.
+			near = (REST[5] as Vector3).lerp(near - Vector3.ONE * 360.0, _between(elapsed, 0.0, 0.33))
+		far = far.lerp(Vector3(9, 44, 53), drop)
+		_arm_from_angles(pose, &"near", near)
+		_arm_from_angles(pose, &"far", far + Vector3(8, -19, -6) * settle)
+
+
 static func _recoil(base: Dictionary, track: Array, t: float, direction: float, intensity: float, step_strength: float) -> Dictionary:
 	if t <= 0.0 or t >= 1.0:
 		return base
