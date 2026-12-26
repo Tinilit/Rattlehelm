@@ -758,6 +758,15 @@ func _advance_power(enemy: Demon, delta: float, height: float) -> void:
 			_power.cancel()
 
 
+func shockwave_eta(spot: Vector2) -> float:
+	if _power == null or _power.kind != &"shockwave":
+		return INF
+	var distance := ((spot - _power.origin) / Ability.PROJECTION).length()
+	if distance > Ability.WAVE_RANGE:
+		return INF
+	return Ability.WINDUP + Ability.WAVE_TIME * distance / Ability.WAVE_RANGE - _power.elapsed
+
+
 func progress() -> Dictionary:
 	var phase := &"cleared" if _cleared else (&"boss" if _boss_index >= 0 else &"wave")
 	var boss := _enemies[_boss_index] if _boss_index >= 0 else null
@@ -809,6 +818,14 @@ func target_position(index: int) -> Vector2:
 	if index < 0 or index >= _enemies.size():
 		return Vector2.INF
 	return _enemies[index].rig.global_position
+
+
+# Aim at the painted chest, including the guardian's scale and a falling pose.
+func aim_point(index: int) -> Vector2:
+	if index < 0 or index >= _enemies.size() or _enemies[index].health <= 0:
+		return Vector2.INF
+	var torso := _enemies[index].rig.get_part(&"torso")
+	return torso.to_global(torso.get_rect().get_center())
 
 
 func reserve_execution(index: int) -> bool:

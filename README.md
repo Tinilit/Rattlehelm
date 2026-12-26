@@ -4,6 +4,8 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 
 ## Controls
 
+On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, dodge hazards, loot chests and enter the next room. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Keyboard or controller input, opening a menu, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
+
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
 | Move across the floor | WASD or arrow keys | Left stick or D-pad |
@@ -155,4 +157,5 @@ godot --headless --path . --script tests/verify_watch_crypt.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
+godot --headless --path . --script tests/verify_autoplay.gd
 ```

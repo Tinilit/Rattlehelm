@@ -1,0 +1,116 @@
+extends RefCounted
+## Visibility graph over the room's static floor. Use the same ground
+## projection as movement so path costs reflect travel time, including depth.
+
+const PROJECTION := GuardWalkableArea.GROUND_PROJECTION
+const CLEARANCE := 4.0
+const ARRIVAL := 3.0
+
+var _boots: Vector2
+var _bounds: Rect2
+var _solids: Array[Rect2] = []
+var _hazards: Array[Rect2] = []
+var _blocks: Array[Rect2] = []
+var _boxes: Array[AABB] = []
+var _nodes := PackedVector2Array()
+var _graph := AStar2D.new()
+
+
+func _init(boots: Vector2) -> void:
+	_boots = boots
+
+
+func next_waypoint(origin: Vector2, goal: Vector2, bounds: Rect2, obstacles: Array[Rect2],
+		hazards: Array[Rect2]) -> Vector2:
+	var area := Rect2(bounds.position + _boots, bounds.size - _boots * 2.0)
+	if area != _bounds or obstacles != _solids or hazards != _hazards:
+		_configure(area, obstacles, hazards)
+	var waypoint := _outside(origin)
+	if waypoint.is_equal_approx(origin):
+		waypoint = _outside(goal)
+		if not _clear(origin, waypoint):
+			waypoint = _detour(origin, waypoint)
+	return waypoint
+
+
+func _configure(area: Rect2, obstacles: Array[Rect2], hazards: Array[Rect2]) -> void:
+	_bounds = area
+	_solids = obstacles.duplicate()
+	_hazards = hazards.duplicate()
+	_blocks.clear()
+	_boxes.clear()
+	_nodes.clear()
+	_graph.clear()
+	for rect in obstacles + hazards:
+		if rect.has_area():
+			var box := Rect2(rect.position - _boots, rect.size + _boots * 2.0)
+			_blocks.append(box)
+			# Rect2 lacks a segment query. Intersect a slab at z = 0 with Godot's native test.
+			_boxes.append(AABB(Vector3(box.position.x, box.position.y, -1), Vector3(box.size.x, box.size.y, 2)))
+
+
+func _open(point: Vector2) -> bool:
+	if point != point.clamp(_bounds.position, _bounds.end):
+		return false
+	for box in _blocks:
+		if point == point.clamp(box.position, box.end):
+			return false
+	return true
+
+
+func _outside(point: Vector2) -> Vector2:
+	point = point.clamp(_bounds.position, _bounds.end)
+	if _open(point):
+		return point
+	# A knocked-back player can start on a trap. An enemy can also stand
+	# on one, in which case approach its nearest safe edge.
+	var closest := point
+	var distance := INF
+	for block in _blocks:
+		if point != point.clamp(block.position, block.end):
+			continue
+		var box := block.grow(CLEARANCE)
+		for edge: Vector2 in [Vector2(box.position.x, point.y), Vector2(box.end.x, point.y),
+				Vector2(point.x, box.position.y), Vector2(point.x, box.end.y)]:
+			var length := ((edge - point) / PROJECTION).length_squared()
+			if length < distance and _open(edge):
+				closest = edge
+				distance = length
+	return closest
+
+
+func _clear(a: Vector2, b: Vector2) -> bool:
+	var start := Vector3(a.x, a.y, 0.0)
+	var end := Vector3(b.x, b.y, 0.0)
+	for box in _boxes:
+		if box.intersects_segment(start, end) != null:
+			return false
+	return true
+
+
+func _detour(origin: Vector2, goal: Vector2) -> Vector2:
+	# Connect room corners once, then splice in just the two changing endpoints.
+	if _nodes.is_empty():
+		for block in _blocks:
+			var box := block.grow(CLEARANCE)
+			for corner: Vector2 in [box.position, box.end, Vector2(box.end.x, box.position.y),
+					Vector2(box.position.x, box.end.y)]:
+				if _open(corner):
+					_connect_point(_nodes.size(), corner)
+					_nodes.append(corner)
+	var start := _nodes.size()
+	_connect_point(start, origin, true)
+	_connect_point(start + 1, goal)
+	var path := _graph.get_id_path(start, start + 1)
+	_graph.remove_point(start)
+	_graph.remove_point(start + 1)
+	return _nodes[path[1]] if path.size() > 2 else origin
+
+
+func _connect_point(id: int, point: Vector2, start := false) -> void:
+	_graph.add_point(id, point / PROJECTION)
+	for i in _nodes.size():
+		if start and ((point - _nodes[i]) / PROJECTION).length() <= ARRIVAL:
+			continue
+		if _clear(point, _nodes[i]):
+			_graph.connect_points(id, i)

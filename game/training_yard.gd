@@ -6,6 +6,8 @@ signal sound_event(id: StringName, position: Vector2)
 signal damage_event(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal ground_contact(target: StringName, position: Vector2, fatal: bool)
 
+const Autoplay := preload("res://game/autoplay.gd")
+const AutoButton := preload("res://game/autoplay_button.gd")
 const Inventory := preload("res://game/guard_inventory.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Target := preload("res://game/practice_target.gd")
@@ -211,6 +213,8 @@ var _reticle_active := false
 var _training_speed := 1.0
 var _menu_navigation := false
 var _run_locked := true
+var _auto_button: AutoButton
+var _autoplay: Autoplay
 var inventory := Inventory.new()
 var _gold := 0
 var _notice_time := 0.0
@@ -290,9 +294,39 @@ func _ready() -> void:
 		set_debug_panel_visible(false))
 	equipment_stand.equipment_changed.connect(_on_equipment_changed)
 	_setup_training_controls()
+	if show_controls and (DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")):
+		_enable_touch()
 	_on_equipment_changed(&"near", guard.held_item(&"near"))
 	_refresh_stand()
 	_refresh_passage()
+
+
+func _enable_touch() -> void:
+	if _auto_button != null:
+		return
+	_auto_button = AutoButton.new()
+	_auto_button.name = &"Autoplay"
+	$Overlay/Controls.add_child(_auto_button)
+	_auto_button.toggled.connect(set_autoplay)
+	_actions.hide()
+	_debug_toggle.text = "Training tools"
+	_restart.custom_minimum_size = Vector2(260, 96)
+	for line: Label in [_training_state, _equipment, _room_status, _room_detail, _ammo]:
+		line.add_theme_font_size_override(&"font_size", 22)
+	_refresh_controls()
+
+
+func set_autoplay(enabled: bool) -> void:
+	if enabled and (_health[&"player"] <= 0 or inventory.visible or equipment_stand.is_open()
+			or _debug_panel.visible or _stage.falling):
+		enabled = false
+	if _auto_button != null:
+		_auto_button.set_pressed_no_signal(enabled)
+	if enabled == (_autoplay != null):
+		return
+	_release_inputs()
+	_autoplay = Autoplay.new(self) if enabled else null
+	motion.clear_aim()
 
 
 func _physics_process(delta: float) -> void:
@@ -314,7 +348,7 @@ func _pointer_over_menu() -> bool:
 
 func _update_pointer() -> void:
 	var active := show_controls and _health[&"player"] > 0 and not _stage.falling \
-		and not _last_input_was_gamepad and not _pointer_over_menu()
+		and _autoplay == null and not _last_input_was_gamepad and not _pointer_over_menu()
 	if active:
 		motion.aim_at(get_global_mouse_position())
 	if active != _reticle_active:
@@ -328,6 +362,13 @@ func _exit_tree() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if show_controls and _auto_button == null and event is InputEventScreenTouch and event.pressed:
+		_enable_touch()
+	if _autoplay != null:
+		if (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
+			set_autoplay(false)
+		elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
+			set_autoplay(false)
 	# A tap buffered during hitstop still fires once, never a stuck burst.
 	for command in _inputs:
 		if command.held and event.is_action_released(command.action):
@@ -374,6 +415,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _autoplay != null and event is InputEventMouseButton and event.pressed:
+		set_autoplay(false)
 	if _stage.falling or event.is_echo() or equipment_stand.is_open() or inventory.visible:
 		return
 	if _training_input(event):
@@ -571,6 +614,9 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 			_place_player(_floor.move(_stage.safe, Vector2.ZERO), motion.facing())
 		_refresh_passage()
 		return
+	if _autoplay != null:
+		axis = _autoplay.drive(delta)
+		running = true
 	_drain_inputs(delta)
 	if _in_crypt:
 		_encounter.tick(delta)
@@ -595,7 +641,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if _in_crypt:
 		_stage.advance(delta, guard, state.visual_height, _encounter, _health[&"player"] > 0)
 		if _stage.falling:
-			_release_inputs()
+			_release_inputs(false)
 		_props.update_visibility(guard.position)
 		_gold += _props.advance_loot(delta, guard.position, _health[&"player"] > 0 and state.visual_height <= 0.0 and not _stage.falling)
 	else:
@@ -606,7 +652,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		if guard.position.x > YARD_DOOR.x - 340.0:
 			_encounter.prepare_slots(1)
 		chest.advance(delta)
-	_active_chest().update_context(guard.global_position, show_controls and state.can_switch_stance
+	_active_chest().update_context(guard.global_position, show_controls and _autoplay == null and state.can_switch_stance
 		and not equipment_stand.is_open() and not _menu_navigation, _last_input_was_gamepad)
 	if state.spell.is_empty():
 		_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
@@ -893,7 +939,12 @@ func _cancel_triggers() -> void:
 		_magic.stop_channel(side)
 
 
-func _release_inputs() -> void:
+func _release_inputs(stop_auto := true) -> void:
+	if stop_auto and _autoplay != null:
+		_autoplay = null
+		if _auto_button != null:
+			_auto_button.set_pressed_no_signal(false)
+		motion.clear_aim()
 	_inputs.clear()
 	if motion != null:
 		_cancel_triggers()
@@ -1098,15 +1149,20 @@ func _near_passage() -> bool:
 
 
 func _refresh_passage() -> void:
+	if _autoplay != null and _health[&"player"] <= 0:
+		set_autoplay(false)
+	if _auto_button != null:
+		_auto_button.visible = _health[&"player"] > 0 and not _stage.falling \
+			and not _debug_panel.visible and not equipment_stand.is_open()
 	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
-	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
+	_passage.visible = show_controls and _autoplay == null and not equipment_stand.is_open() and not _menu_navigation \
 		and _can_equip() and _near_passage()
 	var key := "RT" if _last_input_was_gamepad else "Enter"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	var label := "Return to Training Yard" if _in_crypt else "Enter Demon Arena"
 	if _near_exit():
 		label = "Enter room %d" % (_stage.plan.number + 1)
-	_passage.text = "%s   %s" % [key, label]
+	_passage.text = label if _auto_button != null else "%s   %s" % [key, label]
 	if not _in_crypt:
 		_boss_health.hide()
 		_boss_ability.hide()
@@ -1144,7 +1200,7 @@ func _refresh_passage() -> void:
 	if _encounter.cleared() and _health[&"player"] > 0:
 		_room_detail.text = "%d gold   ·   East passage →" % _gold
 	else:
-		_room_detail.text = "%d gold   ·   %s Restart" % [_gold, restart]
+		_room_detail.text = "%d gold" % _gold if _auto_button != null else "%d gold   ·   %s Restart" % [_gold, restart]
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
@@ -1427,14 +1483,17 @@ func _wall_box(path: NodePath) -> Rect2:
 	return (global_transform.affine_inverse() * wall.global_transform) * Rect2(-size * 0.5, size)
 
 
-func _refresh_solids() -> void:
-	if _in_crypt:
-		return
+func _yard_obstacles() -> Array[Rect2]:
 	var world_to_floor := global_transform.affine_inverse()
 	var solids: Array[Rect2] = [world_to_floor * equipment_stand.footprint(), world_to_floor * chest.footprint()]
 	if practice_target.visible:
 		solids.append(world_to_floor * practice_target.footprint())
-	_floor.set_solid_footprints(solids)
+	return solids
+
+
+func _refresh_solids() -> void:
+	if not _in_crypt:
+		_floor.set_solid_footprints(_yard_obstacles())
 
 
 func _can_equip() -> bool:
@@ -1443,7 +1502,7 @@ func _can_equip() -> bool:
 
 func _refresh_stand() -> void:
 	equipment_stand.update_context(guard.global_position, not _in_crypt and _can_equip(),
-		show_controls and not _in_crypt and not chest.in_reach(guard.global_position), _last_input_was_gamepad)
+		show_controls and _autoplay == null and not _in_crypt and not chest.in_reach(guard.global_position), _last_input_was_gamepad)
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
@@ -1764,6 +1823,9 @@ func _refresh_controls() -> void:
 	_refresh_action_hint()
 	var near := _item_label(guard.held_item(&"near"))
 	var far := _item_label(guard.held_item(&"far")) if guard.two_handed_item().is_empty() else "Two-handed grip"
+	if _auto_button != null:
+		_equipment.text = near if guard.held_item(&"far").is_empty() else "%s · %s" % [near, far]
+		return
 	var legs: Dictionary = guard.leg_set_info(guard.equipped_leg_set())
 	if _in_crypt:
 		var armor: Dictionary = guard.armor_info(guard.armor_id())
@@ -1805,7 +1867,7 @@ func _refresh_ammo(state: Dictionary) -> void:
 		return
 	if state.state == &"reload":
 		labels.append("Reloading %s  %d%%" % ["main" if state.reload_side == &"near" else "off", roundi(state.reload_progress * 100)])
-	elif can_reload:
+	elif can_reload and _auto_button == null:
 		labels.append("B Reload" if _last_input_was_gamepad else "R Reload")
 	_ammo.text = "      ".join(labels)
 
@@ -1828,6 +1890,8 @@ func _refresh_training_state(state: Dictionary) -> void:
 		guard_grounded = opponent_state == &"grounded"
 		status += "    Guard  %d HP · %s" % [_health[&"opponent"], str(opponent_state).replace("_", " ")]
 	_get_up_button.disabled = player_state != &"grounded" and not guard_grounded
+	if _auto_button != null:
+		status = "%d HP · %s" % [_health[&"player"], str(player_state).replace("_", " ").capitalize()]
 	if _training_state.text != status:
 		_training_state.text = status
 
