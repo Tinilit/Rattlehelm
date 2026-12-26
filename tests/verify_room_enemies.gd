@@ -70,6 +70,8 @@ func _run() -> void:
 		"Each sentry starts at its room-local location, including those beyond the first viewport")
 	_check(not _encounter.progress().portal_room and not portal.visible and _bursts == 0,
 		"Fixed rooms have no portal or burst effect")
+	var imp := _encounter._enemies[1].rig
+	var imp_paint := _outfit(imp)
 	_advance(100)
 	var positions := _encounter.live_positions()
 	_check(positions.size() == 3 and positions[0].x < PIT.position.x
@@ -128,12 +130,49 @@ func _run() -> void:
 	_check(_encounter.progress().portal_room and portal.visible and _bursts == 1 and _encounter.living_count() == 1,
 		"Returning to the first room restores the portal and its original capacity")
 	_check_summoner()
+	_encounter.start_room(FLOOR, sentries, [PIT])
+	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint,
+		"Reusing the summoner slot restores the imp's textures, tints, overlays and skin materials")
 	_encounter.set_active(false, 100)
 	_check(not portal.visible and _encounter.live_positions().is_empty() and not _encounter.trap_hit(-1, 1),
 		"Leaving the hall deactivates enemies and hazards")
 	_stage.free()
 	print("Room enemy failures: %d" % _failures)
 	quit(1 if _failures else 0)
+
+
+func _outfit(rig: EmberGuard) -> Dictionary:
+	var paint := {}
+	var modules := EmberGuard.ARMOR_EQUIPMENT.PARTS + EmberGuard.LEG_EQUIPMENT.PARTS
+	modules.append_array([&"head", &"neck", &"belt", &"near_hand", &"far_hand"])
+	for id: StringName in modules:
+		var part := rig.get_painted_part(id)
+		paint[id] = [part.get(&"texture"), part.visible, part.self_modulate, part.use_parent_material, part.material]
+	return paint
+
+
+func _check_summoner_art(rig: EmberGuard, hand_pose: String, profile := false) -> void:
+	const ART := "res://actors/demon/art/summoner/"
+	var modules := {
+		&"torso": "profile-torso" if profile else "torso",
+		&"belt": "belt-module-profile" if profile else "belt-module",
+		&"near_lower_leg": "near-lower-leg-profile" if profile else "near-lower-leg",
+		&"far_lower_leg": "far-lower-leg",
+		&"near_upper_arm": "near-upper-arm", &"far_upper_arm": "far-upper-arm",
+		&"near_pauldron": "near-pauldron", &"far_pauldron": "far-pauldron",
+		&"near_forearm": "near-forearm", &"far_forearm": "far-forearm",
+		&"near_hand": "near-" + hand_pose, &"far_hand": "far-" + hand_pose,
+	}
+	for id: StringName in modules:
+		var part := rig.get_painted_part(id)
+		var texture := part.get(&"texture") as Texture2D
+		_check(part.visible and texture != null and texture.resource_path == ART + modules[id] + ".png",
+			"Summoner wears %s on the shared rig" % modules[id])
+	var hood := rig.get_part(&"head")
+	_check(hood.visible and hood.texture != null and hood.texture.resource_path == "res://actors/demon/art/summoner.png"
+		and not rig.get_part(&"near_bracer").visible and not rig.get_part(&"far_bracer").visible
+		and not rig.get_part(&"scarf_tail").visible,
+		"The hood and integrated cuffs remain clear of stock accessories")
 
 
 func _check_summoner() -> void:
@@ -143,7 +182,14 @@ func _check_summoner() -> void:
 	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(1850, 503), Vector2(615, 516)]), [PIT], true)
 	var mage := _encounter._enemies[1]
 	var origin := mage.rig.position
+	mage.rig.set_polish_variant(2)
+	_check_summoner_art(mage.rig, "closed", true)
+	mage.rig.set_polish_variant(1)
 	_advance(73)
+	_check_summoner_art(mage.rig, "support")
+	for cap: StringName in [&"near_pauldron", &"far_pauldron"]:
+		var relative := mage.rig.get_part(cap).rotation - mage.rig.get_part(&"torso").rotation
+		_check(cos(relative) > 0.8, "The raised arms keep the metal shoulder caps upright")
 	var seal := _encounter._circle
 	_check(mage.kind == Encounter.SUMMONER and mage.motion.combat_state() == &"summon"
 		and mage.rig.held_item(&"near").is_empty() and mage.rig.held_item(&"far").is_empty()

@@ -107,6 +107,8 @@ var _leg_set := LEG_EQUIPMENT.DEFAULT_ID
 var _leg_textures: Dictionary = LEG_EQUIPMENT.ORIGINAL
 var _armor := ARMOR_EQUIPMENT.DEFAULT_ID
 var _armor_textures: Dictionary = ARMOR_EQUIPMENT.ORIGINAL
+var _costume: Dictionary = {}
+var _profile_costume: Dictionary = {}
 var _hidden_armor: Dictionary[StringName, bool] = {}
 var _leg := LEG
 var _weight_center := Vector2.ZERO
@@ -821,6 +823,19 @@ func head_registration() -> Dictionary:
 	return registration
 
 
+## Non-inventory artwork uses the same joints and pixel registrations as
+## equipment. An empty costume restores every layer on a recycled actor.
+func set_costume(paint: Dictionary, profile: Dictionary = {}) -> void:
+	if paint.is_empty() and _costume.is_empty():
+		return
+	var changed := _costume.merged(paint)
+	_costume = paint
+	_profile_costume = profile
+	for part: StringName in changed:
+		_register_texture(part, _part_spec(part))
+	_update_far_grip_occlusion()
+
+
 func set_part_texture(id: StringName, texture: Texture2D) -> bool:
 	# A replacement shares the chosen module's pixel-space registration.
 	id = _paint_id(id)
@@ -1009,7 +1024,7 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 		if texture == equipped:
 			texture = HEAD_EQUIPMENT.face(_head_id, _expression)
 	if _lower_legs.has(id):
-		_lower_legs[id].register_art(spec, texture)
+		_lower_legs[id].register_art(spec, texture, not _costume.has(id))
 		return
 	var sprite := _sprites[id]
 	sprite.texture = texture
@@ -1098,6 +1113,13 @@ func _order_head_layers() -> void:
 
 
 func _equipped_part_texture(id: StringName, registered: Texture2D) -> Texture2D:
+	if _costume.has(id):
+		# Hand art follows the active pose, including a mid-ritual interruption.
+		if _costume[id] is Dictionary:
+			return _costume[id].get(registered, registered)
+		if is_same(_parts, _profile_parts):
+			return _profile_costume.get(id, _costume[id])
+		return _costume[id]
 	if id == &"neck" and not show_scarf:
 		return GORGET
 	if id == &"belt":
@@ -1134,6 +1156,10 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_skeleton.transform = Transform2D.IDENTITY
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
+	# The costume's round shin tops tuck under the loose trouser folds.
+	if _costume.has(&"near_lower_leg"):
+		_depths[&"near_lower_leg"] = DRAW_DEPTHS.near_thigh - 1
+		_depths[&"far_lower_leg"] = DRAW_DEPTHS.far_thigh - 1
 	var pose_layers: Dictionary = pose.get(&"layers", {})
 	_depths.merge(pose_layers, true)
 	var attack_side: StringName = pose.get(&"attack_side", &"")
@@ -1527,7 +1553,21 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
-	_fit_art(_side_id(side, "pauldron"), -_axis(upper).angle(), UPPER_ARM / _axis(upper).length())
+	var pauldron := _side_id(side, "pauldron")
+	var upper_axis := _axis(upper)
+	if _costume.has(pauldron):
+		# The rigid cap rides on the shoulder, even with the arm overhead.
+		# A lateral swing stays continuous as the elbow crosses vertical.
+		var arm := chain[0] - shoulder
+		var swing := arm.rotated(-turn) / UPPER_ARM
+		var tilt := turn - deg_to_rad(15.0) * (1.0 + swing.x)
+		# Give the far cap enough travel to clear the silhouette of the chest.
+		var travel := 0.25 if side == &"far" else 0.09
+		_attachments[pauldron].position.x = UPPER_ARM * travel * smoothstep(0.0, 0.45, -swing.y)
+		_fit_art(pauldron, tilt - arm.angle(), UPPER_ARM / upper_axis.length())
+	else:
+		_attachments[pauldron].position = Vector2.ZERO
+		_fit_art(pauldron, -upper_axis.angle(), UPPER_ARM / upper_axis.length())
 
 
 func _fit_held_paint(side: StringName) -> void:

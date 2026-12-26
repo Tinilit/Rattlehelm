@@ -43,6 +43,7 @@ class Grid:
 
 # Cache only immutable registration data. Posed vertices belong to each leg.
 static var _grids: Dictionary[Texture2D, Grid] = {}
+static var _uncropped_grids: Dictionary[Texture2D, Grid] = {}
 
 var polygon := PackedVector2Array()
 var uv: PackedVector2Array:
@@ -68,11 +69,15 @@ var _last_pitch := INF
 var _boot_bind := Transform2D.IDENTITY
 
 
-func register_art(spec: Dictionary, image: Texture2D) -> void:
+func register_art(spec: Dictionary, image: Texture2D, kit_silhouette := true) -> void:
 	if texture != image:
 		texture = image
-	if _art == spec:
+	# A custom boot may paint outside the four equipment kits' baked spans.
+	# It still binds to exactly the same grid of knee, ankle and sole points.
+	var grids := _grids if kit_silhouette else _uncropped_grids
+	if _art == spec and _grid == grids.get(spec.texture):
 		return
+	var previous_pitch := _last_pitch if _art == spec else INF
 	_art = spec
 	_knee_px = spec.pivot_px
 	_ankle_px = spec.end_px
@@ -81,11 +86,13 @@ func register_art(spec: Dictionary, image: Texture2D) -> void:
 	_rest_axis = rest / _rest_length
 	_units_per_px = spec.units_per_px
 	# The registration texture identifies the view, independently of gear.
-	if not _grids.has(spec.texture):
-		_grids[spec.texture] = _build_grid(spec)
-	_grid = _grids[spec.texture]
+	if not grids.has(spec.texture):
+		grids[spec.texture] = _build_grid(spec, kit_silhouette)
+	_grid = grids[spec.texture]
 	_surface.clear_surfaces()
 	_last_pitch = INF
+	if previous_pitch != INF:
+		fit(_last_knee, _last_ankle, previous_pitch)
 
 
 func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
@@ -139,7 +146,7 @@ func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
 		vertices.append_array(strip * strips[index])
 	polygon = vertices
 	if _surface.get_surface_count() == 0:
-		# Only a change of view needs new UVs and indices. Streaming the
+		# Only a change of grid needs new UVs and indices. Streaming the
 		# vertex buffer alone also avoids WebGL rebinding an index buffer
 		# as an array buffer during a Polygon2D redraw.
 		var arrays := []
@@ -188,7 +195,7 @@ func painted_bounds() -> Rect2:
 	return bounds
 
 
-func _build_grid(spec: Dictionary) -> Grid:
+func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 	var grid := Grid.new()
 	var size := texture.get_size()
 	var columns: Array[float] = []
@@ -219,7 +226,7 @@ func _build_grid(spec: Dictionary) -> Grid:
 
 	var bands: Array = PAINTED_ROWS.get(size, [])
 	var stride := grid.columns.size()
-	var cropped := stride == 17 and bands.size() == grid.rows.size() - 1
+	var cropped := kit_silhouette and stride == 17 and bands.size() == grid.rows.size() - 1
 	for row in grid.rows.size() - 1:
 		var start: int = bands[row][0] if cropped else 0
 		var end: int = bands[row][1] if cropped else 2 * (stride - 1)

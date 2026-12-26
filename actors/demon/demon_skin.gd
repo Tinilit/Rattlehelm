@@ -1,5 +1,5 @@
 extends RefCounted
-## Equipment and painted demon heads share Ember Guard's animation sockets.
+## Demon heads and costumes share Ember Guard's animation sockets.
 
 const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const SKINS := {
@@ -12,7 +12,37 @@ const SKINS := {
 	&"brute": {head = preload("res://actors/demon/art/brute.png"), size = 1.08,
 		armor = &"plate", tone = Color("915076")},
 	&"summoner": {head = preload("res://actors/demon/art/summoner.png"), size = 1.03,
-		armor = &"ember_guard", tone = Color("d33540")},
+		armor = &"ember_guard", tone = Color("d04e35")},
+}
+# The summoner's cuffs are painted into his forearms. Omit both stock
+# overlays so the fire inlays stay visible through every casting pose.
+const SUMMONER_PAINT := {
+	&"neck": EmberGuard.GORGET,
+	&"torso": preload("res://actors/demon/art/summoner/torso.png"),
+	&"belt": preload("res://actors/demon/art/summoner/belt-module.png"),
+	&"near_upper_arm": preload("res://actors/demon/art/summoner/near-upper-arm.png"),
+	&"far_upper_arm": preload("res://actors/demon/art/summoner/far-upper-arm.png"),
+	&"near_pauldron": preload("res://actors/demon/art/summoner/near-pauldron.png"),
+	&"far_pauldron": preload("res://actors/demon/art/summoner/far-pauldron.png"),
+	&"near_forearm": preload("res://actors/demon/art/summoner/near-forearm.png"),
+	&"far_forearm": preload("res://actors/demon/art/summoner/far-forearm.png"),
+	&"near_hand": {
+		EmberGuard.GRIP_ART.HANDS.near.closed.palm.texture: preload("res://actors/demon/art/summoner/near-closed.png"),
+		EmberGuard.GRIP_ART.HANDS.near.support.palm.texture: preload("res://actors/demon/art/summoner/near-support.png"),
+	},
+	&"far_hand": {
+		EmberGuard.GRIP_ART.HANDS.far.closed.palm.texture: preload("res://actors/demon/art/summoner/far-closed.png"),
+		EmberGuard.GRIP_ART.HANDS.far.support.palm.texture: preload("res://actors/demon/art/summoner/far-support.png"),
+	},
+	&"near_bracer": null,
+	&"far_bracer": null,
+	&"near_lower_leg": preload("res://actors/demon/art/summoner/near-lower-leg.png"),
+	&"far_lower_leg": preload("res://actors/demon/art/summoner/far-lower-leg.png"),
+}
+const SUMMONER_PROFILE := {
+	&"torso": preload("res://actors/demon/art/summoner/profile-torso.png"),
+	&"belt": preload("res://actors/demon/art/summoner/belt-module-profile.png"),
+	&"near_lower_leg": preload("res://actors/demon/art/summoner/near-lower-leg-profile.png"),
 }
 const EXPOSED := [
 	&"neck", &"near_upper_arm", &"far_upper_arm", &"near_forearm", &"far_forearm",
@@ -27,14 +57,16 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		return false
 	var skin: Dictionary = SKINS[kind]
 	var sovereign := kind == &"boss"
+	var summoner := kind == &"summoner"
 	var weapon := &"battle_axe" if sovereign else &"falchion"
-	if kind == &"summoner":
+	if summoner:
 		weapon = &""
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_armor(skin.armor) \
 			or not rig.equip_leg_set(skin.armor) or not rig.set_part_texture(&"head", skin.head) \
 			or not rig.equip_hand(&"far", &"") or not rig.set_hand_pose(&"far", &"closed") \
 			or not rig.equip_hand(&"near", weapon):
 		return false
+	rig.set_costume(SUMMONER_PAINT if summoner else {}, SUMMONER_PROFILE if summoner else {})
 	rig.set_equipment_visible(&"scarf_tail", false)
 	var head := rig.get_part(&"head")
 	head.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -47,18 +79,21 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		crown.position = head.get_rect().position
 		crown.visible = sovereign
 	var tint := Color(1.55, 1.01, 0.67) if sovereign else Color.WHITE
-	if kind == &"summoner":
-		tint = Color(1.48, 0.69, 1.6)
 	for part: StringName in [&"torso", &"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]:
 		rig.get_part(part).self_modulate = tint
+	for part: StringName in [&"neck", &"pelvis", &"near_thigh", &"far_thigh"]:
+		rig.get_part(part).self_modulate = Color(0.81, 0.76, 0.75) if summoner else Color.WHITE
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = FLESH
 		material.set_shader_parameter(&"tone", skin.tone)
 		_materials[kind] = material
 	for part: StringName in EXPOSED:
-		rig.get_part(part).use_parent_material = false
-		rig.get_part(part).material = _materials[kind]
+		# The summoner's arms and hands already have painted brick-red skin.
+		var painted := summoner and SUMMONER_PAINT.has(part)
+		var sprite := rig.get_part(part)
+		sprite.use_parent_material = painted
+		sprite.material = null if painted else _materials[kind]
 	# Preserve facing when a pool slot changes archetype.
 	var basis := rig.transform
 	basis.x = basis.x.normalized() * skin.size
