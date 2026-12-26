@@ -11,7 +11,7 @@ const SUMMON_DURATION := 1.75
 
 
 static func summon(pose: Dictionary, time: float) -> Dictionary:
-	# Gather low, raise the offhand, then drive it down at the seal.
+	# Gather low, lift the staff, then tip the crystal toward the seal.
 	var gather := smoothstep(0.0, 0.24, time)
 	var rise := smoothstep(0.19, 0.78, time)
 	var drop := smoothstep(1.02, SUMMON_RELEASE, time)
@@ -25,15 +25,16 @@ static func summon(pose: Dictionary, time: float) -> Dictionary:
 	pose.torso_deg += 8.0 * open - 20.0 * high + 7.0 * strike
 	pose.head_deg += 17.0 * open - 33.0 * high + 2.0 * pulse + 6.0 * strike
 	pose.neck_deg += 8.0 * open - 14.0 * high
-	if time > 0.1 and time < 1.48:
-		pose.far_empty_style = &"support"
-
 	# Keep the near fist low beside the belt as the torso rocks back.
 	pose.near_grip = (pose.near_grip as Vector2).lerp(Vector2(-7, -56), open) \
 		+ Vector2(-10, -6) * high + Vector2(-1, 6) * strike
 	pose.near_hand_deg = lerpf(pose.near_hand_deg, 50.0, open) - 11.0 * high + 20.0 * strike
-	pose.far_grip += Vector2(8, 21) * open + Vector2(-13, -66 + 1.5 * pulse) * high + Vector2(15, 7) * strike
-	pose.far_hand_deg += 34.0 * open - 64.0 * high + 8.0 * strike - 15.0 * sin(PI * high)
+	# The held-item axis drives the wrist and all three layers of the grip.
+	# Reach away from the chest on the way up and down so the long shaft
+	# clears the horns without forcing the wrist to bend back.
+	var arc := 6.0 * sin(PI * high)
+	pose.far_grip += Vector2(7, 4) * open + Vector2(arc - 2.5, -48 + 1.5 * pulse) * high + Vector2(18, 4) * strike
+	pose.far_weapon_deg += -11.0 * open - (21.0 + 1.5 * pulse) * high + 20.0 * strike
 	return pose
 
 

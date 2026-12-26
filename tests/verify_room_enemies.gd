@@ -131,8 +131,10 @@ func _run() -> void:
 		"Returning to the first room restores the portal and its original capacity")
 	_check_summoner()
 	_encounter.start_room(FLOOR, sentries, [PIT])
-	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint,
-		"Reusing the summoner slot restores the imp's textures, tints, overlays and skin materials")
+	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint
+		and imp.held_item(&"near") == &"falchion" and imp.held_item(&"far").is_empty()
+		and not imp.ritual_origin().is_finite(),
+		"Reusing the summoner slot clears the staff and restores the imp's outfit and weapons")
 	_encounter.set_active(false, 100)
 	_check(not portal.visible and _encounter.live_positions().is_empty() and not _encounter.trap_hit(-1, 1),
 		"Leaving the hall deactivates enemies and hazards")
@@ -144,14 +146,15 @@ func _run() -> void:
 func _outfit(rig: EmberGuard) -> Dictionary:
 	var paint := {}
 	var modules := EmberGuard.ARMOR_EQUIPMENT.PARTS + EmberGuard.LEG_EQUIPMENT.PARTS
-	modules.append_array([&"head", &"neck", &"belt", &"near_hand", &"far_hand"])
+	modules.append_array([&"head", &"neck", &"belt", &"near_hand", &"far_hand",
+		&"far_item", &"far_fingers", &"far_thumb"])
 	for id: StringName in modules:
 		var part := rig.get_painted_part(id)
 		paint[id] = [part.get(&"texture"), part.visible, part.self_modulate, part.use_parent_material, part.material]
 	return paint
 
 
-func _check_summoner_art(rig: EmberGuard, far_pose: String, profile := false) -> void:
+func _check_summoner_art(rig: EmberGuard, profile := false) -> void:
 	const ART := "res://actors/demon/art/summoner/"
 	var modules := {
 		&"torso": "profile-torso" if profile else "torso",
@@ -161,13 +164,16 @@ func _check_summoner_art(rig: EmberGuard, far_pose: String, profile := false) ->
 		&"near_upper_arm": "near-upper-arm", &"far_upper_arm": "far-upper-arm",
 		&"near_pauldron": "near-pauldron", &"far_pauldron": "far-pauldron",
 		&"near_forearm": "near-forearm", &"far_forearm": "far-forearm",
-		&"near_hand": "near-closed", &"far_hand": "far-" + far_pose,
+		&"near_hand": "near-closed", &"far_hand": "far-grip-palm", &"far_item": "ritual-staff",
+		&"far_fingers": "far-grip-fingers", &"far_thumb": "far-grip-thumb",
 	}
 	for id: StringName in modules:
 		var part := rig.get_painted_part(id)
 		var texture := part.get(&"texture") as Texture2D
 		_check(part.visible and texture != null and texture.resource_path == ART + modules[id] + ".png",
 			"Summoner wears %s on the shared rig" % modules[id])
+	_check(rig.diagnostics().hands.far.pose == &"weapon_grip" and _staff_gripped(rig),
+		"The far hand wraps the staff with the ordinary weapon grip")
 	var hood := rig.get_part(&"head")
 	_check(hood.visible and hood.texture != null and hood.texture.resource_path == "res://actors/demon/art/summoner.png"
 		and not rig.get_part(&"near_bracer").visible and not rig.get_part(&"far_bracer").visible
@@ -175,27 +181,56 @@ func _check_summoner_art(rig: EmberGuard, far_pose: String, profile := false) ->
 		"The hood and integrated cuffs remain clear of stock accessories")
 
 
+func _staff_gripped(rig: EmberGuard) -> bool:
+	if rig.held_item(&"far") != &"ritual_staff":
+		return false
+	var socket := rig.get_grip_point(&"far").global_position
+	for id: StringName in [&"far_hand", &"far_item", &"far_fingers", &"far_thumb"]:
+		var layer := rig.get_part(id)
+		if not layer.visible or layer.texture == null:
+			return false
+		var spec := rig.module_spec(id)
+		var grip: Vector2 = spec.pivot_px if id == &"far_item" else spec.grip_px
+		if layer.to_global(layer.offset + grip).distance_to(socket) > 0.05:
+			return false
+	var staff := rig.get_part(&"far_item").get_index()
+	return rig.get_part(&"far_hand").get_index() < staff and staff < rig.get_part(&"far_fingers").get_index()
+
+
 func _advance_ritual(rig: EmberGuard, frames: int) -> void:
 	var fist := rig.get_part(&"near_hand").texture
 	var stayed_low := true
+	var gripped := _staff_gripped(rig)
 	for frame in frames:
 		_encounter.tick(STEP)
+		gripped = gripped and _staff_gripped(rig)
 		if rig.get_part(&"near_hand").texture != fist or rig.spell_origin(&"near").y < rig.global_position.y - 95:
 			stayed_low = false
 	_check(stayed_low, "The near fist stays closed and low throughout the ritual")
+	_check(gripped, "The staff stays between the far palm and fingers at their shared grip")
 
 
 func _check_ritual_hands(mage: Encounter.Demon, origin: Vector2) -> void:
 	var rig := mage.rig
-	_check_summoner_art(rig, "support")
+	_check_summoner_art(rig)
 	var far_palm := rig.spell_origin(&"far")
 	_check(mage.kind == Encounter.SUMMONER and mage.motion.combat_state() == &"summon"
-		and rig.held_item(&"near").is_empty() and rig.held_item(&"far").is_empty()
+		and rig.held_item(&"near").is_empty() and rig.held_item(&"far") == &"ritual_staff"
 		and rig.position == origin and far_palm.y < rig.global_position.y - 120,
-		"The unarmed mage plants his feet and raises only the far palm")
+		"The mage plants his feet and raises the staff in his far hand")
+	var staff := rig.get_part(&"far_item")
+	var spec := rig.module_spec(&"far_item")
+	if spec.is_empty():
+		return
+	# Independent bounds on the upright artwork catch a misregistered socket
+	# even if the rig and its spark follow the same wrong pixel.
+	_check(Rect2(80, 440, 16, 160).has_point(spec.pivot_px) and Rect2(80, 74, 16, 32).has_point(spec.end_px),
+		"The grip lies inside the leather wrap and the source inside the luminous crystal")
+	var tip := staff.to_global(staff.offset + spec.end_px)
 	var fire := _encounter._fire
-	_check(fire.is_visible_in_tree() and fire.to_global(fire._palm).is_equal_approx(far_palm),
-		"The ritual spark follows the far palm on the translated stage")
+	_check(tip.y < far_palm.y and tip.is_equal_approx(rig.ritual_origin())
+		and fire.is_visible_in_tree() and fire.to_global(fire._source).is_equal_approx(tip),
+		"The ritual spark starts at the painted staff head on the translated stage")
 
 
 func _check_summoner() -> void:
@@ -205,11 +240,15 @@ func _check_summoner() -> void:
 	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(1850, 503), Vector2(615, 516)]), [PIT], true)
 	var mage := _encounter._enemies[1]
 	var origin := mage.rig.position
+	_check(_staff_gripped(mage.rig) and mage.rig.held_profile(&"far") == &"none"
+		and mage.rig.weapon_segment(&"far").is_empty() and &"ritual_staff" not in _player.held_item_ids(),
+		"The staff starts equipped without a melee hitbox or a player inventory entry")
 	mage.rig.set_polish_variant(2)
-	_check_summoner_art(mage.rig, "closed", true)
+	_check_summoner_art(mage.rig, true)
 	mage.rig.set_polish_variant(1)
 	_advance_ritual(mage.rig, 73)
 	_check_ritual_hands(mage, origin)
+	var left_tip := mage.rig.ritual_origin() - mage.rig.global_position
 	for cap: StringName in [&"near_pauldron", &"far_pauldron"]:
 		var relative := mage.rig.get_part(cap).rotation - mage.rig.get_part(&"torso").rotation
 		_check(cos(relative) > 0.8, "The ritual keeps both metal shoulder caps upright")
@@ -220,21 +259,32 @@ func _check_summoner() -> void:
 	var near_palm := mage.rig.spell_origin(&"near")
 	var far_palm := mage.rig.spell_origin(&"far")
 	var largest_step := 0.0
+	var kept_staff := true
+	var prior_tip := mage.rig.ritual_origin()
+	var largest_tip_step := 0.0
 	_encounter.spell_hit(1, {&"damage": 3, &"reaction": &"stagger"}, Vector2.RIGHT)
-	for frame in 30:
+	for frame in 42:
 		_encounter.tick(STEP)
+		kept_staff = kept_staff and _staff_gripped(mage.rig)
 		var next_near := mage.rig.spell_origin(&"near")
 		var next_far := mage.rig.spell_origin(&"far")
+		var next_tip := mage.rig.ritual_origin()
+		largest_tip_step = maxf(largest_tip_step, prior_tip.distance_to(next_tip))
+		prior_tip = next_tip
 		largest_step = maxf(largest_step, maxf(near_palm.distance_to(next_near), far_palm.distance_to(next_far)))
 		near_palm = next_near
 		far_palm = next_far
 	_check(largest_step < 16.0, "Neither arm snaps on interruption (%.1f px per frame)" % largest_step)
-	_check(not seal.visible and not _encounter._fire.is_visible_in_tree() and _encounter.progress().spawned == 2,
-		"A stagger cancels the pending summon and its spark")
+	_check(largest_tip_step < 16.0, "The staff head returns smoothly (%.1f px per frame)" % largest_tip_step)
+	_check(kept_staff and not seal.visible and not _encounter._fire.is_visible_in_tree()
+		and _encounter.progress().spawned == 2, "A stagger cancels the ritual and spark while preserving the grip")
 	_player.position = origin + Vector2(375, 0)
 	_encounter.reset()
-	_advance_ritual(mage.rig, 67)
+	_advance_ritual(mage.rig, 73)
 	_check_ritual_hands(mage, origin)
+	var right_tip := mage.rig.ritual_origin() - mage.rig.global_position
+	_check(right_tip.x > 0.0 and right_tip.distance_to(Vector2(-left_tip.x, left_tip.y)) < 0.05,
+		"Turning mirrors the raised staff and source at the same instant of the ritual")
 	var marked := seal.position
 	_check(marked.x > origin.x and mage.motion.facing() == 1, "The next ritual faces the other way")
 	_player.position = marked

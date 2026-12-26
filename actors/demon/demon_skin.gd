@@ -2,6 +2,7 @@ extends RefCounted
 ## Demon heads and costumes share Ember Guard's animation sockets.
 
 const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
+const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
 const SKINS := {
 	&"imp": {head = preload("res://actors/demon/art/imp.png"), size = 0.91,
 		armor = &"leather", tone = Color("db5b22")},
@@ -33,7 +34,10 @@ const SUMMONER_PAINT := {
 	&"far_hand": {
 		EmberGuard.GRIP_ART.HANDS.far.closed.palm.texture: preload("res://actors/demon/art/summoner/far-closed.png"),
 		EmberGuard.GRIP_ART.HANDS.far.support.palm.texture: preload("res://actors/demon/art/summoner/far-support.png"),
+		EmberGuard.GRIP_ART.HANDS.far.weapon_grip.palm.texture: preload("res://actors/demon/art/summoner/far-grip-palm.png"),
 	},
+	&"far_fingers": preload("res://actors/demon/art/summoner/far-grip-fingers.png"),
+	&"far_thumb": preload("res://actors/demon/art/summoner/far-grip-thumb.png"),
 	&"near_bracer": null,
 	&"far_bracer": null,
 	&"near_lower_leg": preload("res://actors/demon/art/summoner/near-lower-leg.png"),
@@ -67,6 +71,13 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 			or not rig.equip_hand(&"near", weapon):
 		return false
 	rig.set_costume(SUMMONER_PAINT if summoner else {}, SUMMONER_PROFILE if summoner else {})
+	if summoner:
+		# Register once on this actor. Grip in the leather wrap, tip at the gem's core.
+		if rig.held_item_info(EmberGuard.RITUAL_STAFF).is_empty() and not rig.register_held_item(
+				EmberGuard.RITUAL_STAFF, STAFF, Vector2(88, 521), Vector2(88, 86), 0.14, &"none"):
+			return false
+		if not rig.equip_hand(&"far", EmberGuard.RITUAL_STAFF):
+			return false
 	rig.set_equipment_visible(&"scarf_tail", false)
 	var head := rig.get_part(&"head")
 	head.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

@@ -31,6 +31,7 @@ const SUPPORT_ROCK_LIMIT := 18.0
 const SIDES: Array[StringName] = [&"near", &"far"]
 const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
+const RITUAL_STAFF := &"ritual_staff"
 const CLOSED_STYLE := &"closed"
 const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
 const THUMB_BEHIND := &"behind_item"
@@ -440,6 +441,14 @@ func spell_origin(side: StringName = &"") -> Vector2:
 	return _bones[_side_id(side, "hand")].to_global(Vector2(HAND + 2.5, 0.0))
 
 
+## Non-combat spells originate in the crystal of the visible offhand staff.
+func ritual_origin() -> Vector2:
+	var staff := _sprites[&"far_item"]
+	if held_item(&"far") != RITUAL_STAFF or not staff.visible:
+		return Vector2.INF
+	return staff.to_global(staff.offset + _item_specs[RITUAL_STAFF].end_px)
+
+
 func spell_direction() -> Vector2:
 	return _bones[_side_id(_pose.get(&"cast_side", &"far"), "hand")].global_transform.x.normalized()
 
@@ -832,7 +841,10 @@ func set_costume(paint: Dictionary, profile: Dictionary = {}) -> void:
 	_costume = paint
 	_profile_costume = profile
 	for part: StringName in changed:
-		_register_texture(part, _part_spec(part))
+		# Grip overlays only have a registration while an item is held.
+		var spec := _part_spec(part)
+		if not spec.is_empty():
+			_register_texture(part, spec)
 	_update_far_grip_occlusion()
 
 

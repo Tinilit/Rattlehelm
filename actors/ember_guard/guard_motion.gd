@@ -685,7 +685,7 @@ func _clear_cast() -> void:
 func request_summon(direction: int) -> bool:
 	if _player or not can_switch_stance():
 		return false
-	if not _rig.held_item(&"near").is_empty() or not _rig.held_item(&"far").is_empty():
+	if not _rig.held_item(&"near").is_empty() or _rig.held_item(&"far") != EmberGuard.RITUAL_STAFF:
 		return false
 	if direction != 0:
 		_face(signi(direction))
@@ -1317,7 +1317,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_craft(step)
 		elif _state == &"summon":
 			_state_time += step
-			_apply_pose(CAST.summon(_rig.motion_base_pose(), _state_time), step)
+			_apply_pose(CAST.summon(_standing_pose(_rig.motion_base_pose()), _state_time), step)
 		elif is_reloading():
 			_step_reload(step, axis, running, bounds, area)
 		elif _state == &"loot":
@@ -2009,6 +2009,9 @@ func _apply_reaction(step: float) -> void:
 	if is_zero_approx(local_direction):
 		local_direction = -1.0
 	var base := _rig.motion_base_pose()
+	if base.far_item == EmberGuard.RITUAL_STAFF:
+		# Recover with the free fist low, just as it is between rituals.
+		base = _standing_pose(base)
 	var reaction := REACTIONS.sample(clip, phase, base, local_direction, _damage.intensity)
 	if _fatal and not execution_cut.is_empty():
 		REACTIONS.apply_execution(reaction, execution_cut, _reaction_time, phase, _flight_time <= EPSILON)
