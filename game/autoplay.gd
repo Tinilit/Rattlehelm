@@ -7,7 +7,8 @@ const Encounter := preload("res://game/crypt_encounter.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Chest := preload("res://game/loot_chest.gd")
 const THINK_TIME := 0.10
-const LAST_RESORT_INTERVAL := 4.0
+const CROWD_RANGE := 180.0
+const PURSUIT_RANGE := 225.0
 const PROJECTION := GuardWalkableArea.GROUND_PROJECTION
 
 var visit_square_house := false
@@ -19,7 +20,10 @@ var _route: Route
 var _next := 0.0
 var _target := -1
 var _escape_lane := 0.0
-var _spell_delay := LAST_RESORT_INTERVAL
+var _channel_time := 0.0
+var _getting_up := false
+var _follow_up := Vector2.ZERO
+var _escape_delay := 0.0
 var _waypoint := Vector2.ZERO
 
 
@@ -33,7 +37,14 @@ func _init(yard) -> void:
 
 func drive(delta: float) -> Vector2:
 	_next -= delta
-	_spell_delay -= delta
+	_escape_delay -= delta
+	# Channel for two paid pulses. The normal cast cooldown governs the next burst.
+	if _motion.channel_active():
+		_channel_time += delta
+		if _channel_time >= _yard.ARC_INTERVAL + 0.04:
+			_yard._end_lightning()
+	else:
+		_channel_time = 0.0
 	if _target >= 0:
 		var aim := _arena.aim_point(_target)
 		if aim.is_finite():
@@ -41,10 +52,16 @@ func drive(delta: float) -> Vector2:
 		else:
 			_release()
 			_next = 0.0
-	if _next <= 0.0:
+	# Two enemies can alternate hits on a downed player. Re-evaluate the
+	# flanks on the first legal movement tick after getting back up.
+	if _motion.combat_state() == &"get_up":
+		_getting_up = true
+		return Vector2.ZERO
+	if _next <= 0.0 or _getting_up:
 		_next = THINK_TIME
 		_waypoint = _hero.position
 		_decide()
+		_getting_up = false
 	# Follow the next corner at physics rate so a run cannot overshoot it.
 	var travel := (_waypoint - _hero.position) / PROJECTION
 	return travel.normalized() if travel.length() > Route.ARRIVAL else Vector2.ZERO
@@ -53,6 +70,8 @@ func drive(delta: float) -> Vector2:
 func _release() -> void:
 	_target = -1
 	_yard._cancel_triggers()
+	_motion.cancel_cast()
+	_yard._end_lightning()
 	_motion.clear_aim()
 
 
@@ -82,14 +101,16 @@ func _decide() -> void:
 			nearest = index
 	if nearest >= 0:
 		if best <= 520.0 * 520.0:
-			_fight(nearest, foes[nearest])
+			_fight(nearest, foes)
 		else:
+			_follow_up = Vector2.ZERO
 			if _target >= 0:
 				_release()
 			_go(foes[nearest])
 		return
 	if _target >= 0:
 		_release()
+	_follow_up = Vector2.ZERO
 	if not _arena.cleared():
 		# The portal has a short gap between waves, including before the boss.
 		_go(_arena.portal_position + Vector2(-324, 42))
@@ -119,6 +140,8 @@ func _decide() -> void:
 func _passage() -> void:
 	if _yard.request_passage():
 		_arena = _yard._encounter
+		_follow_up = Vector2.ZERO
+		_escape_delay = 0.0
 		_waypoint = _hero.position
 		_next = 0.0
 
@@ -132,25 +155,70 @@ func _loot(box: Chest) -> void:
 	_go(point + Vector2(side * Chest.LOOT.CHEST_OFFSET.x, -Chest.LOOT.CHEST_OFFSET.y))
 
 
+func _terrain() -> Array[Rect2]:
+	if not _yard._in_crypt:
+		return _yard._yard_obstacles()
+	var solids: Array[Rect2] = _yard._room_obstacles()
+	if _yard.boss_chest.landed():
+		solids.append(_yard.global_transform.affine_inverse() * _yard.boss_chest.footprint())
+	solids.append_array(_yard._stage.plan.pits)
+	solids.append_array(_yard._stage.plan.spikes)
+	return solids
+
+
 func _go(point: Vector2) -> void:
-	var solids: Array[Rect2] = []
-	var hazards: Array[Rect2] = []
-	if _yard._in_crypt:
-		solids = _yard._room_obstacles()
-		hazards = _yard._stage.plan.pits + _yard._stage.plan.spikes
-		if _yard.boss_chest.landed():
-			solids.append(_yard.global_transform.affine_inverse() * _yard.boss_chest.footprint())
-	else:
-		solids = _yard._yard_obstacles()
-	_waypoint = _route.next_waypoint(_hero.position, point, _yard._floor.world_rect(), solids, hazards)
+	_waypoint = _route.next_waypoint(_hero.position, point, _yard._floor.world_rect(), _terrain())
 
 
-func _fight(index: int, feet: Vector2) -> void:
+func _escape_crowd(foes: Dictionary[int, Vector2]) -> bool:
+	var second := not _follow_up.is_zero_approx()
+	var pincer_size := 2 if _getting_up else 3
+	if not second and (_escape_delay > 0.0 or foes.size() < pincer_size):
+		return false
+	var radius := PURSUIT_RANGE if second else CROWD_RANGE
+	var count := 0
+	var nearest := INF
+	var left := false
+	var right := false
+	for id in foes:
+		var delta := (foes[id] - _hero.position) / PROJECTION
+		var distance := delta.length()
+		if distance <= radius:
+			count += 1
+			nearest = minf(distance, nearest)
+			left = left or delta.x < -12
+			right = right or delta.x > 12
+	# A pincer or a packed mob starts the escape. Recheck the landing after
+	# cooldown. A pair still chasing us warrants the second dash, never a third.
+	if second:
+		if count < 2 or nearest > 175.0:
+			_follow_up = Vector2.ZERO
+			return false
+	elif nearest > 130.0 or count < pincer_size or (count < 4 and not (left and right)):
+		return false
+	if _motion.snapshot().dash_cooldown > 0:
+		return false
+	var reach: float = _yard.dash_duration * _yard.dash_speed * absf(_hero.transform.x.x)
+	var axis := _route.escape_axis(_hero.position, reach, _yard._floor.world_rect(), _terrain(), foes, _follow_up)
+	_follow_up = Vector2.ZERO
+	if axis.is_zero_approx() or not _yard._try_command(&"dash", &"", axis, false):
+		return false
+	if not second:
+		_follow_up = axis
+	_escape_delay = 2.0
+	return true
+
+
+func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
+	var feet := foes[index]
 	_target = index
 	_motion.aim_at(_arena.aim_point(index))
 	if _arena.execution_target(_yard.execution_reach) >= 0:
 		_release()
+		_follow_up = Vector2.ZERO
 		_yard.request_execution()
+		return
+	if _escape_crowd(foes):
 		return
 	var offset := feet - _hero.position
 	var distance := absf(offset.x)
@@ -162,8 +230,9 @@ func _fight(index: int, feet: Vector2) -> void:
 	if boss and _evade_boss(wave.ability, offset, facing, ranged or _motion.is_reloading()):
 		return
 	if hand.is_empty():
-		if _motion.is_reloading() or not _motion.cast_hand().is_empty():
-			_go(feet - Vector2(244.0 * facing, 0))
+		if not _motion.is_reloading() and _motion.cast_hand().is_empty():
+			_yard._cast(&"lightning", true)
+		_go(feet - Vector2(244.0 * facing, 0))
 		return
 	var heavy: bool = _yard._heavy_only()
 	var reach := 116.0 if heavy else 80.0
@@ -183,10 +252,22 @@ func _fight(index: int, feet: Vector2) -> void:
 		goal = Vector2(_hero.position.x, _escape_lane)
 	else:
 		_escape_lane = 0.0
-	if absf(goal.x - _hero.position.x) > 19.0 or absf(goal.y - _hero.position.y) > 10.0:
+	# Do not run straight back into the group between evasive dashes.
+	var move := goal - _hero.position
+	if _follow_up.is_zero_approx() and (absf(move.x) > 19.0 or absf(move.y) > 10.0):
 		_go(goal)
+	var fire := ranged and absf(offset.y) < 22.0 and distance > 53.0 and (not shotgun or distance < 240.0)
+	var windup := 128.0 if heavy and not boss else 49.0
+	var swing := not ranged and absf(offset.y) <= 24.0 and distance <= reach + windup
+	# Keep both hands free for a committed two-handed strike or a clear shot.
+	# One-handed attacks and the casting palm can work at the same time.
+	if not _hero.two_handed_item().is_empty() and (fire or swing or _motion.combat_state() == &"attack"):
+		if _motion.channel_active():
+			_yard._end_lightning()
+	elif _motion.cast_hand().is_empty():
+		_yard._cast(&"lightning", true)
 	if ranged:
-		if absf(offset.y) < 22.0 and distance > 53.0 and (not shotgun or distance < 240.0):
+		if fire:
 			if not _motion.trigger_held(hand):
 				_yard.request_selected_attack(hand, 0.0, true)
 			return
@@ -194,8 +275,7 @@ func _fight(index: int, feet: Vector2) -> void:
 		return
 	# Start the windup while closing, so the blade arrives before a
 	# shorter weapon can interrupt it.
-	var windup := 128.0 if heavy and not boss else 49.0
-	if absf(offset.y) <= 24.0 and distance <= reach + windup:
+	if swing:
 		_yard.request_selected_attack(hand if _hero.has_firearm() else &"", facing)
 
 
@@ -221,15 +301,11 @@ func _prepare_weapon() -> StringName:
 		return &""
 	if not blade.is_empty():
 		return blade
-	# A busy hand may need another tick to reload or swap. Neither is a
-	# reason to cast. The starter falchion stays in the pack after looting.
+	# The starter falchion stays in the pack after looting.
 	for id: StringName in [&"greatsword", &"battle_axe", &"near", &"dagger"]:
 		if _yard._owns_loadout(id):
 			_yard.set_loadout(id)
 			return &""
-	# Last resort for a completely disarmed character. Never hold a channel.
-	if _spell_delay <= 0.0 and _yard._cast(&"lightning"):
-		_spell_delay = LAST_RESORT_INTERVAL
 	return &""
 
 

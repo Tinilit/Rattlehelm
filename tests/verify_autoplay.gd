@@ -2,7 +2,6 @@ extends SceneTree
 ## Exercise the same controls, actors, drops and exits as the Web game.
 
 const MAIN := preload("res://game/Main.tscn")
-const SpellBook := preload("res://game/spell_book.gd")
 const STEP := 1.0 / 60.0
 var _failed := 0
 
@@ -50,12 +49,14 @@ func _run() -> void:
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
+	var mana_spent := false
 	var melee := false
 	var boss_melee := false
 	var reward := false
 	var fell := false
 	for frame in 60 * 80:
 		yard.tick(STEP, Vector2.ZERO, false)
+		mana_spent = mana_spent or yard.mana < yard.MAX_MANA
 		melee = melee or yard.motion.combat_state() == &"attack"
 		if yard._encounter.progress().phase == &"boss" and yard.motion.combat_state() == &"attack":
 			boss_melee = true
@@ -65,8 +66,8 @@ func _run() -> void:
 			break
 	_check(yard._yard_supplies_checked and melee, "Loot the starter chest and swing the equipped weapon")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
-	_check(released.is_empty(), "The sword must clear the arena without spells")
-	_check(yard._stage.plan.number == 2 and not fell and toggle.button_pressed, "Avoid the pit and continue through the exit")
+	_check(released.has(&"lightning") and mana_spent, "Spend real mana while armed with the greatsword")
+	_check(yard._stage.plan.number == 2 and not fell and toggle.button_pressed, "Continue through the exit")
 	toggle.button_pressed = false
 	_check(yard._autoplay == null and not yard.motion.has_aim(), "Stop clears targeting")
 
@@ -90,13 +91,43 @@ func _run() -> void:
 			break
 	_check(reloaded and yard.guard.held_item(&"near") == &"greatsword",
 		"Reload, then fall back to the acquired greatsword when rounds run out")
-	for id in released:
-		_check(not SpellBook.SPELLS.has(id), "No spell while aiming, reloading or switching weapons")
 	yard._health.player = 0
 	yard._refresh_passage()
 	_check(yard._autoplay == null and not toggle.visible and yard._restart.visible, "Death returns control to Restart")
 	yard._restart.pressed.emit()
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0, "Restart waits for a new tap")
 	yard.free()
+	_magic()
 	print("Autoplay failures: %d" % _failed)
 	quit(int(_failed != 0))
+
+
+func _magic() -> void:
+	var yard := MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	yard.guard.position = yard.YARD_DOOR
+	yard.request_passage()
+	# Shoot and cast with separate hands. The first two pulses cost 12
+	# mana, then a sustained target should get a new cast after cooldown.
+	yard.guard.position = Vector2(1200, 590)
+	yard._encounter.start_room(yard._stage.plan.bounds, PackedVector2Array([Vector2(1590, 590), Vector2(1670, 525)]))
+	yard.set_loadout(&"pistol")
+	yard.mana = 18
+	yard.set_autoplay(true)
+	var paired := false
+	var first_burst := -1
+	var dry := false
+	for frame in 120:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard.motion.cast_hand() == &"far" and yard.motion.ammo(&"near").loaded < yard.motion.ammo(&"near").capacity:
+			paired = true
+		if frame == 35:
+			first_burst = yard.mana
+		if yard.mana == 0:
+			dry = true
+			_check(not yard.motion.channel_active(), "Release the beam when the last pulse drains the pool")
+	_check(paired and first_burst == 6, "A free palm can cast a short burst alongside pistol shots")
+	_check(dry and yard.motion.cast_hand().is_empty(), "An empty mana pool never locks the attacking hand")
+	yard.free()

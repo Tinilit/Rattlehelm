@@ -9,7 +9,6 @@ const ARRIVAL := 3.0
 var _boots: Vector2
 var _bounds: Rect2
 var _solids: Array[Rect2] = []
-var _hazards: Array[Rect2] = []
 var _blocks: Array[Rect2] = []
 var _boxes: Array[AABB] = []
 var _nodes := PackedVector2Array()
@@ -20,11 +19,32 @@ func _init(boots: Vector2) -> void:
 	_boots = boots
 
 
-func next_waypoint(origin: Vector2, goal: Vector2, bounds: Rect2, obstacles: Array[Rect2],
-		hazards: Array[Rect2]) -> Vector2:
-	var area := Rect2(bounds.position + _boots, bounds.size - _boots * 2.0)
-	if area != _bounds or obstacles != _solids or hazards != _hazards:
-		_configure(area, obstacles, hazards)
+func escape_axis(origin: Vector2, reach: float, bounds: Rect2, obstacles: Array[Rect2],
+		foes: Dictionary[int, Vector2], previous: Vector2) -> Vector2:
+	_configure(bounds, obstacles)
+	var best := Vector2.ZERO
+	var score := -INF
+	# Dashes can pass through foes. Test the entire floor sweep against
+	# scenery and rank the landing by its distance from the nearest enemy.
+	for i in 16:
+		var axis := Vector2.from_angle(i * TAU / 16.0)
+		var end := origin + axis * reach * PROJECTION
+		if not _open(end) or not _clear(origin, end):
+			continue
+		var gap := INF
+		for id in foes:
+			gap = minf(gap, ((foes[id] - end) / PROJECTION).length())
+		if gap < 42.0:
+			continue
+		var safety := gap + 36.0 * axis.dot(previous)
+		if safety > score:
+			best = axis
+			score = safety
+	return best
+
+
+func next_waypoint(origin: Vector2, goal: Vector2, bounds: Rect2, obstacles: Array[Rect2]) -> Vector2:
+	_configure(bounds, obstacles)
 	var waypoint := _outside(origin)
 	if waypoint.is_equal_approx(origin):
 		waypoint = _outside(goal)
@@ -33,15 +53,17 @@ func next_waypoint(origin: Vector2, goal: Vector2, bounds: Rect2, obstacles: Arr
 	return waypoint
 
 
-func _configure(area: Rect2, obstacles: Array[Rect2], hazards: Array[Rect2]) -> void:
+func _configure(bounds: Rect2, obstacles: Array[Rect2]) -> void:
+	var area := Rect2(bounds.position + _boots, bounds.size - _boots * 2.0)
+	if area == _bounds and obstacles == _solids:
+		return
 	_bounds = area
 	_solids = obstacles.duplicate()
-	_hazards = hazards.duplicate()
 	_blocks.clear()
 	_boxes.clear()
 	_nodes.clear()
 	_graph.clear()
-	for rect in obstacles + hazards:
+	for rect in obstacles:
 		if rect.has_area():
 			var box := Rect2(rect.position - _boots, rect.size + _boots * 2.0)
 			_blocks.append(box)

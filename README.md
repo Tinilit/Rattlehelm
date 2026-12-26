@@ -6,7 +6,9 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**
 
 On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, loot chests and advance through town. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Keyboard or controller input, opening a menu, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
 
-During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. The guard saves magic for when no usable weapon remains, casting at most one lightning bolt every four seconds. Autoplay drinks from wells when mana is missing. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. The guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each burst costs up to 12 mana and stops early for a finisher or a ready two-handed attack.
+
+When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -167,4 +169,5 @@ godot --headless --path . --script tests/verify_town.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
 godot --headless --path . --script tests/verify_autoplay.gd
+godot --headless --path . --script tests/verify_autoplay_escape.gd
 ```
