@@ -90,7 +90,7 @@ func _run() -> void:
 	_check(_encounter.trap_hit(-1, 13) and _damage == 13, "Spikes use the player's ordinary damage event")
 	_check(not _encounter.trap_hit(10, 99) and not _encounter.trap_hit(1, -2),
 		"Invalid trap targets and damage are ignored")
-	_check(_encounter.trap_hit(0, 9) and _encounter.snapshot()[0].health == 37,
+	_check(_encounter.trap_hit(0, 9) and _encounter.snapshot()[0].health == _encounter.HEALTH[0] - 9,
 		"A spike wound affects the actual enemy health pool")
 	_check(_encounter.trap_hit(0, 1000) and not _encounter.trap_hit(0, 1000)
 		and not _encounter.cleared() and _encounter.progress().killed == 1,

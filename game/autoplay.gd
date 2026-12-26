@@ -10,6 +10,7 @@ const THINK_TIME := 0.10
 const LAST_RESORT_INTERVAL := 4.0
 const PROJECTION := GuardWalkableArea.GROUND_PROJECTION
 
+var visit_square_house := false
 var _yard
 var _hero: EmberGuard
 var _motion: Motion
@@ -59,9 +60,14 @@ func _decide() -> void:
 	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dying", &"dead"]:
 		return
 	if not _yard._in_crypt:
-		if not _yard._yard_supplies_checked and _yard.chest.has_loot():
+		if visit_square_house and not _yard._yard_house_done:
+			if _yard._near_house():
+				_passage()
+			else:
+				_go(_yard.Stage.Plan.YARD_HOUSE)
+		elif not _yard._yard_supplies_checked and _yard.chest.has_loot():
 			_loot(_yard.chest)
-		elif _yard._near_passage():
+		elif _yard._near_passage() and not _yard._near_house():
 			_passage()
 		else:
 			_go(_yard.YARD_DOOR)
@@ -88,19 +94,31 @@ func _decide() -> void:
 		# The portal has a short gap between waves, including before the boss.
 		_go(_arena.portal_position + Vector2(-324, 42))
 		return
+	var plan = _yard._stage.plan
 	var box: Chest = _yard._active_chest()
-	if _yard._stage.plan.number == 1 and not box.landed():
+	if plan.number == 1 and not box.landed():
 		return
 	if box.has_loot():
 		_loot(box)
+	elif not plan.house.is_zero_approx() and not plan.house_cleared:
+		if _yard._near_house():
+			_passage()
+		else:
+			_go(plan.house)
+	elif not plan.well.is_zero_approx() and not plan.well_spent and _yard.mana < _yard.MAX_MANA:
+		if _yard._near_well():
+			_passage()
+		else:
+			_go(plan.well + Vector2(0, 60))
 	elif _yard._near_exit():
 		_passage()
 	else:
-		_go(_yard._stage.plan.exit)
+		_go(plan.exit)
 
 
 func _passage() -> void:
 	if _yard.request_passage():
+		_arena = _yard._encounter
 		_waypoint = _hero.position
 		_next = 0.0
 

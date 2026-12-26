@@ -243,12 +243,18 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	var front: Dictionary = arena.lightning_target(overlap)
 	_check(front.get(&"target", -1) == 0 and front.feet == a.global_position,
 		"Lightning chooses the closest visible demon when torsos overlap")
-	var weakened := {&"reaction": &"hit_reaction", &"damage": 41}
-	arena.spell_hit(0, weakened, Vector2.RIGHT)
-	arena.spell_hit(1, {&"reaction": &"hit_reaction", &"damage": 30}, Vector2.LEFT)
+	var bullet := {&"reaction": &"hit_reaction", &"damage": 19}
+	arena.spell_hit(0, bullet, Vector2.RIGHT)
+	arena.spell_hit(1, {&"reaction": &"hit_reaction", &"damage": 12}, Vector2.LEFT)
+	_check(arena.execution_target(85) == -1, "One light hit leaves both standing enemies above the finisher threshold")
+	arena.spell_hit(0, bullet, Vector2.RIGHT)
+	arena.spell_hit(1, {&"reaction": &"stagger", &"damage": 16}, Vector2.LEFT)
 	arena.tick(STEP)
+	var wounded: Array = arena.snapshot()
+	_check(wounded[0].health == 16 and wounded[0].executable and wounded[1].health == 12 and wounded[1].executable,
+		"Two pistol hits on a fiend or the opening falchion combo on an imp expose F while still standing")
 	_check(arena.execution_target(40) == -1 and arena.execution_target(85) == 0
-		and arena.reserve_execution(0) and not arena.spell_hit(0, weakened, Vector2.RIGHT),
+		and arena.reserve_execution(0) and not arena.spell_hit(0, bullet, Vector2.RIGHT),
 		"Executions require range and reserve the nearest vulnerable demon")
 	_check(arena.lightning_target(overlap).get(&"target", -1) == 2,
 		"The demon behind a reserved victim remains targetable")
@@ -263,7 +269,7 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	for frame in 136:
 		arena.tick(STEP)
 	_check(arena.living_count() == 3 and not arena.cleared() and arena.snapshot().size() == 3
-		and yard.get_node(^"Demon1") == a and arena.snapshot()[0].health == 46,
+		and yard.get_node(^"Demon1") == a and arena.snapshot()[0].health == bodies[0].health_max,
 		"A fatality recycles its slot with fresh health, without expanding the pool")
 	arena.reset()
 	for frame in 12:
@@ -481,7 +487,7 @@ func _check_guardian(yard: Node2D, arena: Node) -> void:
 	var rig := yard.get_node(^"Demon1") as EmberGuard
 	var state: Dictionary = arena.progress()
 	_check(state.phase == &"boss" and state.boss_index == 0 and state.boss_health == state.boss_health_max
-		and boss.boss and boss.health > 3 * 76 and rig.armor_id() == &"plate" and rig.two_handed_item() == &"battle_axe"
+		and boss.boss and boss.health > 3 * arena.HEALTH[2] and rig.armor_id() == &"plate" and rig.two_handed_item() == &"battle_axe"
 		and rig.get_part(&"head").get_node(^"Crown").visible and effects.count(&"spawn") == total + 1,
 		"One crowned, armoured guardian emerges with his own health and battle axe")
 	var torso := rig.get_part(&"torso")
@@ -503,7 +509,10 @@ func _check_guardian(yard: Node2D, arena: Node) -> void:
 	arena.spell_hit(0, {&"damage": 8, &"reaction": &"knockdown"}, Vector2.RIGHT)
 	_check(arena.progress().boss_health == boss.health - 8 and arena.execution_target(210) == -1,
 		"A knockdown never bypasses the guardian's health pool")
-	arena.spell_hit(0, {&"damage": boss.health - 10, &"reaction": &"stagger"}, Vector2.RIGHT)
+	var to_threshold: int = arena.progress().boss_health - floori(boss.health_max * 0.15)
+	arena.spell_hit(0, {&"damage": to_threshold - 1, &"reaction": &"stagger"}, Vector2.RIGHT)
+	_check(not arena.snapshot()[0].executable, "The guardian stays protected one HP above 15%")
+	arena.spell_hit(0, {&"damage": 1, &"reaction": &"stagger"}, Vector2.RIGHT)
 	aimed = torso.to_global(torso.get_rect().get_center())
 	_check(arena.execution_target(210) == 0 and arena.lightning_target(aimed).get(&"target", -1) == 0 and arena.reserve_execution(0)
 		and arena.lightning_target(aimed).is_empty() and arena.execute(0), "A weakened guardian can be finished once")

@@ -365,15 +365,16 @@ func _check_retarget(yard: Node) -> void:
 		yard.motion.aim_at(second.position - Vector2(0, 102))
 		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 	var wave: Array = arena.snapshot()
-	_check(wave[0].health == 46 and wave[1].health == 30,
+	_check(wave[0].health == wave[0].health_max and wave[1].health == wave[1].health_max - 16,
 		"Hover chooses a demon behind the front rank and in another lane")
 	first.position = Vector2(344, 551)
 	for i in 15:
 		yard.motion.aim_at(first.position - Vector2(0, 105))
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
 	wave = arena.snapshot()
-	_check(wave[0].health == 38 and wave[1].health == 30 and yard.motion.facing() == -1 and
-		yard.guard.position.x > 576 and yard._magic.arc().end.distance_to(first.position) < 120.0,
+	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max - 16
+		and yard.motion.facing() == -1 and yard.guard.position.x > 576
+		and yard._magic.arc().end.distance_to(first.position) < 120.0,
 		"Switch across the player while running without restarting E or adding a free pulse")
 	_hold_cast(false)
 
@@ -392,10 +393,10 @@ func _check_arc_cover(yard: Node) -> void:
 		yard.motion.aim_at(target.position - Vector2(0, 95))
 		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 		if i == 17:
-			_check(yard.snapshot().breakables == initial - 1 and arena.snapshot()[0].health == 46,
+			_check(yard.snapshot().breakables == initial - 1 and arena.snapshot()[0].health == arena.HEALTH[0],
 				"A barrel intercepts the first pulse directed at a hovered demon")
 		if i == 33:
-			_check(arena.snapshot()[0].health == 38, "The next pulse reaches the demon through the cleared path")
+			_check(arena.snapshot()[0].health == arena.HEALTH[0] - 8, "The next pulse reaches the demon through the cleared path")
 	_hold_cast(false)
 
 
@@ -417,20 +418,22 @@ func _check_tesla_retarget(yard: Node) -> void:
 	yard.motion.set_trigger(&"near", true)
 	yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 	var wave: Array = arena.snapshot()
-	_check(wave[0].health == 46 and wave[1].health == 38, "Held Tesla can target a second lane")
+	_check(wave[0].health == wave[0].health_max and wave[1].health == wave[1].health_max - 8,
+		"Held Tesla can target a second lane")
 	for i in 6:
 		yard.motion.aim_at(first.position - Vector2(0, 100))
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
 	wave = arena.snapshot()
 	var beam: Dictionary = yard._magic.arc(&"near")
-	_check(wave[0].health == 46 and wave[1].health == 38 and not beam.is_empty()
+	_check(wave[0].health == wave[0].health_max and wave[1].health == wave[1].health_max - 8 and not beam.is_empty()
 		and beam.end.distance_to(first.position) < 120 and yard.guard.position.x > 565,
 		"Tesla tracks a new target while running before the next damage tick")
 	for i in 7:
 		yard.motion.aim_at(first.position - Vector2(0, 100))
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
 	wave = arena.snapshot()
-	_check(wave[0].health == 38 and wave[1].health == 38, "Only the newly aimed demon takes the next tick")
+	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max - 8,
+		"Only the newly aimed demon takes the next tick")
 	yard.motion.set_trigger(&"near", false)
 
 

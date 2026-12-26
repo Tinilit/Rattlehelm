@@ -724,6 +724,12 @@ func release_channel() -> void:
 	_holding_lightning = false
 
 
+func cancel_cast() -> void:
+	_clear_cast()
+	if _state == &"cast":
+		_resume_gait()
+
+
 func channel_active() -> bool:
 	return _holding_lightning and _cast_time >= CAST.RELEASE - EPSILON
 
@@ -1326,9 +1332,7 @@ func _finish_motion_step(previous_position: Vector2, step: float) -> void:
 
 func _resolve_state(axis: Vector2) -> void:
 	if _cast_time >= CAST.DURATION - EPSILON:
-		_clear_cast()
-		if _state == &"cast":
-			_resume_gait()
+		cancel_cast()
 	if _damage != null:
 		_resolve_reaction()
 	elif is_reloading():

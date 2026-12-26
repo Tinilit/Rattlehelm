@@ -800,7 +800,10 @@ func _check_rooms(weapon: StringName, distance: float) -> void:
 	yard.request_attack(&"heavy", &"near", 1.0)
 	for frame in 105:
 		yard.tick(STEP, Vector2.ZERO, false)
-	_check(yard.snapshot().encounter[0].health < 46, "%s scores against a live Crypt demon" % weapon)
+	var victim: Dictionary = yard.snapshot().encounter[0]
+	_check(victim.health < victim.health_max, "%s scores against a live Crypt demon" % weapon)
+	if weapon == &"greatsword":
+		_check(victim.health > 0 and victim.executable, "A fiend survives one heavy greatsword hit and can be finished")
 	yard.free()
 
 
@@ -837,7 +840,7 @@ func _check_crypt_kick() -> void:
 		var enemy: Dictionary = yard.snapshot().encounter[0]
 		if enemy.state == &"stumbling_back":
 			reacted = true
-			stunned = stunned and enemy.health == 41 and enemy.attack.is_empty() and enemy.facing == -1
+			stunned = stunned and enemy.health == enemy.health_max - 5 and enemy.attack.is_empty() and enemy.facing == -1
 	_check(reacted and stunned and target.position.x > start.x + 20.0,
 		"Contact with a live Crypt demon interrupts it and holds it back for five damage")
 	yard.free()

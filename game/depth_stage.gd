@@ -1,9 +1,11 @@
 extends Node2D
-## One persistent stage, reused as the player travels through the citadel.
+## A reusable scrolling street or house with its own exits and loot.
 const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
 const Door := preload("res://game/depth_door.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
+const Well := preload("res://game/mana_well.gd")
+const HouseMarker := preload("res://game/house_marker.gd")
 const Spike := preload("res://game/spike_trap.gd")
 const LootChest := preload("res://game/loot_chest.gd")
 const ROOM_CHEST := preload("res://game/LootChest.tscn")
@@ -14,6 +16,8 @@ const FALL_TIME := 0.46
 var run_seed := randi()
 var plan := Plan.new(1, run_seed)
 var gate := Door.new()
+var well := Well.new()
+var marker := HouseMarker.new()
 var traps: Array[Spike] = []
 var room_chest: LootChest
 var falling := false
@@ -33,11 +37,16 @@ var _sink := Vector2.ZERO
 func _ready() -> void:
 	_camera = get_parent().get_node(^"Camera")
 	add_child(_background)
+	add_child(well)
+	add_child(marker)
+	well.hide()
+	marker.hide()
 	add_child(_entry)
 	add_child(gate)
 
 
 func configure(enabled: bool) -> void:
+	visible = enabled
 	for trap in traps:
 		trap.hide()
 	_configure_room_chest(enabled)
@@ -58,8 +67,15 @@ func configure(enabled: bool) -> void:
 	_camera.reset_smoothing()
 	_camera.force_update_scroll()
 	_background.setup(plan)
-	_entry.setup(Plan.BAY*0.5,true)
-	gate.setup(plan.exit.x,false)
+	well.position = plan.well
+	well.visible = not plan.well.is_zero_approx()
+	well.spent = plan.well_spent
+	marker.position = Vector2(plan.house.x, 214)
+	marker.visible = not plan.house.is_zero_approx() and not plan.house_cleared
+	marker.unlocked = false
+	_entry.setup(Plan.BAY * 0.5, true)
+	_entry.visible = not plan.indoors
+	gate.setup(plan.exit.x, false)
 	safe = Plan.ENTRY
 	var rng := RandomNumberGenerator.new()
 	rng.seed = plan.room_seed
@@ -91,10 +107,6 @@ func _configure_room_chest(enabled: bool) -> void:
 		room_chest.show()
 
 
-func prepare_entry() -> void:
-	_background.prepare(plan)
-
-
 func next() -> void:
 	plan = _upcoming if _upcoming != null else Plan.new(plan.number + 1, run_seed)
 	_upcoming = null
@@ -109,14 +121,14 @@ func advance(delta: float, player: EmberGuard, height: float, encounter: Encount
 	# Allow for camera shake and interpolation. Simulation and damage
 	# clocks keep advancing even for scenery outside this view.
 	var center := _camera.position.x
-	_entry.visible = absf(_entry.position.x - center) < 840
+	_entry.visible = not plan.indoors and absf(_entry.position.x - center) < 840
 	gate.visible = absf(gate.position.x - center) < 840
 	_entry.advance(delta, true)
 	gate.advance(delta, encounter.cleared())
-	if encounter.cleared():
+	marker.unlocked = encounter.cleared()
+	if encounter.cleared() and not plan.indoors:
 		if _upcoming == null:
 			_upcoming = Plan.new(plan.number + 1, run_seed)
-		_background.prepare(_upcoming)
 		encounter.prepare_slots(_upcoming.enemies.size())
 	var victims: Dictionary[int, Vector2]
 	for i in plan.spikes.size():

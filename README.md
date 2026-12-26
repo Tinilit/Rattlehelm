@@ -1,16 +1,16 @@
 # Rattlehelm
 
-Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Training Yard. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a lowered falchion in the right hand. Move across the floor to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
+Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a lowered falchion in the right hand. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
 
 ## Controls
 
-On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, dodge hazards, loot chests and enter the next room. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Keyboard or controller input, opening a menu, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
+On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, loot chests and advance through town. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Keyboard or controller input, opening a menu, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
 
-During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. Only a guard without a usable weapon will cast a single lightning bolt, at most once every four seconds.
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. The guard saves magic for when no usable weapon remains, casting at most one lightning bolt every four seconds. Autoplay drinks from wells when mana is missing. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
-| Move across the floor | WASD or arrow keys | Left stick or D-pad |
+| Move | WASD or arrow keys | Left stick or D-pad |
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
 | Dash through enemies | Shift | LT |
 | Execute the nearest marked demon | F | LB |
@@ -31,13 +31,15 @@ During autoplay, the guard fights with the equipped weapon, reloads from the bac
 | Cycle spells | Z | — |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
-| Open a nearby chest or use a passage | Enter | RT |
+| Open a chest, drink from a well or use a door | Enter | RT |
 | Restart the current arena room | Backspace or click **Restart** after defeat | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
-The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the yard HUD.
+The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the HUD.
 
 Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Fire is selected when the game starts. Press **Z** once to select lightning. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+
+**Mana** starts at 90. Fire costs 12, ice costs 15 and lightning costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
@@ -67,20 +69,23 @@ The Workshop offers three heads, six hairstyles and a bald option, and independe
 
 Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and equip a random two-handed weapon. Each cycle of four openings gives one Greatsword, Battle Axe, Ember Rifle and Ember Shotgun in shuffled order. The chest closes and refills as soon as you walk away.
 
-## Demon Arena
+## Town streets and houses
 
-Walk past the target to the east passage and press **Enter**. The camera scrolls as you cross the Demon Arena. In the first room, the portal releases a wave of 10–15 fiends, fast imps and heavy brutes at 1.5-second intervals. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
+Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. Fiends have 54 HP, fast imps 40 HP and heavy brutes 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
 
 - At **240 HP**, jump over the expanding orange shockwave or dash through it.
 - At **120 HP**, move off the red marks before three successive eruptions. The marks stay where the boss aimed.
 
-When the portal collapses, a reward chest flies into the middle of the room. Wait for it to land, then press **Enter** or **RT** to take a random weapon from the same four-item pool. Continue east beyond the boss chamber and press **Enter** or **RT** at the exit to advance.
+When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **Enter** or **RT** to take a random weapon from the same four-item pool. Continue east past the portal and press **Enter** or **RT** at the exit to advance.
 
-Later rooms have demons placed along the route. A seed chosen for the run determines the room layouts, hazards and enemy positions. Clear the demons to open each east exit. Raised spikes deal **16 HP** per cycle on contact. A fall into a pit costs **24 HP** and returns the guard to the last safe spot if he survives. Jump over pits and time your steps past the spikes.
+Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
-After the portal arena, each room has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to equip its two-handed weapon and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+- **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
+- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat four demons to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each house opens only once.
 
-Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Yard chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
+After Lantern Row, each street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to equip its two-handed weapon and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+
+Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
 Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each urn drops **10 gold**. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
 
@@ -90,13 +95,13 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 
 The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
-Approach a demon with a diamond marker and press **F** or **LB**. At 15% health or less, even the boss is vulnerable. You can also execute ordinary demons during knockdown. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores 10 HP on a successful kill. Successful executions alternate between a decapitation and a severed forearm that the falling demon clutches with its other hand. The body, severed part and dropped weapon disappear together one second after settling. Ordinary kills are unchanged. **Backspace** restarts the current room with the same layout and restores health, ammunition, enemies and breakable objects. The west passage returns to the Yard with your current health and gear.
+Approach a demon with a diamond marker and press **F** or **LB**. Ordinary demons become vulnerable at **30% HP** or during knockdown. The boss becomes vulnerable at **15% HP**. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores **10 HP and 30 mana** on a successful kill. Successful executions alternate between a decapitation and a severed forearm that the falling demon clutches with its other hand. The body, severed part and dropped weapon disappear together one second after settling. Ordinary kills are unchanged. **Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to Market Square with your current health, mana and gear.
 
 Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, vulnerability and knockback.
 
 ## Inventory
 
-Press **Tab** to pause the Yard or an arena room. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
+Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
 
 The backpack starts empty. The starter falchion and Ember Guard outfit appear in their equipped slots. The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
@@ -151,12 +156,14 @@ godot --headless --path . --script tests/verify_guard_jump.gd
 godot --headless --path . --script tests/verify_guard_air_attacks.gd
 godot --headless --path . --script tests/verify_guard_close_combat.gd
 godot --headless --path . --script tests/verify_guard_spellcasting.gd
+godot --headless --path . --script tests/verify_mana.gd
 godot --headless --path . --script tests/verify_guard_ranged.gd
 godot --headless --path . --script tests/verify_guard_reload.gd
 godot --headless --path . --script tests/verify_inventory.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
+godot --headless --path . --script tests/verify_town.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
 godot --headless --path . --script tests/verify_autoplay.gd

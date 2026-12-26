@@ -31,7 +31,8 @@ const ALERT_RANGE := 590.0
 const PREPARE_INTERVAL := 4
 const MARKER_HEIGHT := 204
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
-const HEALTH := [46, 34, 76]
+# A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
+const HEALTH := [54, 40, 88]
 const PACE := [1.0, 1.23, 0.83, 0.89]
 const RESISTANCE := [1.0, 1.15, 0.52, 0.21]
 const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86]
@@ -54,7 +55,8 @@ const SPAWN_OFFSETS := [
 @export_range(0.25, 3.0, 0.05) var damage_multiplier := 1.0
 @export_range(0.25, 2.0, 0.05) var pursuit_multiplier := 1.0
 @export_range(0.0, 1.0, 0.01) var attack_recovery := 0.10
-@export_range(0.0, 1.0, 0.01) var execution_threshold := 0.15
+@export_range(0.0, 1.0, 0.01) var execution_threshold := 0.30
+@export_range(0.0, 1.0, 0.01) var boss_execution_threshold := 0.15
 @export_range(0.25, 2.0, 0.05) var knockback_multiplier := 1.0
 
 
@@ -803,7 +805,8 @@ func snapshot() -> Array[Dictionary]:
 
 
 func _vulnerable(enemy: Demon, state: StringName) -> bool:
-	return enemy.health > 0 and (enemy.health <= enemy.health_max * execution_threshold
+	var threshold := boss_execution_threshold if enemy.kind == BOSS else execution_threshold
+	return enemy.health > 0 and (enemy.health <= enemy.health_max * threshold
 		or (enemy.kind != BOSS and state in [&"knockdown", &"grounded"]))
 
 

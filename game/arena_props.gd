@@ -21,6 +21,8 @@ var _gold: Dictionary[int, GoldPile] = {}
 var _drops: Dictionary[int, AmmoDrop] = {}
 var _barrel_rewards: Dictionary[int, StringName] = {}
 var _plan: Plan
+var _parked: Array[Node2D] = []
+var _indoors := false
 
 
 func setup(room: Node2D) -> void:
@@ -57,6 +59,23 @@ func set_effects_enabled(enabled: bool) -> void:
 
 
 func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
+	# Side encounters have their own chest. Leave broken barrels, loose
+	# rounds and gold exactly where the player left them on the street.
+	if plan.indoors:
+		if not _indoors:
+			for nodes: Array in [_items, _drops.values(), _gold.values()]:
+				for node: Node2D in nodes:
+					if node.visible:
+						_parked.append(node)
+						node.hide()
+		_indoors = true
+		return
+	if _indoors:
+		for node in _parked:
+			node.visible = enabled
+		_parked.clear()
+		_indoors = false
+		return
 	var placement := PackedVector2Array(PLACEMENT) if plan.number == 1 else plan.props
 	_grow(placement.size())
 	# Returning through the west door must not reroll or duplicate supplies.

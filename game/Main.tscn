@@ -15,6 +15,7 @@
 
 [ext_resource type="PackedScene" path="res://game/LootChest.tscn" id="13"]
 [ext_resource type="FontFile" path="res://ui/fonts/DisplaySerif.ttf" id="14"]
+[ext_resource type="Script" path="res://game/mana_meter.gd" id="15"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restart"]
 bg_color = Color(0.21, 0.092, 0.068, 0.98)
@@ -204,6 +205,11 @@ text = "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
 theme_override_font_sizes/font_size = 13
+
+[node name="Mana" type="Control" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+mouse_filter = 2
+script = ExtResource("15")
 
 [node name="Ammo" type="Label" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true

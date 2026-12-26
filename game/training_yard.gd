@@ -16,6 +16,7 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const SpellBook := preload("res://game/spell_book.gd")
+const ManaMeter := preload("res://game/mana_meter.gd")
 const SpellEffects := preload("res://game/spell_effects.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
 const LootChest := preload("res://game/loot_chest.gd")
@@ -46,6 +47,8 @@ const TRAIL_LENGTH := 0.095
 const HIT_FLASH_LENGTH := 0.085
 const GROUND_EFFECT_LENGTH := 0.19
 const MAX_HEALTH := 100
+const MAX_MANA := 90
+const EXECUTION_MANA := 30
 const ARC_INTERVAL := 0.25
 const ARC_DAMAGE := 8
 const YARD_DOOR := Vector2(1109, 548)
@@ -146,6 +149,7 @@ const REACTION_KEYS := {
 @onready var opponent: EmberGuard = $TrainingOpponent
 @onready var boss_chest: LootChest = $BossChest
 @onready var _ammo: Label = %Ammo
+@onready var _mana_meter: ManaMeter = %Mana
 @onready var _loot_notice: Label = %LootNotice
 @onready var _boss_ability: Label = %BossAbility
 @onready var chest: LootChest = $TrainingYard/LootChest
@@ -190,6 +194,12 @@ var _yard_floor: WalkableArea
 var _crypt_floor: WalkableArea
 var _in_crypt := false
 var _stage := Stage.new()
+var _street_stage := _stage
+var _home_stage: Stage
+var _home_encounter: CryptEncounter
+var _from_yard := false
+var _yard_house_done := false
+var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
 var _loadout: StringName = &"near"
 var _last_swing := -1
@@ -201,6 +211,11 @@ var _training_target: StringName = &"straw"
 var _reaction_preset: StringName = &"hit_reaction"
 var _attack_selection: StringName = &""
 var _selected_spell: StringName = SpellBook.DEFAULT
+var mana := MAX_MANA:
+	set(value):
+		mana = clampi(value, 0, MAX_MANA)
+		if is_node_ready():
+			_refresh_mana()
 var _magic := SpellEffects.new()
 var _next_arc := 0.0
 var _feedback := Feedback.new()
@@ -244,8 +259,6 @@ func _ready() -> void:
 	_props.setup(self)
 	_props.broken.connect(_on_prop_broken)
 	_props.ammo_collected.connect(_collect_ammo)
-	_encounter.obstacle_hit.connect(_props.crash)
-	_encounter.feedback.connect(_feedback_event)
 	_magic.contact_query = _spell_contact
 	_magic.struck.connect(_on_spell_struck)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
@@ -261,12 +274,8 @@ func _ready() -> void:
 	_crypt.add_child(_stage)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_floor = _yard_floor
-	_encounter.impact.connect(_show_impact.bind(GUARD_SOUND))
-	_encounter.swing.connect(_play_swing)
-	_encounter.ground_impact.connect(_on_ground_impact)
-	_encounter.player_hit.connect(_on_crypt_player_hit)
-	_encounter.enemy_hit.connect(damage_event.emit)
-	_encounter.damage_number.connect(_show_damage)
+	_connect_arena(_encounter)
+	_setup_square()
 	_passage.pressed.connect(request_passage)
 	_restart.pressed.connect(reset_training)
 	_diagnostics.setup(guard, opponent, practice_target)
@@ -301,6 +310,33 @@ func _ready() -> void:
 	_refresh_passage()
 
 
+func _connect_arena(arena: CryptEncounter) -> void:
+	arena.obstacle_hit.connect(_props.crash)
+	arena.feedback.connect(_feedback_event)
+	arena.impact.connect(_show_impact.bind(GUARD_SOUND))
+	arena.swing.connect(_play_swing)
+	arena.ground_impact.connect(_on_ground_impact)
+	arena.player_hit.connect(_on_crypt_player_hit)
+	arena.enemy_hit.connect(damage_event.emit)
+	arena.damage_number.connect(_show_damage)
+
+
+func _setup_square() -> void:
+	var square := $TrainingYard
+	square.get_node(^"Fortress").hide()
+	var street := Stage.Backdrop.new()
+	square.add_child(street)
+	square.move_child(street, 0)
+	street.setup(null)
+	var passage := Stage.Door.new()
+	square.add_child(passage)
+	passage.setup(YARD_DOOR.x, false)
+	passage.show()
+	passage.advance(1.0, true)
+	square.add_child(_yard_marker)
+	_yard_marker.position = Vector2(Stage.Plan.YARD_HOUSE.x, 214)
+
+
 func _enable_touch() -> void:
 	if _auto_button != null:
 		return
@@ -311,8 +347,11 @@ func _enable_touch() -> void:
 	_actions.hide()
 	_debug_toggle.text = "Training tools"
 	_restart.custom_minimum_size = Vector2(260, 96)
+	_passage.custom_minimum_size = Vector2(290, 80)
+	_passage.add_theme_font_size_override(&"font_size", 23)
 	for line: Label in [_training_state, _equipment, _room_status, _room_detail, _ammo]:
 		line.add_theme_font_size_override(&"font_size", 22)
+	_refresh_mana()
 	_refresh_controls()
 
 
@@ -415,8 +454,19 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _autoplay != null and event is InputEventMouseButton and event.pressed:
-		set_autoplay(false)
+	if event is InputEventMouseButton and event.pressed:
+		if _autoplay != null:
+			set_autoplay(false)
+		elif _auto_button != null and _yard_marker.is_visible_in_tree() and event.button_index == MOUSE_BUTTON_LEFT:
+			# A tap on the house offers the optional fight before the portal,
+			# even without a movement stick. Walk to the same door as on desktop.
+			var local: Vector2 = _yard_marker.get_global_transform_with_canvas().affine_inverse() * event.position
+			if Rect2(-70, -45, 140, 280).has_point(local):
+				set_autoplay(true)
+				if _autoplay != null:
+					_autoplay.visit_square_house = true
+					get_viewport().set_input_as_handled()
+					return
 	if _stage.falling or event.is_echo() or equipment_stand.is_open() or inventory.visible:
 		return
 	if _training_input(event):
@@ -548,7 +598,8 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 		&"execute":
 			return _encounter.execution_target(execution_reach) < 0 or request_execution()
 		&"yard_cast":
-			if not motion.cast_hand().is_empty():
+			# A dry cast must not block the next weapon input in the buffer.
+			if not motion.cast_hand().is_empty() or not _can_afford_spell(item):
 				return true
 			return _cast(item, held)
 		&"equip":
@@ -595,6 +646,7 @@ func _finish_execution() -> void:
 		motion.hitstop(execution_pause)
 		_health[&"player"] = mini(MAX_HEALTH, _health[&"player"] + roundi(MAX_HEALTH * execution_heal))
 		_encounter.update_player_health(_health[&"player"])
+		mana += EXECUTION_MANA
 	_encounter.cancel_execution()
 	_victim = -1
 
@@ -647,13 +699,11 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	else:
 		# Split the first demon's setup across the approach to the east
 		# passage. No rig is spawned into combat before crossing the door.
-		if guard.position.x > YARD_DOOR.x - 450.0:
-			_stage.prepare_entry()
 		if guard.position.x > YARD_DOOR.x - 340.0:
 			_encounter.prepare_slots(1)
 		chest.advance(delta)
 	_active_chest().update_context(guard.global_position, show_controls and _autoplay == null and state.can_switch_stance
-		and not equipment_stand.is_open() and not _menu_navigation, _last_input_was_gamepad)
+		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
 	if state.spell.is_empty():
 		_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
 	else:
@@ -689,7 +739,22 @@ func request_spell() -> bool:
 	return _cast(_selected_spell)
 
 
+func refill_mana() -> void:
+	mana = MAX_MANA
+
+
+func _refresh_mana() -> void:
+	_mana_meter.display(mana, MAX_MANA, SpellBook.SPELLS[_selected_spell].mana,
+		_selected_spell == &"lightning", _auto_button != null)
+
+
+func _can_afford_spell(kind: StringName) -> bool:
+	return SpellBook.SPELLS.has(kind) and mana >= SpellBook.SPELLS[kind].mana
+
+
 func _cast(kind: StringName, held := false) -> bool:
+	if not _can_afford_spell(kind):
+		return false
 	if equipment_stand.is_open() or not motion.request_cast(kind, held):
 		return false
 	var hand := motion.cast_hand()
@@ -708,6 +773,7 @@ func set_spell(kind: StringName) -> bool:
 	if kind != _selected_spell:
 		_end_lightning()
 	_selected_spell = kind
+	_refresh_mana()
 	_spell_picker.select(SpellBook.SPELLS.keys().find(kind))
 	_refresh_action_hint()
 	return true
@@ -722,6 +788,10 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 	if kind == Guns.TESLA:
 		_tesla_pulse(motion.firing_side(), source, direction)
 		return
+	# Pay when a cast actually leaves the palm. The channel pays per pulse
+	# below, including its first one. Firearms already paid from their magazines.
+	if SpellBook.SPELLS.has(kind):
+		mana -= SpellBook.SPELLS[kind].mana
 	_play_spell(kind, 1, source)
 	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
 		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
@@ -808,10 +878,15 @@ func _update_lightning(delta: float) -> void:
 		_next_arc -= delta
 	# Changing targets moves the arc immediately but never resets the damage clock.
 	while _next_arc <= 0.0:
+		mana -= SpellBook.SPELLS.lightning.mana
 		_next_arc += ARC_INTERVAL
 		if ray.hit:
 			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, not first)
 			_magic.channel_impact(ray.end)
+		if mana < SpellBook.SPELLS.lightning.mana:
+			_end_lightning()
+			_magic.show_lightning(palm, ray.end)
+			return
 		first = false
 
 
@@ -948,7 +1023,8 @@ func _release_inputs(stop_auto := true) -> void:
 	_inputs.clear()
 	if motion != null:
 		_cancel_triggers()
-		_end_lightning()
+		motion.cancel_cast()
+		_magic.stop_channel()
 
 
 func _end_lightning() -> void:
@@ -978,7 +1054,7 @@ func _advance_boss_reward(delta: float) -> void:
 func _active_chest() -> LootChest:
 	if not _in_crypt:
 		return chest
-	if _stage.plan.number > 1 and _stage.room_chest != null:
+	if _stage.plan.number != 1 and _stage.room_chest != null:
 		return _stage.room_chest
 	return boss_chest
 
@@ -990,7 +1066,13 @@ func _room_obstacles() -> Array[Rect2]:
 	return solids
 
 
+func _chest_unlocked() -> bool:
+	return not _stage.plan.indoors or _encounter.cleared()
+
+
 func request_chest() -> bool:
+	if not _chest_unlocked():
+		return false
 	var box := _active_chest()
 	if _menu_navigation or equipment_stand.is_open() or not box.has_loot() or not box.in_reach(guard.global_position):
 		return false
@@ -1039,11 +1121,82 @@ func _show_loot(title: String) -> void:
 func request_passage() -> bool:
 	if _menu_navigation or equipment_stand.is_open() or not _can_equip() or not _near_passage():
 		return false
-	if _near_exit():
+	if _near_well():
+		if mana < MAX_MANA:
+			refill_mana()
+			_stage.plan.well_spent = true
+			_stage.well.spent = true
+			_show_loot("Mana restored")
+		return true
+	if _near_house():
+		_enter_house()
+	elif _stage.plan.indoors:
+		_leave_house()
+	elif _near_exit():
 		_next_room()
 	else:
 		_set_room(not _in_crypt)
 	return true
+
+
+func _near_well() -> bool:
+	return _in_crypt and _stage.well.in_reach(guard.global_position)
+
+
+func _near_house() -> bool:
+	if _in_crypt:
+		if _stage.plan.house.is_zero_approx() or _stage.plan.house_cleared or not _encounter.cleared():
+			return false
+	elif _yard_house_done:
+		return false
+	var entry := _stage.plan.house if _in_crypt else Stage.Plan.YARD_HOUSE
+	return ((guard.position - entry) / PASSAGE_REACH).length_squared() <= 1.0
+
+
+func _enter_house() -> void:
+	# Keep the cleared street and its loot parked. Reuse one small patrol
+	# pool for every house, without mutating the original portal wave.
+	_from_yard = not _in_crypt
+	if _home_stage == null:
+		_home_stage = Stage.new()
+		_crypt.add_child(_home_stage)
+		_home_encounter = CryptEncounter.new()
+		add_child(_home_encounter)
+		_connect_arena(_home_encounter)
+	if _in_crypt:
+		_encounter.set_active(false, _health.player)
+	_stage.configure(false)
+	var seed_id := _stage.run_seed if _from_yard else _stage.plan.room_seed
+	_stage = _home_stage
+	_stage.plan = Stage.Plan.new(0, seed_id)
+	_encounter = _home_encounter
+	_encounter.set_gamepad(_last_input_was_gamepad)
+	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies)
+	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
+	_set_room(true)
+
+
+func _leave_house() -> void:
+	_encounter.set_active(false, _health.player)
+	_stage.configure(false)
+	_stage = _street_stage
+	_encounter = $CryptEncounter
+	_encounter.set_gamepad(_last_input_was_gamepad)
+	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
+	if _from_yard:
+		_yard_house_done = true
+		_yard_marker.hide()
+	else:
+		_stage.plan.house_cleared = true
+	_set_room(not _from_yard)
+	var threshold := Stage.Plan.YARD_HOUSE if _from_yard else _stage.plan.house
+	_place_player(threshold + Vector2(0, 28), 1)
+	if not _from_yard:
+		_stage.gate.advance(1.0, true)
+		_camera.position.x = guard.position.x + 90
+		_camera.reset_smoothing()
+		_camera.force_update_scroll()
+	_refresh_passage()
 
 
 func _next_room() -> void:
@@ -1067,9 +1220,11 @@ func _reset_room_props(enabled: bool) -> void:
 func restart_encounter() -> bool:
 	if not _in_crypt:
 		return false
-	_boss_reward_launched = false
-	boss_chest.reset_boss()
+	if not _stage.plan.indoors:
+		_boss_reward_launched = false
+		boss_chest.reset_boss()
 	motion.reset_ammo()
+	refill_mana()
 	_stage.configure(true)
 	_place_player(CRYPT_DOOR, 1)
 	_reset_room_props(true)
@@ -1083,7 +1238,7 @@ func restart_encounter() -> bool:
 func _set_room(crypt: bool) -> void:
 	if _active_chest().has_loot() or not _in_crypt:
 		_active_chest().close()
-	boss_chest.visible = crypt and _boss_reward_launched
+	boss_chest.visible = crypt and _boss_reward_launched and not _stage.plan.indoors
 	set_debug_panel_visible(false)
 	_in_crypt = crypt
 	_floor = _crypt_floor if crypt else _yard_floor
@@ -1092,10 +1247,11 @@ func _set_room(crypt: bool) -> void:
 	_crypt.visible = crypt
 	var next_camera: Camera2D = _crypt.get_node(^"Camera") if crypt else yard.get_node(^"Camera")
 	_camera.offset = Vector2.ZERO
-	next_camera.enabled = true
-	_camera.enabled = false
-	_camera = next_camera
-	_camera.make_current()
+	if _camera != next_camera:
+		next_camera.enabled = true
+		_camera.enabled = false
+		_camera = next_camera
+		_camera.make_current()
 	_camera.reset_smoothing()
 	equipment_stand.visible = not crypt
 	_debug_toggle.visible = not crypt
@@ -1142,8 +1298,12 @@ func _near_exit() -> bool:
 
 
 func _near_passage() -> bool:
+	if _near_house() or _near_well():
+		return true
 	if _near_exit():
 		return _encounter.cleared() and _stage.gate.lift >= 1.0
+	if _stage.plan.indoors:
+		return false
 	var door := CRYPT_DOOR if _in_crypt else YARD_DOOR
 	return ((guard.position - door) / PASSAGE_REACH).length_squared() <= 1.0
 
@@ -1159,14 +1319,22 @@ func _refresh_passage() -> void:
 		and _can_equip() and _near_passage()
 	var key := "RT" if _last_input_was_gamepad else "Enter"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
-	var label := "Return to Training Yard" if _in_crypt else "Enter Demon Arena"
-	if _near_exit():
-		label = "Enter room %d" % (_stage.plan.number + 1)
+	var label := "Return to Market Square" if _in_crypt else "Enter Lantern Row"
+	if _near_well():
+		label = "Drink · Restore mana" if mana < MAX_MANA else "Mana full"
+	elif _near_house():
+		label = "Enter house"
+	elif _stage.plan.indoors:
+		label = "Return outside"
+	elif _near_exit():
+		label = "Enter street %d" % (_stage.plan.number + 1)
 	_passage.text = label if _auto_button != null else "%s   %s" % [key, label]
 	if not _in_crypt:
 		_boss_health.hide()
 		_boss_ability.hide()
-		_room_status.text = "Training Yard · east passage"
+		_room_status.text = "Market Square"
+		if not _yard_house_done and _autoplay == null:
+			_room_status.text += "   ·   Tap house" if _auto_button != null else "   ·   House open"
 		_room_detail.text = "%d gold" % _gold
 		return
 	var wave := _encounter.progress()
@@ -1187,18 +1355,23 @@ func _refresh_passage() -> void:
 		_boss_health.value = wave.boss_health
 		title = "Ash Sovereign   %d / %d" % [wave.boss_health, wave.boss_health_max]
 	elif wave.phase == &"cleared":
-		title = "Exit open →"
+		title = "Exit open"
 		if _boss_reward_launched:
 			if not boss_chest.landed():
 				title = "Victory · Chest incoming"
 			elif boss_chest.has_loot():
 				title = "Victory · Claim your loot"
-	if _stage.plan.number > 1 and _health[&"player"] > 0:
+	if _stage.plan.indoors and _health.player > 0:
+		title = "Hearth Hall   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % _encounter.living_count())
+	elif _stage.plan.number > 1 and _health[&"player"] > 0:
 		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.NAMES[_stage.plan.theme],
-			"Exit open →" if _encounter.cleared() else "%d left" % _encounter.living_count()]
+			"Exit open" if _encounter.cleared() else "%d left" % _encounter.living_count()]
 	_room_status.text = title
 	if _encounter.cleared() and _health[&"player"] > 0:
-		_room_detail.text = "%d gold   ·   East passage →" % _gold
+		var destination := "Return outside" if _stage.plan.indoors else "East passage"
+		if _stage.marker.visible:
+			destination = "House available"
+		_room_detail.text = "%d gold   ·   %s" % [_gold, destination]
 	else:
 		_room_detail.text = "%d gold" % _gold if _auto_button != null else "%d gold   ·   %s Restart" % [_gold, restart]
 
@@ -1389,6 +1562,7 @@ func reset_training(target: StringName = &"both") -> bool:
 		equipment_stand.close()
 		chest.close()
 		motion.reset_ammo()
+		refill_mana()
 		_magic.clear()
 		_craft_sound.stop()
 	for id: StringName in COMBATANTS:
@@ -1424,7 +1598,8 @@ func snapshot() -> Dictionary:
 	var result := motion.snapshot()
 	var opponent_state := opponent_motion.snapshot()
 	result.merge({
-		&"room": &"watch_crypt" if _in_crypt else &"training_yard",
+		&"room": &"house" if _stage.plan.indoors else (&"watch_crypt" if _in_crypt else &"training_yard"),
+		&"well_available": _in_crypt and _stage.well.visible and not _stage.well.spent,
 		&"depth": _stage.plan.number if _in_crypt else 0,
 		&"exit_open": _in_crypt and _stage.gate.lift >= 1.0,
 		&"room_width": _stage.plan.width if _in_crypt else 1280,
@@ -1437,6 +1612,7 @@ func snapshot() -> Dictionary:
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
 		&"selected_spell": _selected_spell,
+		&"mana": mana,
 		&"leg_set": guard.equipped_leg_set(),
 		&"equipment_open": equipment_stand.is_open(),
 		&"position": guard.global_position,
