@@ -225,7 +225,7 @@ func _check_parallel_casts(yard: Node) -> void:
 			yard.tick(0.27, Vector2.ZERO, false)
 			var pose := rig.diagnostics()
 			_check(one and two and _count(&"pistol") == 1 and _count(spell) == 1
-				and yard.snapshot().ammo[hand].loaded == 7 and pose.hands[palm].pose == &"support"
+				and yard.snapshot().ammo[hand].loaded == 5 and pose.hands[palm].pose == &"support"
 				and rig.spell_origin().distance_to(rig.pistol_origin(hand)) > 6.0,
 				"%s pistol and %s launch once from independent grips in one long frame" % [hand, spell])
 
@@ -259,12 +259,12 @@ func _check_parallel_casts(yard: Node) -> void:
 		_hold_cast(true)
 		yard.tick(0.55, Vector2.RIGHT, false)
 		var dual: Dictionary = yard.snapshot()
-		_check(dual.channeling and dual.ammo.near.loaded == 17 and dual.ammo.far.loaded == 22
+		_check(dual.channeling and dual.ammo.near.loaded == 7 and dual.ammo.far.loaded == 12
 			and _count(&"smg") == 9 and not yard.motion.set_trigger(&"far", true),
 			"Only the casting gun is stowed and its ammo stays put during a sustained burst")
 		_hold_cast(false)
 		yard.tick(0.48, Vector2.ZERO, false)
-		_check(yard.snapshot().ammo.near.loaded < 17 and yard.snapshot().ammo.far.loaded == 22
+		_check(yard.snapshot().ammo.near.loaded < 7 and yard.snapshot().ammo.far.loaded == 12
 			and not yard._magic.channel_active(), "Releasing E does not stop the other gun or restart the holstered one")
 
 	for long_gun: StringName in [&"rifle", &"shotgun"]:

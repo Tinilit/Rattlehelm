@@ -43,9 +43,11 @@ const ITEMS := {
 }
 const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20}
 const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0}
-# Loaded / reserve. The Tesla gun has no ballistic magazine.
-const AMMUNITION := {PISTOL.ID: Vector2i(8, 32), SMG: Vector2i(24, 96),
-	RIFLE: Vector2i(30, 120), SHOTGUN: Vector2i(5, 25)}
+# Magazine capacity / starting loose rounds, granted once per ammo type.
+const AMMUNITION := {PISTOL.ID: Vector2i(6, 8), SMG: Vector2i(14, 8),
+	RIFLE: Vector2i(16, 8), SHOTGUN: Vector2i(3, 2), TESLA: Vector2i(10, 5)}
+const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round",
+	SHOTGUN: &"shell", TESLA: &"battery"}
 
 
 static func is_long_gun(id: StringName) -> bool:

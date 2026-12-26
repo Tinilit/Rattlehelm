@@ -28,6 +28,7 @@ func _run() -> void:
 	_check_crowd_hits()
 	_check_reward()
 	_check_mid_swing_turn()
+	_check_firearm_impacts()
 	_yard.set_combat_effects(false)
 	_yard.free()
 	print("Combat integration failures: %d" % _failed)
@@ -450,4 +451,69 @@ func _check_mid_swing_turn() -> void:
 	yard.tick(STEP, Vector2.ZERO, false)
 	_expect(yard._trail.size() > 1 and spans.size() > previous_count and spans.back() > 0.0,
 		"The active sweep and trail continue on the new side")
+	yard.free()
+
+
+func _check_firearm_impacts() -> void:
+	var yard = MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	var arena = yard._encounter
+	var fx = yard._magic
+	arena.demon_types = 1
+	arena.health_multiplier = 2.0
+	yard.guard.position = yard.YARD_DOOR
+	yard.request_passage()
+	var room: Rect2 = yard._floor.world_rect()
+	var center := Vector2(700, 548)
+	var blockers: Array[Rect2] = []
+	for weapon: StringName in [&"pistol", &"smg", &"rifle"]:
+		var axis := Vector2.LEFT if weapon == &"smg" else Vector2.RIGHT
+		var gunner := center - axis * 350.0
+		var muzzle := gunner + axis * 90.0 - Vector2(0, 95)
+		# A single long frame spans both guards. Stop damage and light at
+		# the first body, including when the farther target has slot zero.
+		arena.start_room(room, PackedVector2Array([center + axis * 90.0, center]))
+		fx.release(weapon, muzzle, axis, gunner, room, blockers, 0.11, true)
+		var pair: Array = arena.snapshot()
+		var damage: int = yard.SpellBook.projectile(weapon).damage
+		_expect(pair[0].health == pair[0].health_max and pair[1].health == pair[1].health_max - damage
+			and pair[1].reaction == &"ground_knockback" and pair[1].knockback_velocity * axis.x > 180
+			and fx._shots.is_empty() and fx._tracers.size() == 1 and fx._tracers[0].origin == muzzle
+			and (fx._tracers[0].position.x - center.x) * axis.x < 25,
+			"%s sweeps to the first demon and drives it back in the shot direction" % weapon)
+		fx.advance(0.15)
+		arena.tick(0.15)
+		_expect(fx._tracers.is_empty() and (arena.target_position(1) - center).dot(axis) > 10.0
+			and arena.snapshot()[1].health == pair[1].health,
+			"%s leaves only a short, non-damaging afterimage" % weapon)
+
+	arena.start_room(room, PackedVector2Array([center]))
+	var launches: Array[StringName] = []
+	arena._enemies[0].motion.reaction_started.connect(func(state, _direction, _fatal): launches.append(state))
+	fx.release(&"shotgun", center - Vector2(70, 95), Vector2.RIGHT, center - Vector2(170, 0),
+		room, blockers, 0.11, true)
+	var victim: Dictionary = arena.snapshot()[0]
+	_expect(victim.health_max - victim.health == 49 and launches == [&"airborne_knockback"]
+		and victim.reaction == &"knockdown", "A close shell lands seven pellets but launches the victim only once")
+	for frame in 55:
+		arena.tick(STEP)
+	_expect(arena.snapshot()[0].state == &"grounded" and arena.target_position(0).x > center.x + 55
+		and is_equal_approx(arena.target_position(0).y, center.y),
+		"Shotgun knockback ends with the demon lying on the floor")
+	arena.wave_max = 10
+	arena.max_demons = 1
+	arena.spawn_interval = 0.1
+	arena.start_portal_room(room)
+	for i in 10:
+		arena.spell_hit(0, {&"damage": 500, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
+		arena.tick(0.11)
+	for frame in 42:
+		arena.tick(STEP)
+	var boss: Vector2 = arena.target_position(0)
+	fx.release(&"shotgun", boss - Vector2(70, 95), Vector2.RIGHT, boss - Vector2(170, 0),
+		room, blockers, 0.11, true)
+	var guardian: Dictionary = arena.snapshot()[0]
+	_expect(guardian.boss and guardian.health_max - guardian.health == 49 and guardian.reaction == &"stagger",
+		"The guardian takes the full shell without being knocked off his feet")
 	yard.free()

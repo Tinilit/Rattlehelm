@@ -121,7 +121,7 @@ var _pose: Dictionary
 var _blend_from: Dictionary = {}
 var _blend_time := 0.0
 var _blend_duration := 0.0
-var _keep_run_stride := false
+var _keep_stride := false
 var _hilt_blend_arc := Vector2.ZERO
 var _foot_locks: Dictionary[StringName, Vector2] = {}
 var _foot_offsets: Dictionary[StringName, Vector2] = {}
@@ -762,9 +762,16 @@ func ammo(side: StringName) -> Dictionary:
 	return _ammo.snapshot(side, _rig.held_item(side)) if _player else {}
 
 
+func ammunition() -> AMMO:
+	return _ammo
+
+
 func reset_ammo() -> void:
-	# Room passages reset the pose but only a new run replenishes ammunition.
-	_ammo = AMMO.new()
+	# The backpack and motion controller must keep the same store across runs.
+	if _ammo == null:
+		_ammo = AMMO.new(_rig)
+	else:
+		_ammo.reset()
 
 
 func consume_execution_round(side: StringName) -> bool:
@@ -776,51 +783,75 @@ func is_reloading() -> bool:
 
 
 func request_reload() -> bool:
-	if not _player or _state != &"idle" or not _free_on_ground() or not _pending_shots.is_empty():
+	if not _player or not _free_on_ground() or not _pending_shots.is_empty():
 		return false
 	var targets: Array[StringName] = []
+	var available: Dictionary[StringName, int] = {}
 	for side: StringName in SIDES:
-		if _ammo.can_reload(side, _rig.held_item(side)):
+		var mag := ammo(side)
+		if mag.is_empty() or mag.loaded == mag.capacity:
+			continue
+		# A second light weapon may share the first one's last rounds.
+		# Plan the handoff without spending anything before completion.
+		var left: int = available.get(mag.type, mag.reserve)
+		if left > 0:
 			targets.append(side)
+			available[mag.type] = maxi(0, left - (mag.capacity - mag.loaded))
 	if targets.is_empty():
 		return false
 	_reload = RELOAD.new(targets)
+	_reload.mobile = _state == &"walk" or _state == &"run"
+	if not _reload.mobile:
+		_speed = 0.0
+		_phase = 0.0
+		_clear_foot_locks()
+	_action_running = _state == &"run"
 	_stance = COMBAT_STANCE
 	_reload_base = _standing_pose(_rig.motion_base_pose())
 	_state_time = 0.0
-	_speed = 0.0
-	_phase = 0.0
-	_clear_foot_locks()
 	_settle_from = {}
 	_change_state(&"reload", 0.11)
+	_moving_action = _reload.mobile
+	_keep_stride = _moving_action
 	return true
 
 
-func _step_reload(step: float) -> void:
+func _step_reload(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_state_time += step
+	if not _reload.mobile and not axis.is_zero_approx():
+		# Stand up from the actual crouch without restarting the hand work.
+		_reload.mobile = true
+		_begin_pose_blend(0.16)
+	if _reload.mobile:
+		if has_aim():
+			_face_aim()
+		elif not is_zero_approx(axis.x):
+			_face(1 if axis.x > 0.0 else -1)
 	_track_aim(step)
 	var rising := _state_time >= _reload.duration - 0.15
 	_gun_lift = move_toward(_gun_lift, float(rising), step / 0.14)
-	_apply_pose(_reload.sample(_reload_base, _state_time), step)
+	_step_ground_action(_reload.sample(_reload_base, _state_time), step, axis, running, bounds, area)
 
 
 func _resolve_reload() -> void:
 	for side: StringName in SIDES:
 		if _rig.held_item(side) != _reload_base[_side_key(side, "item")]:
 			cancel_triggers()
-			_change_state(&"idle", MOVEMENT_BLEND)
+			_resume_gait()
 			return
 	if _state_time < _reload.duration - EPSILON:
 		return
-	# Commit only after standing up. A reaction or a dash can interrupt the
+	# Commit only on completion. A reaction or a dash can interrupt the
 	# entire sequence, including the handoff between two magazines.
 	for side: StringName in _reload.sides:
+		_ammo.refill(side, _rig.held_item(side))
+	for side: StringName in SIDES:
 		var gun := _rig.held_item(side)
-		_ammo.refill(side, gun)
 		if _dry_triggers.get(side) == gun:
-			_held_triggers[side] = gun
+			if _ammo.loaded(side, gun):
+				_held_triggers[side] = gun
 			_dry_triggers.erase(side)
-	_change_state(&"idle", MOVEMENT_BLEND)
+	_resume_gait()
 
 
 func _can_fire(side: StringName = &"") -> bool:
@@ -1061,7 +1092,7 @@ func reset(facing: int = 0) -> void:
 	_blend_from = {}
 	_blend_time = 0.0
 	_blend_duration = 0.0
-	_keep_run_stride = false
+	_keep_stride = false
 	_stance_transition = false
 	_time_out_of_combat = 0.0
 	_relaxed_clock = 0.0
@@ -1110,6 +1141,8 @@ func snapshot() -> Dictionary:
 	var locomotion := _state
 	if jumping:
 		locomotion = &"landing" if _jump_index == JumpStage.LANDING else &"jump"
+	elif is_reloading():
+		locomotion = (&"run" if _action_running else &"walk") if _moving_action else &"idle"
 	elif attacking:
 		locomotion = &"idle"
 	return {
@@ -1155,11 +1188,6 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	var axis := move_axis.limit_length()
-	# Cancel on movement intent, even against a wall or during hitstop.
-	# No elapsed time from this frame can complete a cancelled reload.
-	if is_reloading() and not axis.is_zero_approx():
-		cancel_triggers()
-		_change_state(&"idle", MOVEMENT_BLEND)
 	var remaining := delta
 	while remaining > EPSILON:
 		if _state == &"dead":
@@ -1254,7 +1282,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _state == &"craft":
 			_step_craft(step)
 		elif is_reloading():
-			_step_reload(step)
+			_step_reload(step, axis, running, bounds, area)
 		elif _state == &"loot":
 			_step_loot(step)
 		elif _state == &"cast":
@@ -1583,7 +1611,7 @@ func _start_attack(attack: StringName, side: StringName, automatic := false) -> 
 		var running_entry := _player and attack != &"kick" and (_state == &"run" or (_moving_action and _action_running))
 		_change_state(&"attack", entry)
 		if running_entry:
-			_keep_run_stride = true
+			_keep_stride = true
 			_moving_action = true
 			_action_running = true
 			_settle_from = {}
@@ -1654,9 +1682,9 @@ func _finish_attack() -> void:
 
 func _resume_gait() -> void:
 	if _moving_action:
-		var running_exit := _state == &"attack" and _action_running
+		var keep_stride := is_reloading() or (_state == &"attack" and _action_running)
 		_change_state(&"run" if _action_running else &"walk", 0.065)
-		_keep_run_stride = running_exit
+		_keep_stride = keep_stride
 	else:
 		_phase = 0.0
 		_change_state(&"idle", MOVEMENT_BLEND)
@@ -2030,7 +2058,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var target := speed * movement_multiplier * axis.length()
 	if acting and _state == &"cast":
 		target *= 0.78
-	elif acting and not running:
+	elif acting and _state == &"attack" and not running:
 		target *= 0.68
 	_speed = move_toward(_speed, target, ACCELERATION * step * (2.8 if _player else 1.0))
 	var scale_factor := _body_scale()
@@ -2082,11 +2110,10 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	if acting:
-		_apply_stride(action, gait, running and _state == &"attack")
+		_apply_stride(action, gait, is_reloading() or (running and _state == &"attack"))
 	var pose := _mixed_pose(action if acting else gait, step)
-	if running and _keep_run_stride and _blend_time < _blend_duration:
-		# Blending from a single frame of the previous swing would hold
-		# the boots back at the start and end of every running attack.
+	if _keep_stride and (_state != &"attack" or running) and _blend_time < _blend_duration:
+		# Blend the upper body without holding back an ongoing stride.
 		_apply_stride(pose, gait, true)
 	if not _in_place:
 		_lock_gait_contacts(pose, stride_direction * travel, step)
@@ -2273,7 +2300,7 @@ func _change_state(state: StringName, duration: float) -> void:
 
 func _begin_pose_blend(duration: float) -> void:
 	_hilt_blend_arc = Vector2.ZERO
-	_keep_run_stride = false
+	_keep_stride = false
 	_blend_from = _pose
 	_blend_time = 0.0
 	_blend_duration = duration

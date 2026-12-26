@@ -8,6 +8,7 @@ const BOOK := preload("res://game/spell_book.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const FLIGHT := preload("res://game/ranged_trajectory.gd")
 const BEAM_LIFE := 0.12
+const TRACER_LIFE := 0.055
 const BURST_LIFE := 0.22
 const WHITE := Color("fff6df")
 const IMPACT_RAY_COUNT := 7
@@ -15,6 +16,7 @@ const IMPACT_RAY_COUNT := 7
 var contact_query: Callable
 var _shots: Array[Dictionary] = []
 var _pool: Array[Dictionary] = []
+var _tracers: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _channels: Dictionary = {}
 var _bursts: Array[Dictionary] = []
@@ -40,6 +42,7 @@ func clear() -> void:
 	for shot in _shots:
 		_reclaim(shot)
 	_shots.clear()
+	_tracers.clear()
 	_beams.clear()
 	_channels.clear()
 	_bursts.clear()
@@ -75,10 +78,8 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			if hit.fraction < INF:
 				var point := base.lerp(source, hit.fraction)
 				muzzle_flash(kind, source, direction)
-				if kind == BOOK.GUNS.SHOTGUN:
-					for offset: float in BOOK.SHOTGUN_SPREAD:
-						struck.emit(hit.target, kind, point, direction.rotated(offset))
-				else:
+				var count := BOOK.SHOTGUN_SPREAD.size() if kind == BOOK.GUNS.SHOTGUN else 1
+				for pellet in count:
 					struck.emit(hit.target, kind, point, direction)
 				_impact(kind, point)
 				return
@@ -86,24 +87,29 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 	if kind == BOOK.GUNS.SHOTGUN:
 		for offset: float in BOOK.SHOTGUN_SPREAD:
 			var ray := direction.rotated(offset)
-			var range_left := minf(BOOK.SHOTGUN_RANGE, FLIGHT.ray_exit(ground, ray, bounds, blockers))
-			_launch(kind, source, ray, height, range_left, elapsed)
+			_launch(kind, source, ray, height, FLIGHT.ray_exit(ground, ray, bounds, blockers), elapsed, direction)
 	else:
 		_launch(kind, source, direction, height, FLIGHT.ray_exit(ground, direction, bounds, blockers), elapsed)
 	queue_redraw()
 
 
-func _launch(kind: StringName, source: Vector2, direction: Vector2, height: float, limit: float, elapsed: float) -> void:
+func _launch(kind: StringName, source: Vector2, direction: Vector2, height: float, limit: float,
+		elapsed: float, blast_axis := Vector2.ZERO) -> void:
 	if limit <= 0.0:
 		_impact(kind, source)
 		return
 	var speed := FLIGHT.velocity(direction, BOOK.projectile(kind).speed).length()
 	var shot: Dictionary = {} if _pool.is_empty() else _pool.pop_back()
 	shot.kind = kind
+	shot.origin = source
 	shot.position = source
 	shot.direction = direction
+	# Pellet paths fan out, but the push follows the barrel. Which pellet
+	# lands first in a long frame must not change the victim's fall direction.
+	shot.impulse = direction if blast_axis == Vector2.ZERO else blast_axis
 	shot.height = height
-	shot.remaining = limit
+	shot.range_limited = kind == BOOK.GUNS.SHOTGUN and limit > BOOK.SHOTGUN_RANGE
+	shot.remaining = BOOK.SHOTGUN_RANGE if shot.range_limited else limit
 	shot.speed = speed
 	shot.age = 0.0
 	if kind == &"lightning":
@@ -118,8 +124,9 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 
 func advance(delta: float) -> void:
 	# Charges and sustained channels request a redraw when their owner updates them.
-	if _shots.is_empty() and _beams.is_empty() and _bursts.is_empty():
+	if _shots.is_empty() and _tracers.is_empty() and _beams.is_empty() and _bursts.is_empty():
 		return
+	_age(_tracers, delta, TRACER_LIFE)
 	_age(_beams, delta, BEAM_LIFE)
 	_age(_bursts, delta, BURST_LIFE)
 	for index in range(_shots.size() - 1, -1, -1):
@@ -137,17 +144,20 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	var travel := minf(distance, shot.remaining)
 	var end: Vector2 = start + shot.direction * travel
 	var contact: Dictionary = contact_query.call(shot.height, start, end, spec.radius)
-	if contact.fraction < INF:
-		shot.position = start.lerp(end, contact.fraction)
-		struck.emit(contact.target, shot.kind, shot.position, shot.direction)
-		_impact(shot.kind, shot.position)
-		return true
-	shot.position = end
+	var hit: bool = contact.fraction < INF
+	shot.position = start.lerp(end, contact.fraction) if hit else end
 	shot.remaining -= travel
-	if shot.remaining <= FLIGHT.EPS:
-		_impact(shot.kind, end)
-		return true
-	return false
+	if not hit and shot.remaining > FLIGHT.EPS:
+		return false
+	# Keep the last visible path for a few frames even when one simulation
+	# step crosses the entire target. Only the swept projectile deals damage.
+	if BOOK.GUNS.AMMUNITION.has(shot.kind):
+		_tracers.append({&"kind": shot.kind, &"origin": shot.origin, &"position": shot.position, &"age": 0.0})
+	if hit:
+		struck.emit(contact.target, shot.kind, shot.position, shot.impulse)
+	if hit or not shot.range_limited:
+		_impact(shot.kind, shot.position)
+	return true
 
 
 func _impact(kind: StringName, point: Vector2) -> void:
@@ -214,7 +224,12 @@ func _draw() -> void:
 		else:
 			_bolt(_charging, center, _direction, 0.18 + phase * 0.36, _charge_time)
 	for shot: Dictionary in _shots:
-		_bolt(shot.kind, local * shot.position, shot.direction, 1.0, shot.age)
+		if BOOK.GUNS.AMMUNITION.has(shot.kind):
+			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
+		else:
+			_bolt(shot.kind, local * shot.position, shot.direction, 1.0, shot.age)
+	for trace: Dictionary in _tracers:
+		_tracer(trace.kind, local * trace.origin, local * trace.position, 1.0 - trace.age / TRACER_LIFE)
 	for live: Dictionary in _channels.values():
 		_draw_beam(live, local)
 		var glow := Color(0.51, 0.82, 1.0, 0.42)
@@ -227,14 +242,26 @@ func _draw() -> void:
 		_draw_burst(burst, local * burst.position)
 
 
+func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> void:
+	var pellet := kind == BOOK.GUNS.SHOTGUN
+	var span := (origin - tip).limit_length(225.0 if pellet else 320.0) * fade
+	if span.length_squared() < 1.0:
+		return
+	# A fading amber wake and a fine white-hot core. Clip both at the
+	# true contact so even a long tracer never appears behind a wall.
+	var spec := BOOK.projectile(kind)
+	var path := PackedVector2Array([tip + span, tip + span * 0.32, tip])
+	var amber := Color(spec.color, fade * (0.36 if pellet else 0.51))
+	draw_polyline_colors(path, PackedColorArray([Color(spec.color, 0.0), amber, Color(spec.light, fade * 0.25)]),
+		3.1 if pellet else 5.4, true)
+	draw_polyline_colors(path, PackedColorArray([Color(spec.light, 0.0), Color(spec.light, fade), Color(WHITE, fade)]),
+		1.0 if pellet else 2.0, true)
+	draw_line(path[1], tip, Color(WHITE, fade), 1.0 if pellet else 1.3, true)
+
+
 func _bolt(kind: StringName, center: Vector2, axis: Vector2, amount: float, age: float) -> void:
 	var spec := BOOK.projectile(kind)
 	var orientation := Transform2D(axis.angle(), center).scaled_local(Vector2.ONE * amount)
-	if BOOK.GUNS.ITEMS.has(kind):
-		draw_line(center - axis * 16.0, center, Color(spec.color, 0.50), 2.6, true)
-		draw_line(center - axis * 5.0, center + axis * 2.0, spec.light, 3.2, true)
-		draw_circle(center, 2.1, WHITE, true, -1, true)
-		return
 	if kind == &"fire":
 		var ripple := sin(age * 55.0)
 		var flame := PackedVector2Array([Vector2(5, -4), Vector2(-4, -8), Vector2(-13, -4),

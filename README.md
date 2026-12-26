@@ -18,7 +18,7 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens directly in the Trai
 | Direct main-hand attack | Left click opens with the main hand when equipped | R3 |
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Thrust with a compatible weapon | Middle click | Y |
-| Kneel and reload while stationary | R | B while standing |
+| Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
 | Craft | J | — |
 | Open or close the nearby Workshop | I | LB |
@@ -39,11 +39,21 @@ Running is on by default. **Caps Lock** toggles walking and running. The HUD sho
 
 Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
-Press **5** in the arena to equip the two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast.
+Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
-The HUD shows loaded ammunition and reserves. The pistol starts with **8 + 32** rounds, the SMG with **24 + 96**, the rifle with **30 + 120**, and the shotgun with **5 + 25** shells. Press **R** or **B** while stationary to kneel and reload. Moving, dashing or taking a hit cancels the action before any ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. Changing weapons or rooms keeps the counts. Restarting the current room or resetting the player replenishes them.
+Press **R** or **B** to reload. You keep your pace while walking or running. At rest the guard kneels and will stand up to keep moving if you start walking. Dashing or taking a hit interrupts the reload before ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. The HUD shows loaded ammunition and loose reserves.
 
-Hold a **Tesla Gun** trigger for continuous lightning. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. The guns use energy, leaving ammunition and the selected **E** spell untouched. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
+| Weapon | Magazine | Starting reserve | Ammo type | Pickup |
+| --- | ---: | ---: | --- | ---: |
+| Ember Pistol | 6 | 8 | Light rounds | 5 |
+| Ember SMG | 14 | 8 | Light rounds | 5 |
+| Ember Rifle | 16 | 8 | Rifle rounds | 6 |
+| Ember Shotgun | 3 | 2 | Shotgun shells | 2 |
+| Tesla Gun | 10 | 5 | Tesla cells | 4 |
+
+Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. Restarting the room or resetting the player restores starting supplies.
+
+Hold a **Tesla Gun** trigger for continuous lightning. One pulse uses one cell every 0.2 seconds. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Casting with **E** is independent of battery charge. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
 Press **J** to play a short crafting action. The guard stows both weapons, works a small object between the palms with matching rubbing sounds and takes the weapons back. Each set of ten crafts shows all ten objects in random order, with no consecutive repeats. Damage interrupts the action. This is a reusable animation and has no inventory cost or reward.
 
@@ -63,6 +73,10 @@ Walk past the target to the east passage and press **Enter**. The camera scrolls
 When the portal collapses, a reward chest flies into the middle of the room. Wait for it to land, then press **Enter** or **RT** to take a random weapon from the same four-item pool. Continue east beyond the boss chamber and press **Enter** or **RT** at the exit to advance.
 
 Later rooms have demons placed along the route. A seed chosen for the run determines the room layouts, hazards and enemy positions. Clear the demons to open each east exit. Raised spikes deal **16 HP** per cycle on contact. A fall into a pit costs **24 HP** and returns the guard to the last safe spot if he survives. Jump over pits and time your steps past the spikes.
+
+After the portal arena, each room has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to equip its two-handed weapon and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+
+Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Yard chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
 Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each urn drops **10 gold**. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
 

@@ -61,9 +61,9 @@ func _ready() -> void:
 	add_child(_preview)
 
 
-func bind(actor: EmberGuard) -> void:
+func bind(actor: EmberGuard, ammo: Backpack.Ammo) -> void:
 	_guard = actor
-	pack.bind(actor)
+	pack.bind(actor, ammo)
 
 
 func open(health: int, coins: int, editable: bool) -> void:
@@ -283,9 +283,11 @@ func _grid() -> void:
 		var fill := Color("392b24") if item.slot == &"weapon" else Color("292c32")
 		_frame(box, fill.lightened(0.11) if hover or focus else fill, GOLD if focus or hover else Color("635143"),2 if focus else 1)
 		_icon(item,box)
-		if item.available > 1:
-			draw_rect(Rect2(box.end-Vector2(20,19),Vector2(19,18)),INK)
-			_label(str(item.available),box.end-Vector2(20,5),12,PAPER,19)
+		if item.available > 1 or item.slot == &"ammo":
+			var count := str(item.available)
+			var width := maxi(19, 6 + 8 * count.length())
+			draw_rect(Rect2(box.end-Vector2(width+1,19),Vector2(width,18)),INK)
+			_label(count,box.end-Vector2(width+1,5),12,PAPER,width)
 
 
 func _details() -> void:
@@ -295,6 +297,11 @@ func _details() -> void:
 		_label("Open a chest or change gear at the Workshop.",Vector2(598,584),14,MUTED)
 		return
 	var item := pack.items[_selected]
+	if item.slot == &"ammo":
+		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
+		_label("Ammunition   /   " + item.fits,Vector2(596,585),14,MUTED)
+		_label("%d in reserve" % item.available,Vector2(944,570),16,PAPER,155)
+		return
 	var kind: String
 	if item.slot == &"weapon":
 		kind = "Two-handed" if item.two_handed else "One-handed"
@@ -326,12 +333,17 @@ func _hover_item() -> void:
 		return
 	var item := pack.items[index]
 	var hint: String
-	if item.slot != &"weapon":
+	if item.slot == &"ammo":
+		hint = "%s   /   ×%d" % [item.fits, item.available]
+	elif item.slot != &"weapon":
 		hint = SLOT_LABELS[item.slot] + "   /   Armor"
-	elif Guns.AMMUNITION.has(item.id):
-		hint = "%d damage   /   %d rounds" % [Spells.projectile(item.id).damage, Guns.AMMUNITION[item.id].x]
 	elif item.id == Guns.TESLA:
-		hint = "Continuous lightning"
+		hint = "Continuous arc   /   %d cells" % Guns.AMMUNITION[item.id].x
+	elif Guns.AMMUNITION.has(item.id):
+		var damage := str(Spells.projectile(item.id).damage)
+		if item.id == Guns.SHOTGUN:
+			damage = "%d × %s" % [Spells.SHOTGUN_SPREAD.size(), damage]
+		hint = "%s damage   /   %d rounds" % [damage, Guns.AMMUNITION[item.id].x]
 	elif item.two_handed:
 		hint = "Two-handed   /   Heavy cut"
 	else:

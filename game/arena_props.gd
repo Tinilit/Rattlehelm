@@ -1,10 +1,13 @@
 extends RefCounted
 ## Static set dressing is sorted with the actors. A break immediately retires
 ## both the target and its floor footprint. Fragments are effects only.
+signal ammo_collected(kind: StringName)
 signal broken(material: StringName, at: Vector2, direction: Vector2)
 
 const Sweep := preload("res://game/blade_sweep.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
+const Plan := preload("res://game/depth_room.gd")
+const AmmoDrop := preload("res://game/ammo_drop.gd")
 const GoldPile := preload("res://game/gold_pile.gd")
 const CASK := preload("res://content/rooms/watch_gate/cask.svg")
 const URN := preload("res://content/rooms/watch_gate/reliquary.svg")
@@ -15,6 +18,9 @@ const HEIGHT := 123.0
 var _room: Node2D
 var _items: Array[Sprite2D] = []
 var _gold: Dictionary[int, GoldPile] = {}
+var _drops: Dictionary[int, AmmoDrop] = {}
+var _barrel_rewards: Dictionary[int, StringName] = {}
+var _plan: Plan
 
 
 func setup(room: Node2D) -> void:
@@ -38,6 +44,11 @@ func _grow(count: int) -> void:
 			pile.hide()
 			_room.add_child(pile)
 			_gold[index] = pile
+		else:
+			var supply := AmmoDrop.new()
+			supply.hide()
+			_room.add_child(supply)
+			_drops[index] = supply
 
 
 func set_effects_enabled(enabled: bool) -> void:
@@ -45,8 +56,21 @@ func set_effects_enabled(enabled: bool) -> void:
 		_gold[index].set_sound_enabled(enabled)
 
 
-func reset(enabled: bool, placement := PackedVector2Array(PLACEMENT)) -> void:
+func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
+	var placement := PackedVector2Array(PLACEMENT) if plan.number == 1 else plan.props
 	_grow(placement.size())
+	# Returning through the west door must not reroll or duplicate supplies.
+	if enabled and plan != _plan:
+		_plan = plan
+		_barrel_rewards.clear()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = plan.room_seed ^ 0xA660
+		for index in range(0, placement.size(), 2):
+			var kind := AmmoDrop.roll(rng, AmmoDrop.BARREL_CHANCE, equipped)
+			if not kind.is_empty():
+				_barrel_rewards[index] = kind
+	for index in _drops:
+		_drops[index].hide()
 	for i in _items.size():
 		var item := _items[i]
 		item.visible = enabled and i < placement.size()
@@ -59,7 +83,12 @@ func reset(enabled: bool, placement := PackedVector2Array(PLACEMENT)) -> void:
 		_gold[index].reset()
 
 
-func advance_gold(delta: float, player: Vector2, can_collect := true) -> int:
+func advance_loot(delta: float, player: Vector2, can_collect := true) -> int:
+	for index in _drops:
+		var drop := _drops[index]
+		if drop.visible and drop.advance(delta, player, can_collect):
+			_barrel_rewards.erase(index)
+			ammo_collected.emit(drop.kind)
 	var collected := 0
 	for index in _gold:
 		if _gold[index].visible:
@@ -140,5 +169,7 @@ func break_object(index: int, direction: Vector2) -> bool:
 	item.hide()
 	if _gold.has(index):
 		_gold[index].drop()
+	elif _barrel_rewards.has(index):
+		_drops[index].drop(_barrel_rewards[index], item.position)
 	broken.emit(&"wood" if item.texture == CASK else &"ceramic", item.global_position - Vector2(0, 62), direction)
 	return true

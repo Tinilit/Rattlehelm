@@ -2,6 +2,7 @@ extends SceneTree
 ## Walk the real portal -> east gate -> patrol rooms path with a reproducible run.
 const MAIN := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
+const Chest := preload("res://game/loot_chest.gd")
 const FINISH := {&"damage": 1000, &"reaction": &"hit_reaction"}
 var yard
 var arena
@@ -28,6 +29,8 @@ func _step(frames: int) -> void:
 func _layouts() -> void:
 	var widths := {}
 	var palettes := {}
+	var rewards := {}
+	var chest_count := 0
 	for index in range(2, 102):
 		var plan := Plan.new(index, 191)
 		var same := Plan.new(index, 191)
@@ -42,10 +45,33 @@ func _layouts() -> void:
 			valid = valid and maxf(hazard.position.y - plan.bounds.position.y, plan.bounds.end.y - hazard.end.y) >= 50
 			for p in plan.enemies + plan.props:
 				valid = valid and not hazard.grow(32).has_point(p)
+		valid = valid and plan.chest_position == same.chest_position and plan.chest_reward == same.chest_reward
+		if not plan.chest_reward.is_empty():
+			chest_count += 1
+			rewards[plan.chest_reward] = true
+			valid = valid and _chest_has_clear_ground(plan)
 		if not valid:
 			_check(false, "Unsafe plan at depth %d" % index)
 			return
 	_check(widths.size() >= 4 and palettes.size() == 4, "100 reproducible plans vary and leave safe routes and spawns")
+	_check(Plan.new(1, 191).chest_reward.is_empty() and chest_count in range(20, 56)
+		and rewards.size() == Chest.REWARDS.size(), "Optional seeded chests appear only past the boss with varied equipment")
+
+
+func _chest_has_clear_ground(plan: Plan) -> bool:
+	var box := Rect2(plan.chest_position - Plan.CHEST_CLEARANCE, Plan.CHEST_CLEARANCE * 2)
+	if not plan.bounds.encloses(box) or box.position.x < Plan.BAY or box.end.x > plan.width - Plan.BAY:
+		return false
+	for hazard in plan.pits + plan.spikes:
+		if box.intersects(hazard):
+			return false
+	for prop in plan.props:
+		if box.intersects(Rect2(prop - Vector2(32, 13), Vector2(64, 26))):
+			return false
+	for enemy in plan.enemies:
+		if box.grow(24.0).has_point(enemy):
+			return false
+	return plan.chest_reward in Chest.REWARDS
 
 
 func _run() -> void:
@@ -115,19 +141,52 @@ func _run() -> void:
 	_step(49)
 	_check(yard.snapshot().exit_open and not yard.boss_chest.visible, "The final sentry unlocks the door without a boss")
 	_hazards()
+	_check_depth_chest()
 	yard.guard.position = stage.plan.exit
 	_step(2)
 	var hp: int = yard.snapshot().player_health
 	_check(yard.request_passage() and yard.snapshot().depth == 3 and not yard.snapshot().exit_open
 		and yard.snapshot().player_health == hp and not arena._portal.visible,
 		"The next plan preserves health, closes the gate and spawns no portal")
-	_check(yard.request_passage() and not stage.traps[0].visible, "West door returns to the yard without traps")
+	var next_chest: Chest = stage.room_chest
+	_check(next_chest.has_loot() and next_chest.position == stage.plan.chest_position
+		and next_chest.reward() == stage.plan.chest_reward, "The next chest follows its own room plan")
+	_check(yard.request_passage() and not stage.traps[0].visible and not next_chest.visible,
+		"West door returns to the Yard without depth traps or chests")
 	_check(yard.request_passage() and yard.snapshot().depth == 3 and not arena.progress().portal_room,
 		"A round trip to the workshop retains the current floor")
+	_check(stage.room_chest == next_chest and next_chest.has_loot(), "Returning from the Yard keeps the same chest")
 	await _restart_button(restart)
 	yard.free()
 	print("Room failures: ", failures)
 	quit(int(failures > 0))
+
+
+func _check_depth_chest() -> void:
+	var stage = yard._stage
+	var chest: Chest = stage.room_chest
+	_check(chest != null and chest.landed() and chest.has_loot()
+		and chest.get_parent() == yard and chest.position == stage.plan.chest_position,
+		"A generated chest is grounded and sorts with the player")
+	if chest == null:
+		return
+	var approach := chest.position + Chest.LOOT.CHEST_OFFSET * Vector2(-1, -1)
+	yard.guard.position = approach
+	_step(1)
+	_check(yard._floor.contains(approach) and not yard._floor.contains(chest.position)
+		and yard.request_chest(), "The floor blocks the chest and leaves its pickup point accessible")
+	_step(125)
+	var extras := 0
+	for item: Dictionary in yard.inventory.pack.items:
+		if item.slot in [&"helmet", &"armor", &"legs"]:
+			extras += item.available
+	_check(extras == 1 and yard.guard.two_handed_item() == chest.reward(),
+		"The seeded chest grants an outfit piece in the bag and equips its weapon")
+	_check(yard.motion.ammo(&"near").reserve == 14,
+		"The room 2 rifle also receives its seeded six-round supply")
+	_check(not chest.has_loot() and not yard.request_chest(), "The usual chest interaction claims the reward once")
+	stage._configure_room_chest(true)
+	_check(not chest.has_loot() and chest.landed(), "Reconfiguring the same room never refills its chest")
 
 
 func _restart_button(button: Button) -> void:

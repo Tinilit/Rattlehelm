@@ -25,6 +25,7 @@ const SHOTGUN_RELOAD := preload("res://content/audio/shotgun_reload.wav")
 const RETICLE := preload("res://ui/ranged-reticle.png")
 const Feedback := preload("res://game/combat_feedback.gd")
 const Stage := preload("res://game/depth_stage.gd")
+const AmmoDrop := preload("res://game/ammo_drop.gd")
 const Props := preload("res://game/arena_props.gd")
 const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
@@ -143,6 +144,7 @@ const REACTION_KEYS := {
 @onready var opponent: EmberGuard = $TrainingOpponent
 @onready var boss_chest: LootChest = $BossChest
 @onready var _ammo: Label = %Ammo
+@onready var _loot_notice: Label = %LootNotice
 @onready var _boss_ability: Label = %BossAbility
 @onready var chest: LootChest = $TrainingYard/LootChest
 @onready var practice_target: Target = $PracticeTarget
@@ -211,6 +213,8 @@ var _menu_navigation := false
 var _run_locked := true
 var inventory := Inventory.new()
 var _gold := 0
+var _notice_time := 0.0
+var _yard_supplies_checked := false
 var _last_input_was_gamepad := false
 var _menu_controls: Array[Control] = []
 var _debug_direction := Vector2.RIGHT
@@ -235,6 +239,7 @@ func _ready() -> void:
 	_effects.add_child(_feedback)
 	_props.setup(self)
 	_props.broken.connect(_on_prop_broken)
+	_props.ammo_collected.connect(_collect_ammo)
 	_encounter.obstacle_hit.connect(_props.crash)
 	_encounter.feedback.connect(_feedback_event)
 	_magic.contact_query = _spell_contact
@@ -273,7 +278,7 @@ func _ready() -> void:
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	$Overlay.add_child(inventory)
-	inventory.bind(guard)
+	inventory.bind(guard, motion.ammunition())
 	inventory.equipment_changed.connect(_on_equipment_changed)
 	inventory.closed.connect(func() -> void:
 		$Overlay/Controls.show()
@@ -556,6 +561,10 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
+	if _notice_time > 0.0:
+		_notice_time = maxf(0.0, _notice_time - delta)
+		_loot_notice.modulate.a = minf(1.0, _notice_time * 3.0)
+		_loot_notice.visible = _notice_time > 0.0
 	if _stage.falling:
 		_stage.sink(delta, guard)
 		if not _stage.falling and _health[&"player"] > 0:
@@ -565,8 +574,11 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_drain_inputs(delta)
 	if _in_crypt:
 		_encounter.tick(delta)
-		_advance_boss_reward(delta)
-		var obstacles := _props.footprints()
+		if _stage.plan.number == 1:
+			_advance_boss_reward(delta)
+		elif _stage.room_chest != null:
+			_stage.room_chest.advance(delta)
+		var obstacles := _room_obstacles()
 		if boss_chest.landed():
 			var box := global_transform.affine_inverse() * boss_chest.footprint()
 			# A chest landing on the player must not push them out of the way.
@@ -585,7 +597,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		if _stage.falling:
 			_release_inputs()
 		_props.update_visibility(guard.position)
-		_gold += _props.advance_gold(delta, guard.position, _health[&"player"] > 0 and state.visual_height <= 0.0)
+		_gold += _props.advance_loot(delta, guard.position, _health[&"player"] > 0 and state.visual_height <= 0.0 and not _stage.falling)
 	else:
 		# Split the first demon's setup across the approach to the east
 		# passage. No rig is spawned into combat before crossing the door.
@@ -666,7 +678,7 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 		return
 	_play_spell(kind, 1, source)
 	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
-		_spell_blockers(kind, source), frame_remaining, _in_crypt or kind == Guns.SHOTGUN)
+		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
 
 
 func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
@@ -825,8 +837,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 	elif _training_target == &"opponent":
 		# Like the arena, count both hands' impacts even if one has already
 		# staggered the target. Launched spells can outlive their cast pose.
-		var repeat_contact := sustained or kind == Guns.SHOTGUN or not firearm or not motion.cast_hand().is_empty()
-		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, spec.pause, repeat_contact)
+		var hit := Combat.apply_damage(opponent_motion, _health[&"opponent"], spec.reaction, direction, spec.damage, spec.pause, true)
 		if _record_training_hit(&"opponent", spec.reaction, direction, hit) >= 0.0:
 			_opponent_hits += 1
 			if not sustained:
@@ -914,7 +925,18 @@ func _advance_boss_reward(delta: float) -> void:
 
 
 func _active_chest() -> LootChest:
-	return boss_chest if _in_crypt else chest
+	if not _in_crypt:
+		return chest
+	if _stage.plan.number > 1 and _stage.room_chest != null:
+		return _stage.room_chest
+	return boss_chest
+
+
+func _room_obstacles() -> Array[Rect2]:
+	var solids := _props.footprints()
+	if _stage.room_chest != null and _stage.room_chest.landed():
+		solids.append(global_transform.affine_inverse() * _stage.room_chest.footprint())
+	return solids
 
 
 func request_chest() -> bool:
@@ -933,6 +955,34 @@ func _take_chest_weapon() -> void:
 	inventory.pack.collect(box.reward())
 	guard.equip_hand(&"near", box.reward())
 	_on_equipment_changed(&"near", box.reward())
+	# The training chest recycles practice weapons. Only its first opening
+	# can give loose rounds. A generated chest also grants an outfit piece.
+	if box == chest and _yard_supplies_checked:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _stage.plan.room_seed ^ (0xB055 if box == boss_chest else 0xC4357)
+	if box == chest:
+		_yard_supplies_checked = true
+	if box == _stage.room_chest:
+		var armor := inventory.pack.roll_armor(rng)
+		inventory.pack.collect(armor.id, armor.slot)
+		_show_loot(armor.label)
+	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
+	if not kind.is_empty():
+		_collect_ammo(kind)
+
+
+func _collect_ammo(kind: StringName) -> void:
+	var supply: Dictionary = AmmoDrop.TYPES[kind]
+	motion.ammunition().collect(kind, supply.count)
+	_show_loot("%s ×%d" % [supply.label, supply.count])
+
+
+func _show_loot(title: String) -> void:
+	_loot_notice.text = (_loot_notice.text + "   ·   " if _notice_time > 1.9 else "+  ") + title
+	_loot_notice.modulate.a = 1.0
+	_notice_time = 2.0
+	_loot_notice.show()
 
 
 func request_passage() -> bool:
@@ -959,11 +1009,8 @@ func _next_room() -> void:
 
 
 func _reset_room_props(enabled: bool) -> void:
-	if _stage.plan.number == 1:
-		_props.reset(enabled)
-	else:
-		_props.reset(enabled, _stage.plan.props)
-	_encounter.set_obstacles(_props.footprints())
+	_props.reset(enabled, _stage.plan, [guard.held_item(&"near"), guard.held_item(&"far")])
+	_encounter.set_obstacles(_room_obstacles())
 
 
 func restart_encounter() -> bool:
@@ -1400,9 +1447,11 @@ func _refresh_stand() -> void:
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
-	inventory.pack.reconcile()
 	_cancel_triggers()
 	var current_items := [guard.held_item(&"near"), guard.held_item(&"far")]
+	for gun: StringName in current_items:
+		motion.ammunition().register_gun(gun)
+	inventory.pack.reconcile()
 	_loadout = &"custom"
 	for id: StringName in LOADOUTS:
 		if LOADOUTS[id] == current_items:
@@ -1734,16 +1783,23 @@ func _item_label(id: StringName) -> String:
 func _refresh_ammo(state: Dictionary) -> void:
 	var labels := PackedStringArray()
 	var can_reload := false
+	var shared: bool = not state.ammo.near.is_empty() and state.ammo.near.type == state.ammo.far.get(&"type")
 	for side in EmberGuard.SIDES:
 		var rounds: Dictionary = state.ammo[side]
 		if rounds.is_empty():
 			continue
 		can_reload = can_reload or (rounds.loaded < rounds.capacity and rounds.reserve > 0)
 		var name := "Main" if side == &"near" else "Off"
+		var unit := " cells" if rounds.weapon == Guns.TESLA else ""
 		if rounds.loaded + rounds.reserve == 0:
 			labels.append("%s  Empty" % name)
 		else:
-			labels.append("%s  %d/%d  ·  %d reserve" % [name, rounds.loaded, rounds.capacity, rounds.reserve])
+			var label := "%s  %d/%d%s" % [name, rounds.loaded, rounds.capacity, unit]
+			if not shared:
+				label += "  ·  %d reserve" % rounds.reserve
+			labels.append(label)
+	if shared:
+		labels.append("%d shared" % state.ammo.near.reserve)
 	_ammo.visible = not labels.is_empty()
 	if not _ammo.visible:
 		return
@@ -1878,7 +1934,7 @@ func _strike_feedback(attack: StringName, point: Vector2) -> void:
 
 
 func _on_prop_broken(material: StringName, at: Vector2, direction: Vector2) -> void:
-	_encounter.set_obstacles(_props.footprints())
+	_encounter.set_obstacles(_room_obstacles())
 	_feedback_event(material, at, direction)
 
 

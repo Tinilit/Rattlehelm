@@ -1,39 +1,106 @@
 extends RefCounted
-## One magazine and reserve per hand and weapon. Unequipping only hides the counts.
+## Magazines stay with the guns. Loose ammunition forms one backpack stack
+## per type, shared by both hands. The first gun of a type brings a small reserve.
+
+signal reserves_changed
 
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
-var _counts := {&"near": GUNS.AMMUNITION.duplicate(), &"far": GUNS.AMMUNITION.duplicate()}
+
+var _rig: EmberGuard
+var _magazines: Dictionary[StringName, int] = {}
+var _hands: Dictionary[StringName, StringName] = {}
+var _starter: Dictionary[StringName, int] = {}
+var _reserves: Dictionary[StringName, int] = {}
+
+
+func _init(rig: EmberGuard) -> void:
+	_rig = rig
+
+
+func reset() -> void:
+	_magazines.clear()
+	_hands.clear()
+	_reserves = _starter.duplicate()
+	reserves_changed.emit()
+
+
+func reserve(kind: StringName) -> int:
+	return _reserves.get(kind, 0)
+
+
+func collect(kind: StringName, amount: int) -> void:
+	if amount > 0 and GUNS.AMMO_TYPE.values().has(kind):
+		_reserves[kind] = reserve(kind) + amount
+		reserves_changed.emit()
+
+
+func register_gun(gun: StringName) -> void:
+	if not GUNS.AMMUNITION.has(gun):
+		return
+	var kind: StringName = GUNS.AMMO_TYPE[gun]
+	if not _starter.has(kind):
+		_starter[kind] = GUNS.AMMUNITION[gun].y
+		collect(kind, _starter[kind])
+
+
+func _magazine(side: StringName, gun: StringName) -> StringName:
+	# A single gun always uses the first slot. When the off-hand gun
+	# becomes the only copy (or gains a partner), keep its own rounds.
+	var paired := _rig.held_item(&"near") == gun and _rig.held_item(&"far") == gun
+	var hands := &"both" if paired else side
+	var before: StringName = _hands.get(gun, &"")
+	if before != hands:
+		if not _magazines.has(gun):
+			_magazines[gun] = GUNS.AMMUNITION[gun].x
+			register_gun(gun)
+		if paired or before == &"both":
+			var second := StringName("second_" + str(gun))
+			if not _magazines.has(second):
+				_magazines[second] = GUNS.AMMUNITION[gun].x
+			if hands == &"far" or before == &"far":
+				var first := _magazines[gun]
+				_magazines[gun] = _magazines[second]
+				_magazines[second] = first
+		_hands[gun] = hands
+	return StringName("second_" + str(gun)) if paired and side == &"far" else gun
 
 
 func snapshot(side: StringName, gun: StringName) -> Dictionary:
 	if not GUNS.AMMUNITION.has(gun):
 		return {}
-	var count: Vector2i = _counts[side][gun]
-	return {&"weapon": gun, &"loaded": count.x, &"capacity": GUNS.AMMUNITION[gun].x, &"reserve": count.y}
+	var slot := _magazine(side, gun)
+	var kind: StringName = GUNS.AMMO_TYPE[gun]
+	return {&"weapon": gun, &"loaded": _magazines[slot], &"capacity": GUNS.AMMUNITION[gun].x,
+		&"type": kind, &"reserve": reserve(kind)}
 
 
 func loaded(side: StringName, gun: StringName) -> bool:
-	return not GUNS.AMMUNITION.has(gun) or _counts[side][gun].x > 0
+	return GUNS.AMMUNITION.has(gun) and _magazines[_magazine(side, gun)] > 0
 
 
 func consume(side: StringName, gun: StringName) -> bool:
 	if not GUNS.AMMUNITION.has(gun):
-		return gun == GUNS.TESLA
-	var count: Vector2i = _counts[side][gun]
-	if count.x == 0:
 		return false
-	_counts[side][gun] = count - Vector2i.RIGHT
+	var slot := _magazine(side, gun)
+	if _magazines[slot] == 0:
+		return false
+	_magazines[slot] -= 1
 	return true
 
 
 func can_reload(side: StringName, gun: StringName) -> bool:
 	if not GUNS.AMMUNITION.has(gun):
 		return false
-	var count: Vector2i = _counts[side][gun]
-	return count.y > 0 and count.x < GUNS.AMMUNITION[gun].x
+	var slot := _magazine(side, gun)
+	return _magazines[slot] < GUNS.AMMUNITION[gun].x and reserve(GUNS.AMMO_TYPE[gun]) > 0
 
 
 func refill(side: StringName, gun: StringName) -> void:
-	var count: Vector2i = _counts[side][gun]
-	var rounds := mini(count.y, GUNS.AMMUNITION[gun].x - count.x)
-	_counts[side][gun] = count + Vector2i(rounds, -rounds)
+	if not can_reload(side, gun):
+		return
+	var slot := _magazine(side, gun)
+	var kind: StringName = GUNS.AMMO_TYPE[gun]
+	var rounds := mini(reserve(kind), GUNS.AMMUNITION[gun].x - _magazines[slot])
+	_magazines[slot] += rounds
+	_reserves[kind] -= rounds
+	reserves_changed.emit()

@@ -1,9 +1,13 @@
 extends RefCounted
 ## A reproducible plan in floor coordinates. The first arena keeps its
 ## authored portal, urns and boss. Beyond it, each arch spans one bay.
+const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const BAY := 344
 const ENTRY := Vector2(150, 548)
 const NAMES := ["Ember Walk", "Iron Foundry", "Moonwatch", "Ash Vault"]
+const CHEST_CHANCE := 0.36
+# Reserve floor past both ends of the chest for the kneeling pickup.
+const CHEST_CLEARANCE := Vector2(106, 38)
 
 var number: int
 var room_seed: int
@@ -16,6 +20,8 @@ var enemies := PackedVector2Array()
 var pits: Array[Rect2] = []
 var spikes: Array[Rect2] = []
 var props := PackedVector2Array()
+var chest_position := Vector2.ZERO
+var chest_reward: StringName = &""
 
 
 func _init(index: int, run_seed: int) -> void:
@@ -62,3 +68,35 @@ func _init(index: int, run_seed: int) -> void:
 		enemies.append(Vector2(patrol, lane))
 		if bay > 1 and enemies.size() < 9 and rng.randf() < minf(0.25 + number * 0.04, 0.64):
 			enemies.append(Vector2(patrol + 26, 612 if lane < 553 else 498))
+	if rng.randf() < CHEST_CHANCE:
+		_place_chest(rng)
+
+
+func _place_chest(rng: RandomNumberGenerator) -> void:
+	var sites := PackedVector2Array()
+	var hazards := pits + spikes
+	for bay in range(1, bays - 1):
+		var x := (bay + 0.5) * BAY + rng.randf_range(-24.0, 24.0)
+		for lane: float in [523.0, 561.0, 603.0]:
+			var site := Vector2(x, lane + rng.randf_range(-5.0, 5.0))
+			if _chest_site_clear(site, hazards):
+				sites.append(site)
+	if not sites.is_empty():
+		chest_position = sites[rng.randi_range(0, sites.size() - 1)]
+		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]
+
+
+func _chest_site_clear(site: Vector2, hazards: Array[Rect2]) -> bool:
+	var approach := Rect2(site - CHEST_CLEARANCE, CHEST_CLEARANCE * 2)
+	if not bounds.encloses(approach):
+		return false
+	for hazard in hazards:
+		if approach.intersects(hazard):
+			return false
+	for prop in props:
+		if approach.grow(32.0).has_point(prop):
+			return false
+	for enemy in enemies:
+		if approach.grow(24.0).has_point(enemy):
+			return false
+	return true

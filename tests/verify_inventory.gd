@@ -4,6 +4,8 @@ extends SceneTree
 const YARD := preload("res://game/Main.tscn")
 const INVENTORY := preload("res://game/guard_inventory.gd")
 const PACK := preload("res://game/guard_backpack.gd")
+const PLAN := preload("res://game/depth_room.gd")
+const DROP := preload("res://game/ammo_drop.gd")
 const STEP := 1.0 / 120.0
 
 var _yard
@@ -41,6 +43,7 @@ func _run() -> void:
 	_check_hands()
 	_check_grid_drag()
 	_check_chest_stock()
+	_check_supplies()
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -242,6 +245,74 @@ func _check_chest_stock() -> void:
 		and frozen.encounter == arrival.encounter and item.available == prior_stock + 1,
 		"The backpack keeps collected copies across rooms and pauses the live Crypt encounter")
 	_key(KEY_TAB)
+
+
+func _check_supplies() -> void:
+	_yard.set_loadout(&"tesla")
+	var cells := _item(&"ammo", &"battery")
+	var ammo := _yard.motion.ammunition() as PACK.Ammo
+	var initial := ammo.reserve(&"battery")
+	var props = _yard._props
+	var plan: PLAN
+	# Use a real seeded barrel drop, including rooms without any rounds.
+	var empty := false
+	var found := false
+	for seed_value in 128:
+		plan = PLAN.new(1, seed_value)
+		props.reset(true, plan, [&"tesla"])
+		props.break_object(0, Vector2.RIGHT)
+		var drop: DROP = props._drops[0]
+		if not drop.visible:
+			empty = true
+		elif empty and drop.kind == &"battery":
+			found = true
+			break
+	_expect(found, "Some barrels are empty and others hold batteries")
+	if not found:
+		return
+	var spot: Vector2 = props._drops[0].position
+	props.advance_loot(STEP, spot, false)
+	props.advance_loot(STEP, spot + Vector2(80, 0))
+	_expect(cells.available == initial, "A distant or airborne guard cannot take a supply")
+	props.advance_loot(STEP, spot)
+	props.advance_loot(STEP, spot)
+	var total: int = initial + DROP.TYPES.battery.count
+	_expect(cells.available == total and _yard.motion.ammo(&"near").reserve == total and _valid_grid(),
+		"Running over the battery pickup adds one stack to the same reserve used by the gun")
+	props.reset(false, plan, [])
+	props.reset(true, plan, [&"tesla"])
+	props.break_object(0, Vector2.LEFT)
+	props.advance_loot(STEP, spot)
+	_expect(not props._drops[0].visible and cells.available == total, "Returning from the Yard cannot duplicate a collected barrel drop")
+	_key(KEY_TAB)
+	var cell := _free_cell(cells)
+	_drag(_item_point(cells), _grid_point(cell))
+	_click(_item_point(cells), MOUSE_BUTTON_RIGHT)
+	_expect(cells.cell == cell and not _pack.can_equip(cells.index, &"near") and _guard.held_item(&"near") == &"tesla",
+		"An ammo stack is movable and cannot be equipped")
+	_key(KEY_TAB)
+	_yard.motion.consume_execution_round(&"near")
+	_yard.motion.consume_execution_round(&"near")
+	_expect(_yard.motion.request_reload(), "Tesla accepts a reload using bag cells")
+	_yard.motion.advance(1.2, -1, true)
+	_expect(cells.available == total - 2 and cells.cell == cell and _yard.motion.ammo(&"near").loaded == 10,
+		"Reload consumes exactly the missing cells and preserves the custom stack position")
+	_yard.set_loadout(&"pistol")
+	_yard.motion.consume_execution_round(&"near")
+	_yard.set_loadout(&"far_pistol")
+	_expect(_yard.motion.ammo(&"far").loaded == 5, "Moving one pistol between hands cannot refill its magazine")
+	_yard.set_loadout(&"dual_pistols")
+	_expect(_yard.motion.ammo(&"near").loaded == 6 and _yard.motion.ammo(&"far").loaded == 5,
+		"A second pistol has its own loaded magazine")
+	_yard.set_loadout(&"far_pistol")
+	_expect(_yard.motion.ammo(&"far").loaded == 5, "Stowing the other gun keeps the off-hand magazine")
+	var light := _item(&"ammo", &"light")
+	var prior: int = light.available
+	_yard.set_loadout(&"smg")
+	_yard.set_loadout(&"pistol")
+	_expect(light.available == prior and prior == _yard.motion.ammo(&"near").reserve,
+		"Changing light weapons never grants another reserve")
+	_expect(_valid_grid(), "All stacks and equipment still fit the grid")
 
 
 func _item(kind: StringName, id: StringName) -> Dictionary:

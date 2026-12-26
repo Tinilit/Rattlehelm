@@ -1,5 +1,5 @@
 extends Node2D
-## Both rooms use the same knee, lid and weapon handoff sequence.
+## Share the lid and weapon handoff sequence with authored and generated rooms.
 
 const CHEST := preload("res://content/rooms/training/loot-chest.png")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
@@ -20,7 +20,7 @@ var _lift := 0.0
 var _item_facing := 1.0
 var _reward: StringName
 var _pool: Array[StringName] = []
-var _boss := false
+var _refill_after_take := true
 var _air_time := 0.0
 var _from := Vector2.ZERO
 var _destination := Vector2.ZERO
@@ -47,11 +47,24 @@ func reward() -> StringName:
 
 
 func reset_boss() -> void:
-	_boss = true
+	_refill_after_take = false
 	_air_time = 0.0
 	z_index = 0
 	hide()
 	close()
+
+
+func place_room_chest(point: Vector2, item_id: StringName) -> void:
+	_refill_after_take = false
+	_air_time = 0.0
+	z_index = 0
+	_reward = item_id
+	_taken = false
+	_item_facing = 1.0
+	position = point
+	close()
+	show()
+	reset_physics_interpolation()
 
 
 func launch(from: Vector2, destination: Vector2) -> void:
@@ -80,7 +93,7 @@ func in_reach(player_position: Vector2) -> bool:
 
 func update_context(player_position: Vector2, show_hint: bool, gamepad := false) -> void:
 	var nearby := in_reach(player_position)
-	if _open and not nearby and not (_boss and _taken):
+	if _open and not nearby and (_refill_after_take or not _taken):
 		close()
 	if nearby and not _open:
 		_item_facing = -1.0 if player_position.x > global_position.x else 1.0
@@ -130,7 +143,7 @@ func take_loot() -> bool:
 
 func close() -> void:
 	_open = false
-	if _taken and not _boss:
+	if _taken and _refill_after_take:
 		_refill()
 	_lift = 0.0
 	_hint.hide()

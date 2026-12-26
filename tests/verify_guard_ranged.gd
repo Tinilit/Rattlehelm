@@ -347,7 +347,7 @@ func _check_shotgun(rig: EmberGuard) -> void:
 		if pellet.kind == &"shotgun":
 			directions[roundi(rad_to_deg((pellet.direction as Vector2).angle()) * 100)] = true
 	_check(_released.size() == 1 and directions.size() == BOOK.SHOTGUN_SPREAD.size()
-		and _yard.motion.ammo(&"near").loaded == 4 and not _yard.request_pistol(),
+		and _yard.motion.ammo(&"near").loaded == 2 and not _yard.request_pistol(),
 		"One input releases seven distinct pellets, consumes one shell and starts the pump cadence")
 	var fitted := true
 	var moved_support := false
@@ -368,8 +368,8 @@ func _check_shotgun(rig: EmberGuard) -> void:
 	var before_fill: Dictionary = _yard.motion.ammo(&"near")
 	_yard.tick(1.1, Vector2.ZERO, false)
 	var filled: Dictionary = _yard.motion.ammo(&"near")
-	_check(is_reloading and not _yard.motion.is_reloading() and before_fill.loaded == 4
-		and filled.loaded == 5 and filled.reserve == 24 and _holds_long_gun(rig, &"shotgun")
+	_check(is_reloading and not _yard.motion.is_reloading() and before_fill.loaded == 2
+		and filled.loaded == 3 and filled.reserve == 1 and _holds_long_gun(rig, &"shotgun")
 		and sound == [&"shotgun_shot", &"shotgun_reload"], "R reloads one used shell with a dedicated sound")
 	_yard.sound_event.disconnect(record_sound)
 

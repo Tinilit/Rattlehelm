@@ -6,6 +6,8 @@ const YARD := preload("res://game/Main.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
+const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+const GAIT := preload("res://actors/ember_guard/guard_locomotion.gd")
 const TICK := 1.0 / 120.0
 
 var _rig: EmberGuard
@@ -30,6 +32,8 @@ func _run() -> void:
 	_check_automatic()
 	_check_empty_reserve()
 	_check_pose(&"rifle", &"", 1)
+	_check_pose(&"shotgun", &"", -1)
+	_check_pose(&"tesla", &"", 1)
 	_check_pose(&"pistol", &"", -1)
 	_check_pose(&"", &"smg", 1)
 	_check_pose(&"smg", &"pistol", -1)
@@ -56,28 +60,36 @@ func _equip(near: StringName, far := &"", facing := 1) -> void:
 
 func _check_magazines() -> void:
 	_equip(&"pistol", &"pistol")
-	_expect(_motion.ammo(&"near").loaded == 8 and _motion.snapshot().ammo.far.reserve == 32
+	_expect(_motion.ammo(&"near").loaded == 6 and _motion.snapshot().ammo.far.reserve == 8
 		and not _motion.request_reload(), "Pistols start full and cannot spend a full reload")
 	_motion.request_shot(&"near")
 	_motion.advance(0.37, 0, false)
 	var hud := _motion.snapshot()
 	hud.ammo.near.loaded = 100
-	_expect(_motion.ammo(&"near").loaded == 7 and _motion.ammo(&"far").loaded == 8
+	_expect(_motion.ammo(&"near").loaded == 5 and _motion.ammo(&"far").loaded == 6
 		and _shots == [&"near"], "Each release consumes exactly one round in the firing hand and HUD data is detached")
 	_rig.equip_hand(&"near", &"smg")
-	_expect(_motion.ammo(&"near").loaded == 24 and _motion.ammo(&"near").reserve == 96,
-		"SMG has its own magazine and reserve")
+	_expect(_motion.ammo(&"near").loaded == 14 and _motion.ammo(&"near").reserve == 8,
+		"SMG has its own magazine and shares the pistol reserve")
 	_rig.equip_hand(&"near", &"pistol")
 	_motion.reset(-1)
-	_expect(_motion.ammo(&"near").loaded == 7 and _motion.consume_execution_round(&"far")
-		and _motion.ammo(&"far").loaded == 7, "Switches and room resets preserve partial magazines, executions spend a round")
+	_expect(_motion.ammo(&"near").loaded == 5 and _motion.consume_execution_round(&"far")
+		and _motion.ammo(&"far").loaded == 5, "Switches and room resets preserve partial magazines, executions spend a round")
+	var store := _motion.ammunition()
 	_motion.reset_ammo()
-	_expect(_motion.ammo(&"near").loaded == 8 and _motion.ammo(&"far").loaded == 8, "A new run restores ammunition")
+	_expect(store == _motion.ammunition() and _motion.ammo(&"near").loaded == 6
+		and _motion.ammo(&"far").loaded == 6, "A new run restores ammunition without detaching the backpack")
 	_equip(&"tesla")
 	_motion.set_trigger(&"near", true)
 	_motion.advance(0.44, 0, false)
 	_expect(_motion.trigger_held(&"near") and not _motion.trigger_held(&"far") and _shots.size() == 3
-		and _motion.ammo(&"near").is_empty() and not _motion.request_reload(), "Tesla pulses at 0.2 s without a ballistic magazine")
+		and _motion.ammo(&"near").loaded == 7, "Each Tesla pulse uses one cell")
+	_motion.advance(2.0, 1, true)
+	_expect(_shots.size() == 10 and not _motion.trigger_held(&"near") and not _motion.request_shot()
+		and _motion.request_reload(), "An empty Tesla stops its arc and accepts a manual running reload")
+	_motion.advance(1.2, 1, true)
+	_expect(_shots.size() == 11 and _motion.ammo(&"near").loaded == 4 and _motion.ammo(&"near").reserve == 0,
+		"Tesla resumes on a held trigger after loading the five remaining cells")
 
 
 func _check_interruption() -> void:
@@ -87,7 +99,7 @@ func _check_interruption() -> void:
 	_motion.request_shot()
 	_motion.advance(0.025, 0, false)
 	_motion.cancel_triggers()
-	_expect(_motion.ammo(&"near").loaded == 8 and _shots.is_empty(), "A cancelled raise costs no round")
+	_expect(_motion.ammo(&"near").loaded == 6 and _shots.is_empty(), "A cancelled raise costs no round")
 	_motion.request_shot()
 	_motion.advance(0.3, 0, false)
 	_expect(_motion.request_reload() and not _motion.request_jump() and not _motion.request_attack()
@@ -96,17 +108,19 @@ func _check_interruption() -> void:
 	_motion.advance(0.65, 0, false)
 	_motion.request_dash(Vector2.RIGHT)
 	_motion.advance(0.5, 0, false)
-	_expect(not _motion.is_reloading() and _motion.ammo(&"near").loaded == 7 and _motion.ammo(&"near").reserve == 32,
+	_expect(not _motion.is_reloading() and _motion.ammo(&"near").loaded == 5 and _motion.ammo(&"near").reserve == 8,
 		"Dash interruption transfers no ammunition")
 	_motion.request_reload()
-	_motion.advance(_motion.snapshot().state_duration - TICK, 0, false)
+	_motion.advance(_motion.snapshot().state_duration - TICK, 1, true)
 	_motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
 	_motion.advance(1.4, 0, false)
-	_expect(not _motion.is_reloading() and _motion.ammo(&"near").loaded == 7 and _motion.ammo(&"near").reserve == 32,
-		"Even a late interruption leaves both counts intact")
+	_expect(not _motion.is_reloading() and _motion.ammo(&"near").loaded == 5 and _motion.ammo(&"near").reserve == 8,
+		"Even a late hit on a running reload leaves both counts intact")
 
 
 func _check_movement() -> void:
+	for running: bool in [false, true]:
+		_check_stride(running)
 	_equip(&"rifle")
 	_motion.consume_execution_round(&"near")
 	var start := _rig.position
@@ -114,67 +128,113 @@ func _check_movement() -> void:
 	_motion.request_reload()
 	_motion.aim_at(start + Vector2(-210, -125))
 	_motion.advance(0.46, 0, false)
-	_expect(_motion.is_reloading() and _rig.position == start, "Changing the aim alone does not cancel the kneel")
+	_expect(_motion.is_reloading() and _rig.position == start, "Changing aim alone does not cancel the kneel")
 	var previous: Vector2 = _rig.diagnostics().hands.far.grip
-	_motion.advance(TICK, 1, true)
-	var cancelled := _motion.snapshot()
-	_expect(cancelled.state == &"run" and cancelled.reload_progress == 0.0 and cancelled.reload_side == &""
-		and _rig.position.x > start.x and cancelled.facing == -1 and not _motion.request_reload(),
-		"Running cancels immediately, preserves aim and prevents restarting while moving")
 	var largest := 0.0
-	for i in 20:
+	for i in 24:
+		_motion.advance(TICK, 1, true)
 		var grip: Vector2 = _rig.diagnostics().hands.far.grip
 		largest = maxf(largest, previous.distance_to(grip))
 		previous = grip
-		_motion.advance(TICK, 1, true)
-	_motion.advance(1.4, 0, false)
-	_expect(largest < 13.0 and _motion.ammo(&"near") == before and not _motion.is_reloading()
+	var state := _motion.snapshot()
+	_expect(state.state == &"reload" and state.locomotion_state == &"run" and state.reload_progress > 0.60
+		and _rig.position.x > start.x and state.facing == -1 and not _motion.request_reload()
+		and _motion.ammo(&"near") == before and largest < 10.0 and _rig.diagnostics().joints.pelvis.y < -45.0,
+		"Starting a backward run raises the knee without restarting the reload (max grip step %.1f)" % largest)
+	_motion.advance(0.15, 0, true)
+	var upright: bool = _motion.is_reloading() and _rig.diagnostics().joints.pelvis.y < -49.0
+	_motion.aim_at(_rig.position + Vector2(180, -90))
+	_motion.advance(0.50, -1, false)
+	_expect(upright and _motion.snapshot().state == &"walk" and _motion.facing() == 1
+		and _motion.ammo(&"near").loaded == 16 and _motion.ammo(&"near").reserve == 7
 		and _rig.two_hand_socket(&"far").distance_to(_rig.get_grip_point(&"far").global_position) < 0.05,
-		"Interrupted rifle support regrips smoothly (max step %.1f) and standing still never restarts the reload" % largest)
+		"Stopping, turning and walking preserve progress and restore the support grip")
 	_equip(&"smg", &"pistol")
 	var floor_area := AREA.new(Rect2(_rig.position - Vector2(300, 300), Vector2(600, 600)))
 	_motion.consume_execution_round(&"near")
 	_motion.consume_execution_round(&"far")
 	_motion.request_reload()
 	_motion.advance(_motion.snapshot().state_duration - TICK, 0, false)
+	start = _rig.position
 	_motion.advance_2d(0.20, Vector2.DOWN, false, floor_area)
-	_expect(_motion.snapshot().state == &"walk" and _motion.ammo(&"near").loaded == 23
-		and _motion.ammo(&"far").loaded == 7 and _motion.ammo(&"near").reserve == 96
-		and _motion.ammo(&"far").reserve == 32,
-		"Depth movement on the last frame cancels both magazines before the transfer")
+	_expect(_motion.snapshot().state == &"walk" and _rig.position.y > start.y
+		and _motion.ammo(&"near").loaded == 14 and _motion.ammo(&"far").loaded == 6
+		and _motion.ammo(&"near").reserve == 6 and _motion.ammo(&"far").reserve == 6,
+		"Depth movement on the last frame completes both magazines from a shared reserve")
 	_motion.advance(0.3, 0, false)
+	_motion.consume_execution_round(&"near")
 	_motion.request_reload()
 	_motion.hitstop(0.05)
 	_motion.advance(TICK, -1, false)
-	_expect(not _motion.is_reloading(), "Even movement during hitstop immediately cancels reload")
-	_motion.advance(0.1, 0, false)
+	_expect(_motion.is_reloading() and _motion.snapshot().reload_progress == 0.0,
+		"Movement during hitstop never cancels or advances reload")
 	var wall := _rig.position.x
-	var kneeling := _motion.request_reload()
-	_motion.advance(0.3, 0, false)
-	_motion.advance(TICK, -1, false, Vector2(wall, wall + 100.0))
-	_expect(kneeling and not _motion.is_reloading() and _rig.position.x == wall,
-		"Attempted movement into a wall cancels even without a position change")
+	_motion.advance(0.45, -1, false, Vector2(wall, wall + 100.0))
+	var blocked := _motion.is_reloading() and _rig.position.x == wall
+	_motion.advance(0.80, 1, true, Vector2(wall, wall + 250.0))
+	_expect(blocked and not _motion.is_reloading() and _rig.position.x > wall and _motion.ammo(&"near").reserve == 5,
+		"Reload respects a solid wall and continues when running away")
+
+
+func _check_stride(running: bool) -> void:
+	_equip(&"rifle")
+	var other := GUARD.instantiate() as EmberGuard
+	root.add_child(other)
+	other.position = _rig.position
+	other.equip_hand(&"near", &"rifle")
+	var control := MOTION.new(other)
+	control.configure_player(1.35, 0.18, 0.60, 640.0)
+	for motion: MOTION in [_motion, control]:
+		motion.advance(.25, 1.0, running)
+	_motion.set_trigger(&"near", true)
+	for motion: MOTION in [_motion, control]:
+		motion.advance(.17, 1.0, running)
+	var started := _motion.request_reload()
+	var largest := 0.0
+	var stable := started and _shots.size() == 2
+	var support_travel := 0.0
+	var duration: float = _motion.snapshot().state_duration
+	for i in ceili(duration / TICK) + 10:
+		if i == 20:
+			_motion.set_trigger(&"near", false)
+		_motion.advance(TICK, 1.0, running)
+		control.advance(TICK, 1.0, running)
+		var state := _motion.snapshot()
+		stable = stable and absf(state.plane_velocity.x - GAIT.speed(running) * 1.35) < 0.1 \
+			and _rig.position.distance_to(other.position) < 0.02 and _shots.size() == 2
+		var reload_feet := _rig.kick_entry()
+		var control_feet := other.kick_entry()
+		for side in EmberGuard.SIDES:
+			largest = maxf(largest, reload_feet[side].point.distance_to(control_feet[side].point))
+		support_travel = maxf(support_travel, _rig.two_hand_socket(&"far").distance_to(_rig.get_grip_point(&"far").global_position))
+	_expect(stable and largest < 0.02 and support_travel > 20.0 and _motion.ammo(&"near").loaded == 16
+		and _motion.snapshot().state == (&"run" if running else &"walk"),
+		"Reload during a burst keeps normal %s velocity and boot tracks (error %.3f)" % ["run" if running else "walk", largest])
+	other.free()
 
 
 func _check_automatic() -> void:
 	_equip(&"rifle")
 	_motion.set_trigger(&"near", true)
-	_motion.advance(5.0, 0, false)
-	_expect(_shots.size() == 30 and not _motion.is_reloading() and _motion.ammo(&"near").loaded == 0
-		and _motion.ammo(&"near").reserve == 120 and _motion.snapshot().can_switch_stance
+	_motion.advance(3.0, 0, false)
+	_expect(_shots.size() == 16 and not _motion.is_reloading() and _motion.ammo(&"near").loaded == 0
+		and _motion.ammo(&"near").reserve == 8 and _motion.snapshot().can_switch_stance
 		and _rig.diagnostics().expression == &"neutral" and not _motion.request_shot(),
 		"Holding an empty rifle never reloads, fires or locks the stance")
 	_expect(_motion.request_reload(), "Explicit input starts a kneeling reload on an empty gun")
 	_motion.advance(1.22, 0, false)
-	_expect(_shots.size() == 32 and _motion.ammo(&"near").loaded == 28 and _motion.ammo(&"near").reserve == 90,
+	_expect(_shots.size() == 18 and _motion.ammo(&"near").loaded == 6 and _motion.ammo(&"near").reserve == 0,
 		"Automatic fire resumes across a long frame only after the manual reload completes")
+	_equip(&"rifle")
+	_motion.set_trigger(&"near", true)
+	_motion.advance(.17, 0, false)
 	_motion.request_reload()
 	_motion.advance(0.4, 0, false)
 	_motion.set_trigger(&"near", false)
 	_motion.advance(1.2, 0, false)
-	_expect(_shots.size() == 32 and _motion.ammo(&"near").reserve == 88, "Releasing during manual reload prevents a new burst")
+	_expect(_shots.size() == 2 and _motion.ammo(&"near").reserve == 6, "Releasing during manual reload prevents a new burst")
 	_equip(&"smg")
-	for i in 23:
+	for i in 13:
 		_motion.consume_execution_round(&"near")
 	_motion.request_jump()
 	_motion.advance(0.25, 0, false)
@@ -186,33 +246,42 @@ func _check_automatic() -> void:
 	_expect(not _motion.is_reloading() and _motion.snapshot().visual_height == 0.0 and _shots.size() == 1
 		and _motion.ammo(&"near").loaded == 0, "Landing does not start a reload even with the trigger held")
 	_motion.request_reload()
-	_motion.advance(0.4, 0, false)
-	_motion.advance(TICK, -1, false)
+	_motion.advance(0.4, -1, true)
+	_motion.request_dash(Vector2.LEFT)
 	_motion.advance(1.25, 0, false)
 	_expect(not _motion.is_reloading() and _shots.size() == 1 and _motion.ammo(&"near").loaded == 0
-		and _motion.ammo(&"near").reserve == 96, "A dry trigger never restarts an interrupted reload")
+		and _motion.ammo(&"near").reserve == 8, "A dry trigger never restarts a running reload interrupted by a dash")
 	_motion.set_trigger(&"near", true)
 	_motion.request_reload()
 	_motion.cancel_triggers()
 	_motion.advance(1.4, 0, false)
-	_expect(_shots.size() == 1 and not _motion.trigger_held(&"near") and _motion.ammo(&"near").loaded == 24,
+	_expect(_shots.size() == 1 and not _motion.trigger_held(&"near") and _motion.ammo(&"near").loaded == 8,
 		"Focus loss cancels resumption without duplicating the final shot")
+	_equip(&"smg", &"smg")
+	for side in EmberGuard.SIDES:
+		_motion.set_trigger(side, true)
+	_motion.advance(1.6, -1, false)
+	_motion.request_reload()
+	_motion.advance(1.12, -1, false)
+	_expect(_shots.size() == 29 and _motion.ammo(&"near").loaded == 7 and _motion.ammo(&"far").loaded == 0
+		and _motion.trigger_held(&"near") and not _motion.trigger_held(&"far"),
+		"One light stack reloads only the hand receiving rounds and never resumes an empty trigger")
 
 
 func _check_empty_reserve() -> void:
 	_equip(&"pistol")
 	# Drain the magazines in uneven batches to leave a partial final refill.
-	for size: int in [7, 7, 7, 7, 6]:
+	for size: int in [5, 5]:
 		for i in size:
 			_motion.consume_execution_round(&"near")
 		_motion.request_reload()
 		_motion.advance(1.15, 0, false)
-	_expect(_motion.ammo(&"near").loaded == 6 and _motion.ammo(&"near").reserve == 0,
+	_expect(_motion.ammo(&"near").loaded == 4 and _motion.ammo(&"near").reserve == 0,
 		"The last magazine is limited to the remaining reserve")
-	for i in 6:
+	for i in 4:
 		_motion.request_shot()
 		_motion.advance(0.36, 0, false)
-	_expect(_shots.size() == 6 and not _motion.request_reload() and not _motion.request_shot()
+	_expect(_shots.size() == 4 and not _motion.request_reload() and not _motion.request_shot()
 		and not _motion.consume_execution_round(&"near") and not _motion.is_reloading(),
 		"Exhausted guns cannot fire or start an empty reload loop")
 
@@ -245,21 +314,28 @@ func _check_pose(near: StringName, far: StringName, facing: int) -> void:
 		for side in EmberGuard.SIDES:
 			var point: Vector2 = view.hands[side].grip
 			hand_step = maxf(hand_step, point.distance_to(previous.hands[side].grip))
-			if near == &"rifle":
+			if GUNS.is_long_gun(near):
 				var error := _rig.get_grip_point(side).global_position.distance_to(_rig.two_hand_socket(side))
 				if side == &"near" or not _motion.is_reloading():
 					grip_error = maxf(grip_error, error)
 				else:
-					support_travel = maxf(support_travel, error)
+					# Measure against the fixed fore-end. The shotgun socket
+					# itself travels with the loading hand and pump.
+					var gun := _rig.get_part(&"near_item")
+					var normal := gun.to_global(gun.offset + GUNS.SUPPORT)
+					support_travel = maxf(support_travel, normal.distance_to(_rig.get_grip_point(side).global_position))
 			elif _rig.is_firearm(side):
 				grip_error = maxf(grip_error, _rig.get_grip_point(side).global_position.distance_to(_rig.get_part(side + "_item").global_position))
 		previous = view
 	var transferred := true
 	for side in handled:
 		var ammo := _motion.ammo(side)
-		transferred = transferred and ammo.loaded == ammo.capacity and ammo.reserve == 4 * ammo.capacity - 1
+		var used := 0
+		for active in handled:
+			used += int(_motion.ammo(active).type == ammo.type)
+		transferred = transferred and ammo.loaded == ammo.capacity and ammo.reserve == GUNS.AMMUNITION[ammo.weapon].y - used
 	_expect(started and position_ok and lowest > -11.0 and grip_error < 0.05 and hand_step < 9.0
-		and (near != &"rifle" or support_travel > 20.0) and transferred and handled.size() == count
+		and (not GUNS.is_long_gun(near) or support_travel > 20.0) and transferred and handled.size() == count
 		and _shots.size() == count and not _motion.is_reloading() and previous.joints.pelvis.y < -50.0,
 		"%s/%s kneels, works the weapon and stands once (knee %.1f, grip %.3f, hand step %.1f)" %
 		[near, far, lowest, grip_error, hand_step])
@@ -279,12 +355,13 @@ func _check_yard() -> void:
 	key.pressed = false
 	root.push_input(key, true)
 	yard.tick(0.40, Vector2.ZERO, false)
-	_expect(yard.snapshot().state == &"reload" and yard.snapshot().ammo.near.loaded == 29
+	_expect(yard.snapshot().state == &"reload" and yard.snapshot().ammo.near.loaded == 15
 		and yard.snapshot().reload_progress > 0.3 and yard._ammo.visible, "R starts a visible reload instead of resetting the yard")
-	yard.tick(TICK, Vector2.UP, false)
-	yard.tick(1.4, Vector2.ZERO, false)
-	_expect(yard.snapshot().state == &"idle" and yard.snapshot().ammo.near.loaded == 29
-		and yard.snapshot().ammo.near.reserve == 120, "Moving cancels the yard reload and clears its progress")
+	yard.motion.set_trigger(&"near", false)
+	yard.tick(0.80, Vector2.UP, false)
+	_expect(yard.snapshot().state == &"walk" and yard.snapshot().ammo.near.loaded == 16
+		and yard.snapshot().ammo.near.reserve == 7, "Moving finishes the yard reload and returns to the current gait")
+	yard.motion.consume_execution_round(&"near")
 	var button := InputEventJoypadButton.new()
 	button.button_index = JOY_BUTTON_B
 	button.pressed = true
@@ -296,12 +373,12 @@ func _check_yard() -> void:
 	yard.motion.set_trigger(&"near", true)
 	yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	yard.tick(1.0, Vector2.ZERO, false)
-	_expect(yard.snapshot().ammo.near.loaded == 30 and yard.snapshot().ammo.near.reserve == 119,
+	_expect(yard.snapshot().ammo.near.loaded == 16 and yard.snapshot().ammo.near.reserve == 6,
 		"Focus loss clears the trigger in the actual yard")
 	yard.guard.position = yard.YARD_DOOR
-	_expect(yard.request_passage() and yard.snapshot().ammo.near.reserve == 119,
+	_expect(yard.request_passage() and yard.snapshot().ammo.near.reserve == 6,
 		"Room passage keeps the current reserve")
-	_expect(yard.restart_encounter() and yard.snapshot().ammo.near.reserve == 120,
+	_expect(yard.restart_encounter() and yard.snapshot().ammo.near.reserve == 8,
 		"Restarting the encounter restores the full reserve")
 	yard.guard.position = yard.CRYPT_DOOR
 	yard.request_passage()
@@ -309,7 +386,7 @@ func _check_yard() -> void:
 	yard.reset_training(&"opponent")
 	var retained: int = yard.snapshot().ammo.near.loaded
 	yard.reset_training(&"player")
-	_expect(yard.snapshot().room == &"training_yard" and retained == 29 and yard.snapshot().ammo.near.loaded == 30,
+	_expect(yard.snapshot().room == &"training_yard" and retained == 15 and yard.snapshot().ammo.near.loaded == 16,
 		"Only the player's training reset replenishes the player's firearm")
 	yard.free()
 

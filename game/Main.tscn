@@ -212,6 +212,13 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.99, 0.78, 0.45, 1)
 theme_override_font_sizes/font_size = 14
 
+[node name="LootNotice" type="Label" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.64, 0.93, 0.75, 1)
+theme_override_font_sizes/font_size = 15
+
 [node name="RoomPanel" type="PanelContainer" parent="Overlay/Controls"]
 unique_name_in_owner = true
 anchors_preset = 1

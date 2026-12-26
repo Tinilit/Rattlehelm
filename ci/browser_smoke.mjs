@@ -288,9 +288,12 @@ async function exerciseYard(page, output) {
   await page.mouse.down();
   await page.waitForTimeout(275);
   await page.mouse.up();
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(100);
   await page.keyboard.press('KeyR', { delay: 65 });
   await page.waitForTimeout(335);
   await capture('arena-reload');
+  await page.keyboard.up('KeyD');
   await page.keyboard.press('Backspace', { delay: 90 });
   await page.mouse.down();
   await page.waitForTimeout(275);

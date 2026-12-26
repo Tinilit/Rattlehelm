@@ -1,0 +1,14 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+ <defs>
+  <g id="round" stroke="#180e18" stroke-linejoin="round" stroke-width="5">
+   <path d="M-7 4V-9L0-30L7-9V5" fill="#de6c37"/>
+   <path d="M-4 0V-9L0-23V0" fill="#ffe992" stroke="none"/>
+   <path d="M-8-2H8V8L12 15V49L10 52L13 55V60H-13V55L-10 52L-12 49V15L-8 8Z" fill="#b87336"/>
+   <path d="M-6 1H0V9L-1 15V48H-9V16L-6 9Z" fill="#efbd61" stroke="none"/>
+   <path d="M-9 16H10M-9 50H10" stroke-width="3" stroke="#673229"/>
+   <path d="M-6 20V34M-6 56H6" stroke="#fff5bd" stroke-width="3"/>
+  </g>
+ </defs>
+ <use xlink:href="#round" transform="translate(44 29) rotate(32)"/>
+ <use xlink:href="#round" transform="translate(70 37) rotate(35)"/>
+</svg>

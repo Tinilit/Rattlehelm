@@ -5,6 +5,8 @@ const Backdrop := preload("res://game/depth_backdrop.gd")
 const Door := preload("res://game/depth_door.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const Spike := preload("res://game/spike_trap.gd")
+const LootChest := preload("res://game/loot_chest.gd")
+const ROOM_CHEST := preload("res://game/LootChest.tscn")
 const SPIKE_DAMAGE := 16
 const FALL_DAMAGE := 24
 const FALL_TIME := 0.46
@@ -13,11 +15,13 @@ var run_seed := randi()
 var plan := Plan.new(1, run_seed)
 var gate := Door.new()
 var traps: Array[Spike] = []
+var room_chest: LootChest
 var falling := false
 var safe := Plan.ENTRY
 
 var _background := Backdrop.new()
 var _upcoming: Plan
+var _chest_plan: Plan
 var _entry := Door.new()
 var _camera: Camera2D
 var _struck: Array[Dictionary] = []
@@ -36,6 +40,7 @@ func _ready() -> void:
 func configure(enabled: bool) -> void:
 	for trap in traps:
 		trap.hide()
+	_configure_room_chest(enabled)
 	if not enabled:
 		return
 	var crypt := get_parent()
@@ -67,6 +72,23 @@ func configure(enabled: bool) -> void:
 		traps[i].show()
 		traps[i].configure(plan.spikes[i],rng.randf())
 		_struck[i].clear()
+
+
+func _configure_room_chest(enabled: bool) -> void:
+	if not enabled or plan.chest_reward.is_empty():
+		if room_chest != null:
+			room_chest.hide()
+		return
+	if room_chest == null:
+		room_chest = ROOM_CHEST.instantiate() as LootChest
+		room_chest.name = &"DepthChest"
+		room_chest.hide()
+		get_parent().get_parent().add_child(room_chest)
+	if _chest_plan != plan:
+		room_chest.place_room_chest(plan.chest_position, plan.chest_reward)
+		_chest_plan = plan
+	else:
+		room_chest.show()
 
 
 func prepare_entry() -> void:

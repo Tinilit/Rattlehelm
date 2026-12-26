@@ -18,6 +18,7 @@ const Portal := preload("res://game/demon_portal.gd")
 const Ability := preload("res://game/sovereign_ability.gd")
 const Marker := preload("res://game/demon_marker.gd")
 const Combat := preload("res://game/combat_contact.gd")
+const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const HALF_EXTENT := Vector2(14, 7)
@@ -906,7 +907,11 @@ func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringNa
 		return false
 	var point := target_position(index) - Vector2(0, 95)
 	var reaction: StringName = spell.reaction
-	if reaction == &"hit_reaction" and kind in [&"rifle", &"fire"]:
+	# Keep the guardian's armour response. In particular, a shotgun blast
+	# must not launch him or keep restarting his get-up between abilities.
+	if _enemies[index].kind == BOSS and Guns.AMMUNITION.has(kind):
+		reaction = &"stagger" if kind in [Guns.RIFLE, Guns.SHOTGUN] else &"hit_reaction"
+	elif reaction == &"hit_reaction" and kind == &"fire":
 		reaction = &"stagger"
 	return _hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point)
 
