@@ -1,5 +1,7 @@
 extends Node2D
 ## Brass house medallion over a painted door.
+const Backdrop := preload("res://game/depth_backdrop.gd")
+const THRESHOLD := Backdrop.CURB - Backdrop.DOOR_CROWN
 const DARK := Color("211720")
 const LIGHT := Color("ffdc91")
 var unlocked := true:
@@ -9,12 +11,20 @@ var unlocked := true:
 			queue_redraw()
 
 
+func place(door: Vector2) -> void:
+	position = Vector2(door.x, Backdrop.DOOR_CROWN)
+
+
+func hit_test(point: Vector2) -> bool:
+	return Rect2(-70, -48, 140, THRESHOLD + 52).has_point(point)
+
+
 func _draw() -> void:
 	var tint := LIGHT if unlocked else Color("bda697")
 	if unlocked:
 		for i in range(6, 0, -1):
 			draw_circle(Vector2.ZERO, 26 + i * 4, Color(1, 0.53, 0.12, 0.048))
-		draw_set_transform(Vector2(0, 250), 0, Vector2(1, 0.19))
+		draw_set_transform(Vector2(0, THRESHOLD), 0, Vector2(1, 0.19))
 		for i in range(6, 0, -1):
 			draw_circle(Vector2.ZERO, 14*i, Color(1, 0.63, 0.1, 0.06))
 		draw_set_transform(Vector2.ZERO)

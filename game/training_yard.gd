@@ -334,7 +334,7 @@ func _setup_square() -> void:
 	passage.show()
 	passage.advance(1.0, true)
 	square.add_child(_yard_marker)
-	_yard_marker.position = Vector2(Stage.Plan.YARD_HOUSE.x, 214)
+	_yard_marker.place(Stage.Plan.YARD_HOUSE)
 
 
 func _enable_touch() -> void:
@@ -461,7 +461,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# A tap on the house offers the optional fight before the portal,
 			# even without a movement stick. Walk to the same door as on desktop.
 			var local: Vector2 = _yard_marker.get_global_transform_with_canvas().affine_inverse() * event.position
-			if Rect2(-70, -45, 140, 280).has_point(local):
+			if _yard_marker.hit_test(local):
 				set_autoplay(true)
 				if _autoplay != null:
 					_autoplay.visit_square_house = true

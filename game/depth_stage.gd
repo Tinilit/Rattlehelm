@@ -70,7 +70,7 @@ func configure(enabled: bool) -> void:
 	well.position = plan.well
 	well.visible = not plan.well.is_zero_approx()
 	well.spent = plan.well_spent
-	marker.position = Vector2(plan.house.x, 214)
+	marker.place(plan.house)
 	marker.visible = not plan.house.is_zero_approx() and not plan.house_cleared
 	marker.unlocked = false
 	_entry.setup(Plan.BAY * 0.5, true)

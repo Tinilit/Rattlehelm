@@ -2,6 +2,7 @@ extends SceneTree
 ## Play the same side encounter from both the training square and a generated street.
 const MAIN := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
+const Backdrop := preload("res://game/depth_backdrop.gd")
 const FINISH := {&"damage": 1000, &"reaction": &"hit_reaction"}
 var yard
 var failures := 0
@@ -86,6 +87,8 @@ func _run() -> void:
 	_check(not yard.request_passage() and well.spent and yard.mana == 5, "No duplicate drinks by re-entry")
 	yard._next_room()
 	yard.guard.position = yard._stage.plan.house
+	_check(yard._stage.marker.position == Vector2(yard.guard.position.x, Backdrop.DOOR_CROWN),
+		"Street marker sits above the actual entrance")
 	_check(not yard.request_passage(), "House locked while the patrol lives")
 	_clear()
 	var outside = yard._active_chest()
@@ -108,6 +111,11 @@ func _touch_route() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard._enable_touch()
+	var marker = yard._yard_marker
+	var sill := Vector2(Plan.YARD_HOUSE.x, Backdrop.CURB)
+	_check(marker.position.x == sill.x and marker.hit_test(Vector2.ZERO)
+		and marker.hit_test(sill - marker.position) and not marker.hit_test(sill - marker.position + Vector2(0, 30)),
+		"The house tap area covers the medallion through the doorstep and stops before the lane")
 	var tap := InputEventMouseButton.new()
 	tap.button_index = MOUSE_BUTTON_LEFT
 	tap.pressed = true
