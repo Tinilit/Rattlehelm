@@ -1161,8 +1161,9 @@ func _enter_house() -> void:
 		_encounter.set_active(false, _health.player)
 	_stage.configure(false)
 	var seed_id := _stage.run_seed if _from_yard else _stage.plan.room_seed
+	var scenery := -1 if _from_yard else _stage.plan.scenery
 	_stage = _home_stage
-	_stage.plan = Stage.Plan.new(0, seed_id)
+	_stage.plan = Stage.Plan.new(0, seed_id, scenery)
 	_encounter = _home_encounter
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], true)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
@@ -1354,9 +1355,9 @@ func _refresh_passage() -> void:
 			elif boss_chest.has_loot():
 				title = "Victory · Claim your loot"
 	if _stage.plan.indoors and _health.player > 0:
-		title = "Hearth Hall   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % _encounter.living_count())
+		title = _stage.plan.location_name() + "   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % _encounter.living_count())
 	elif _stage.plan.number > 1 and _health[&"player"] > 0:
-		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.NAMES[_stage.plan.theme],
+		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.location_name(),
 			"Exit open" if _encounter.cleared() else "%d left" % _encounter.living_count()]
 	_room_status.text = title
 	if _encounter.cleared() and _health[&"player"] > 0:

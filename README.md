@@ -83,6 +83,8 @@ When the portal collapses, a reward chest lands in the middle of the street. Wal
 
 Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
+Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room, so a lane without an accessible house on the first circuit has one on the next. Market Square still opens into Hearth Hall. The new everyday objects on the square, in the hall and on Lantern Row are scenery and leave the walkways clear.
+
 Wounded enemies have a thin red health bar above their heads. The **summoner** also has a blue bar showing his remaining mana. Look for his hood, copper-bound horns and crystal staff in houses and patrols beyond Lantern Row.
 
 The summoner starts with **100 mana**. Spells cost mana when they start, even if interrupted. Each fallen ally sends a spark to the staff, restoring **25 mana** when it reaches the crystal. Waiting never replenishes mana.

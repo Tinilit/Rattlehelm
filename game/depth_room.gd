@@ -4,14 +4,29 @@ const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const BAY := 344
 const ENTRY := Vector2(150, 548)
 const NAMES := ["Lantern Row", "Forge Street", "Vesper Lane", "Baker's Row"]
+# Each trade has a pair of paintings with the same filename.
+const DISTRICTS := [
+	{"id": "herbs", "street": "Yarrow Lane", "home": "Herbalist's Hut"},
+	{"id": "nets", "street": "Reed Bank", "home": "Fisher's Hut"},
+	{"id": "coal", "street": "Cinder Row", "home": "Old Smithy"},
+	{"id": "linen", "street": "Linen Lane", "home": "Loom Room"},
+	{"id": "ink", "street": "Quill Row", "home": "Scribe's Nook"},
+	{"id": "hops", "street": "Hop Lane", "home": "Ale Shed"},
+	{"id": "roots", "street": "Turnip Row", "home": "Potting Shed"},
+	{"id": "staves", "street": "Stave Alley", "home": "Cooper's Hut"},
+	{"id": "fiddle", "street": "Fiddle Row", "home": "Fiddler's Home"},
+	{"id": "thicket", "street": "Pine Path", "home": "Hunter's Hut"},
+]
 const CHEST_CHANCE := 0.36
 const CHEST_CLEARANCE := Vector2(106, 38)
+const HOUSE_X := 1095
 const YARD_HOUSE := Vector2(901, 528)
 
 var number: int
 var room_seed: int
 var bays := 6
 var theme := 0
+var scenery: int
 var width: int
 var bounds: Rect2
 var exit: Vector2
@@ -31,8 +46,18 @@ var indoors: bool:
 	get: return number == 0
 
 
-func _init(index: int, run_seed: int) -> void:
+func location_name() -> String:
+	if scenery < 0:
+		return "Hearth Hall" if indoors else NAMES[theme]
+	var district: Dictionary = DISTRICTS[scenery]
+	return district.home if indoors else district.street
+
+
+func _init(index: int, run_seed: int, home_scenery := -1) -> void:
 	number = index
+	# The original street plus ten lanes is an odd cycle. Every second
+	# visit to the same lane lands on a depth with an accessible house.
+	scenery = home_scenery if indoors else (number - 1) % (DISTRICTS.size() + 1) - 1
 	room_seed = hash(Vector2i(run_seed, index))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room_seed
@@ -40,7 +65,7 @@ func _init(index: int, run_seed: int) -> void:
 		bays = rng.randi_range(7, 9) + mini(2, (index - 2) / 3)
 		theme = ((number - 1) % 2) + 2 * rng.randi_range(0, 1)
 		if number % 2 == 0:
-			house = Vector2(1095, 530)
+			house = Vector2(HOUSE_X, 530)
 	width = BAY * bays
 	bounds = Rect2(94, 472, width - 188, 178)
 	exit = Vector2(width - BAY / 2.0, 530)

@@ -6,6 +6,8 @@ const Backdrop := preload("res://game/depth_backdrop.gd")
 const FINISH := {&"damage": 1000, &"reaction": &"hit_reaction"}
 var yard
 var failures := 0
+var streets := {}
+var homes := {}
 
 
 func _initialize() -> void:
@@ -29,12 +31,68 @@ func _clear() -> void:
 	_step(90)
 
 
+func _art_path(background: Backdrop) -> String:
+	return background._art.resource_path if background._art != null else ""
+
+
+func _scenery_cycle() -> void:
+	var background := Backdrop.new()
+	var doors := {}
+	var paths := {}
+	var names := {}
+	# A cycle is odd in length. Every street must get an accessible house
+	# once across two cycles, even if its first appearance has no door.
+	for depth in range(1, 23):
+		var street := Plan.new(depth, 29)
+		var id := (depth - 1) % 11 - 1
+		_check(street.scenery == id, "Scenery sequence at street %d" % depth)
+		if not street.house.is_zero_approx():
+			_check(depth % 2 == 0 and not doors.has(id), "One entrance per pair of visits at %d" % depth)
+			doors[id] = true
+		var home := Plan.new(0, street.room_seed, street.scenery)
+		var original := Plan.new(0, street.room_seed)
+		_check(home.scenery == id and home.indoors and home.bounds == original.bounds and home.exit == original.exit
+			and home.enemies == original.enemies and home.chest_position == original.chest_position
+			and home.chest_reward == original.chest_reward, "Changing the interior preserves the seeded patrol and reward")
+		for plan: Plan in [street, home]:
+			background.setup(plan)
+			var path := _art_path(background)
+			var label := plan.location_name()
+			if id == -1:
+				_check(background._art == null and background._shed == null, "Original streets and homes clear the previous scenery")
+				continue
+			_check((background._shed == null) == plan.indoors, "Only streets need an outbuilding")
+			_check(path.get_file() == Plan.DISTRICTS[id].id + ".png", "Matching workshop and lane for %s" % label)
+			var catalogue := homes if plan.indoors else streets
+			if catalogue.has(id):
+				_check(catalogue[id] == [path, label], "Revisiting %s loads the same art and name" % label)
+				continue
+			_check(not path.is_empty() and not paths.has(path), "Distinct texture for %s" % label)
+			_check(not label.strip_edges().is_empty() and not names.has(label), "Distinct town name for %s" % path)
+			paths[path] = true
+			names[label] = true
+			catalogue[id] = [path, label]
+	_check(streets.size() == 10 and homes.size() == 10 and doors.size() == 11
+		and paths.size() == 20 and names.size() == 20, "Ten streets and ten accessible interiors beyond the original town")
+	background.setup(null)
+	_check(background._art == null, "Switching back to Market Square clears the selected painting")
+	background.free()
+
+
 func _house() -> void:
 	var street = yard._stage
 	var encounter = yard._encounter
+	var outside: Plan = street.plan
+	var id: int = outside.scenery if yard._in_crypt else -1
+	var entrance := outside.house if yard._in_crypt else Plan.YARD_HOUSE
+	var street_path := _art_path(street._background)
 	var remaining: int = yard.mana
 	_check(yard.request_passage(), "Enter the marked house")
 	_step(15)
+	var inside: Plan = yard._stage.plan
+	var home := [_art_path(yard._stage._background), inside.location_name()]
+	_check(inside.scenery == id and home == homes.get(id, ["", "Hearth Hall"])
+		and yard._room_status.text.contains(inside.location_name()), "The door opens its own named interior")
 	_check(yard._stage.plan.indoors and yard._encounter.living_count() == 4
 		and not yard._encounter._portal.visible and not street.visible, "A fresh indoor patrol replaces the street")
 	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "A summoner guards the house")
@@ -55,11 +113,14 @@ func _house() -> void:
 	_step(2)
 	_check(yard._stage == street and yard._encounter == encounter and not box.visible,
 		"Return to the same street with the interior and its chest retired")
+	_check(street.plan == outside and _art_path(street._background) == street_path
+		and is_equal_approx(yard.guard.position.x, entrance.x), "Restore the original painting and doorway on return")
 	_check(not yard._near_house() and yard.mana == remaining, "No repeated house or mana refill on return")
 
 
 func _run() -> void:
 	seed(29)
+	_scenery_cycle()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
@@ -67,10 +128,14 @@ func _run() -> void:
 	yard._stage.run_seed = 29
 	yard.mana = 17
 	yard.guard.position = Plan.YARD_HOUSE
+	_check(yard._room_status.text.contains("Market Square") and yard._yard_marker.visible,
+		"The original square still leads to Hearth Hall")
 	_house()
 	_check(not yard._in_crypt and not yard._yard_marker.visible, "Outside the workshop again")
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage() and yard._encounter.progress().portal_room, "First street still has its portal")
+	_check(yard._stage.plan.scenery == -1 and yard._stage.plan.location_name() == "Lantern Row"
+		and yard._stage._background._art == null, "Lantern Row retains its original art and name")
 	var well = yard._stage.well
 	_check(not yard._near_well(), "Well out of reach from the entrance")
 	yard.guard.position = well.position + Vector2(0, 60)
@@ -87,6 +152,9 @@ func _run() -> void:
 	yard.guard.position = well.position + Vector2(0, 60)
 	_check(not yard.request_passage() and well.spent and yard.mana == 5, "No duplicate drinks by re-entry")
 	yard._next_room()
+	var street: Plan = yard._stage.plan
+	_check(streets[0] == [_art_path(yard._stage._background), street.location_name()]
+		and yard._room_status.text.contains(street.location_name()), "The first new street displays its own painting and name")
 	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "Street patrols include a summoner")
 	yard.guard.position = yard._stage.plan.house
 	_check(yard._stage.marker.position == Vector2(yard.guard.position.x, Backdrop.DOOR_CROWN),
@@ -100,7 +168,17 @@ func _run() -> void:
 	_check(yard._encounter.cleared() and yard._stage.plan.number == 2 and yard._stage.gate.lift == 1.0
 		and yard._props.footprints() == props and outside.has_loot(), "Street props, unclaimed loot and open exit preserved")
 	yard.guard.position = yard._stage.plan.exit
-	_check(yard.request_passage() and yard._stage.plan.number == 3, "Continue to the next street")
+	_check(yard.request_passage() and yard._stage.plan.number == 3 and not yard.snapshot().exit_open
+		and streets[1] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
+		"The prepared next street changes the painting and relocks the gate")
+	# Reuse the home stage for a second themed house, including a restart.
+	yard._next_room()
+	_check(yard.restart_encounter() and yard._stage.plan.scenery == 2
+		and streets[2] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
+		"Restart keeps the fourth street and its artwork")
+	_clear()
+	yard.guard.position = yard._stage.plan.house
+	_house()
 	yard.free()
 	_touch_route()
 	print("Town failures: %d" % failures)
@@ -112,6 +190,12 @@ func _touch_route() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
+	# A parked custom street must not choose the interior of the square.
+	yard.guard.position = yard.YARD_DOOR
+	_check(yard.request_passage(), "Enter the first street before returning to the square")
+	yard._next_room()
+	_check(yard.request_passage() and not yard._in_crypt and yard._stage.plan.scenery == 0,
+		"Return west with a custom street saved")
 	yard._enable_touch()
 	var marker = yard._yard_marker
 	var sill := Vector2(Plan.YARD_HOUSE.x, Backdrop.CURB)
@@ -128,5 +212,6 @@ func _touch_route() -> void:
 		_step(1)
 		if yard._in_crypt:
 			break
-	_check(yard._stage.plan.indoors and yard._autoplay._arena == yard._encounter, "Touch route targets the indoor patrol")
+	_check(yard._stage.plan.indoors and yard._stage.plan.scenery == -1 and yard._stage._background._art == null
+		and yard._autoplay._arena == yard._encounter, "The square's touch route still targets the original Hearth Hall patrol")
 	yard.free()
