@@ -1794,9 +1794,8 @@ func _play_swing(actor: EmberGuard, side: StringName, point: Vector2, attack: St
 func _show_damage(actor: EmberGuard, amount: int, critical := false) -> void:
 	if not effects_enabled:
 		return
-	var head := actor.get_part(&"head")
-	var bounds := head.global_transform * head.get_rect()
-	var anchor := Vector2(bounds.get_center().x, bounds.position.y - 24)
+	var gap := 38 if _in_crypt and actor != guard else 24
+	var anchor := CryptEncounter.Vitals.head_top(actor) - Vector2(0, gap)
 	_feedback.numbers.add(amount, anchor, actor == guard, critical)
 
 

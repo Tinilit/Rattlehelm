@@ -83,7 +83,14 @@ When the portal collapses, a reward chest lands in the middle of the street. Wal
 
 Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
-Look for the **summoner** in houses and street patrols beyond Lantern Row. Copper bands encircle his horns, and a fiery pentagram marks his chest. He raises a ritual staff in his left hand and traces a violet pentagram on the ground. Stagger him before the spark from the staff's crystal reaches the seal to interrupt the ritual. The staff deals no weapon damage. Each completed cast brings one ordinary fiend through the seal. He can maintain four at once and replaces fallen fiends until killed. The survivors keep fighting after his death.
+Wounded enemies have a thin red health bar above their heads. The **summoner** also has a blue bar showing his remaining mana. Look for his hood, copper-bound horns and crystal staff in houses and patrols beyond Lantern Row.
+
+The summoner starts with **100 mana**. Spells cost mana when they start, even if interrupted. Each fallen ally sends a spark to the staff, restoring **25 mana** when it reaches the crystal. Waiting never replenishes mana.
+
+- **Summon** costs 15 mana. A violet pentagram brings in a fiend. Up to four summoned fiends can be alive at once. They keep fighting after the mage dies.
+- **Fire pillar** costs 12 mana. After a successful summon the mage marks the ground beneath you with an orange ring. Move out of the ring within 1.25 seconds to avoid 16 base damage. Staggering the mage before release interrupts either ritual.
+- **Barrier** costs 15 mana. A hit from at least 180 pixels away triggers a 1.5-second ward against ranged attacks, including the triggering shot. Close-range shots and melee strikes get through. The ward has a 5-second cooldown.
+- **Teleport** costs 20 mana. The summoner tries to escape when you get close, even if it means abandoning a ritual. Pursue him during the 6-second cooldown. He retreats on foot and never swings his staff in melee.
 
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
 - **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each house opens only once.

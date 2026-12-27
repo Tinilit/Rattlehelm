@@ -720,6 +720,8 @@ func _check_execution_deaths() -> void:
 		arena.tick(STEP)
 	var mage = arena._enemies[1]
 	var casting: bool = mage.motion.combat_state() == &"summon"
+	# Close the gap before firing. A long-range shot would trigger the ward.
+	_yard.guard.position = mage.rig.position - Vector2(90, 0)
 	arena.spell_hit(1, spark, Vector2.RIGHT, &"fire")
 	for frame in 90:
 		arena.tick(STEP)

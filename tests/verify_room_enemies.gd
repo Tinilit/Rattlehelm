@@ -3,11 +3,13 @@ extends SceneTree
 
 const Spike := preload("res://game/spike_trap.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
+const Vitals := preload("res://game/enemy_vitals.gd")
 const Guard := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const FLOOR := Rect2(60, 431, 2240, 186)
 const PIT := Rect2(376, 475, 116, 78)
 const STEP := 1.0 / 60.0
+const KILL := {&"damage": 1000, &"reaction": &"hit_reaction"}
 
 var _stage := Node2D.new()
 var _encounter := Encounter.new()
@@ -81,6 +83,9 @@ func _run() -> void:
 		"Advancing along the hall wakes the next group")
 	_check(_encounter.spell_hit(2, {&"damage": 5, &"reaction": &"hit_reaction"}, Vector2.RIGHT),
 		"A long-range attack reaches an enemy not yet in pursuit")
+	var sentry := _encounter._enemies[2]
+	_check(not Vitals.shows_health(_encounter._enemies[1]) and Vitals.shows_health(sentry)
+		and not Vitals.shows_mana(sentry), "Only the wounded sentry shows a health strip")
 	_advance(60)
 	_check(_encounter.live_positions()[2].x < sentries[2].x, "A wounded sentry joins the chase")
 	var jumped := motion.request_jump()
@@ -129,11 +134,16 @@ func _run() -> void:
 		"Returning to the first room restores the portal and its original capacity")
 	_check_warriors()
 	_check_summoner()
+	_check_pillar()
+	_check_ward()
+	_check_harvest()
+	_check_escape()
 	_encounter.start_room(FLOOR, sentries, [PIT])
 	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint
 		and imp.held_item(&"near") == &"falchion" and imp.held_item(&"far").is_empty()
-		and not imp.ritual_origin().is_finite(),
-		"Reusing the summoner slot clears the staff and restores the imp's outfit and weapons")
+		and not imp.ritual_origin().is_finite() and not Vitals.shows_mana(_encounter._enemies[1])
+		and not Vitals.shows_health(_encounter._enemies[1]),
+		"Reusing the summoner slot clears staff and bars and restores the imp's outfit and weapons")
 	_encounter.set_active(false, 100)
 	_check(not portal.visible and _encounter.live_positions().is_empty() and not _encounter.trap_hit(-1, 1),
 		"Leaving the hall deactivates enemies and hazards")
@@ -254,12 +264,13 @@ func _check_ritual_hands(mage: Encounter.Demon, origin: Vector2) -> void:
 
 
 func _check_summoner() -> void:
-	const KILL := {&"damage": 1000, &"reaction": &"hit_reaction"}
 	_player.position = Vector2(180, 518)
 	_encounter.update_player_health(10000)
 	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(1850, 503), Vector2(615, 516)]), [PIT], true)
 	var mage := _encounter._enemies[1]
 	var origin := mage.rig.position
+	_check(mage.mana == mage.mana_max and mage.mana > 0 and Vitals.shows_mana(mage)
+		and not Vitals.shows_health(mage), "A fresh summoner shows only his full mana strip")
 	_check(_staff_gripped(mage.rig) and mage.rig.held_profile(&"far") == &"none"
 		and mage.rig.weapon_segment(&"far").is_empty() and &"ritual_staff" not in _player.held_item_ids(),
 		"The staff starts equipped without a melee hitbox or a player inventory entry")
@@ -268,6 +279,14 @@ func _check_summoner() -> void:
 	mage.rig.set_polish_variant(1)
 	_advance_ritual(mage.rig, 73)
 	_check_ritual_hands(mage, origin)
+	var cost := mage.mana_max - mage.mana
+	_check(cost == Encounter.SUMMON_COST and cost > 0, "The ritual costs mana before release")
+	var head := mage.rig.get_part(&"head")
+	var hood := head.global_transform * head.get_rect()
+	var anchor := Vitals.head_top(mage.rig)
+	_check(_encounter._vitals.is_visible_in_tree() and mage in _encounter._vitals._enemies
+		and is_equal_approx(anchor.x, hood.get_center().x) and anchor.y <= hood.position.y,
+		"The live bars follow the top of the hood on the translated stage")
 	var left_tip := mage.rig.ritual_origin() - mage.rig.global_position
 	for cap: StringName in [&"near_pauldron", &"far_pauldron"]:
 		var relative := mage.rig.get_part(cap).rotation - mage.rig.get_part(&"torso").rotation
@@ -298,6 +317,8 @@ func _check_summoner() -> void:
 	_check(largest_tip_step < 16.0, "The staff head returns smoothly (%.1f px per frame)" % largest_tip_step)
 	_check(kept_staff and not seal.visible and not _encounter._fire.is_visible_in_tree()
 		and _encounter.progress().spawned == 2, "A stagger cancels the ritual and spark while preserving the grip")
+	_check(mage.mana == mage.mana_max - cost and Vitals.shows_health(mage) and Vitals.shows_mana(mage),
+		"An interrupted ritual stays paid for and the wounded mage shows both bars")
 	_player.position = origin + Vector2(375, 0)
 	_encounter.reset()
 	_advance_ritual(mage.rig, 73)
@@ -319,13 +340,23 @@ func _check_summoner() -> void:
 	_check(adds.size() == 3 and adds[2].position == marked and adds[2].outfit == &"fiend"
 		and _encounter._enemies[2].rig.held_item(&"near") == &"falchion",
 		"Crossing release on a long tick spawns one ordinary armed fiend at the seal")
-	for i in 90:
-		_encounter.tick(0.25)
 	var cap := 2 + Encounter.SUMMON_LIMIT
+	for i in 120:
+		_encounter.tick(0.25)
+		if _encounter.living_count() == cap:
+			break
+	_check(_encounter.living_count() == cap, "One reserve funds a full patrol including intervening pillars")
+	# Refill once so mana exhaustion cannot mask a broken summon cap.
+	mage.mana = mage.mana_max
+	for i in 36:
+		_encounter.tick(0.25)
 	_check(_encounter.living_count() == cap and _encounter.progress().total == cap,
 		"Repeated casts respect the live reinforcement budget")
 	_encounter.spell_hit(2, KILL, Vector2.LEFT)
-	_advance(160)
+	for i in 48:
+		_encounter.tick(0.25)
+		if _encounter.progress().spawned > cap:
+			break
 	_check(_encounter.progress().spawned == cap + 1 and _encounter.snapshot().size() == cap
 		and _encounter.living_count() == cap, "After a death the mage can reuse a slot beyond the initial quota")
 	_encounter.spell_hit(0, KILL, Vector2.RIGHT)
@@ -341,8 +372,153 @@ func _check_summoner() -> void:
 	_check(seal.visible and _encounter.snapshot().size() == 2, "Restart discards old reinforcements")
 	_encounter.spell_hit(1, KILL, Vector2.RIGHT)
 	_advance(140)
-	_check(not seal.visible and _encounter.progress().total == 2 and _encounter.living_count() == 1,
+	_check(not seal.visible and _encounter.progress().total == 2 and _encounter.living_count() == 1
+		and not Vitals.shows_health(mage) and not Vitals.shows_mana(mage),
 		"Killing the mage during the ritual stops pending and future casts")
+
+
+func _mage_room(side := 1) -> Encounter.Demon:
+	# Keep the sentry dormant so only the mage can reach the player.
+	var origin := Vector2(1100, 516)
+	_player.position = origin + Vector2(side * 390, 0)
+	_encounter._player_motion.reset(-side)
+	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(2180, 516), origin]), [PIT], true)
+	return _encounter._enemies[1]
+
+
+func _check_pillar() -> void:
+	for response in [&"stand", &"dodge", &"interrupt"]:
+		var mage := _mage_room()
+		var marked := _player.position
+		var before := _damage
+		_advance(105)
+		# Remove the first reinforcement before it can deal unrelated damage.
+		_encounter.spell_hit(2, KILL, Vector2.RIGHT)
+		_advance(60)
+		_check(mage.mana == mage.mana_max, "A harvested fiend cannot overfill the staff")
+		for frame in 240:
+			_encounter.tick(STEP)
+			if mage.intent == &"pillar":
+				break
+		var magic := _encounter._magic
+		_check(mage.intent == &"pillar" and mage.mana == mage.mana_max - Encounter.PILLAR_COST
+			and magic.is_visible_in_tree() and magic.pillar_base == marked and not _encounter._circle.visible,
+			"After a summon the staff pays once for a fire warning at the player's feet")
+		if response == &"dodge":
+			_player.position.y += 50
+		elif response == &"interrupt":
+			_encounter.spell_hit(1, KILL, Vector2.RIGHT)
+		_advance(65)
+		_check(_damage == before and (response == &"interrupt" or magic.pillar_base == marked),
+			"The pillar never tracks a dodge or damages during the windup")
+		_encounter.tick(0.30)
+		var impact := _damage - before
+		_advance(48)
+		_check((impact > 0) == (response == &"stand") and _damage == before + impact
+			and not magic.is_visible_in_tree() and _encounter.progress().spawned == 3,
+			"One pillar release across a long frame, response %s (damage %d)" % [response, impact])
+
+
+func _check_ward() -> void:
+	const SHOT := {&"damage": 5, &"reaction": &"hit_reaction"}
+	var mage := _mage_room()
+	_advance(73)
+	var before := mage.mana
+	var chance := _encounter.critical_chance
+	_encounter.critical_chance = 1.0
+	for kind: StringName in [&"pistol", &"lightning", &"fire"]:
+		_check(not _encounter.spell_hit(1, SHOT, Vector2.LEFT, kind) and mage.health == mage.health_max
+			and mage.mana == before - Encounter.WARD_COST, "One ward stops even a critical %s" % kind)
+	_encounter.critical_chance = 0.0
+	_advance(2)
+	_check(_encounter._magic.ward_active() and _encounter._circle.visible,
+		"Raising a barrier leaves the summon in progress")
+	_advance(96)
+	_check(_encounter.progress().spawned == 3 and _encounter.spell_hit(1, SHOT, Vector2.LEFT, &"pistol")
+		and mage.health == mage.health_max - SHOT.damage and mage.mana == before - Encounter.WARD_COST,
+		"After the barrier expires the mage is vulnerable during its cooldown")
+	mage = _mage_room()
+	_encounter.spell_hit(1, SHOT, Vector2.LEFT, &"pistol")
+	_player.position = mage.rig.position + Vector2(70, 0)
+	var chest := _encounter.aim_point(1)
+	var blade := PackedVector2Array([chest + Vector2(45, 0), chest - Vector2(35, 0)])
+	_check(_encounter._magic.ward_active() and _encounter.player_sweep(&"near", 1, blade, blade).is_finite()
+		and mage.health < mage.health_max, "A raised ward still admits melee hits")
+	mage = _mage_room()
+	mage.mana = Encounter.WARD_COST - 1
+	_check(_encounter.spell_hit(1, SHOT, Vector2.LEFT, &"fire") and mage.mana == Encounter.WARD_COST - 1,
+		"Insufficient mana cannot buy a barrier")
+	_encounter.critical_chance = chance
+
+
+func _check_harvest() -> void:
+	var mage := _mage_room()
+	mage.mana = Encounter.SUMMON_COST
+	_advance(102)
+	_check(mage.mana == 0 and _encounter.spell_hit(0, KILL, Vector2.LEFT)
+		and not _encounter.spell_hit(0, KILL, Vector2.LEFT) and _encounter.spell_hit(2, KILL, Vector2.RIGHT),
+		"The last mana buys a fiend, then two allies die in the same frame")
+	_advance(18)
+	var magic := _encounter._magic
+	_check(mage.mana == 0 and magic._souls.size() == 2
+		and magic.to_global(magic._tip).is_equal_approx(mage.rig.ritual_origin()),
+		"Both souls fly toward the moving crystal before restoring mana")
+	_advance(32)
+	_check(mage.mana == 2 * Encounter.SOUL_MANA and magic._souls.is_empty(),
+		"Each soul restores mana exactly once, including the summoned fiend")
+	mage = _mage_room()
+	mage.mana = 0
+	_advance(300)
+	_check(mage.mana == 0 and _encounter.progress().spawned == 2 and not _encounter._magic.visible
+		and not _encounter._circle.visible, "An empty staff cannot cast or regenerate by waiting")
+	_encounter.spell_hit(0, KILL, Vector2.RIGHT)
+	_advance(15)
+	mage = _mage_room()
+	mage.mana = 0
+	_advance(60)
+	_check(mage.mana == 0 and not magic.visible, "No soul survives a room restart")
+
+
+func _check_escape() -> void:
+	for side in [-1, 1]:
+		var mage := _mage_room(side)
+		_advance(73)
+		var start := mage.rig.position
+		var before := mage.mana
+		_player.position = start + Vector2(side * 85, 0)
+		_advance(4)
+		var landing := mage.rig.position
+		_check(landing.distance_to(_player.position) > 260 and FLOOR.grow(-14).has_point(landing)
+			and not PIT.grow(18).has_point(landing) and mage.mana == before - Encounter.BLINK_COST
+			and not _encounter._circle.visible and _encounter._magic.visible,
+			"A close approach from side %d interrupts the ritual and buys one safe blink" % side)
+		# Chase immediately, before the mage has time to start a new cast.
+		var approach := 1 if landing.x > FLOOR.get_center().x else -1
+		_player.position = landing + Vector2(approach * 75, 0)
+		before = mage.mana
+		_advance(15)
+		var retreat := (landing.x - mage.rig.position.x) * approach
+		_check(retreat > 5 and retreat < 120 and mage.mana == before and mage.motion.combat_state() in [&"walk", &"run"],
+			"The mage retreats on foot during blink cooldown (%.1f px)" % retreat)
+		_advance(21)
+		_check(_encounter.progress().spawned == 2, "The abandoned seal cannot release a fiend")
+		# Cover the preferred landing and chase again from the same side.
+		var wall := Rect2(landing - Vector2(38, 90), Vector2(76, 180))
+		_encounter.set_obstacles([wall])
+		mage = _mage_room(side)
+		_player.position = start + Vector2(side * 85, 0)
+		_advance(4)
+		_check(not wall.grow(14).has_point(mage.rig.position)
+			and mage.rig.position.distance_to(_player.position) > 260,
+			"A blocked landing forces the blink to another clear tile")
+		_encounter.set_obstacles([])
+	var empty := _mage_room()
+	empty.mana = 0
+	_player.position = empty.rig.position + Vector2(65, 0)
+	_advance(18)
+	var distance := empty.rig.position.distance_to(_player.position)
+	_check(distance > 70 and distance < 180 and empty.mana == 0 and empty.motion.attack_id() == 0,
+		"With no mana the summoner still runs away without attacking in melee")
 
 
 func _check_spikes() -> void:
