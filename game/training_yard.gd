@@ -1336,6 +1336,13 @@ func _refresh_passage() -> void:
 		var hint := "Axe strike"
 		if wave.ability == &"charge":
 			hint = "Return · Dodge" if wave.return_pass else "Charge · Dodge"
+		elif wave.ability == &"whirlwind":
+			var spin := _encounter.special_attack(wave.boss_index)
+			hint = "Spin · Dodge" if spin.spinning() else "Spin · Windup"
+			if spin.spin_recovering():
+				hint = "Recovering"
+			elif wave.return_pass:
+				hint = "Spin · Return"
 		elif wave.ability == &"breath_leap":
 			hint = "Leap · Get ready"
 		elif wave.ability == &"fire_breath":

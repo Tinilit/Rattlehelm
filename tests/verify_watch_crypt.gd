@@ -398,6 +398,89 @@ func _wait_for_power(yard: Node2D, arena: Node, ability: StringName) -> bool:
 	return false
 
 
+func _check_whirlwind(yard: Node2D, arena: Node) -> void:
+	var center := Vector2(765, 535)
+	for phase: int in [1, 2, 3]:
+		var side := -1 if phase == 2 else 1
+		var rig := _summon(yard, arena, center + Vector2(side * 110, 0), center)
+		var boss = arena._enemies[0]
+		var move = boss.special
+		move._spin_delay = 0.0
+		move._fire_delay = 5.0
+		# Cross the next HP threshold during windup. The committed attack
+		# must keep its original number of passes.
+		var hp := 401 if phase == 1 else (201 if phase == 2 else 150)
+		boss.health = hp
+		var warned := _wait_for_power(yard, arena, &"whirlwind")
+		for frame in 29:
+			if frame == 14:
+				arena.spell_hit(0, {&"damage": 16, &"reaction": &"stagger"}, Vector2(-side, 0))
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(warned and not move.spinning() and boss.health == hp - 16 and boss.motion.combat_state() in MOVEMENT
+			and rig.position.is_equal_approx(center) and yard.snapshot().player_health == 100,
+			"Phase %d windup takes damage without staggering, moving or hitting early" % phase)
+		var travel := [0.0, 0.0]
+		var ticks := [0, 0]
+		var slip := 0.0
+		for frame in 190:
+			var start := rig.position.x
+			yard.tick(STEP, Vector2.ZERO, false)
+			if frame == 0:
+				_check(move.spinning(), "Phase %d starts spinning at exactly half a second" % phase)
+			if move.kind != &"whirlwind":
+				break
+			if move.spinning():
+				var pass_index := 1 if move.return_pass else 0
+				var pose := rig.diagnostics()
+				for hand: StringName in EmberGuard.SIDES:
+					slip = maxf(slip, pose.hands[hand].grip.distance_to(pose.two_hand_sockets[hand]))
+				ticks[pass_index] += 1
+				travel[pass_index] += (rig.position.x - start) * side
+		_check(slip < 0.1, "Both palms stay attached as the axe turns in depth, max slip %.3f" % slip)
+		if phase == 1:
+			_check(ticks == [42, 0] and rig.position.is_equal_approx(center) and yard.snapshot().player_health == 84,
+				"Phase one spins in place and hits once even when the windup crosses into phase two")
+		else:
+			_check(ticks == [42, 42] and travel[0] > 110 and travel[1] < -110 and yard.snapshot().player_health == 68,
+				"Phase %d spins through the target and back, hitting once per pass" % phase)
+		_check(not move.spinning() and not move.return_pass and is_equal_approx(move._spin_delay, 7.0),
+			"Phase %d starts the cooldown after the whole whirlwind" % phase)
+
+	# A missed pass must respect solid scenery, then turn towards the
+	# player's new lane. The exposed recovery can be interrupted.
+	var rig := _summon(yard, arena, center + Vector2(110, 0), center)
+	var wall: Array[Rect2] = [Rect2(center + Vector2(230, -110), Vector2(50, 220))]
+	arena.set_obstacles(wall)
+	var boss = arena._enemies[0]
+	boss.health = 300
+	boss.special._spin_delay = 0.0
+	boss.special._fire_delay = 5.0
+	_wait_for_power(yard, arena, &"whirlwind")
+	yard.guard.position.y += 95
+	for frame in 72:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(is_equal_approx(rig.position.x, wall[0].position.x - arena.HALF_EXTENT.x)
+		and boss.special.return_pass and boss.special.axis.x < 0 and boss.special.axis.y > 0
+		and yard.snapshot().player_health == 100, "A sidestep dodges the first spin and a prop stops the charge")
+	for frame in 60:
+		yard.tick(STEP, Vector2.ZERO, false)
+	var spent: bool = boss.special.spin_recovering()
+	arena.spell_hit(0, {&"damage": 5, &"reaction": &"stagger"}, Vector2.LEFT)
+	_check(spent and boss.special.kind.is_empty() and boss.special._spin_delay > 0,
+		"Stagger interrupts recovery without skipping the cooldown")
+	arena.set_obstacles(yard._props.footprints())
+
+	_summon(yard, arena, center + Vector2(110, 0), center)
+	var foe = arena._enemies[0]
+	foe.special._spin_delay = 0.0
+	var started := _wait_for_power(yard, arena, &"whirlwind")
+	arena.spell_hit(0, {&"damage": 1000, &"reaction": &"knockdown"}, Vector2.LEFT)
+	for frame in 60:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(started and not foe.special.visible and arena.cleared() and yard.snapshot().player_health == 100,
+		"A lethal hit during windup cancels the whirlwind")
+
+
 func _check_breath_leap(yard: Node2D, arena: Node) -> void:
 	for side: int in [-1, 1]:
 		var origin := Vector2(765, 535)
@@ -479,6 +562,7 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 	_check(yard.snapshot().player_health < 100 and yard.guard.position.x < 1100,
 		"The guardian catches a running player and hits before the wall")
 
+	_check_whirlwind(yard, arena)
 	_check_breath_leap(yard, arena)
 	var to_phase_two := {&"damage": 200, &"reaction": &"hit_reaction"}
 	for dodge: bool in [false, true]:

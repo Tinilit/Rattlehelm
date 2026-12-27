@@ -1416,7 +1416,10 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var hold := pose if pose.get(&"near_item") == item_id and pose.has(&"two_hand_hilt") else motion_base_pose()
 	var target: Vector2 = hold.two_hand_hilt
 	var angle := deg_to_rad(hold.two_hand_deg)
-	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(Vector2.ONE * float(item.units_per_px))
+	# A haft turning into the depth plane foreshortens both sockets and
+	# the sprite by the same amount, before either wrist is solved.
+	var projection := Vector2(hold.get(&"two_hand_projection", 1.0), 1.0)
+	var blade_frame := Transform2D(angle, Vector2.ZERO).scaled_local(projection * float(item.units_per_px))
 	var centers: Array[Vector2] = []
 	var offsets: Array[Vector2] = []
 	var hand_angles: Array[float] = []
@@ -1467,7 +1470,14 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	# One prop transform drives the painted handle, physical sockets and blade sweep.
 	_attachments[&"near_item"].position = hilt
 	_fit_art(&"near_item", angle, item.units_per_px)
+	if projection.x != 1.0:
+		_sprites[&"near_item"].transform = _sprites[&"near_item"].transform.scaled_local(projection)
 	_depths.merge(FAR_RESERVE_DEPTHS, true)
+	if hold.get(&"two_hand_behind", false):
+		_depths.merge({&"near_forearm": 34, &"near_bracer": 35, &"near_hand": 36,
+			&"near_thumb": 37, &"near_item": 38, &"near_fingers": 39,
+			&"far_fingers": 46, &"far_thumb": 47}, true)
+		return
 	_depths.merge({&"near_hand": 110, &"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
 	# The cupped glove is one silhouette on the viewer side of the fore-end.
 	if firearm and not _open_cast_palm(&"far"):

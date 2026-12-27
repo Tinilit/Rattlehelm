@@ -564,7 +564,12 @@ func tick(delta: float) -> void:
 		var body := enemy.solid_index
 		if body >= 0:
 			_floor.update_footprint(body)
-		var running := enemy.intent in [&"flank", &"flee", Brute.RUSH] or distance > (64 if enemy.kind in [BOSS, BRUTE] else 115)
+		# The Sovereign fights alone. Exclude only the hero's last slot
+		# during a spinning pass. Walls and props still clip the stride.
+		if enemy.kind == BOSS and enemy.special.spin_charge() and _player_health > 0 and not _player_motion.is_dashing():
+			_floor.update_footprint(-1)
+		var running := enemy.intent in [&"flank", &"flee", Brute.RUSH, Brute.SPIN] \
+			or distance > (64 if enemy.kind in [BOSS, BRUTE] else 115)
 		var impulse := enemy.motion.plane_knockback_velocity() if enemy.propelled else Vector2.ZERO
 		var origin := enemy.rig.position
 		enemy.motion.advance_2d(step, movement, running, _floor)
@@ -874,12 +879,18 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
 	if axeman:
 		var special := enemy.special
+		var was_spinning := special.spinning()
 		special.advance(enemy.rig, enemy.motion, delta, _player.position - enemy.rig.position,
 			mobile and enemy.cooldown <= 0 and target_height < 50,
 			_boss_phase(enemy) if boss else 0)
 		if not special.kind.is_empty():
+			if not was_spinning and special.spinning():
+				swing.emit(enemy.rig, &"near", enemy.rig.two_hand_socket(&"far"))
 			enemy.intent = special.kind
-			enemy.motion.aim_at(enemy.rig.global_position + Vector2(180 * special.direction, 0))
+			enemy.motion.aim_at(enemy.rig.global_position + Vector2(180 * special.facing(), 0))
+			if special.spin_charge():
+				enemy.motion.movement_multiplier = Brute.Spin.SPEED
+				return special.axis
 			if special.rushing():
 				enemy.motion.movement_multiplier = 2.7 if boss else Brute.CHARGE_SPEED
 				return special.axis
@@ -997,6 +1008,8 @@ func _route_around_pits(center: Vector2, goal: Vector2, room: Rect2) -> Vector2:
 func footprints(exclude: Demon = null) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for enemy in _enemies:
+		if enemy.kind == BOSS and enemy.special.spin_charge():
+			continue
 		if enemy != exclude and enemy.health > 0:
 			result.append(Rect2(enemy.rig.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 	return result
@@ -1297,8 +1310,8 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	var fatal := amount == enemy.health
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
-	var casting := enemy.special != null and not enemy.special.kind.is_empty() and (
-		enemy.kind == BOSS or reaction == &"hit_reaction")
+	var casting := _committed(enemy) or (enemy.kind == BRUTE and reaction == &"hit_reaction"
+		and not enemy.special.kind.is_empty())
 	if (not casting or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
 		if enemy == _mage:
 			_cancel_ritual()
@@ -1338,6 +1351,14 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	return true
 
 
+# A committed boss move resists stagger, including during the half-second
+# windup. The spent stance after the last spin can be punished normally.
+func _committed(enemy: Demon) -> bool:
+	if enemy.kind != BOSS or enemy.special.kind.is_empty():
+		return false
+	return not enemy.special.spin_recovering()
+
+
 func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 	var speed := velocity.length()
 	if speed < 55.0:
@@ -1360,7 +1381,7 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 		var hit := Damage.preset(&"knockdown" if impulse >= 172.0 else &"stagger")
 		hit.knockback_velocity = impulse
 		hit.hitstop_duration = 0.035
-		if other.motion.receive_hit(hit, direction):
+		if not _committed(other) and other.motion.receive_hit(hit, direction):
 			if other.special != null:
 				other.special.cancel(other.rig)
 			other.intent = &"damage_reaction"
@@ -1382,7 +1403,7 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 		var rebound := Damage.preset(&"stagger")
 		rebound.interrupt_priority = 5
 		rebound.knockback_velocity = minf(speed * 0.24, 95)
-		if enemy.health > 0:
+		if enemy.health > 0 and not _committed(enemy):
 			enemy.motion.receive_hit(rebound, -direction)
 		enemy.motion.hitstop(0.055)
 		feedback.emit(&"wall", enemy.rig.global_position - Vector2(0, 92), direction)
@@ -1435,17 +1456,22 @@ func _cancel_brutes() -> void:
 
 func _brute_hit(enemy: Demon) -> void:
 	var rush := enemy.special.kind == Brute.RUSH
+	var spin := enemy.special.kind == Brute.SPIN
 	var reaction := &"ground_knockback" if rush else &"stagger"
 	var direction := Vector2(enemy.special.direction, 0)
 	var base := 20 if rush else 18
-	if enemy.kind == BOSS:
+	if spin:
+		base = 16
+		if _player.position.x != enemy.rig.position.x:
+			direction.x = signf(_player.position.x - enemy.rig.position.x)
+	elif enemy.kind == BOSS:
 		base = 27 if rush else 24
 	var damage := maxi(1, roundi(base * damage_multiplier))
 	var hit := Combat.apply_damage(_player_motion, _player_health, reaction, direction, damage)
 	if not hit.is_empty():
 		enemy.special.dealt_damage = true
 		var point := _player.global_position + Vector2.UP * 85
-		feedback.emit(&"heavy" if rush else &"fire", point, direction)
+		feedback.emit(&"heavy" if rush or spin else &"fire", point, direction)
 		_damage_player(reaction, direction, hit, point)
 
 

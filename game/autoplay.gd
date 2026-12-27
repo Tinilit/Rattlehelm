@@ -234,9 +234,15 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 		# The projected line stays fixed through the sprint. Read it again
 		# on the return pass, when the Sovereign can target another lane.
 		var lane := threat.lane_y(_hero.position.x)
-		if offset.x * threat.direction < 0.0 and not threat.dealt_damage:
+		var circular := threat.kind == &"whirlwind"
+		if not threat.spin_recovering() and (circular or offset.x * threat.direction < 0.0) and not threat.dealt_damage:
 			var room: Rect2 = _yard._floor.world_rect()
 			var safe := room.position.y + 12 if lane > room.get_center().y else room.end.y - 12
+			# The return warning is shorter. Use a single dash to cross
+			# the telegraphed lane if there is room on the other side.
+			if circular and threat.return_pass and absf(safe - _hero.position.y) > 85 \
+					and threat.spin_time() >= -0.11 and threat.spin_time() <= 0.04:
+				_yard._try_command(&"dash", &"", Vector2(0, signf(safe - _hero.position.y)), false)
 			_go(Vector2(_hero.position.x, safe))
 			if ranged:
 				_yard._release_trigger(hand)
@@ -332,7 +338,9 @@ func _evade_boss(offset: Vector2, facing: float, retreat: bool) -> bool:
 	var plan = _yard._stage.plan
 	for direction: float in [dodge, -dodge]:
 		var end := _hero.position + Vector2(direction * distance, 0)
-		if not room.grow(-20).has_point(end):
+		# A sidestep can end near the upper or lower curb. Only the X
+		# clearance changes during a horizontal counter-dash.
+		if end.x < room.position.x + 20 or end.x > room.end.x - 20:
 			continue
 		var path := Rect2(_hero.position, end - _hero.position).abs().grow(14)
 		var clear := true

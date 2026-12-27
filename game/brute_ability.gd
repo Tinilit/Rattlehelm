@@ -1,10 +1,11 @@
 extends Node2D
-## A committed shoulder rush and a planted, forward-only cone of fire.
-## The encounter owns the clock, collisions and damage for both moves.
+## Brute and Sovereign specials share one clock and movement controller.
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const AURA := preload("res://actors/demon/art/aura.png")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Charge := preload("res://game/brute_charge_pose.gd")
+const Spin := preload("res://game/sovereign_whirlwind.gd")
+const SPIN := &"whirlwind"
 const RUSH := &"charge"
 const BACKSTEP := &"breath_leap"
 const FIRE := &"fire_breath"
@@ -34,6 +35,11 @@ var _launch_position := Vector2.ZERO
 var _support := &""
 var _dust_at := Vector2.ZERO
 var _dust_time := -1.0
+var _spin_delay := 0.0
+var _double_spin := false
+var _spin_step := 0.0
+var _recovery_facing := 1
+var _blade := Vector2.ZERO
 var _rush_delay := 0.0
 var _fire_delay := 0.0
 var _mouth := Vector2.ZERO
@@ -49,11 +55,15 @@ func _init() -> void:
 
 func reset(rig: EmberGuard) -> void:
 	cancel(rig)
+	_spin_delay = 2.5
 	_rush_delay = 0.0
 	_fire_delay = 0.0
 
 
 func cancel(rig: EmberGuard) -> void:
+	if kind == SPIN:
+		_spin_delay = Spin.COOLDOWN
+		_double_spin = false
 	if kind == FIRE:
 		DemonSkin.breathe(rig, false)
 	kind = &""
@@ -63,14 +73,29 @@ func cancel(rig: EmberGuard) -> void:
 	hide()
 
 
-# Phase zero is a street Brute. The Sovereign unlocks breath in phase two
-# and a second, separately telegraphed pass in phase three.
+# Phase zero is a street Brute. The Sovereign adds breath and moving
+# whirlwind passes at phase two, then a second shoulder rush at phase three.
 func advance(rig: EmberGuard, motion: Motion, delta: float, offset: Vector2, ready: bool, phase := 0) -> void:
+	_spin_delay = maxf(0.0, _spin_delay - delta)
 	_rush_delay = maxf(0.0, _rush_delay - delta)
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	var dx := absf(offset.x)
 	if not kind.is_empty():
 		elapsed += delta
+		if kind == SPIN:
+			_spin_step = delta
+			if spin_time() >= Spin.PASS_TIME:
+				if _double_spin and not return_pass:
+					# Commit to the second lane once, even on a successful
+					# first hit. Carry the fractional tick into the pivot.
+					var remainder := maxf(0.0, elapsed - Spin.WINDUP - Spin.PASS_TIME)
+					_begin(SPIN, offset, true)
+					elapsed = remainder
+				elif spin_time() >= Spin.PASS_TIME + Spin.REST:
+					cancel(rig)
+				elif spin_time() - Spin.PASS_TIME < delta and dx > 20:
+					_recovery_facing = int(signf(offset.x))
+			return
 		if kind == BACKSTEP:
 			if not motion.is_jumping():
 				_begin(FIRE, offset)
@@ -94,7 +119,12 @@ func advance(rig: EmberGuard, motion: Motion, delta: float, offset: Vector2, rea
 	var rush_min := 235 if not boss else (150 if phase == 3 else 190)
 	var charge := dx >= rush_min and dx <= (550 if boss else 495) and absf(offset.y) <= 21
 	var breath := phase != 1 and (boss or dx >= 110) and dx <= _reach + 12 and absf(offset.y) <= 29
-	if charge and _rush_delay <= 0 and not (phase == 2 and breath and _fire_delay <= 0):
+	var spin_range := 155 if phase == 1 else 245
+	if boss and _spin_delay <= 0 and dx <= spin_range and absf(offset.y) <= 32 \
+			and not (breath and _fire_delay <= 0):
+		_double_spin = phase >= 2
+		_begin(SPIN, offset)
+	elif charge and _rush_delay <= 0 and not (phase == 2 and breath and _fire_delay <= 0):
 		_begin(RUSH, offset)
 		_can_return = phase == 3
 		_rush_delay = 3.6 if boss else 4.6
@@ -124,8 +154,9 @@ func _begin(move: StringName, offset: Vector2, returning := false) -> void:
 	return_pass = returning
 	if offset.x != 0:
 		direction = int(signf(offset.x))
+	_recovery_facing = direction
 	axis = Vector2(direction, 0)
-	if returning:
+	if returning or _double_spin:
 		var lane := (offset / GuardWalkableArea.GROUND_PROJECTION).normalized()
 		var depth := clampf(lane.y, -0.55, 0.55)
 		axis = Vector2(direction * sqrt(1 - depth * depth), depth)
@@ -138,6 +169,30 @@ func _inhale_time() -> float:
 	return elapsed
 
 
+# Signed time relative to blade release. Keep the boundary on tick 30
+# even when accumulated 1/60 steps fall a few ulps short of 0.5.
+func spin_time() -> float:
+	return elapsed - (Spin.PIVOT if return_pass else Spin.WINDUP) + Motion.EPSILON
+
+
+func spinning() -> bool:
+	return kind == SPIN and spin_time() >= 0 and spin_time() < Spin.PASS_TIME
+
+
+func spin_recovering() -> bool:
+	return kind == SPIN and spin_time() >= Spin.PASS_TIME
+
+
+func spin_charge() -> bool:
+	return _double_spin and spinning()
+
+
+func facing() -> int:
+	if spin_recovering():
+		return _recovery_facing
+	return -direction if spinning() and cos(Spin.yaw(spin_time())) < 0 else direction
+
+
 func rushing() -> bool:
 	return kind == RUSH and elapsed >= BRACE and elapsed < BRACE + SPRINT
 
@@ -145,7 +200,9 @@ func rushing() -> bool:
 # Modify the live two-handed pose before IK. Running feet still follow the
 # actual distance travelled by the rig, even if it runs into a prop.
 func pose(base: Dictionary, rig: EmberGuard) -> Dictionary:
-	if kind == RUSH:
+	if kind == SPIN:
+		Spin.pose(base, spin_time(), return_pass, spin_charge())
+	elif kind == RUSH:
 		if elapsed < BRACE:
 			_launch_position = rig.position
 			_support = &""
@@ -181,6 +238,11 @@ func pose(base: Dictionary, rig: EmberGuard) -> Dictionary:
 func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) -> bool:
 	_floor = rig.position
 	queue_redraw()
+	if kind == SPIN:
+		var axe := rig.get_part(&"near_item")
+		_blade = to_local(axe.to_global(axe.offset + Vector2(1250, 270)))
+		return spinning() and not dealt_damage and height < 96 and Spin.contact(
+			start, _floor, target, spin_time(), _spin_step, direction)
 	if kind == RUSH:
 		if not rushing():
 			return false
@@ -212,7 +274,7 @@ func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) ->
 
 # Ground projection shared by the telegraph, flame, damage and evasion.
 func lane_y(x: float) -> float:
-	if kind == RUSH:
+	if kind in [RUSH, SPIN]:
 		return _floor.y + (x - _floor.x) * axis.y * GuardWalkableArea.GROUND_PROJECTION.y / axis.x
 	if kind != FIRE or not _aim.is_finite():
 		return _floor.y
@@ -227,6 +289,9 @@ func _drop(fraction: float) -> float:
 
 
 func _draw() -> void:
+	if kind == SPIN:
+		Spin.draw(self, _floor, spin_time(), direction, axis, return_pass, _double_spin, _blade)
+		return
 	if kind == RUSH:
 		var lane := axis * GuardWalkableArea.GROUND_PROJECTION
 		draw_set_transform(_floor, lane.angle(), Vector2(1, direction))
