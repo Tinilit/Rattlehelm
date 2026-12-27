@@ -46,6 +46,8 @@ func _run() -> void:
 	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
 	yard._encounter.wave_max = 10
+	# Keep the combat rolls independent of the size of the shuffled chest pool.
+	seed(53)
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))

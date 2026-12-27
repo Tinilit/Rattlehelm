@@ -100,7 +100,8 @@ func update_context(player_position: Vector2, show_hint: bool, gamepad := false)
 	_hint.visible = show_hint and nearby and has_loot()
 	if _hint.visible:
 		var key := "RT" if gamepad else "Enter"
-		_hint.text = "%s   %s" % [key, LOOT.item(_reward).label if _open else "Open chest"]
+		var label: String = LOOT.item(_reward).get(&"label", str(_reward).capitalize()) if _open else "Open chest"
+		_hint.text = "%s   %s" % [key, label]
 
 
 func is_open() -> bool:
@@ -179,9 +180,11 @@ func _draw() -> void:
 		for radius in range(25, 3, -2):
 			draw_circle(Vector2.ZERO, radius, Color(1.0, 0.64, 0.20, 0.045 * reveal))
 		var item := LOOT.item(_reward)
-		var grip := LOOT.PICKUP_GRIP - LOOT.CHEST_OFFSET
+		var shared := item.has(&"grip_px")
+		var grip := (LOOT.PICKUP_GRIP if shared else LOOT.SINGLE_GRIP) - LOOT.CHEST_OFFSET
 		grip.x *= _item_facing
 		grip.y += (1.0 - reveal) * 16.0
 		draw_set_transform(grip, deg_to_rad(LOOT.PICKUP_DEG) * _item_facing,
 			Vector2(_item_facing, 1.0) * float(item.units_per_px))
-		draw_texture(item.texture, -item.grip_px.near, Color(1, 1, 1, reveal))
+		var pivot: Vector2 = item.grip_px.near if shared else item.pivot_px
+		draw_texture(item.texture, -pivot, Color(1, 1, 1, reveal))

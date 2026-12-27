@@ -3,14 +3,33 @@ extends RefCounted
 
 const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
+const ROAR := preload("res://actors/demon/art/brute/roar.png")
 # The two regular swordsmen share the fiend's combat profile. Their outfit
-# keys only choose artwork. The short imp and heavy brute retain their scale.
+# keys only choose artwork. The axe-wielding brute matches the boss in scale.
 const SKINS := {
 	&"boss": {head = preload("res://actors/demon/art/brute.png"), size = 1.46,
 		armor = &"plate", tone = Color("c44638")},
 	&"summoner": {head = preload("res://actors/demon/art/summoner.png"), size = 1.03,
-		armor = &"ember_guard", tone = Color("d04e35")},
+		armor = &"ember_guard", tone = Color("d04e35"), cloth_tint = Color(0.81, 0.76, 0.75)},
 	&"brute": {
+		head = preload("res://actors/demon/art/brute/head.png"), size = 1.46,
+		armor = &"ember_guard", tone = Color("cf4834"), arm_tint = Color(1.0, 0.82, 0.88),
+		cloth_tint = Color(0.76, 0.86, 1.0),
+		paint = {
+			&"torso": preload("res://actors/demon/art/brute/torso.png"),
+			&"belt": preload("res://actors/demon/art/brute/waist.png"),
+			&"near_forearm": preload("res://actors/demon/art/warriors/cloth-forearm.png"),
+			&"far_forearm": preload("res://actors/demon/art/warriors/cloth-forearm-far.png"),
+			&"near_pauldron": null,
+			&"far_fingers": preload("res://actors/demon/art/summoner/far-grip-fingers.png"),
+			&"far_thumb": preload("res://actors/demon/art/summoner/far-grip-thumb.png"),
+		},
+		profile = {
+			&"torso": preload("res://actors/demon/art/brute/torso-profile.png"),
+			&"belt": preload("res://actors/demon/art/brute/waist-profile.png"),
+		},
+	},
+	&"butcher": {
 		head = preload("res://actors/demon/art/warriors/butcher-head.png"), size = 1.08,
 		armor = &"ember_guard", tone = Color("bf4636"), arm_tint = Color(1.0, 0.90, 0.91),
 		paint = {
@@ -128,13 +147,27 @@ const EXPOSED := [
 static var _materials: Dictionary[StringName, ShaderMaterial] = {}
 
 
+static func breathe(rig: EmberGuard, opened: bool) -> void:
+	if rig.get_meta(&"demon_skin", &"") != &"brute":
+		return
+	var paint: Texture2D = ROAR if opened else SKINS.brute.head
+	if rig.get_part(&"head").texture != paint:
+		rig.set_part_texture(&"head", paint)
+
+
+static func mouth(rig: EmberGuard) -> Vector2:
+	# At the opening between the tusks, in the roar frame's pixel space.
+	var head := rig.get_part(&"head")
+	return head.to_global(head.get_rect().position + Vector2(309, 270))
+
+
 static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	if not is_instance_valid(rig) or not rig.is_node_ready() or not SKINS.has(kind):
 		return false
 	var skin: Dictionary = SKINS[kind]
 	var sovereign := kind == &"boss"
 	var summoner := kind == &"summoner"
-	var weapon := &"battle_axe" if sovereign else &"falchion"
+	var weapon := &"battle_axe" if sovereign or kind == &"brute" else &"falchion"
 	if summoner:
 		weapon = &""
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_armor(skin.armor) \
@@ -170,7 +203,7 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	for part: StringName in [&"torso", &"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]:
 		rig.get_part(part).self_modulate = tint
 	for part: StringName in [&"neck", &"pelvis", &"near_thigh", &"far_thigh"]:
-		rig.get_part(part).self_modulate = Color(0.81, 0.76, 0.75) if summoner else Color.WHITE
+		rig.get_part(part).self_modulate = skin.get(&"cloth_tint", Color.WHITE)
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = FLESH

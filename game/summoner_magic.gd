@@ -4,7 +4,7 @@ extends Node2D
 
 const Cast := preload("res://actors/ember_guard/guard_cast.gd")
 const SOUL_FLIGHT := 0.68
-const BLINK_COOLDOWN := 6.0
+const BLINK_COOLDOWN := 3.0
 const BLINK_DURATION := 0.42
 const WARD_DURATION := 1.5
 const WARD_COOLDOWN := 5.0

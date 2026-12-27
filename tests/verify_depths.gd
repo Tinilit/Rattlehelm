@@ -102,7 +102,7 @@ func _run() -> void:
 	var restart := yard.get_node(^"%Restart") as Button
 	_check(not restart.is_visible_in_tree(), "Restart is hidden on arrival in the Yard")
 	# Two consecutive street chests, the first containing a rifle and six loose rounds.
-	yard._stage.run_seed = 29
+	yard._stage.run_seed = 37
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the portal arena")
 	arena = yard._encounter

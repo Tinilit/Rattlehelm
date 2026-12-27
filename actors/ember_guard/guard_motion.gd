@@ -1418,12 +1418,15 @@ func _approach_loot(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 func _step_loot(step: float) -> void:
 	var before := _state_time
 	_state_time += step
-	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward)
+	var side := LOOT.pickup_hand(_loot_reward, _rig.held_item(&"near"))
+	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward, side)
 	if before < LOOT.OPEN and _state_time >= LOOT.OPEN:
 		loot_opened.emit()
 	if before < LOOT.TAKE and _state_time >= LOOT.TAKE:
 		loot_taken.emit()
-	if _state_time < LOOT.TAKE:
+	# Autoplay may pack the reward and keep the chosen loadout. Keep
+	# that loadout stowed until the guard stands up again.
+	if _state_time < LOOT.TAKE or _rig.held_item(side) != _loot_reward:
 		pose[&"hands_free"] = true
 	_apply_pose(pose, step)
 
@@ -2425,7 +2428,11 @@ func _set_pose(pose: Dictionary) -> void:
 		_rig.apply_motion_pose(painted)
 
 
-func flush_paint() -> void:
+func flush_paint(overlay := Callable()) -> void:
+	# An enemy can animate over a settled stance without changing its
+	# locomotion clock or feeding the previous overlay back into the IK.
+	if overlay.is_valid():
+		_pending_paint = overlay.call(_pose.duplicate())
 	if not _pending_paint.is_empty():
 		_rig.apply_motion_pose(_pending_paint)
 		_pending_paint = {}

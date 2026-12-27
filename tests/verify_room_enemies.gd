@@ -63,7 +63,7 @@ func _run() -> void:
 	_encounter.set_active(true, 100)
 	var portal := room.get_node(^"DemonPortal")
 	_check(_encounter._enemies[0].rig == first and first.visible
-		and _encounter.snapshot()[1].outfit == &"imp" and _encounter.snapshot()[2].outfit == &"brute",
+		and _encounter.snapshot()[1].outfit == &"imp" and _encounter.snapshot()[2].outfit == &"butcher",
 		"Prepared, partly equipped and cold slots activate in order with the correct skins")
 	_check(_encounter.live_positions().values() == Array(sentries) and _encounter.living_count() == 3
 		and _encounter.progress().spawned == 3 and not _encounter.cleared(),
@@ -138,6 +138,7 @@ func _run() -> void:
 	_check_ward()
 	_check_harvest()
 	_check_escape()
+	_check_flee_cycle()
 	_encounter.start_room(FLOOR, sentries, [PIT])
 	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint
 		and imp.held_item(&"near") == &"falchion" and imp.held_item(&"far").is_empty()
@@ -519,6 +520,72 @@ func _check_escape() -> void:
 	var distance := empty.rig.position.distance_to(_player.position)
 	_check(distance > 70 and distance < 180 and empty.mana == 0 and empty.motion.attack_id() == 0,
 		"With no mana the summoner still runs away without attacking in melee")
+
+
+func _check_flee_cycle() -> void:
+	for side in [-1, 1]:
+		var mage := _mage_room(side)
+		_player.position = mage.rig.position + Vector2(side * 205, 0)
+		var forward := true
+		var last := mage.rig.position.x
+		for frame in 90:
+			_encounter.tick(STEP)
+			if mage.intent != &"flee":
+				break
+			forward = forward and mage.motion.facing() == -side and mage.motion.combat_state() == &"run" \
+				and (last - mage.rig.position.x) * side > 0
+			last = mage.rig.position.x
+		_check(forward and mage.rig.position.distance_to(_player.position) >= Encounter.SAFE_RANGE
+			and mage.motion.facing() == side and mage.intent == &"summon",
+			"The mage faces his run until safe, then turns to his staff (side %d)" % side)
+		# Follow inside the retreat trigger, clear of the pentagram and the blink radius.
+		_player.position = mage.rig.position + Vector2(side * 185, 54)
+		if side == -1:
+			_encounter.spell_hit(1, {&"damage": 2, &"reaction": &"stagger"}, Vector2.RIGHT)
+		var casts := 0
+		var last_release := 0
+		var longest_gap := 0
+		for frame in 260:
+			var released := _encounter._released
+			_encounter.tick(0.05)
+			if mage.intent == &"flee":
+				break
+			if not released and _encounter._released:
+				if casts > 0:
+					longest_gap = maxi(frame - last_release, longest_gap)
+				last_release = frame
+				casts += 1
+		_check(mage.intent == &"flee" and mage.motion.facing() == -side and casts in [3, 4]
+			and longest_gap * 0.05 < 2.8,
+			"The next run follows 3–4 completed spells, excluding interruptions (%d spells, %.2f s gap)" %
+			[casts, longest_gap * 0.05])
+		_encounter.reset()
+		_player.position = mage.rig.position + Vector2(-side * 205, 0)
+		_advance(5)
+		_check(mage.intent == &"flee" and mage.motion.facing() == side,
+			"Restart clears the run direction and unfinished spell quota")
+	var cornered := _mage_room()
+	# A thin wall lies between the mage and the far end of his escape probe.
+	var wall := Rect2(1080, FLOOR.position.y, 4, FLOOR.size.y)
+	_encounter.set_obstacles([wall])
+	_player.position = cornered.rig.position + Vector2(185, 0)
+	_advance(90)
+	_check(cornered.rig.position.x >= wall.end.x + Encounter.HALF_EXTENT.x and cornered.intent == &"summon",
+		"A blocked escape ends in a cast instead of running against a solid wall")
+	_encounter.set_obstacles([])
+	var pursued := _mage_room()
+	_player.position = pursued.rig.position + Vector2(85, 0)
+	_advance(1)
+	var landing := pursued.rig.position
+	_advance(174)
+	var waited := not _encounter._magic.blink_ready()
+	_advance(10)
+	_player.position = landing + Vector2(85, 0)
+	var before := pursued.mana
+	_advance(2)
+	_check(waited and pursued.rig.position.distance_to(_player.position) > Encounter.RETREAT_RANGE
+		and pursued.mana == before - Encounter.BLINK_COST,
+		"A pursuer can trigger a second paid teleport after three seconds")
 
 
 func _check_spikes() -> void:

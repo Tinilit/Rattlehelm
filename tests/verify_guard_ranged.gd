@@ -569,6 +569,12 @@ func _check_tesla(rig: EmberGuard) -> void:
 
 
 func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
+	var info := rig.held_item_info(reward)
+	if not info.two_handed:
+		var sprite := rig.get_part(&"near_item")
+		return rig.held_item(&"near") == reward and rig.two_handed_item().is_empty() \
+			and sprite.visible and sprite.texture == info.icon \
+			and sprite.global_position.distance_to(rig.get_grip_point(&"near").global_position) < 0.05
 	if BOOK.GUNS.is_long_gun(reward):
 		return _holds_long_gun(rig, reward)
 	if rig.two_handed_item() != reward or not rig.get_part(&"near_item").visible \
@@ -583,7 +589,8 @@ func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
 func _check_chest(rig: EmberGuard) -> void:
 	var chest: Node2D = _yard.chest
 	var claimed: Array[StringName] = []
-	for facing: int in [1, -1]:
+	for trial in chest.REWARDS.size():
+		var facing := 1 if trial % 2 == 0 else -1
 		_reset()
 		_yard.set_loadout(&"near")
 		_check(not _yard.request_chest(), "Out of reach the chest stays closed")
@@ -605,27 +612,42 @@ func _check_chest(rig: EmberGuard) -> void:
 		var reward: StringName = chest.reward()
 		claimed.append(reward)
 		_yard.tick(0.14, Vector2.ZERO, false)
-		var trigger := chest.global_position + Vector2(-30 * facing, -42)
+		var shared: bool = rig.held_item_info(reward).two_handed
+		var trigger := chest.global_position + Vector2((-30 if shared else -25) * facing, -42)
 		var palm := rig.get_grip_point(&"far").global_position
 		_yard.tick(0.02, Vector2.ZERO, false)
 		_check(not chest.has_loot() and _holds_reward(rig, reward)
 			and rig.get_grip_point(&"near").global_position.distance_to(trigger) < 0.4
 			and rig.get_grip_point(&"far").global_position.distance_to(palm) < 0.6,
-			"Both hands lift %s without snapping at the handoff, facing %d" % [reward, facing])
+			"Lift %s without snapping at the handoff, facing %d" % [reward, facing])
 		_yard.tick(0.60, Vector2.ZERO, false)
 		_check(_yard.motion.snapshot().state == &"idle" and _holds_reward(rig, reward)
 			and not _yard.request_chest(), "Standing up keeps the reward fitted and prevents a second claim")
 		_yard.tick(0.31, Vector2(-facing, 0), false)
 		_check(not chest.is_open() and chest.has_loot(), "Walking out of reach closes and refills the test chest")
+		if claimed.size() < chest.REWARDS.size():
+			continue
 		_yard.tick(0.27, Vector2(facing, 0), false)
 		var reopened: bool = _yard.request_chest()
 		var refill: StringName = chest.reward()
-		claimed.append(refill)
 		_yard.tick(1.6, Vector2.ZERO, false)
-		_check(reopened and not chest.has_loot() and _yard.snapshot().loadout == refill and _holds_reward(rig, refill),
-			"Returning to the chest equips the next shared weapon")
-	_check(claimed.has(&"greatsword") and claimed.has(&"battle_axe") and claimed.has(&"shotgun") and claimed.has(&"rifle"),
-		"A random chest cycle yields all four two-handed weapons")
+		_check(reopened and not chest.has_loot() and refill != reward and _holds_reward(rig, refill),
+			"Returning to the chest equips a different weapon at the cycle boundary")
+	var weapons := rig.held_item_ids().filter(func(id): return not rig.held_item_info(id).shield)
+	_check(weapons.size() == claimed.size() and weapons.all(func(id): return claimed.count(id) == 1),
+		"One random cycle covers each one-handed and two-handed weapon exactly once")
+	for reward: StringName in [&"dagger", &"tesla"]:
+		_reset()
+		_yard.set_loadout(&"oak_buckler")
+		chest._reward = reward
+		rig.position = chest.global_position + Vector2(66, 4)
+		_yard.request_chest()
+		_yard.tick(0.75, Vector2.ZERO, false)
+		var grip := rig.get_grip_point(&"far").global_position
+		_check(grip.distance_to(chest.global_position + Vector2(25, -42)) < 0.4
+			and rig.held_item(&"near") == &"oak_buckler" and rig.held_item(&"far") == reward
+			and rig.get_part(&"far_item").visible and rig.get_part(&"near_item").visible,
+			"The shield stays equipped as the off hand picks up %s" % reward)
 	_reset()
 	_yard.set_loadout(&"greatsword")
 	rig.position = chest.global_position + Vector2(0, 30)

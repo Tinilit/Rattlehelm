@@ -1078,8 +1078,9 @@ func _take_chest_weapon() -> void:
 		return
 	inventory.pack.collect(box.reward())
 	if _autoplay == null or not _inventory_hands:
-		guard.equip_hand(&"near", box.reward())
-		_on_equipment_changed(&"near", box.reward())
+		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
+		guard.equip_hand(side, box.reward())
+		_on_equipment_changed(side, box.reward())
 	else:
 		_show_loot(_item_label(box.reward()))
 	# The training chest recycles practice weapons. Only its first opening

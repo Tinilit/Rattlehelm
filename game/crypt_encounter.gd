@@ -17,6 +17,7 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Ability := preload("res://game/sovereign_ability.gd")
+const Brute := preload("res://game/brute_ability.gd")
 const Circle := preload("res://game/summoning_circle.gd")
 const Vitals := preload("res://game/enemy_vitals.gd")
 const Magic := preload("res://game/summoner_magic.gd")
@@ -29,12 +30,14 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const HALF_EXTENT := Vector2(14, 7)
 const SOLID_HALF_EXTENT := Vector2(11, 6)
 const CROWD_SPACING := Vector2(158, 78)
-const TYPES := [&"fiend", &"imp", &"brute", &"boss", &"summoner"]
+const TYPES := [&"fiend", &"imp", &"butcher", &"boss", &"summoner", &"brute"]
 const FIEND := 0
+const BUTCHER := 2
 const BOSS := 3
 const SUMMONER := 4
+const BRUTE := 5
 const SUMMON_LIMIT := 4
-const SUMMON_RECOVERY := 2.3
+const SUMMON_RECOVERY := 0.85
 const SUMMON_ALERT_RANGE := 730.0
 const SUMMONER_MANA := 100
 const SUMMON_COST := 15
@@ -42,20 +45,21 @@ const PILLAR_COST := 12
 const BLINK_COST := 20
 const WARD_COST := 15
 const SOUL_MANA := 25
-const BLINK_RANGE := 130.0
+const BLINK_RANGE := 145.0
 const WARD_RANGE := 180.0
 const RETREAT_RANGE := 260.0
+const SAFE_RANGE := 340.0
 const PILLAR_DAMAGE := 16
-const PILLAR_RECOVERY := 1.25
+const PILLAR_RECOVERY := 0.45
 const ALERT_RANGE := 590.0
 const PREPARE_INTERVAL := 4
 const ARC_CRIT_INTERVAL := 0.6
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 # A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
-const HEALTH := [54, 40, 88, 0, 68] # The Sovereign uses boss_health.
-const PACE := [1.0, 1.23, 0.83, 0.89, 0.78]
-const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0]
-const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86, 0.0]
+const HEALTH := [54, 40, 88, 0, 68, 280] # The Sovereign uses boss_health.
+const PACE := [1.0, 1.23, 0.83, 0.89, 1.08, 1.06]
+const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0, 0.32]
+const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86, 0.0, 0.72]
 const SPAWN_OFFSETS := [
 	Vector2(-38, 30), Vector2(58, 10), Vector2(-84, 55), Vector2(38, 66),
 	Vector2(-72, -10), Vector2(95, 42), Vector2(-4, 0), Vector2(-24, 63),
@@ -68,7 +72,7 @@ const SPAWN_OFFSETS := [
 @export_range(1, 40, 1) var max_demons := 15
 @export_range(10, 15, 1) var wave_min := 10
 @export_range(10, 15, 1) var wave_max := 15
-@export_flags("Fiend", "Imp", "Brute") var demon_types := 7
+@export_flags("Fiend", "Imp", "Butcher") var demon_types := 7
 @export_group("Demon difficulty")
 @export_range(100, 2000, 10) var boss_health := 360
 @export_range(0.25, 3.0, 0.05) var health_multiplier := 1.0
@@ -84,6 +88,8 @@ const SPAWN_OFFSETS := [
 
 class Demon:
 	var rig: EmberGuard
+	var special: Brute
+	var shaft := PackedVector2Array()
 	var arc_crit_delay := 0.0
 	var execution: Execution
 	var motion: Motion
@@ -129,6 +135,8 @@ var _mage: Demon
 var _magic: Magic
 var _cast: StringName
 var _pillar_next := false
+var _retreat_side := 0
+var _casts_before_flee := 0
 var _circle: Circle
 var _fire: Witchfire
 var _released := false
@@ -149,7 +157,6 @@ var _killed := 0
 var _boss_index := -1
 var _power: Ability
 var _power_delay := 0.0
-var _shaft := PackedVector2Array()
 var _last_player_position: Vector2
 var _player_velocity: Vector2
 var _cleared := false
@@ -228,7 +235,7 @@ func reset() -> void:
 	_killed = 0
 	_boss_index = -1
 	_power_delay = 0.0
-	_shaft.clear()
+	_last_player_position = _player.position if _player != null else Vector2.ZERO
 	_cleared = false
 	_tick = 0
 	_next_spawn = 0.0
@@ -270,6 +277,7 @@ func update_player_health(health: int) -> void:
 	_player_health = health
 	if health <= 0:
 		_clear_magic()
+		_cancel_brutes()
 
 
 func _acquire_slot() -> int:
@@ -358,6 +366,10 @@ func _place_patrol() -> void:
 			continue
 		# One mage behind the first sentry. Portal waves keep their own roster.
 		var kind := SUMMONER if _with_summoner and _spawned == 1 else kinds[_spawned % kinds.size()]
+		# The fifth sentry guards the outer streets. The four-person
+		# cottage patrol and the introductory portal keep their rosters.
+		if _with_summoner and _spawned == 4:
+			kind = BRUTE
 		if _spawn(point, kind) >= 0:
 			_spawned += 1
 	# Invalid layout points must never leave an unreachable objective.
@@ -428,6 +440,12 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	if not _prepare_pose(enemy, kind, -1 if _player.position.x < point.x else 1, _spawned):
 		return -1
 	enemy.prepared = false
+	enemy.shaft.clear()
+	if kind == BRUTE:
+		if enemy.special == null:
+			enemy.special = Brute.new()
+			get_parent().add_child(enemy.special)
+		enemy.special.reset(enemy.rig)
 	_room_slots = maxi(_room_slots, slot + 1)
 	enemy.summoned = summoned
 	enemy.painted_bounds = Rect2()
@@ -513,7 +531,7 @@ func tick(delta: float) -> void:
 				and (_spares.is_empty() or not _spares.back().prepared)):
 			# Prepare only one spare ahead, well away from the portal's burst.
 			prepare_slots(mini(_enemies.size() + 1, max_demons))
-	if _boss_index >= 0 and not _cleared:
+	if (_boss_index >= 0 or not _portal_room) and not _cleared:
 		_player_velocity = ((_player.position - _last_player_position) / delta).limit_length(240.0)
 		_last_player_position = _player.position
 		if _player_health <= 0:
@@ -546,7 +564,7 @@ func tick(delta: float) -> void:
 		var distance := enemy.rig.position.distance_to(_player.position)
 		var stride := 1 if count < 8 else (3 if count >= 14 and distance > 115.0 else 2)
 		var paint := (_tick + index) % stride == stride - 1 and frame != enemy.last_paint_frame
-		if count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
+		if enemy.kind != BRUTE and count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
 				and distance > 90.0 and action in [&"idle", &"walk", &"run"]:
 			if paint:
 				enemy.motion.flush_paint()
@@ -560,14 +578,18 @@ func tick(delta: float) -> void:
 		var body := enemy.solid_index
 		if body >= 0:
 			_floor.update_footprint(body)
-		var running := enemy.intent in [&"flank", &"flee"] or distance > (64 if enemy.kind == BOSS else 115)
+		var running := enemy.intent in [&"flank", &"flee", Brute.RUSH] or distance > (64 if enemy.kind in [BOSS, BRUTE] else 115)
 		var impulse := enemy.motion.plane_knockback_velocity() if enemy.propelled else Vector2.ZERO
 		var origin := enemy.rig.position
 		enemy.motion.advance_2d(step, movement, running, _floor)
 		if enemy.execution != null and _execution_banks != null:
 			# A fatal impulse must not turn a finisher into an instant pit cleanup.
 			enemy.rig.position = _execution_banks.move(origin, enemy.rig.position - origin)
-		if paint or enemy.execution != null:
+		if enemy.kind == BRUTE and not enemy.special.kind.is_empty():
+			enemy.motion.flush_paint(enemy.special.pose)
+			if enemy.special.contact(enemy.rig, origin, _player.position, target_height):
+				_brute_hit(enemy)
+		elif paint or enemy.execution != null:
 			enemy.motion.flush_paint()
 			enemy.last_paint_frame = frame
 		if body >= 0:
@@ -611,6 +633,8 @@ func _clear_magic() -> void:
 	_cancel_ritual()
 	_mage = null
 	_pillar_next = false
+	_retreat_side = 0
+	_casts_before_flee = 0
 	if _magic != null:
 		_magic.cancel()
 
@@ -636,13 +660,13 @@ func _ward_blocks(enemy: Demon) -> bool:
 func _summoner_intent(enemy: Demon, delta: float, action: StringName) -> Vector2:
 	var offset := enemy.rig.position - _player.position
 	var distance := (offset / WalkableArea.GROUND_PROJECTION).length()
-	if distance < BLINK_RANGE and _magic.blink_ready() and enemy.mana >= BLINK_COST:
+	if _retreat_side == 0 and distance < BLINK_RANGE and _magic.blink_ready() and enemy.mana >= BLINK_COST:
 		var landing := _blink_destination(offset)
 		if landing.is_finite():
 			_cancel_ritual()
 			_magic.blink(enemy.rig.position, landing)
 			enemy.mana -= BLINK_COST
-			enemy.cooldown = 0.5
+			enemy.cooldown = 0.28
 			enemy.intent = &"blink"
 			enemy.rig.position = landing
 			enemy.motion.reset(1 if _player.position.x > landing.x else -1)
@@ -652,12 +676,20 @@ func _summoner_intent(enemy: Demon, delta: float, action: StringName) -> Vector2
 	if action == &"summon":
 		return Vector2.ZERO
 	enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
-	enemy.motion.aim_at(_player.global_position)
-	if distance < RETREAT_RANGE:
-		var away := _escape_axis(enemy.rig.position, offset)
+	# Commit to one heading. Crossing the trigger distance, taking a hit or
+	# regaining blink during a run must not turn it into a backward shuffle.
+	if _retreat_side != 0 or (_casts_before_flee == 0 and distance < RETREAT_RANGE):
+		var side := _retreat_side if _retreat_side != 0 else (1 if offset.x >= 0.0 else -1)
+		var away := _escape_axis(enemy.rig.position, offset, side) if distance < SAFE_RANGE else Vector2.ZERO
 		if not away.is_zero_approx():
+			if _retreat_side == 0:
+				_retreat_side = side
+				_casts_before_flee = randi_range(3, 4)
 			enemy.intent = &"flee"
+			enemy.motion.aim_at(enemy.rig.global_position + Vector2(side * 180, 0))
 			return away
+		_retreat_side = 0
+	enemy.motion.aim_at(_player.global_position)
 	enemy.intent = &"recover"
 	if enemy.cooldown <= 0.0 and absf(offset.x) <= SUMMON_ALERT_RANGE:
 		_begin_ritual(enemy)
@@ -688,16 +720,16 @@ func _blink_destination(offset: Vector2) -> Vector2:
 	return fallback
 
 
-func _escape_axis(center: Vector2, offset: Vector2) -> Vector2:
-	# Probe retreat and side steps in floor space. A cornered mage can cast
-	# in place rather than running against a wall or stepping into a pit.
-	var away := 1 if offset.x >= 0.0 else -1
+func _escape_axis(center: Vector2, offset: Vector2, away: int) -> Vector2:
+	# Exclude the caster's own body for the sweep, just as for the actual step.
+	# Testing only the destination would keep him running into thin obstacles.
+	_floor.update_footprint(_mage.solid_index)
 	var lane := 1 if offset.y >= 0.0 else -1
 	for axis: Vector2 in [Vector2(away, 0), Vector2(away, lane), Vector2(away, -lane),
 			Vector2(0, lane), Vector2(0, -lane)]:
 		var probe := axis * WalkableArea.GROUND_PROJECTION * 40
-		if (offset + probe).length_squared() > offset.length_squared() and _floor.contains(center + probe) \
-				and not _inside_any(center + probe, _rims):
+		if (offset + probe).length_squared() > offset.length_squared() and not _inside_any(center + probe, _rims) \
+				and _floor.move(center, probe).is_equal_approx(center + probe):
 			return axis.normalized()
 	return Vector2.ZERO
 
@@ -774,6 +806,14 @@ func _summon_clear(point: Vector2) -> bool:
 	return _floor.contains(point) and not _inside_any(point, _rims) and not _occupied(point)
 
 
+func _release_ritual(recovery: float) -> void:
+	# Only completed staff spells count. A stagger, blink or occupied
+	# pentagram can consume mana without finishing a spell.
+	_released = true
+	_mage.cooldown = recovery
+	_casts_before_flee = maxi(0, _casts_before_flee - 1)
+
+
 func _advance_ritual() -> void:
 	var state := _mage.motion.combat_state()
 	if state not in [&"summon", &"idle"]:
@@ -785,8 +825,7 @@ func _advance_ritual() -> void:
 	if _cast == &"pillar":
 		_magic.update_pillar(time)
 		if not _released and time >= Motion.SUMMON_RELEASE - Motion.EPSILON:
-			_released = true
-			_mage.cooldown = PILLAR_RECOVERY
+			_release_ritual(PILLAR_RECOVERY)
 			_erupt()
 		if state == &"idle":
 			_cancel_ritual()
@@ -806,8 +845,7 @@ func _advance_ritual() -> void:
 			return
 		_spawned += 1
 		_total += 1
-		_released = true
-		_mage.cooldown = SUMMON_RECOVERY
+		_release_ritual(SUMMON_RECOVERY)
 		_pillar_next = true
 		feedback.emit(&"spawn", _circle.global_position, Vector2.UP)
 	_circle.show_arrival(inverse_lerp(Motion.SUMMON_RELEASE, Motion.SUMMON_DURATION, time))
@@ -824,6 +862,8 @@ func _cancel_ritual() -> void:
 
 
 func _disperse(enemy: Demon) -> void:
+	if enemy.kind == BRUTE:
+		enemy.special.cancel(enemy.rig)
 	enemy.dispersed = true
 	enemy.painted_bounds = Rect2()
 	enemy.rig.hide()
@@ -838,6 +878,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
 		return Vector2.ZERO
 	var boss := enemy.kind == BOSS
+	var axeman := boss or enemy.kind == BRUTE
 	if enemy == _mage and action in [&"idle", &"walk", &"run", &"summon"]:
 		return _summoner_intent(enemy, delta, action)
 	if boss:
@@ -845,6 +886,17 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 			_advance_power(enemy, delta, target_height)
 			return Vector2.ZERO
 		_power_delay = maxf(0, _power_delay - delta)
+	if enemy.kind == BRUTE:
+		var special := enemy.special
+		special.advance(enemy.rig, delta, _player.position - enemy.rig.position,
+			action in [&"idle", &"walk", &"run"] and enemy.cooldown <= 0 and target_height < 50)
+		if not special.kind.is_empty():
+			enemy.intent = special.kind
+			enemy.motion.aim_at(enemy.rig.global_position + Vector2(180 * special.direction, 0))
+			if special.rushing():
+				enemy.motion.movement_multiplier = Brute.CHARGE_SPEED
+				return Vector2(special.direction, 0)
+			return Vector2.ZERO
 	if action not in [&"idle", &"walk", &"run"]:
 		enemy.intent = &"attack" if action == &"attack" else &"damage_reaction"
 		return Vector2.ZERO
@@ -853,8 +905,8 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	var offset := _player.position - center
 	var facing := signf(offset.x)
 	# At point blank the player's feet are inside the rig's aim dead zone.
-	# Keep the boss facing the incoming side until his wind-up starts.
-	enemy.motion.aim_at(center + Vector2(facing * 180, 0) if boss else _player.position)
+	# Keep axe wielders facing the incoming side until the wind-up starts.
+	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if axeman else _player.global_position)
 	if boss and _boss_phase(enemy) > 1 and _power_delay <= 0:
 		_power.start(_boss_phase(enemy), center, _player.position, _bounds.grow(-15))
 		enemy.intent = _power.kind
@@ -867,7 +919,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	# instead of queueing behind whoever reached the portal-facing side first.
 	var goal := _player.position + Vector2(side * 60.0, lane)
 	var room := _bounds.grow(-16)
-	if boss:
+	if axeman:
 		# Move into the lane even at touching distance. Never back off
 		# through the player just to bring the outside blade into range.
 		goal = _player.position - Vector2(facing * minf(58.0, absf(offset.x)), 0)
@@ -876,10 +928,10 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
 	# A player can stand right on the lip of a pit. In that case the
 	# assigned attacking shoulder may have no floor underneath it.
-	if not boss and _inside_any(goal, _rims):
+	if not axeman and _inside_any(goal, _rims):
 		side = -side
 		goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
-	var flank := not boss and side == facing and absf(offset.x) < 190.0
+	var flank := not axeman and side == facing and absf(offset.x) < 190.0
 	if flank:
 		var turn := -1.0 if enemy.formation % 4 == 1 else 1.0
 		if not room.has_point(_player.position + Vector2(0, turn * 52.0)):
@@ -888,17 +940,17 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		if absf(offset.x) < 65 and absf(offset.y) < 32:
 			goal.x = center.x
 	var in_reach := absf(offset.x) <= 74 and absf(offset.x) > 24
-	if boss:
+	if axeman:
 		# Close the gap before committing if a retreating player would
 		# already be beyond the sweep by the end of the wind-up.
 		var retreat := maxf(0, _player_velocity.x * facing)
-		enemy.motion.movement_multiplier = pursuit_multiplier * lerpf(PACE[BOSS], 1.11, smoothstep(95, 200, retreat))
+		enemy.motion.movement_multiplier = pursuit_multiplier * lerpf(PACE[enemy.kind], 1.11, smoothstep(95, 200, retreat))
 		in_reach = absf(offset.x) + 0.31 * retreat <= 155
 	if not flank and in_reach and absf(offset.y) <= 19:
 		if enemy.cooldown <= 0 and target_height < 29.0:
-			var heavy: bool = enemy.kind == 2 or (enemy.motion.attack_id() + enemy.formation) % 4 == 2
+			var heavy: bool = enemy.kind == BUTCHER or (enemy.motion.attack_id() + enemy.formation) % 4 == 2
 			var attack := &"overhead" if heavy and absf(offset.x) < 66 else &"horizontal"
-			if boss:
+			if axeman:
 				attack = BOSS_ATTACKS[enemy.motion.attack_id() % BOSS_ATTACKS.size()]
 				if attack == &"heavy" and (absf(offset.x + 0.54 * _player_velocity.x) > 185 or absf(_player_velocity.y) > 50):
 					attack = &"horizontal"
@@ -1118,6 +1170,8 @@ func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
 	_reserved = index
 	if enemy == _mage:
 		_clear_magic()
+	if enemy.kind == BRUTE:
+		enemy.special.cancel(enemy.rig)
 	if index == _boss_index:
 		_power.cancel()
 	enemy.rig.modulate = Color.WHITE
@@ -1271,7 +1325,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		&"ground_knockback": profile.knockback_velocity = 286.0
 		&"stumbling_back": profile.knockback_velocity = 430.0
 		&"airborne_knockback", &"knockdown": profile.knockback_velocity = 420.0
-	if enemy.kind == BOSS:
+	if enemy.kind in [BOSS, BRUTE]:
 		# Committed axe swings absorb light hits. The boss still takes damage
 		# and can be executed once his actual health crosses the threshold.
 		profile.interrupts_attack = false
@@ -1281,11 +1335,14 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	var fatal := amount == enemy.health
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
-	var casting := enemy.kind == BOSS and not _power.kind.is_empty()
+	var casting := (enemy.kind == BOSS and not _power.kind.is_empty()) or (
+		enemy.kind == BRUTE and not enemy.special.kind.is_empty() and reaction == &"hit_reaction")
 	var phase := _boss_phase(enemy) if enemy.kind == BOSS else 0
 	if (not casting or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
 		if enemy == _mage:
 			_cancel_ritual()
+		if enemy.kind == BRUTE:
+			enemy.special.cancel(enemy.rig)
 		enemy.painted_bounds = Rect2()
 		enemy.pending_time = 0.0
 		enemy.propelled = profile.knockback_velocity > 0
@@ -1319,7 +1376,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	damage_number.emit(enemy.rig, amount, effect == &"execution")
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
 	if effect.is_empty():
-		effect = &"armour" if enemy.kind in [2, BOSS] else &"demon"
+		effect = &"armour" if enemy.kind in [BUTCHER, BOSS] else &"demon"
 	feedback.emit(effect, point, direction)
 	return true
 
@@ -1347,6 +1404,8 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 		hit.knockback_velocity = impulse
 		hit.hitstop_duration = 0.035
 		if other.motion.receive_hit(hit, direction):
+			if other.kind == BRUTE:
+				other.special.cancel(other.rig)
 			other.intent = &"damage_reaction"
 			other.pending_time = 0.0
 			other.propelled = true
@@ -1380,22 +1439,21 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 	if enemy.health == 0 or (enemy.kind == BOSS and not _power.kind.is_empty()):
 		return
 	if serial != enemy.last_swing:
-		if enemy.kind == BOSS:
-			_shaft.clear()
+		enemy.shaft.clear()
 		enemy.last_swing = serial
 		swing.emit(enemy.rig, side, current[0])
 	if serial == enemy.last_dealt:
 		return
 	var point := Combat.guard_contact(enemy.rig, _player, previous, current)
-	if enemy.kind == BOSS and not point.is_finite():
+	if enemy.kind in [BOSS, BRUTE]:
 		# The double axe's painted haft occupies x=39..1240 at y=270.
 		# Sweep that wood between the same live poses as the cutting edge.
 		var axe := enemy.rig.get_part(&"near_item")
 		var shaft := PackedVector2Array([axe.to_global(axe.offset + Vector2(39, 270)),
 			axe.to_global(axe.offset + Vector2(1240, 270))])
-		if (_player.position.x - enemy.rig.position.x) * enemy.motion.facing() >= 0:
-			point = Combat.guard_contact(enemy.rig, _player, shaft if _shaft.is_empty() else _shaft, shaft)
-		_shaft = shaft
+		if not point.is_finite() and (_player.position.x - enemy.rig.position.x) * enemy.motion.facing() >= 0:
+			point = Combat.guard_contact(enemy.rig, _player, shaft if enemy.shaft.is_empty() else enemy.shaft, shaft)
+		enemy.shaft = shaft
 	if not point.is_finite():
 		return
 	var attack: StringName = enemy.motion.attack_name()
@@ -1412,11 +1470,31 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 	_damage_player(kind, direction, hit, point)
 
 
+func _cancel_brutes() -> void:
+	for enemy in _enemies:
+		if enemy.kind == BRUTE:
+			enemy.special.cancel(enemy.rig)
+
+
+func _brute_hit(enemy: Demon) -> void:
+	var rush := enemy.special.kind == Brute.RUSH
+	var reaction := &"ground_knockback" if rush else &"stagger"
+	var direction := Vector2(enemy.special.direction, 0)
+	var damage := maxi(1, roundi((20 if rush else 18) * damage_multiplier))
+	var hit := Combat.apply_damage(_player_motion, _player_health, reaction, direction, damage)
+	if not hit.is_empty():
+		enemy.special.dealt_damage = true
+		var point := _player.global_position + Vector2.UP * 85
+		feedback.emit(&"heavy" if rush else &"fire", point, direction)
+		_damage_player(reaction, direction, hit, point)
+
+
 func _damage_player(kind: StringName, direction: Vector2, hit: Dictionary, point: Vector2) -> void:
 	_player_health -= hit.amount
 	if hit.fatal:
 		_floor_dirty = true
 		_clear_magic()
+		_cancel_brutes()
 	player_hit.emit(kind, direction, hit.amount, hit.fatal)
 	impact.emit(point)
 

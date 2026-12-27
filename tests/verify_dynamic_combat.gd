@@ -385,8 +385,8 @@ func _check_reward() -> void:
 	_expect(chest.is_open() and chest._lift > 0.95 and chest.has_loot(),
 		"The lid opens and reveals the item before the handoff")
 	_step(55)
-	_expect(drop in chest.REWARDS and _yard.guard.two_handed_item() == drop
-		and not chest.has_loot() and not _yard.request_chest(), "The boss reward equips once and uses both hands")
+	_expect(drop in chest.REWARDS and _yard.guard.held_item(&"near") == drop
+		and not chest.has_loot() and not _yard.request_chest(), "The boss reward equips once")
 	_yard.guard.position = _yard.CRYPT_DOOR
 	_key(KEY_ENTER)
 	_expect(not chest.visible and _yard.chest.has_loot(), "The training chest is independent of the arena reward")

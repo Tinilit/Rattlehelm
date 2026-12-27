@@ -263,7 +263,7 @@ func _check_chest_stock() -> void:
 	_key(KEY_ENTER)
 	for frame in 210:
 		_yard.tick(STEP, Vector2.ZERO, false)
-	_expect(not chest.has_loot() and _guard.two_handed_item() == reward and item.stock == prior_stock + 1,
+	_expect(not chest.has_loot() and _guard.held_item(&"near") == reward and item.stock == prior_stock + 1,
 		"Collecting the live chest reward adds precisely one copy and equips it")
 	_key(KEY_ENTER)
 	_yard.tick(.2, Vector2.ZERO, false)
@@ -272,7 +272,7 @@ func _check_chest_stock() -> void:
 		and _pack.worn[&"near"] == item.index and _valid_grid(),
 		"Reopening preserves the worn reward and the spare copy without duplicate collection")
 	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
-	_expect(_guard.two_handed_item().is_empty() and item.available == prior_stock + 1,
+	_expect(_guard.held_item(&"near").is_empty() and item.available == prior_stock + 1,
 		"Unequipping the chest reward puts its copy back in the backpack")
 	_key(KEY_TAB)
 	_guard.position = _yard.YARD_DOOR

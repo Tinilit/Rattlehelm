@@ -1,0 +1,202 @@
+extends Node2D
+## A committed shoulder rush and a planted, forward-only cone of fire.
+## The encounter owns the clock, collisions and damage for both moves.
+const DemonSkin := preload("res://actors/demon/demon_skin.gd")
+const AURA := preload("res://actors/demon/art/aura.png")
+const RUSH := &"charge"
+const FIRE := &"fire_breath"
+const BRACE := 0.36
+const SPRINT := 0.94
+const INHALE := 0.54
+const EXHALE := 0.88
+const RECOVERY := 0.26
+const RANGE := 310.0
+const CHARGE_SPEED := 2.55
+const FLAME := [Color("9c2c14"), Color("ed4c0f"), Color("ff9311"), Color("ffe248"), Color("fff6bb")]
+
+var kind: StringName
+var elapsed := 0.0
+var direction := 1
+var dealt_damage := false
+var _rush_delay := 0.0
+var _fire_delay := 0.0
+var _mouth := Vector2.ZERO
+var _floor := Vector2.ZERO
+var _length := 0.0
+
+
+func _init() -> void:
+	z_index = 2
+	hide()
+
+
+func reset(rig: EmberGuard) -> void:
+	cancel(rig)
+	_rush_delay = 0.0
+	_fire_delay = 0.0
+
+
+func cancel(rig: EmberGuard) -> void:
+	if kind == FIRE:
+		DemonSkin.breathe(rig, false)
+	kind = &""
+	_length = 0.0
+	hide()
+
+
+func advance(rig: EmberGuard, delta: float, offset: Vector2, ready: bool) -> void:
+	_rush_delay = maxf(0.0, _rush_delay - delta)
+	_fire_delay = maxf(0.0, _fire_delay - delta)
+	if not kind.is_empty():
+		elapsed += delta
+		var end := BRACE + SPRINT if kind == RUSH else INHALE + EXHALE
+		if elapsed >= end + RECOVERY:
+			cancel(rig)
+		return
+	if not ready:
+		return
+	var dx := absf(offset.x)
+	if _rush_delay <= 0 and dx >= 235 and dx <= 495 and absf(offset.y) <= 21:
+		kind = RUSH
+		_rush_delay = 4.6
+	elif _fire_delay <= 0 and dx >= 110 and dx <= 322 and absf(offset.y) <= 29:
+		kind = FIRE
+		_fire_delay = 5.3
+	else:
+		return
+	elapsed = 0.0
+	dealt_damage = false
+	direction = int(signf(offset.x))
+	show()
+
+
+func rushing() -> bool:
+	return kind == RUSH and elapsed >= BRACE and elapsed < BRACE + SPRINT
+
+
+# Modify the live two-handed pose before IK. Running feet still follow the
+# actual distance travelled by the rig, even if it runs into a prop.
+func pose(base: Dictionary) -> Dictionary:
+	if kind == RUSH:
+		var brace := smoothstep(0.0, BRACE * 0.78, elapsed)
+		var drive := smoothstep(BRACE - 0.06, BRACE + 0.16, elapsed)
+		var weight := brace * (1.0 - smoothstep(BRACE + SPRINT, BRACE + SPRINT + RECOVERY, elapsed))
+		base.pelvis += Vector2(lerpf(-5, 2, drive), 6 - 3 * drive) * weight
+		base.torso_deg = lerpf(base.torso_deg, 18 + 12 * drive, weight)
+		base.head_deg = lerpf(base.head_deg, 15 - 8 * drive, weight)
+		base.two_hand_hilt = base.two_hand_hilt.lerp(Vector2(33 + 11 * drive, -6), weight)
+		base.two_hand_deg = lerpf(base.two_hand_deg, -12, weight)
+	else:
+		var inhale := smoothstep(0, INHALE * 0.73, elapsed)
+		var blow := smoothstep(INHALE - 0.15, INHALE + 0.06, elapsed)
+		var weight := inhale * (1.0 - smoothstep(INHALE + EXHALE, INHALE + EXHALE + RECOVERY, elapsed))
+		var pulse := sin(22 * elapsed) * blow
+		base.pelvis += Vector2(lerpf(-5, 6, blow), 2 + 4 * blow) * weight
+		base.torso_deg = lerpf(base.torso_deg, lerpf(-11, 24, blow) + pulse, weight)
+		base.head_deg = lerpf(base.head_deg, lerpf(-25, 16, blow) + pulse * 2, weight)
+		base.two_hand_hilt = base.two_hand_hilt.lerp(Vector2(27 + 9 * blow, 6), weight)
+		base.two_hand_deg = lerpf(base.two_hand_deg, 16, weight)
+	return base
+
+
+# Resolve the rush after the walkable area has clipped the actual stride.
+# One damage opportunity per pass. Going through a dash cannot hit twice.
+func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) -> bool:
+	_floor = rig.position
+	queue_redraw()
+	if kind == RUSH:
+		if not rushing():
+			return false
+		var offset := target - _floor
+		var distance := offset.x * direction
+		var touched := distance >= -5 and distance <= 61 and absf(offset.y) <= 24 and height < 73
+		if touched or absf(_floor.x - start.x) < 0.01:
+			elapsed = BRACE + SPRINT
+		return touched
+	var time := elapsed - INHALE
+	var open := time > -0.12 and time < EXHALE + 0.04
+	DemonSkin.breathe(rig, open)
+	_mouth = to_local(DemonSkin.mouth(rig))
+	_length = RANGE * smoothstep(0.0, 0.20, time) * (1.0 - smoothstep(EXHALE - 0.16, EXHALE, time))
+	if dealt_damage or _length <= 0:
+		return false
+	var forward := (target.x - _mouth.x) * direction
+	var spread := clampf(forward / RANGE, 0.0, 1.0)
+	if forward < -14 or forward > _length or absf(target.y - _floor.y) > 20 + 25 * spread:
+		return false
+	var y := _mouth.y + _drop(spread)
+	if target.y - height < y - 10 - 30 * spread or target.y - height - 155 > y + 12 + 30 * spread:
+		return false
+	return true
+
+
+func _drop(fraction: float) -> float:
+	return (1.0 - pow(1.0 - fraction, 2)) * (_floor.y - 78 - _mouth.y)
+
+
+func _draw() -> void:
+	if kind == RUSH:
+		draw_set_transform(_floor, 0, Vector2(direction, 1))
+		if elapsed < BRACE:
+			for i in 3:
+				var x := 56 + i * 46.0 + elapsed * 44
+				draw_polyline(PackedVector2Array([Vector2(x, -9), Vector2(x + 28, 0), Vector2(x, 9)]),
+					Color(1.0, 0.57, 0.14, 0.8 - 0.18 * i), 3.0, true)
+		elif rushing():
+			for i in 10:
+				var u := fposmod(elapsed * 3.1 + i * 0.27, 1)
+				var p := Vector2(-12 - 114 * u, -6 - sin(PI * u) * (9 + 4 * (i % 5)))
+				draw_circle(p, 3 + u * 8, Color(0.92, 0.65, 0.40, (1.0 - u) * 0.42))
+		return
+	draw_set_transform(_mouth, 0, Vector2(direction, 1))
+	if elapsed <= INHALE:
+		var heat := smoothstep(0.16, INHALE, elapsed)
+		draw_texture_rect(AURA, Rect2(-38, -38, 76, 76), false, Color(1, 0.33, 0.06, heat))
+		for i in 12:
+			var p := Vector2.from_angle(i * 2.4) * (9 + 38 * (1 - heat))
+			draw_circle(p, 2.0, Color(1, 0.8, 0.26, heat))
+	elif _length > 0:
+		_draw_fire()
+
+
+func _draw_fire() -> void:
+	var t := elapsed - INHALE
+	for i in 5:
+		var u := (i + 0.5) / 5.0
+		var p := Vector2(_length * u, _drop(_length * u / RANGE))
+		var size := Vector2(90, 55 + 72 * u)
+		draw_texture_rect(AURA, Rect2(p - size, size * 2), false, Color(1, 0.27, 0.04, 0.7))
+	# Each band is monotone along the jet. The curling tips travel outward.
+	for layer in FLAME.size():
+		var edge := PackedVector2Array()
+		var length := _length * (1.0 - 0.065 * layer)
+		for side: int in [-1, 1]:
+			for i in 33:
+				var u := (i if side < 0 else 32 - i) / 32.0
+				var x := length * u
+				var a := x * 0.072 - t * 25 + side * 2.3 + layer * 0.4
+				var r := (7 + 42 * x / RANGE) * (1.0 - 0.16 * layer)
+				r *= (1.0 + 0.14 * sin(a) + 0.11 * sin(a * 2.1)) * (1.0 - smoothstep(0.74, 1.0, u))
+				var curl := sin(x * 0.05 - t * 17) * 8 * u - (26 + 14 * sin(t * 17 + layer)) * pow(u, 5)
+				edge.append(Vector2(x, _drop(x / RANGE) + curl + side * (r + 0.5)))
+		draw_colored_polygon(edge, FLAME[layer])
+	# Ragged tongues peel away from the core and curl up as they cool.
+		if layer < 4:
+			for i in 3:
+				var u := fposmod(1.65 * t + i * 0.32 + layer * 0.04, 1.0)
+				var x := length * u
+				var side := 1 if i == 1 else -1
+				var scale := (0.2 + u) * sin(u * PI) * _length / RANGE
+				var origin := Vector2(x, _drop(x / RANGE) + side * scale * (27 - layer * 4))
+				var tip := origin + Vector2(68 + 16 * sin(t * 19 + i), 24 * side - 12) * scale
+				var wave := Vector2(0, side * 9 * scale)
+				if scale > 0.02:
+					draw_colored_polygon(PackedVector2Array([
+						origin - wave, origin + wave, origin.lerp(tip, 0.42) + wave * 0.8,
+						tip, origin.lerp(tip, 0.58) - wave, origin.lerp(tip, 0.32) - wave * 1.8,
+					]), FLAME[layer + 1])
+	for i in 23:
+		var u := fposmod(i * 0.482 + t * 1.67, 1)
+		var x := u * _length
+		var y := _drop(x / RANGE) - u * (28 + 13 * (i % 5)) + 7 * sin(8 * u + i)
+		draw_line(Vector2(x, y), Vector2(x + 4, y - 3), FLAME[2 + i % 3], 2.5, true)

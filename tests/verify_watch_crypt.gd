@@ -229,7 +229,7 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 		arena.tick(STEP)
 	var bodies: Array = arena.snapshot()
 	_check(arena.living_count() == 3 and bodies[0].position.distance_to(yard.guard.position) > 20
-		and bodies[2].outfit == &"brute" and bodies[2].health_max > bodies[0].health_max,
+		and bodies[2].outfit == &"butcher" and bodies[2].health_max > bodies[0].health_max,
 		"An unblocked portal respects player occupancy, configured type rotation and capacity")
 	var a := yard.get_node(^"Demon1") as EmberGuard
 	var b := yard.get_node(^"Demon2") as EmberGuard
@@ -284,7 +284,7 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	arena.spell_hit(0, heavy, Vector2.RIGHT)
 	arena.spell_hit(2, heavy, Vector2.RIGHT)
 	_check(arena.snapshot()[2].knockback_velocity < arena.snapshot()[0].knockback_velocity * 0.7,
-		"A brute resists the same impulse more than an ordinary fiend")
+		"A butcher resists the same impulse more than an ordinary fiend")
 	for frame in 14:
 		arena.tick(STEP)
 	_check(effects.has(&"collision") and b.position.x > 552 and arena.snapshot()[1].state == &"airborne_knockback",

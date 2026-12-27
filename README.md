@@ -70,34 +70,41 @@ With mouse input the guard faces the cursor and backpedals when moving away from
 
 The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and equip a random two-handed weapon. Each cycle of four openings gives one Greatsword, Battle Axe, Ember Rifle and Ember Shotgun in shuffled order. The chest closes and refills as soon as you walk away.
+Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and pick up a random weapon. Each cycle of nine openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle and Ember Shotgun. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
 
 ## Town streets and houses
 
-Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher is a heavy brute with 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
+Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
 
 - At **240 HP**, jump over the expanding orange shockwave or dash through it.
 - At **120 HP**, move off the red marks before three successive eruptions. The marks stay where the boss aimed.
 
-When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **Enter** or **RT** to take a random weapon from the same four-item pool. Continue east past the portal and press **Enter** or **RT** at the exit to advance.
+When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **Enter** or **RT** to take a random weapon from the same nine-weapon pool. Continue east past the portal and press **Enter** or **RT** at the exit to advance.
 
 Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
 Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room, so a lane without an accessible house on the first circuit has one on the next. Market Square still opens into Hearth Hall. The new everyday objects on the square, in the hall and on Lantern Row are scenery and leave the walkways clear.
 
+On each street after Lantern Row, the fifth sentry is a **Brute** with **280 HP**. He is as tall as the Sovereign and fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
+
+- **Charge** — When he braces low and arrows appear on the ground, move across his path. He commits to a straight line. A collision deals 20 base damage and knocks you back. Solid obstacles stop him.
+- **Fire breath** — He leans back and draws sparks into his mouth, then exhales a widening jet. Move out of the lane or get behind him. The flames deal 18 base damage once per breath. A stagger can interrupt either special attack.
+
 Wounded enemies have a thin red health bar above their heads. The **summoner** also has a blue bar showing his remaining mana. Look for his hood, copper-bound horns and crystal staff in houses and patrols beyond Lantern Row.
+
+When you close in, the summoner turns his back and sprints in one direction until he is 340 pixels away or his escape is blocked. He then has to complete 3–4 staff spells before he can run again. An interrupted cast does not count. He pauses for 0.85 seconds after summoning and 0.45 seconds after a fire pillar.
 
 The summoner starts with **100 mana**. Spells cost mana when they start, even if interrupted. Each fallen ally sends a spark to the staff, restoring **25 mana** when it reaches the crystal. Waiting never replenishes mana.
 
 - **Summon** costs 15 mana. A violet pentagram brings in a fiend. Up to four summoned fiends can be alive at once. They keep fighting after the mage dies.
 - **Fire pillar** costs 12 mana. After a successful summon the mage marks the ground beneath you with an orange ring. Move out of the ring within 1.25 seconds to avoid 16 base damage. Staggering the mage before release interrupts either ritual.
 - **Barrier** costs 15 mana. A hit from at least 180 pixels away triggers a 1.5-second ward against ranged attacks, including the triggering shot. Close-range shots and melee strikes get through. The ward has a 5-second cooldown.
-- **Teleport** costs 20 mana. The summoner tries to escape when you get close, even if it means abandoning a ritual. Pursue him during the 6-second cooldown. He retreats on foot and never swings his staff in melee.
+- **Teleport** costs 20 mana. Within 145 pixels, the summoner can interrupt a ritual and blink away every 3 seconds. He can teleport between spells but keeps running once he starts a retreat.
 
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
 - **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each house opens only once.
 
-After Lantern Row, each street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to equip its two-handed weapon and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+After Lantern Row, each street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
 
 Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
@@ -184,6 +191,7 @@ godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
 godot --headless --path . --script tests/verify_town.gd
+godot --headless --path . --script tests/verify_brute.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
 godot --headless --path . --script tests/verify_autoplay.gd

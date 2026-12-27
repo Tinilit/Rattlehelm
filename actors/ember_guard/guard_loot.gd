@@ -1,12 +1,19 @@
 extends RefCounted
 ## Rest on the near knee, raise the lid and bring the loot in close.
 
+const ART := preload("res://actors/ember_guard/guard_art.gd")
+const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
-const REWARDS: Array[StringName] = [&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE]
+const REWARDS: Array[StringName] = [
+	&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE,
+	&"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
+]
 # Shared registration for the last frame in the chest and first frame in hand.
 const CHEST_OFFSET := Vector2(66, -4)
 const PICKUP_GRIP := Vector2(36, -46)
+# Reachable by either hand, including the off hand carrying a short blade.
+const SINGLE_GRIP := Vector2(41, -46)
 const PICKUP_DEG := -5.0
 const OPEN := 0.44
 const TAKE := 0.74
@@ -14,10 +21,20 @@ const DURATION := 1.24
 
 
 static func item(reward: StringName) -> Dictionary:
-	return GUNS.ITEMS[reward] if GUNS.is_long_gun(reward) else TWO_HANDED.ITEMS[reward]
+	if GUNS.ITEMS.has(reward):
+		return GUNS.ITEMS[reward]
+	if TWO_HANDED.ITEMS.has(reward):
+		return TWO_HANDED.ITEMS[reward]
+	return ART.FALCHION if reward == &"falchion" else GRIP_ART.ITEMS[reward]
 
 
-static func sample(base: Dictionary, time: float, reward: StringName) -> Dictionary:
+static func pickup_hand(reward: StringName, main: StringName) -> StringName:
+	if GRIP_ART.SHIELDS.has(main) and not item(reward).has(&"grip_px"):
+		return &"far"
+	return &"near"
+
+
+static func sample(base: Dictionary, time: float, reward: StringName, side: StringName) -> Dictionary:
 	if time <= 0.0:
 		return base
 	var pose := base.duplicate()
@@ -45,19 +62,34 @@ static func sample(base: Dictionary, time: float, reward: StringName) -> Diction
 	pose.head_deg = lerpf(base.head_deg, 36.0, lower) - 9.0 * lid_follow
 	pose.neck_deg = lerpf(base.neck_deg, 14.0, lower)
 
-	# Brace the open near hand on the high knee. The other hand lifts
-	# the lid, dips into the chest and closes around the loot.
-	pose.near_grip = (base.near_grip as Vector2).lerp(Vector2(29, -44), lower).lerp(PICKUP_GRIP, dip)
+	# Brace on the high knee while the far hand lifts the lid.
+	pose.near_grip = (base.near_grip as Vector2).lerp(Vector2(29, -44), lower)
 	pose.near_hand_deg = lerpf(base.near_hand_deg, 20.0, lower)
 	pose.near_wrist_alignment = 0.8 * lower
 	pose.near_empty_style = &"support" if lower > 0.25 else &"closed"
+	var latch := Vector2(65, -32).lerp(Vector2(68, -64), lift)
+	pose.far_grip = (base.far_grip as Vector2).lerp(latch, reach)
+	pose.far_hand_deg = lerpf(base.far_hand_deg, 29.0 - 43.0 * lift + 17.0 * dip, reach)
+	pose.far_empty_style = &"support" if time >= 0.12 and time < TAKE else &"closed"
 	var weapon := item(reward)
+	if not weapon.has(&"grip_px"):
+		# The weapon's authored axis runs along a blade or down a gun handle.
+		# Match its rotation in the chest before drawing it up into guard.
+		var axis: Vector2 = weapon.end_px - weapon.pivot_px
+		var angle := PICKUP_DEG + rad_to_deg(axis.angle())
+		var target := Vector2(25, -78) if side == &"near" else Vector2(50, -78)
+		var grip := SINGLE_GRIP.lerp(target, gather) - Vector2(0, 8 * sin(gather * PI))
+		pose[side + "_grip"] = (pose[side + "_grip"] as Vector2).lerp(grip, dip)
+		pose[side + "_weapon_deg"] = lerpf(angle, base[side + "_weapon_deg"], gather)
+		pose[side + "_hand_deg"] = lerpf(pose[side + "_hand_deg"], angle - base[side + "_grip_axis_deg"], dip)
+		pose.near_wrist_alignment *= 1.0 - dip
+		if side == &"far":
+			pose.near_grip = pose.near_grip.lerp(Vector2(-7, -52), dip * lower)
+		return pose
+	pose.near_grip = pose.near_grip.lerp(PICKUP_GRIP, dip)
 	var grips: Dictionary = weapon.grip_px
 	var support := Vector2(grips.far - grips.near).rotated(deg_to_rad(PICKUP_DEG)) * float(weapon.units_per_px)
-	var latch := Vector2(65, -32).lerp(Vector2(68, -64), lift).lerp(PICKUP_GRIP + support, dip)
-	var hand := (base.far_grip as Vector2).lerp(latch, reach)
-	pose.far_grip = hand
-	pose.far_hand_deg = lerpf(base.far_hand_deg, 29.0 - 43.0 * lift + 17.0 * dip, reach)
+	pose.far_grip = (base.far_grip as Vector2).lerp(latch.lerp(PICKUP_GRIP + support, dip), reach)
 	if time >= TAKE:
 		# Melee pivots lie under the forward palm and gun pivots under the trigger hand.
 		var firearm := GUNS.is_long_gun(reward)
@@ -66,5 +98,4 @@ static func sample(base: Dictionary, time: float, reward: StringName) -> Diction
 		pose.two_hand_hilt = start.lerp(Vector2(15, -10) if firearm else Vector2(41, -11), gather)
 		pose.two_hand_hilt.y -= sin(gather * PI) * 10.0
 		pose.two_hand_deg = lerpf(PICKUP_DEG, 15.0 if firearm else -25.0, gather)
-	pose.far_empty_style = &"support" if time >= 0.12 and time < TAKE else &"closed"
 	return pose
