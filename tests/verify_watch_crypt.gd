@@ -398,6 +398,69 @@ func _wait_for_power(yard: Node2D, arena: Node, ability: StringName) -> bool:
 	return false
 
 
+func _check_breath_leap(yard: Node2D, arena: Node) -> void:
+	for side: int in [-1, 1]:
+		var origin := Vector2(765, 535)
+		var rig := _summon(yard, arena, origin + Vector2(side * 41, 0), origin)
+		var foe = arena._enemies[0]
+		foe.health = 400
+		# The first ready tick used to go to the axe on every swing.
+		foe.cooldown = 2 * STEP
+		var leapt := _wait_for_power(yard, arena, &"breath_leap")
+		var height := 0.0
+		var retreat := 0.0
+		var stable := true
+		for frame in 45:
+			yard.tick(STEP, Vector2.DOWN if frame < 21 else Vector2.ZERO, true)
+			var travel := (origin.x - rig.position.x) * side
+			height = maxf(height, foe.motion.visual_height())
+			stable = stable and foe.motion.facing() == side and travel >= retreat - 0.01 and travel - retreat < 10 \
+				and yard.snapshot().player_health == 100
+			retreat = travel
+			if arena.progress().ability == &"fire_breath":
+				break
+		_check(leapt and stable and height > 15 and retreat > 195 and not foe.motion.is_jumping()
+			and arena.progress().ability == &"fire_breath",
+			"The Sovereign leaps away from a point-blank target, faces it and lands before firing, side %d" % side)
+		var aim: float = foe.special.lane_y(yard.guard.position.x)
+		_check(absf(aim - yard.guard.position.y) < 1 and aim > origin.y + 30,
+			"The breath aims at the lane reached during the leap")
+		for frame in 67:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(yard.snapshot().player_health == 76, "One breath hits the new lane exactly once")
+
+	# Keep room bounds and solid props active in flight.
+	var center := Vector2(755, 545)
+	_summon(yard, arena, center - Vector2(159, 0), center)
+	var props: Array[Rect2] = [Rect2(center + Vector2(108, -60), Vector2(60, 120))]
+	arena.set_obstacles(props)
+	var boss = arena._enemies[0]
+	boss.health = 400
+	var ready := _wait_for_power(yard, arena, &"fire_breath")
+	_check(ready and is_equal_approx(boss.rig.position.x, center.x + 108 - arena.HALF_EXTENT.x)
+		and not boss.motion.is_jumping(), "A solid prop clips the retreat without delaying the landing")
+	arena.set_obstacles(yard._props.footprints())
+	var wall: float = yard._crypt_floor.wall_x(1) - arena.HALF_EXTENT.x
+	_summon(yard, arena, Vector2(wall - 190, 548), Vector2(wall - 42, 548))
+	boss = arena._enemies[0]
+	boss.health = 400
+	_check(_wait_for_power(yard, arena, &"fire_breath") and is_equal_approx(boss.rig.position.x, wall),
+		"A cornered boss lands at the wall and can still breathe fire")
+
+	_summon(yard, arena, center - Vector2(80, 0), center)
+	boss = arena._enemies[0]
+	boss.health = 400
+	_wait_for_power(yard, arena, &"breath_leap")
+	for frame in 16:
+		yard.tick(STEP, Vector2.ZERO, false)
+	var airborne: bool = boss.motion.visual_height() > 10
+	arena.spell_hit(0, {&"damage": 1000, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
+	for frame in 90:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(airborne and not boss.special.visible and arena.cleared() and yard.snapshot().player_health == 100,
+		"A lethal hit in the air cancels the pending breath")
+
+
 func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 	for side: int in [-1, 1]:
 		var center := Vector2(632, 548)
@@ -416,6 +479,7 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 	_check(yard.snapshot().player_health < 100 and yard.guard.position.x < 1100,
 		"The guardian catches a running player and hits before the wall")
 
+	_check_breath_leap(yard, arena)
 	var to_phase_two := {&"damage": 200, &"reaction": &"hit_reaction"}
 	for dodge: bool in [false, true]:
 		_summon(yard, arena, Vector2(875, 535), Vector2(487, 535))
@@ -432,12 +496,12 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 		_summon(yard, arena, Vector2(915, 535), Vector2(515, 535))
 		arena.spell_hit(0, to_phase_two, Vector2.LEFT)
 		warned = _wait_for_power(yard, arena, &"fire_breath")
-		for frame in 31:
+		for frame in 10:
 			yard.tick(STEP, Vector2.DOWN if dodge else Vector2.ZERO, true)
 		_check(warned and arena.progress().boss_phase == 2 and yard.snapshot().player_health == 100,
 			"Phase two locks its lane before breathing fire")
-		for frame in 58:
-			yard.tick(STEP, Vector2.ZERO, false)
+		for frame in 66:
+			yard.tick(STEP, Vector2.DOWN if dodge else Vector2.ZERO, true)
 		_check(yard.snapshot().player_health == (100 if dodge else 76),
 			"Leaving the cone avoids the fire" if dodge else "The longer breath hits once at 400 pixels")
 

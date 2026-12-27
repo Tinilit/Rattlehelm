@@ -55,13 +55,23 @@ func _run() -> void:
 	var saw_book := false
 	var melee := false
 	var boss_melee := false
+	var leapt := false
+	var exhaled := false
+	var landed_breath := false
 	var reward := false
 	var fell := false
-	for frame in 60 * 80:
+	# Repeated bounds and pursuit lengthen the duel. Still require the
+	# complete trip to street two, including the guarded reward.
+	for frame in 60 * 105:
 		yard.tick(STEP, Vector2.ZERO, false)
 		melee = melee or yard.motion.combat_state() == &"attack"
-		if yard._encounter.progress().phase == &"boss" and yard.motion.combat_state() == &"attack":
-			boss_melee = true
+		var progress: Dictionary = yard._encounter.progress()
+		if progress.phase == &"boss":
+			boss_melee = boss_melee or yard.motion.combat_state() == &"attack"
+			leapt = leapt or progress.ability == &"breath_leap"
+			if progress.ability == &"fire_breath":
+				exhaled = leapt
+				landed_breath = landed_breath or yard._encounter.special_attack(progress.boss_index).dealt_damage
 		if yard.boss_chest.is_open() and yard.boss_chest.has_loot():
 			saw_book = saw_book or (yard.boss_chest.has_grimoire and not yard.knows_lightning)
 		reward = reward or (yard.boss_chest.landed() and not yard.boss_chest.has_loot())
@@ -71,6 +81,7 @@ func _run() -> void:
 		if yard._stage.plan.number == 2 or not toggle.button_pressed:
 			break
 	_check(yard._yard_supplies_checked and melee, "Loot the starter chest and swing the equipped weapon")
+	_check(exhaled and landed_breath, "The boss breaks the melee loop and lands a breath after leaping")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
 	_check(not released.has(&"lightning") and not early_magic, "Clear the first street with no starting magic")
 	_check(saw_book and yard.knows_lightning, "Autoplay learns lightning from the boss chest")

@@ -66,6 +66,7 @@ const JUMP_APEX_HALF := 0.022
 const JUMP_LANDING := 0.113
 const JUMP_IMPULSE := 294.0
 const JUMP_GRAVITY := 960.0
+const BACKSTEP_IMPULSE := 192.0
 const AIR_STEERING := 124.0
 const JUMP_STATES := [&"jump_preparation", &"jump_takeoff", &"jump_rise", &"jump_apex", &"jump_fall", &"jump_landing"]
 const JUMP_PHASES := [&"preparation", &"takeoff", &"rise", &"apex", &"fall", &"landing"]
@@ -521,6 +522,25 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	if has_aim():
 		_face_aim()
 	_direct_jump(axis)
+	_start_jump(JUMP_IMPULSE)
+	return true
+
+
+# A low, committed backward bound. The same flight and landing code sweeps
+# the ground footprint and transfers momentum on a lethal interruption.
+func request_backstep(heading: int, distance: float) -> bool:
+	if not _free_on_ground() or absi(heading) != 1 or distance <= 0:
+		return false
+	_face(heading)
+	var flight := 2.0 * BACKSTEP_IMPULSE / JUMP_GRAVITY
+	_jump_speed = distance / (flight * _body_scale())
+	_jump_velocity = Vector2(-heading * _jump_speed, 0)
+	_jump_effort = clampf(_jump_speed / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
+	_start_jump(BACKSTEP_IMPULSE)
+	return true
+
+
+func _start_jump(impulse: float) -> void:
 	_jump_base = _standing_pose(_rig.motion_base_pose())
 	_jump_source = _pose.duplicate()
 	var rig_pose := _rig.diagnostics()
@@ -534,8 +554,7 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	_jump_takeoff_pose = JUMP_POSES.preparation(_jump_base, _jump_source, 1.0, _jump_effort)
 	_change_state(JUMP_STATES[JumpStage.PREPARATION], 0.0)
 	_clear_foot_locks()
-	_launch_jump(0.0, JUMP_PREPARATION)
-	return true
+	_launch_jump(0.0, JUMP_PREPARATION, impulse)
 
 
 func _can_double_jump() -> bool:
@@ -552,8 +571,8 @@ func _direct_jump(axis: Vector2) -> void:
 	_jump_effort = clampf(_jump_velocity.length() / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
 
 
-func _launch_jump(height: float, delay: float) -> void:
-	_set_launch(height, JUMP_IMPULSE, delay, JUMP_GRAVITY)
+func _launch_jump(height: float, delay: float, impulse := JUMP_IMPULSE) -> void:
+	_set_launch(height, impulse, delay, JUMP_GRAVITY)
 	var apex := _takeoff_time + _launch_speed / _launch_gravity
 	var touchdown := _takeoff_time + _flight_time
 	_jump_edges = PackedFloat64Array([_takeoff_time, _takeoff_time + JUMP_TAKEOFF,

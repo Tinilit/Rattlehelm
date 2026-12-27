@@ -1336,6 +1336,8 @@ func _refresh_passage() -> void:
 		var hint := "Axe strike"
 		if wave.ability == &"charge":
 			hint = "Return · Dodge" if wave.return_pass else "Charge · Dodge"
+		elif wave.ability == &"breath_leap":
+			hint = "Leap · Get ready"
 		elif wave.ability == &"fire_breath":
 			hint = "Breath · Move"
 		_boss_ability.text = "Phase %d   %s" % [wave.boss_phase, hint]

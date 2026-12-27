@@ -867,10 +867,15 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	var axeman := boss or enemy.kind == BRUTE
 	if enemy == _mage and action in [&"idle", &"walk", &"run", &"summon"]:
 		return _summoner_intent(enemy, delta, action)
+	# Let both attacks see the same recovery clock. Otherwise an axe swing
+	# can claim the very tick on which breath becomes available, forever.
+	var mobile := action in [&"idle", &"walk", &"run"]
+	if mobile:
+		enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
 	if axeman:
 		var special := enemy.special
-		special.advance(enemy.rig, delta, _player.position - enemy.rig.position,
-			action in [&"idle", &"walk", &"run"] and enemy.cooldown <= 0 and target_height < 50,
+		special.advance(enemy.rig, enemy.motion, delta, _player.position - enemy.rig.position,
+			mobile and enemy.cooldown <= 0 and target_height < 50,
 			_boss_phase(enemy) if boss else 0)
 		if not special.kind.is_empty():
 			enemy.intent = special.kind
@@ -879,10 +884,9 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 				enemy.motion.movement_multiplier = 2.7 if boss else Brute.CHARGE_SPEED
 				return special.axis
 			return Vector2.ZERO
-	if action not in [&"idle", &"walk", &"run"]:
+	if not mobile:
 		enemy.intent = &"attack" if action == &"attack" else &"damage_reaction"
 		return Vector2.ZERO
-	enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
 	var center := enemy.rig.position
 	var offset := _player.position - center
 	var facing := signf(offset.x)

@@ -3,12 +3,17 @@ extends Node2D
 ## The encounter owns the clock, collisions and damage for both moves.
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const AURA := preload("res://actors/demon/art/aura.png")
+const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Charge := preload("res://game/brute_charge_pose.gd")
 const RUSH := &"charge"
+const BACKSTEP := &"breath_leap"
 const FIRE := &"fire_breath"
 const BRACE := 0.36
 const SPRINT := 0.94
 const INHALE := 0.54
+# Start gathering heat on descent. Freeze the aim at touchdown, leaving
+# the last part of the inhale for a dodge before any flame can connect.
+const LOCK_TIME := 0.30
 const EXHALE := 0.88
 const RECOVERY := 0.26
 const RANGE := 310.0
@@ -34,6 +39,7 @@ var _fire_delay := 0.0
 var _mouth := Vector2.ZERO
 var _floor := Vector2.ZERO
 var _length := 0.0
+var _aim := Vector2.INF
 
 
 func _init() -> void:
@@ -59,12 +65,18 @@ func cancel(rig: EmberGuard) -> void:
 
 # Phase zero is a street Brute. The Sovereign unlocks breath in phase two
 # and a second, separately telegraphed pass in phase three.
-func advance(rig: EmberGuard, delta: float, offset: Vector2, ready: bool, phase := 0) -> void:
+func advance(rig: EmberGuard, motion: Motion, delta: float, offset: Vector2, ready: bool, phase := 0) -> void:
 	_rush_delay = maxf(0.0, _rush_delay - delta)
 	_fire_delay = maxf(0.0, _fire_delay - delta)
 	var dx := absf(offset.x)
 	if not kind.is_empty():
 		elapsed += delta
+		if kind == BACKSTEP:
+			if not motion.is_jumping():
+				_begin(FIRE, offset)
+				elapsed = INHALE - LOCK_TIME
+				_aim = rig.position + offset
+			return
 		var end := BRACE + SPRINT if kind == RUSH else INHALE + EXHALE
 		if elapsed >= end + RECOVERY:
 			# A miss can pivot once, after planting both feet. Lock the
@@ -81,29 +93,49 @@ func advance(rig: EmberGuard, delta: float, offset: Vector2, ready: bool, phase 
 	_shoulder_reach = 106.0 if boss else 96.0
 	var rush_min := 235 if not boss else (150 if phase == 3 else 190)
 	var charge := dx >= rush_min and dx <= (550 if boss else 495) and absf(offset.y) <= 21
-	var breath := phase != 1 and dx >= (75 if boss else 110) and dx <= _reach + 12 and absf(offset.y) <= 29
+	var breath := phase != 1 and (boss or dx >= 110) and dx <= _reach + 12 and absf(offset.y) <= 29
 	if charge and _rush_delay <= 0 and not (phase == 2 and breath and _fire_delay <= 0):
 		_begin(RUSH, offset)
 		_can_return = phase == 3
 		_rush_delay = 3.6 if boss else 4.6
 	elif breath and _fire_delay <= 0:
-		_begin(FIRE, offset)
-		_fire_delay = 4.1 if boss else 5.3
+		if boss:
+			# Open space at point blank without stepping beyond the jet's
+			# reach against a distant target. Walls clip the actual landing.
+			var retreat := clampf(415.0 - dx, 42.0, 200.0)
+			var facing := int(signf(offset.x)) if dx > 0.0 else motion.facing()
+			if not motion.request_backstep(facing, retreat):
+				return
+			_begin(BACKSTEP, Vector2(facing, 0))
+			# Count the bound and exhale in this cooldown. Leave a window
+			# to close the gap and trade axe blows before the next retreat.
+			_fire_delay = 6.5
+		else:
+			_begin(FIRE, offset)
+			_fire_delay = 5.3
 
 
 func _begin(move: StringName, offset: Vector2, returning := false) -> void:
 	kind = move
+	_aim = Vector2.INF
 	elapsed = 0.0
 	dealt_damage = false
 	_can_return = false
 	return_pass = returning
-	direction = int(signf(offset.x))
+	if offset.x != 0:
+		direction = int(signf(offset.x))
 	axis = Vector2(direction, 0)
 	if returning:
 		var lane := (offset / GuardWalkableArea.GROUND_PROJECTION).normalized()
 		var depth := clampf(lane.y, -0.55, 0.55)
 		axis = Vector2(direction * sqrt(1 - depth * depth), depth)
 	show()
+
+
+func _inhale_time() -> float:
+	if kind == BACKSTEP:
+		return (INHALE - LOCK_TIME) * smoothstep(0.22, 0.58, elapsed)
+	return elapsed
 
 
 func rushing() -> bool:
@@ -131,9 +163,10 @@ func pose(base: Dictionary, rig: EmberGuard) -> Dictionary:
 				_dust_at = to_local(rig.to_global(base[_support + "_sole"]))
 				_dust_time = elapsed
 	else:
-		var inhale := smoothstep(0, INHALE * 0.73, elapsed)
-		var blow := smoothstep(INHALE - 0.15, INHALE + 0.06, elapsed)
-		var weight := inhale * (1.0 - smoothstep(INHALE + EXHALE, INHALE + EXHALE + RECOVERY, elapsed))
+		var time := _inhale_time()
+		var inhale := smoothstep(0, INHALE * 0.73, time)
+		var blow := smoothstep(INHALE - 0.15, INHALE + 0.06, time)
+		var weight := inhale * (1.0 - smoothstep(INHALE + EXHALE, INHALE + EXHALE + RECOVERY, time))
 		var pulse := sin(22 * elapsed) * blow
 		base.pelvis += Vector2(lerpf(-5, 6, blow), 2 + 4 * blow) * weight
 		base.torso_deg = lerpf(base.torso_deg, lerpf(-11, 24, blow) + pulse, weight)
@@ -160,7 +193,7 @@ func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) ->
 		if touched or blocked:
 			elapsed = BRACE + SPRINT
 		return touched
-	var time := elapsed - INHALE
+	var time := _inhale_time() - INHALE
 	var open := time > -0.12 and time < EXHALE + 0.04
 	DemonSkin.breathe(rig, open)
 	_mouth = to_local(DemonSkin.mouth(rig))
@@ -169,7 +202,7 @@ func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) ->
 		return false
 	var forward := (target.x - _mouth.x) * direction
 	var spread := clampf(forward / _reach, 0.0, 1.0)
-	if forward < -14 or forward > _length or absf(target.y - _floor.y) > 20 + 25 * spread * _reach / RANGE:
+	if forward < -14 or forward > _length or absf(target.y - lane_y(target.x)) > 20 + 25 * spread * _reach / RANGE:
 		return false
 	var y := _mouth.y + _drop(spread)
 	if target.y - height < y - 10 - 30 * spread or target.y - height - 155 > y + 12 + 30 * spread:
@@ -177,8 +210,20 @@ func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) ->
 	return true
 
 
+# Ground projection shared by the telegraph, flame, damage and evasion.
+func lane_y(x: float) -> float:
+	if kind == RUSH:
+		return _floor.y + (x - _floor.x) * axis.y * GuardWalkableArea.GROUND_PROJECTION.y / axis.x
+	if kind != FIRE or not _aim.is_finite():
+		return _floor.y
+	var distance := maxf(112.0, (_aim.x - _mouth.x) * direction)
+	var depth := clampf(_aim.y - _floor.y, -105.0, 105.0)
+	return _floor.y + depth * clampf((x - _mouth.x) * direction / distance, 0.0, 1.0)
+
+
 func _drop(fraction: float) -> float:
-	return (1.0 - pow(1.0 - fraction, 2)) * (_floor.y - 78 - _mouth.y)
+	var depth := lane_y(_mouth.x + direction * fraction * _reach) - _floor.y
+	return (1.0 - pow(1.0 - fraction, 2)) * (_floor.y - 78 - _mouth.y) + depth
 
 
 func _draw() -> void:
@@ -198,8 +243,15 @@ func _draw() -> void:
 				draw_circle(p, 2.0 + t * (6 + i), Color(0.91, 0.65, 0.40, (1.0 - t) * 0.5))
 		return
 	draw_set_transform(_mouth, 0, Vector2(direction, 1))
-	if elapsed <= INHALE:
-		var heat := smoothstep(0.16, INHALE, elapsed)
+	if kind == BACKSTEP or elapsed <= INHALE:
+		var heat := smoothstep(0.16, INHALE, _inhale_time())
+		if kind == FIRE and _aim.is_finite():
+			var lane := PackedVector2Array()
+			for i in 17:
+				var x := _reach * i / 16.0
+				lane.append(Vector2(x, lane_y(_mouth.x + direction * x) - _mouth.y))
+			draw_polyline(lane, Color(0.91, 0.17, 0.02, 0.28 * heat), 13, true)
+			draw_polyline(lane, Color(1, 0.67, 0.11, 0.85 * heat), 2, true)
 		draw_texture_rect(AURA, Rect2(-38, -38, 76, 76), false, Color(1, 0.33, 0.06, heat))
 		for i in 12:
 			var p := Vector2.from_angle(i * 2.4) * (9 + 38 * (1 - heat))

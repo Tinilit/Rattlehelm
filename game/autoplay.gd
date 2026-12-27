@@ -233,8 +233,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	if threat != null:
 		# The projected line stays fixed through the sprint. Read it again
 		# on the return pass, when the Sovereign can target another lane.
-		var slope := threat.axis.y * PROJECTION.y / threat.axis.x
-		var lane := feet.y - offset.x * slope
+		var lane := threat.lane_y(_hero.position.x)
 		if offset.x * threat.direction < 0.0 and not threat.dealt_damage:
 			var room: Rect2 = _yard._floor.world_rect()
 			var safe := room.position.y + 12 if lane > room.get_center().y else room.end.y - 12
