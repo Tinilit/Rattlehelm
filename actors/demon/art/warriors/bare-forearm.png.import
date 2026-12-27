@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dfil4esk5s7re"
-path="res://.godot/imported/fiend.png-f20b7743db27369adc65e9ed1370960f.ctex"
+uid="uid://comdvp38me282"
+path="res://.godot/imported/bare-forearm.png-d89b31d1adcce599d16896ac5961b3bf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/demon/art/fiend.png"
-dest_files=["res://.godot/imported/fiend.png-f20b7743db27369adc65e9ed1370960f.ctex"]
+source_file="res://actors/demon/art/warriors/bare-forearm.png"
+dest_files=["res://.godot/imported/bare-forearm.png-d89b31d1adcce599d16896ac5961b3bf.ctex"]
 
 [params]
 

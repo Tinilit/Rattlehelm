@@ -75,6 +75,14 @@ func _release() -> void:
 	_motion.clear_aim()
 
 
+func resume() -> void:
+	# Re-evaluate the new reach and loadout before the next movement tick.
+	_release()
+	_next = 0.0
+	_channel_time = 0.0
+	_waypoint = _hero.position
+
+
 func _decide() -> void:
 	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dying", &"dead"]:
 		return
@@ -213,11 +221,6 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var feet := foes[index]
 	_target = index
 	_motion.aim_at(_arena.aim_point(index))
-	if _arena.execution_target(_yard.execution_reach) >= 0:
-		_release()
-		_follow_up = Vector2.ZERO
-		_yard.request_execution()
-		return
 	if _escape_crowd(foes):
 		return
 	var offset := feet - _hero.position
@@ -288,7 +291,7 @@ func _prepare_weapon() -> StringName:
 		if _hero.held_item(side).is_empty():
 			continue
 		if not _hero.is_firearm(side):
-			if blade.is_empty():
+			if blade.is_empty() and _hero.held_profile(side) != &"none":
 				blade = side
 			continue
 		var rounds := _motion.ammo(side)
@@ -301,6 +304,11 @@ func _prepare_weapon() -> StringName:
 		return &""
 	if not blade.is_empty():
 		return blade
+	# Keep the player's shield when the other hand needs a replacement.
+	var main := _hero.held_item(&"near")
+	if EmberGuard.GRIP_ART.SHIELDS.has(main) and _yard._owns_loadout(main):
+		_yard.set_loadout(main)
+		return &""
 	# The starter falchion stays in the pack after looting.
 	for id: StringName in [&"greatsword", &"battle_axe", &"near", &"dagger"]:
 		if _yard._owns_loadout(id):

@@ -93,11 +93,13 @@ func _run() -> void:
 		"Reload, then fall back to the acquired greatsword when rounds run out")
 	yard._health.player = 0
 	yard._refresh_passage()
-	_check(yard._autoplay == null and not toggle.visible and yard._restart.visible, "Death returns control to Restart")
+	_check(yard._autoplay == null and not toggle.visible and not yard._inventory_button.visible
+		and yard._restart.visible, "Death returns control to Restart")
 	yard._restart.pressed.emit()
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0, "Restart waits for a new tap")
 	yard.free()
 	_magic()
+	_touch_pack()
 	print("Autoplay failures: %d" % _failed)
 	quit(int(_failed != 0))
 
@@ -109,6 +111,7 @@ func _magic() -> void:
 	yard.set_combat_effects(false)
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
+	yard._encounter.critical_chance = 0.0
 	# Shoot and cast with separate hands. The first two pulses cost 12
 	# mana, then a sustained target should get a new cast after cooldown.
 	yard.guard.position = Vector2(1200, 590)
@@ -130,4 +133,70 @@ func _magic() -> void:
 			_check(not yard.motion.channel_active(), "Release the beam when the last pulse drains the pool")
 	_check(paired and first_burst == 6, "A free palm can cast a short burst alongside pistol shots")
 	_check(dry and yard.motion.cast_hand().is_empty(), "An empty mana pool never locks the attacking hand")
+	yard.free()
+
+
+func _tap(panel: Control, point: Vector2) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = point
+	panel._gui_input(click)
+
+
+func _touch_pack() -> void:
+	var yard := MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	yard._enable_touch()
+	yard.chest._reward = &"greatsword"
+	yard.set_autoplay(true)
+	var auto = yard._autoplay
+	var bag = yard.inventory
+	_check(yard.request_attack(), "Start swinging before opening the pack")
+	yard._inventory_button.pressed.emit()
+	var origin: Vector2 = yard.guard.position
+	yard.tick(STEP, Vector2.RIGHT, true)
+	_check(paused and bag.visible and bag.touch_mode and bag._editable and yard.guard.position == origin
+		and not yard.get_node("Overlay/Controls").visible, "Autoplay pauses and gear stays editable mid-swing")
+	_tap(bag, bag._card(0).get_center())
+	_tap(bag, bag.TOUCH_MAIN.get_center())
+	_check(yard.guard.held_item(&"near") == &"oak_buckler", "Tap a shield to equip in the main hand")
+	_tap(bag, bag._card(0).get_center())
+	_tap(bag, bag.TOUCH_OFF.get_center())
+	_check(yard.guard.held_item(&"far") == &"falchion", "Move the displaced blade to the other hand")
+	_tap(bag, bag.TOUCH_EXIT.get_center())
+	_check(not paused and not bag.visible and yard._autoplay == auto and yard._auto_button.button_pressed,
+		"Closing resumes the same autoplay without another tap")
+	for frame in 300:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard._yard_supplies_checked:
+			break
+	_check(yard._yard_supplies_checked and bag.pack.owns_weapons(&"greatsword", &"")
+		and yard.guard.held_item(&"near") == &"oak_buckler" and yard.guard.held_item(&"far") == &"falchion",
+		"Collect new loot without replacing the chosen weapon")
+	var attacks: Array[StringName] = []
+	yard.motion.attack_started.connect(func(_id, hand, _serial): attacks.append(hand))
+	yard.mana = 0
+	for frame in 600:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if not attacks.is_empty():
+			break
+	_check(attacks == [&"far"], "Advance into combat with a shield and swing the off-hand sword")
+	yard._inventory_button.pressed.emit()
+	for item in bag.pack.items:
+		if item.slot != &"ammo":
+			bag.pack.collect(item.id, item.slot)
+	_tap(bag, bag.TOUCH_NEXT.get_center())
+	var items: Array = bag._touch_items()
+	var index := items.find_custom(func(item): return item.slot == &"armor" and item.id == &"plate")
+	_tap(bag, bag._card(index - bag.TOUCH_COUNT).get_center())
+	var piece: Dictionary = items[index]
+	_tap(bag, bag.TOUCH_MAIN.get_center())
+	_check(bag._page == 1 and bag.pack.worn.get(piece.slot) == piece.index, "Equip armor from another page")
+	_tap(bag, bag.TOUCH_SLOTS[piece.slot].get_center())
+	_tap(bag, bag.TOUCH_MAIN.get_center())
+	_check(bag.pack.worn.get(piece.slot) != piece.index, "Remove a worn armor piece")
+	bag.close()
 	yard.free()

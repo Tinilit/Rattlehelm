@@ -132,6 +132,7 @@ func _run() -> void:
 	_ready_case(yard, &"lightning", 1, Vector2(600, 0))
 	yard.guard.position = Vector2(1109, 548)
 	if yard.request_passage():
+		yard._encounter.critical_chance = 0.0
 		for frame in roundi(1.5 / STEP):
 			yard.tick(STEP, Vector2.ZERO, false)
 		var target := yard.get_node(^"Demon1") as EmberGuard

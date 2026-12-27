@@ -1,5 +1,5 @@
 extends Control
-## A modal, mouse-driven paper doll and grid. All changes go through the
+## A modal paper doll and backpack. All changes go through the
 ## normal equipment API. The live figure is isolated from the paused room.
 
 signal equipment_changed(slot: StringName, item: StringName)
@@ -28,8 +28,23 @@ const EXIT := Rect2(1090, 73, 38, 36)
 const SORT := Rect2(1023, 130, 96, 31)
 const MAIN := Rect2(868, 544, 115, 40)
 const OFF := Rect2(993, 544, 115, 40)
+# The Web game letterboxes the same 1280 × 720 playfield in both orientations.
+# Each touch card is one selectable stack, independent of its desktop footprint.
+const TOUCH_SLOTS := {
+	&"helmet": Rect2(32, 126, 158, 124), &"armor": Rect2(32, 262, 158, 124),
+	&"legs": Rect2(32, 398, 158, 124), &"near": Rect2(32, 548, 226, 140),
+	&"far": Rect2(270, 548, 226, 140),
+}
+const TOUCH_COUNT := 15
+const TOUCH_MAIN := Rect2(900, 560, 162, 116)
+const TOUCH_OFF := Rect2(1076, 560, 162, 116)
+const TOUCH_EXIT := Rect2(1050, 17, 198, 92)
+const TOUCH_PREV := Rect2(740, 17, 98, 92)
+const TOUCH_NEXT := Rect2(926, 17, 98, 92)
 
 var pack := Backpack.new()
+var touch_mode := false
+var _page := 0
 var _preview := Preview.new()
 var _guard: EmberGuard
 var _selected := -1
@@ -70,6 +85,8 @@ func open(health: int, coins: int, editable: bool) -> void:
 	_hp = health
 	_gold = coins
 	_editable = editable
+	_page = 0
+	_preview.position = Vector2(204, 162) if touch_mode else Vector2(238, 166)
 	pack.reconcile()
 	_slot = &""
 	_selected = -1
@@ -140,6 +157,14 @@ func _apply(target: StringName = &"") -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if touch_mode:
+		# Godot sends the first finger as a mouse button on both native and
+		# Web touchscreens. Consume only that stream to avoid double equips.
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			if event.pressed:
+				_touch(event.position)
+		return
 	if event is InputEventMouseMotion:
 		_pointer = event.position
 		if _holding and _pointer.distance_to(_pressed) > 5.0:
@@ -302,20 +327,12 @@ func _details() -> void:
 		_label("Ammunition   /   " + item.fits,Vector2(596,585),14,MUTED)
 		_label("%d in reserve" % item.available,Vector2(944,570),16,PAPER,155)
 		return
-	var kind: String
-	if item.slot == &"weapon":
-		kind = "Two-handed" if item.two_handed else "One-handed"
-		kind += "   /   " + ("Ranged" if item.firearm else "Melee")
-	else:
-		kind = SLOT_LABELS[item.slot] + "   /   Armor"
-	if not _slot.is_empty():
-		kind += "   /   Equipped"
 	_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
-	_label(kind,Vector2(596,585),13,MUTED)
+	_label(_description(item),Vector2(596,585),13,MUTED)
 	if not _editable:
 		_label("Finish action to equip",Vector2(913,571),15,MUTED)
 	elif not _slot.is_empty():
-		if _slot in [&"armor", &"legs"] and item.id == &"ember_guard":
+		if _base_outfit(item):
 			_label("Base outfit",Vector2(993,571),14,MUTED)
 		else:
 			_button(MAIN,"Remove")
@@ -324,6 +341,24 @@ func _details() -> void:
 		_button(OFF,"Off hand")
 	else:
 		_button(MAIN,"Equip",true)
+
+
+func _base_outfit(item: Dictionary) -> bool:
+	return _slot in [&"armor", &"legs"] and item.id == &"ember_guard"
+
+
+func _description(item: Dictionary) -> String:
+	if item.slot == &"ammo":
+		return "%d in reserve" % item.available
+	if item.get(&"shield", false):
+		return "Shield   /   Main hand"
+	var kind: String
+	if item.slot == &"weapon":
+		kind = "Two-handed" if item.two_handed else "One-handed"
+		kind += "   /   " + ("Ranged" if item.firearm else "Melee")
+	else:
+		kind = SLOT_LABELS[item.slot] + "   /   Armor"
+	return kind if _slot.is_empty() or touch_mode else kind + "   /   Equipped"
 
 
 func _hover_item() -> void:
@@ -335,8 +370,8 @@ func _hover_item() -> void:
 	var hint: String
 	if item.slot == &"ammo":
 		hint = "%s   /   ×%d" % [item.fits, item.available]
-	elif item.slot != &"weapon":
-		hint = SLOT_LABELS[item.slot] + "   /   Armor"
+	elif item.slot != &"weapon" or item.get(&"shield", false):
+		hint = _description(item)
 	elif item.id == Guns.TESLA:
 		hint = "Continuous arc   /   %d cells" % Guns.AMMUNITION[item.id].x
 	elif Guns.AMMUNITION.has(item.id):
@@ -361,6 +396,9 @@ func _hover_item() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("0a080bd4"))
+	if touch_mode:
+		_draw_touch()
+		return
 	var panel := Rect2(116,52,1048,616)
 	_frame(panel.grow(6),Color("211610"),Color("735234"),2)
 	_frame(panel,Color("1c181b"),BRASS,2)
@@ -398,3 +436,113 @@ func _draw() -> void:
 		_icon(pack.items[_selected],Rect2(_pointer-Vector2(60,30),Vector2(120,60)))
 	elif not _holding:
 		_hover_item()
+
+
+func _touch_items() -> Array[Dictionary]:
+	return pack.items.filter(func(item: Dictionary) -> bool: return item.available > 0)
+
+
+func _card(index: int) -> Rect2:
+	return Rect2(532 + 146 * (index % 5), 126 + 136 * (index / 5), 132, 124)
+
+
+func _touch(point: Vector2) -> void:
+	if TOUCH_EXIT.has_point(point):
+		close()
+		return
+	queue_redraw()
+	var items := _touch_items()
+	if TOUCH_PREV.has_point(point) or TOUCH_NEXT.has_point(point):
+		var page := _page + (1 if TOUCH_NEXT.has_point(point) else -1)
+		if page >= 0 and page * TOUCH_COUNT < items.size():
+			_page = page
+			_selected = items[page * TOUCH_COUNT].index
+			_slot = &""
+		return
+	for key: StringName in TOUCH_SLOTS:
+		if TOUCH_SLOTS[key].has_point(point) and pack.worn.has(key):
+			_selected = pack.worn[key]
+			_slot = key
+			return
+	for i in mini(TOUCH_COUNT, items.size() - _page * TOUCH_COUNT):
+		if _card(i).has_point(point):
+			_selected = items[_page * TOUCH_COUNT + i].index
+			_slot = &""
+			return
+	if _selected < 0 or _base_outfit(pack.items[_selected]):
+		return
+	if TOUCH_MAIN.has_point(point):
+		_apply()
+	elif TOUCH_OFF.has_point(point) and _into_offhand():
+		_apply(&"far")
+
+
+func _touch_button(rect: Rect2, title: String, primary := false) -> void:
+	_frame(rect, Color("722d1f") if primary else Color("3b2b23"), GOLD if primary else BRASS, 3)
+	_label(title, Vector2(rect.position.x, rect.get_center().y + 10), 28, PAPER, int(rect.size.x))
+
+
+func _draw_touch() -> void:
+	var items := _touch_items()
+	var pages := maxi(1, ceili(float(items.size()) / TOUCH_COUNT))
+	_page = mini(_page, pages - 1)
+	_frame(Rect2(10, 8, 1260, 704), Color("1c181b"), BRASS, 3)
+	draw_rect(Rect2(15, 13, 1250, 99), Color("432020"))
+	_label("Inventory", Vector2(35, 77), 41, PAPER, 0, SERIF)
+	_label("%d HP" % _hp, Vector2(257, 72), 28)
+	_label("%d gold" % _gold, Vector2(372, 72), 28, GOLD)
+	_label("Backpack", Vector2(539, 74), 32, GOLD, 0, SERIF)
+	if pages > 1:
+		if _page > 0:
+			_touch_button(TOUCH_PREV, "Prev")
+		_label("%d/%d" % [_page+1, pages], Vector2(838, 71), 25, MUTED, 88)
+		if _page + 1 < pages:
+			_touch_button(TOUCH_NEXT, "Next")
+	_touch_button(TOUCH_EXIT, "Close", true)
+	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
+	_label("Ember Guard", Vector2(205, 500), 26, GOLD, 291, SERIF)
+	for key: StringName in TOUCH_SLOTS:
+		var rect: Rect2 = TOUCH_SLOTS[key]
+		var active := key == _slot
+		_frame(rect, Color("352922"), GOLD if active else BRASS, 4 if active else 2)
+		var icon := rect.grow_individual(-8, -2, -8, -36)
+		if pack.worn.has(key):
+			_icon(pack.items[pack.worn[key]], icon)
+		else:
+			_diamond(icon.get_center(), 10, BRASS)
+		_label(SLOT_LABELS[key], Vector2(rect.position.x, rect.end.y - 11), 24, GOLD if active else PAPER, int(rect.size.x))
+	for i in TOUCH_COUNT:
+		var rect := _card(i)
+		var index := _page * TOUCH_COUNT + i
+		if index >= items.size():
+			_frame(rect, Color("242024"), Color("443531"))
+			_diamond(rect.get_center(), 6, Color("503d32"))
+			continue
+		var item := items[index]
+		var active: bool = item.index == _selected and _slot.is_empty()
+		_frame(rect, Color("473225") if active else Color("302728"), GOLD if active else BRASS, 4 if active else 2)
+		_icon(item, rect.grow(-4))
+		if item.available > 1 or item.slot == &"ammo":
+			draw_rect(Rect2(rect.end - Vector2(57, 35), Vector2(54, 32)), INK)
+			_label(str(item.available), rect.end - Vector2(57, 10), 22, PAPER, 54)
+	_frame(Rect2(532, 548, 716, 140), Color("251e1d"), BRASS, 2)
+	if _selected < 0:
+		_label("Backpack empty", Vector2(553, 624), 30, GOLD, 0, SERIF)
+		return
+	var selected := pack.items[_selected]
+	_label(selected.label, Vector2(548, 604), 28, GOLD, 0, SERIF)
+	_label(_description(selected), Vector2(548, 646), 23, MUTED)
+	if selected.slot == &"ammo":
+		_label(selected.fits, Vector2(887, 625), 21, PAPER, 353)
+	elif not _editable:
+		_label("Finish action to equip", Vector2(887, 625), 23, MUTED, 353)
+	elif not _slot.is_empty():
+		if _base_outfit(selected):
+			_label("Base outfit", Vector2(887, 625), 23, MUTED, 353)
+		else:
+			_touch_button(TOUCH_MAIN, "Remove")
+	elif _into_offhand():
+		_touch_button(TOUCH_MAIN, "Main hand", true)
+		_touch_button(TOUCH_OFF, "Off hand")
+	else:
+		_touch_button(TOUCH_MAIN, "Equip", true)

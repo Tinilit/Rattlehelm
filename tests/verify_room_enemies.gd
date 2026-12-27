@@ -40,12 +40,11 @@ func _run() -> void:
 	for frame in Encounter.PREPARE_INTERVAL + 1:
 		await process_frame
 	_encounter.prepare_slots(3)
-	_check(first != null and first.armor_id() == &"chainmail" and not first.visible
+	_check(first != null and first.held_item(&"near") == &"falchion" and first.get_meta(&"demon_skin") == &"fiend" and not first.visible
 		and _encounter.live_positions().is_empty(), "A later frame equips the first sentry without exposing it")
 	for frame in Encounter.PREPARE_INTERVAL + 1:
 		await process_frame
 	_encounter.prepare_slots(3)
-	_encounter.set_gamepad(true)
 	_stage.add_child(_player)
 	_player.position = Vector2(128, 516)
 	var motion := Motion.new(_player)
@@ -62,9 +61,8 @@ func _run() -> void:
 	_encounter.set_active(true, 100)
 	var portal := room.get_node(^"DemonPortal")
 	_check(_encounter._enemies[0].rig == first and first.visible
-		and _encounter._enemies[0].marker.button_label == "LB"
 		and _encounter.snapshot()[1].outfit == &"imp" and _encounter.snapshot()[2].outfit == &"brute",
-		"Prepared, partly equipped and cold slots activate in order with current controls and correct skins")
+		"Prepared, partly equipped and cold slots activate in order with the correct skins")
 	_check(_encounter.live_positions().values() == Array(sentries) and _encounter.living_count() == 3
 		and _encounter.progress().spawned == 3 and not _encounter.cleared(),
 		"Each sentry starts at its room-local location, including those beyond the first viewport")
@@ -129,6 +127,7 @@ func _run() -> void:
 	_encounter.start_portal_room(FLOOR)
 	_check(_encounter.progress().portal_room and portal.visible and _bursts == 1 and _encounter.living_count() == 1,
 		"Returning to the first room restores the portal and its original capacity")
+	_check_warriors()
 	_check_summoner()
 	_encounter.start_room(FLOOR, sentries, [PIT])
 	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint
@@ -141,6 +140,27 @@ func _run() -> void:
 	_stage.free()
 	print("Room enemy failures: %d" % _failures)
 	quit(1 if _failures else 0)
+
+
+func _check_warriors() -> void:
+	var posts := PackedVector2Array([Vector2(536, 500), Vector2(765, 492), Vector2(980, 520), Vector2(1250, 493)])
+	_encounter.start_room(FLOOR, posts, [])
+	var names := ["gladiator", "broken-horn", "butcher", "smith"]
+	for i in names.size():
+		var actor := _encounter._enemies[i].rig
+		var key: String = "res://actors/demon/art/warriors/" + names[i]
+		_check(actor.get_part(&"head").texture.resource_path == key + "-head.png"
+			and actor.held_item(&"near") == &"falchion" and actor.held_item(&"far").is_empty()
+			and actor.weapon_segment(&"near").size() == 2 and actor.weapon_segment(&"far").is_empty(),
+			"Patrol slot %d carries the existing one-handed falchion" % i)
+		for view in [2, 1]:
+			actor.set_polish_variant(view)
+			var suffix := "-profile.png" if view == 2 else ".png"
+			_check(actor.get_part(&"torso").texture.resource_path == key + "-torso" + suffix
+				and actor.get_part(&"belt").texture.resource_path == key + "-waist" + suffix
+				and actor.get_part(&"near_pauldron").visible == (names[i] == "gladiator")
+				and not actor.get_part(&"far_pauldron").visible,
+				"The %s keeps its own gear in view %d" % [names[i], view])
 
 
 func _outfit(rig: EmberGuard) -> Dictionary:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mubm6mbdd8va"
-path="res://.godot/imported/imp.png-0d505238c44968c2fa20c9afc84d811e.ctex"
+uid="uid://6yred5ilrpns"
+path="res://.godot/imported/butcher-torso.png-d4dc735b816c280df1f28e1421489056.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/demon/art/imp.png"
-dest_files=["res://.godot/imported/imp.png-0d505238c44968c2fa20c9afc84d811e.ctex"]
+source_file="res://actors/demon/art/warriors/butcher-torso.png"
+dest_files=["res://.godot/imported/butcher-torso.png-d4dc735b816c280df1f28e1421489056.ctex"]
 
 [params]
 

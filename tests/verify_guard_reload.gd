@@ -73,8 +73,8 @@ func _check_magazines() -> void:
 		"SMG has its own magazine and shares the pistol reserve")
 	_rig.equip_hand(&"near", &"pistol")
 	_motion.reset(-1)
-	_expect(_motion.ammo(&"near").loaded == 5 and _motion.consume_execution_round(&"far")
-		and _motion.ammo(&"far").loaded == 5, "Switches and room resets preserve partial magazines, executions spend a round")
+	_expect(_motion.ammo(&"near").loaded == 5 and _motion.consume_round(&"far")
+		and _motion.ammo(&"far").loaded == 5, "Switches and room resets preserve partial magazines in both hands")
 	var store := _motion.ammunition()
 	_motion.reset_ammo()
 	_expect(store == _motion.ammunition() and _motion.ammo(&"near").loaded == 6
@@ -122,7 +122,7 @@ func _check_movement() -> void:
 	for running: bool in [false, true]:
 		_check_stride(running)
 	_equip(&"rifle")
-	_motion.consume_execution_round(&"near")
+	_motion.consume_round(&"near")
 	var start := _rig.position
 	var before := _motion.ammo(&"near")
 	_motion.request_reload()
@@ -151,8 +151,8 @@ func _check_movement() -> void:
 		"Stopping, turning and walking preserve progress and restore the support grip")
 	_equip(&"smg", &"pistol")
 	var floor_area := AREA.new(Rect2(_rig.position - Vector2(300, 300), Vector2(600, 600)))
-	_motion.consume_execution_round(&"near")
-	_motion.consume_execution_round(&"far")
+	_motion.consume_round(&"near")
+	_motion.consume_round(&"far")
 	_motion.request_reload()
 	_motion.advance(_motion.snapshot().state_duration - TICK, 0, false)
 	start = _rig.position
@@ -162,7 +162,7 @@ func _check_movement() -> void:
 		and _motion.ammo(&"near").reserve == 6 and _motion.ammo(&"far").reserve == 6,
 		"Depth movement on the last frame completes both magazines from a shared reserve")
 	_motion.advance(0.3, 0, false)
-	_motion.consume_execution_round(&"near")
+	_motion.consume_round(&"near")
 	_motion.request_reload()
 	_motion.hitstop(0.05)
 	_motion.advance(TICK, -1, false)
@@ -235,7 +235,7 @@ func _check_automatic() -> void:
 	_expect(_shots.size() == 2 and _motion.ammo(&"near").reserve == 6, "Releasing during manual reload prevents a new burst")
 	_equip(&"smg")
 	for i in 13:
-		_motion.consume_execution_round(&"near")
+		_motion.consume_round(&"near")
 	_motion.request_jump()
 	_motion.advance(0.25, 0, false)
 	_motion.set_trigger(&"near", true)
@@ -273,7 +273,7 @@ func _check_empty_reserve() -> void:
 	# Drain the magazines in uneven batches to leave a partial final refill.
 	for size: int in [5, 5]:
 		for i in size:
-			_motion.consume_execution_round(&"near")
+			_motion.consume_round(&"near")
 		_motion.request_reload()
 		_motion.advance(1.15, 0, false)
 	_expect(_motion.ammo(&"near").loaded == 4 and _motion.ammo(&"near").reserve == 0,
@@ -282,7 +282,7 @@ func _check_empty_reserve() -> void:
 		_motion.request_shot()
 		_motion.advance(0.36, 0, false)
 	_expect(_shots.size() == 4 and not _motion.request_reload() and not _motion.request_shot()
-		and not _motion.consume_execution_round(&"near") and not _motion.is_reloading(),
+		and not _motion.consume_round(&"near") and not _motion.is_reloading(),
 		"Exhausted guns cannot fire or start an empty reload loop")
 
 
@@ -361,7 +361,7 @@ func _check_yard() -> void:
 	yard.tick(0.80, Vector2.UP, false)
 	_expect(yard.snapshot().state == &"walk" and yard.snapshot().ammo.near.loaded == 16
 		and yard.snapshot().ammo.near.reserve == 7, "Moving finishes the yard reload and returns to the current gait")
-	yard.motion.consume_execution_round(&"near")
+	yard.motion.consume_round(&"near")
 	var button := InputEventJoypadButton.new()
 	button.button_index = JOY_BUTTON_B
 	button.pressed = true
@@ -382,7 +382,7 @@ func _check_yard() -> void:
 		"Restarting the encounter restores the full reserve")
 	yard.guard.position = yard.CRYPT_DOOR
 	yard.request_passage()
-	yard.motion.consume_execution_round(&"near")
+	yard.motion.consume_round(&"near")
 	yard.reset_training(&"opponent")
 	var retained: int = yard.snapshot().ammo.near.loaded
 	yard.reset_training(&"player")

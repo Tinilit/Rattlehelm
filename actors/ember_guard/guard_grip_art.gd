@@ -162,6 +162,26 @@ const HANDS := {
 const SWORD_SWING := preload("res://content/audio/sword_swing.wav")
 const BLUNT_SWING := preload("res://content/audio/club_swing.wav")
 
+# The grip is behind each shield's boss. The upper endpoint registers the
+# vertical axis of the artwork and never participates in a damage sweep.
+const SHIELDS := {
+	&"oak_buckler": {
+		&"label": "Oak Buckler", &"profile": &"none",
+		&"texture": preload("res://actors/ember_guard/art/props/shields/oak-buckler.png"),
+		&"units_per_px": 0.139, &"pivot_px": Vector2(204, 190), &"end_px": Vector2(204, 15),
+	},
+	&"griffin_shield": {
+		&"label": "Griffin Shield", &"profile": &"none",
+		&"texture": preload("res://actors/ember_guard/art/props/shields/griffin-shield.png"),
+		&"units_per_px": 0.166, &"pivot_px": Vector2(194, 168), &"end_px": Vector2(194, 10),
+	},
+	&"ram_shield": {
+		&"label": "Ram Shield", &"profile": &"none",
+		&"texture": preload("res://actors/ember_guard/art/props/shields/ram-shield.png"),
+		&"units_per_px": 0.163, &"pivot_px": Vector2(193, 181), &"end_px": Vector2(193, 22),
+	},
+}
+
 const ITEMS := {
 	&"dagger": {
 		"texture": preload("res://actors/ember_guard/art/props/dagger.svg"),

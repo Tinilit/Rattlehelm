@@ -33,6 +33,8 @@ func _start(point: Vector2, patrol: PackedVector2Array) -> void:
 	yard.set_combat_effects(false)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the street")
+	# Keep the pursuer count fixed while waiting for the second dash.
+	yard._encounter.critical_chance = 0.0
 	yard.guard.position = point
 	yard._encounter.start_room(yard._stage.plan.bounds, patrol)
 	_check(yard._encounter.living_count() == patrol.size(), "All patrol members fit on the floor")

@@ -57,6 +57,7 @@ func _run() -> void:
 		and check.player_health == 73 and _equipment(yard.guard) == before and not check.active,
 		"The east passage moves the same equipped player and current health into the Crypt")
 	var encounter = yard.get_node(^"CryptEncounter")
+	encounter.critical_chance = 0.0
 	_check(encounter.spawn_interval == 1.5 and encounter.max_demons == 15 and check.encounter[0].outfit == &"fiend"
 		and yard.get_node(^"WatchCrypt/DemonPortal").visible and not yard.has_node(^"Skeleton1"),
 		"The portal opens with one demon on arrival")
@@ -87,7 +88,11 @@ func _run() -> void:
 	_check(yard.restart_encounter() and _equipment(yard.guard) == before,
 		"Encounter restart preserves equipped gear")
 	_check_airborne_contact(yard, &"near", &"overhead", 19)
+	encounter.critical_chance = 1.0
 	_check_airborne_contact(yard, &"far", &"horizontal", 27)
+	_check(encounter._enemies[0].execution != null and not yard.motion.execution_invulnerable,
+		"An airborne critical finishes the demon without planting the player mid-jump")
+	encounter.critical_chance = 0.0
 	yard.restart_encounter()
 	_check_arena(yard, encounter)
 	_check_integration(yard, encounter)
@@ -246,22 +251,19 @@ func _check_arena(yard: Node2D, arena: Node) -> void:
 	var bullet := {&"reaction": &"hit_reaction", &"damage": 19}
 	arena.spell_hit(0, bullet, Vector2.RIGHT)
 	arena.spell_hit(1, {&"reaction": &"hit_reaction", &"damage": 12}, Vector2.LEFT)
-	_check(arena.execution_target(85) == -1, "One light hit leaves both standing enemies above the finisher threshold")
 	arena.spell_hit(0, bullet, Vector2.RIGHT)
 	arena.spell_hit(1, {&"reaction": &"stagger", &"damage": 16}, Vector2.LEFT)
 	arena.tick(STEP)
 	var wounded: Array = arena.snapshot()
-	_check(wounded[0].health == 16 and wounded[0].executable and wounded[1].health == 12 and wounded[1].executable,
-		"Two pistol hits on a fiend or the opening falchion combo on an imp expose F while still standing")
-	_check(arena.execution_target(40) == -1 and arena.execution_target(85) == 0
-		and arena.reserve_execution(0) and not arena.spell_hit(0, bullet, Vector2.RIGHT),
-		"Executions require range and reserve the nearest vulnerable demon")
-	_check(arena.lightning_target(overlap).get(&"target", -1) == 2,
-		"The demon behind a reserved victim remains targetable")
-	arena.cancel_execution()
-	_check(arena.reserve_execution(0) and arena.execute(0) and not arena.execute(0)
+	_check(wounded[0].health == 16 and wounded[1].health == 12,
+		"Noncritical hits deal normal damage even at low health")
+	arena.critical_chance = 1.0
+	_check(arena.spell_hit(0, bullet, Vector2.RIGHT, &"pistol") and not arena.spell_hit(0, bullet, Vector2.RIGHT, &"pistol")
 		and effects.has(&"execution") and arena.living_count() == 2 and arena.footprints().size() == 2,
-		"An execution can be cancelled or finished once and immediately frees its footprint")
+		"A critical executes the struck target once and immediately frees its footprint")
+	_check(arena.lightning_target(overlap).get(&"target", -1) == 2,
+		"The demon behind a finished victim remains targetable")
+	arena.critical_chance = 0.0
 	for frame in 12:
 		arena.tick(STEP)
 	_check(arena.living_count() == 2 and arena.snapshot()[0].visible,
@@ -327,15 +329,15 @@ func _check_integration(yard: Node2D, arena: Node) -> void:
 
 	yard.restart_encounter()
 	yard.set_training_health(&"player", 70)
-	demon.position = yard.guard.position + Vector2(63, 0)
-	arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
-	yard.tick(STEP, Vector2.ZERO, false)
-	var started: bool = yard.request_execution()
-	for frame in 41:
+	demon.position = yard.guard.position + Vector2(104, 0)
+	arena.critical_chance = 1.0
+	yard.motion.aim_at(demon.global_position - Vector2(0, 96))
+	var started: bool = yard.request_attack(&"horizontal", &"near")
+	for frame in 54:
 		yard.tick(STEP, Vector2.ZERO, false)
-	_check(started and not yard.request_execution() and yard.snapshot().player_health == 80
-		and arena.living_count() == 0 and not arena.cleared(),
-		"The player's finisher consumes one victim, restores ten HP and leaves the rest of the wave")
+	_check(started and yard.snapshot().player_health == 80 and arena.living_count() == 0 and not arena.cleared(),
+		"The player's critical consumes one victim, restores ten HP and leaves the rest of the wave")
+	arena.critical_chance = 0.0
 	arena.spawn_interval = 0.1
 	arena.wave_min = 15
 	yard.restart_encounter()
@@ -506,16 +508,20 @@ func _check_guardian(yard: Node2D, arena: Node) -> void:
 		if yard.snapshot().player_health < 100:
 			break
 	_check(yard.snapshot().player_health < 100, "The axe connects with the player at the guardian's chosen distance")
-	arena.spell_hit(0, {&"damage": 8, &"reaction": &"knockdown"}, Vector2.RIGHT)
-	_check(arena.progress().boss_health == boss.health - 8 and arena.execution_target(210) == -1,
-		"A knockdown never bypasses the guardian's health pool")
+	arena.critical_chance = 1.0
+	arena.spell_hit(0, {&"damage": 8, &"reaction": &"knockdown"}, Vector2.RIGHT, &"shotgun")
+	_check(arena.progress().boss_health == boss.health - 8,
+		"A guaranteed critical never bypasses the guardian's first phases")
 	var to_threshold: int = arena.progress().boss_health - floori(boss.health_max * 0.15)
-	arena.spell_hit(0, {&"damage": to_threshold - 1, &"reaction": &"stagger"}, Vector2.RIGHT)
-	_check(not arena.snapshot()[0].executable, "The guardian stays protected one HP above 15%")
-	arena.spell_hit(0, {&"damage": 1, &"reaction": &"stagger"}, Vector2.RIGHT)
+	arena.spell_hit(0, {&"damage": to_threshold - 1, &"reaction": &"stagger"}, Vector2.RIGHT, &"fire")
+	_check(arena.progress().boss_health == floori(boss.health_max * 0.15) + 1,
+		"The guardian stays protected one HP above 15%")
 	aimed = torso.to_global(torso.get_rect().get_center())
-	_check(arena.execution_target(210) == 0 and arena.lightning_target(aimed).get(&"target", -1) == 0 and arena.reserve_execution(0)
-		and arena.lightning_target(aimed).is_empty() and arena.execute(0), "A weakened guardian can be finished once")
+	_check(arena.lightning_target(aimed).get(&"target", -1) == 0
+		and arena.spell_hit(0, {&"damage": 1, &"reaction": &"stagger"}, Vector2.RIGHT, &"lightning")
+		and arena.lightning_target(aimed).is_empty() and effects.has(&"execution"),
+		"A critical crossing 15% automatically finishes the guardian")
+	arena.critical_chance = 0.0
 	for frame in 120:
 		yard.tick(STEP, Vector2.ZERO, false)
 	state = arena.progress()

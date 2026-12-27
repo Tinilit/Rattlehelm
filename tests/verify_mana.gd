@@ -102,19 +102,21 @@ func _finishers() -> void:
 	_yard._encounter.demon_types = 1
 	_yard.guard.position = _yard.YARD_DOOR
 	_check(_yard.request_passage() and _yard.mana == 7, "Switching rooms preserves mana")
-	_check(not _yard.request_execution() and _yard.mana == 7, "No reward without a marked victim")
+	_yard._encounter.critical_chance = 1.0
 	for start: int in [7, 78]:
 		if start != 7:
 			_yard.restart_encounter()
 			_check(_yard.mana == _yard.MAX_MANA, "Restart resets mana")
 			_yard.mana = start
 		var victim: EmberGuard = _yard.get_node(^"Demon1")
-		victim.position = _yard.guard.position + Vector2(64, 0)
-		var health: int = _yard._encounter.snapshot()[0].health
-		_yard._encounter.spell_hit(0, {&"damage": health - 1, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
-		_yard._submit(&"execute")
-		_tick(0.1)
-		_check(_yard.motion.execution_invulnerable and _yard.mana == start, "Marking a victim pays nothing")
+		victim.position = _yard.guard.position + Vector2(104, 0)
+		_yard.motion.aim_at(victim.global_position - Vector2(0, 95))
+		_check(_yard.request_attack(&"horizontal", &"near"), "Attack the uninjured fiend")
+		for frame in 30:
+			_tick(1.0 / 60)
+			if _yard.motion.execution_invulnerable:
+				break
+		_check(_yard.motion.execution_invulnerable and _yard.mana == start, "No mana before the critical impact")
 		_tick(0.6)
 		_check(_yard.mana == mini(start + 30, _yard.MAX_MANA) and _yard._encounter.living_count() == 0,
-			"A successful F restores a third once, capped at full")
+			"A critical restores a third once, capped at full")

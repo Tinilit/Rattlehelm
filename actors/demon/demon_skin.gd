@@ -3,17 +3,73 @@ extends RefCounted
 
 const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
+# The two regular swordsmen share the fiend's combat profile. Their outfit
+# keys only choose artwork. The short imp and heavy brute retain their scale.
 const SKINS := {
-	&"imp": {head = preload("res://actors/demon/art/imp.png"), size = 0.91,
-		armor = &"leather", tone = Color("db5b22")},
-	&"fiend": {head = preload("res://actors/demon/art/fiend.png"), size = 1.0,
-		armor = &"chainmail", tone = Color("c13830")},
 	&"boss": {head = preload("res://actors/demon/art/brute.png"), size = 1.46,
 		armor = &"plate", tone = Color("c44638")},
-	&"brute": {head = preload("res://actors/demon/art/brute.png"), size = 1.08,
-		armor = &"plate", tone = Color("915076")},
 	&"summoner": {head = preload("res://actors/demon/art/summoner.png"), size = 1.03,
 		armor = &"ember_guard", tone = Color("d04e35")},
+	&"brute": {
+		head = preload("res://actors/demon/art/warriors/butcher-head.png"), size = 1.08,
+		armor = &"ember_guard", tone = Color("bf4636"), arm_tint = Color(1.0, 0.90, 0.91),
+		paint = {
+			&"torso": preload("res://actors/demon/art/warriors/butcher-torso.png"),
+			&"belt": preload("res://actors/demon/art/warriors/butcher-waist.png"),
+			&"near_forearm": preload("res://actors/demon/art/warriors/bare-forearm.png"),
+			&"far_forearm": preload("res://actors/demon/art/warriors/bare-forearm-far.png"),
+			&"near_pauldron": null,
+		},
+		profile = {
+			&"torso": preload("res://actors/demon/art/warriors/butcher-torso-profile.png"),
+			&"belt": preload("res://actors/demon/art/warriors/butcher-waist-profile.png"),
+		},
+	},
+	&"fiend": {
+		head = preload("res://actors/demon/art/warriors/gladiator-head.png"), size = 1.0,
+		armor = &"ember_guard", tone = Color("e96d3a"), arm_tint = Color(1.13, 1.16, 0.96),
+		paint = {
+			&"torso": preload("res://actors/demon/art/warriors/gladiator-torso.png"),
+			&"belt": preload("res://actors/demon/art/warriors/gladiator-waist.png"),
+			&"near_forearm": preload("res://actors/demon/art/warriors/leather-forearm.png"),
+			&"far_forearm": preload("res://actors/demon/art/warriors/leather-forearm-far.png"),
+			&"near_pauldron": preload("res://actors/demon/art/warriors/pauldron.png"),
+		},
+		profile = {
+			&"torso": preload("res://actors/demon/art/warriors/gladiator-torso-profile.png"),
+			&"belt": preload("res://actors/demon/art/warriors/gladiator-waist-profile.png"),
+		},
+	},
+	&"imp": {
+		head = preload("res://actors/demon/art/warriors/broken-horn-head.png"), size = 0.91,
+		armor = &"ember_guard", tone = Color("cd5143"), arm_tint = Color(1.06, 0.95, 0.97),
+		paint = {
+			&"torso": preload("res://actors/demon/art/warriors/broken-horn-torso.png"),
+			&"belt": preload("res://actors/demon/art/warriors/broken-horn-waist.png"),
+			&"near_forearm": preload("res://actors/demon/art/warriors/cloth-forearm.png"),
+			&"far_forearm": preload("res://actors/demon/art/warriors/cloth-forearm-far.png"),
+			&"near_pauldron": null,
+		},
+		profile = {
+			&"torso": preload("res://actors/demon/art/warriors/broken-horn-torso-profile.png"),
+			&"belt": preload("res://actors/demon/art/warriors/broken-horn-waist-profile.png"),
+		},
+	},
+	&"smith": {
+		head = preload("res://actors/demon/art/warriors/smith-head.png"), size = 1.0,
+		armor = &"ember_guard", tone = Color("985441"), arm_tint = Color(0.81, 0.97, 1.03),
+		paint = {
+			&"torso": preload("res://actors/demon/art/warriors/smith-torso.png"),
+			&"belt": preload("res://actors/demon/art/warriors/smith-waist.png"),
+			&"near_forearm": preload("res://actors/demon/art/warriors/leather-forearm.png"),
+			&"far_forearm": preload("res://actors/demon/art/warriors/leather-forearm-far.png"),
+			&"near_pauldron": null,
+		},
+		profile = {
+			&"torso": preload("res://actors/demon/art/warriors/smith-torso-profile.png"),
+			&"belt": preload("res://actors/demon/art/warriors/smith-waist-profile.png"),
+		},
+	},
 }
 # The summoner's cuffs are painted into his forearms. Omit both stock
 # overlays so the fire inlays stay visible through every casting pose.
@@ -48,6 +104,22 @@ const SUMMONER_PROFILE := {
 	&"belt": preload("res://actors/demon/art/summoner/belt-module-profile.png"),
 	&"near_lower_leg": preload("res://actors/demon/art/summoner/near-lower-leg-profile.png"),
 }
+# Red upper arms and the bare offhand use the same rig as the caster.
+const WARRIOR_PAINT := {
+	&"neck": EmberGuard.GORGET,
+	&"near_upper_arm": SUMMONER_PAINT.near_upper_arm,
+	&"far_upper_arm": SUMMONER_PAINT.far_upper_arm,
+	&"far_hand": SUMMONER_PAINT.far_hand,
+	&"near_hand": {
+		EmberGuard.GRIP_ART.HANDS.near.closed.palm.texture: preload("res://actors/demon/art/summoner/near-closed.png"),
+		EmberGuard.GRIP_ART.HANDS.near.weapon_grip.palm.texture: preload("res://actors/demon/art/warriors/grip-palm.png"),
+	},
+	&"near_thumb": preload("res://actors/demon/art/warriors/grip-thumb.png"),
+	&"near_fingers": preload("res://actors/demon/art/warriors/grip-fingers.png"),
+	&"near_bracer": null,
+	&"far_bracer": null,
+	&"far_pauldron": null,
+}
 const EXPOSED := [
 	&"neck", &"near_upper_arm", &"far_upper_arm", &"near_forearm", &"far_forearm",
 	&"near_hand", &"far_hand", &"near_thumb", &"far_thumb", &"near_fingers", &"far_fingers",
@@ -70,7 +142,12 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 			or not rig.equip_hand(&"far", &"") or not rig.set_hand_pose(&"far", &"closed") \
 			or not rig.equip_hand(&"near", weapon):
 		return false
-	rig.set_costume(SUMMONER_PAINT if summoner else {}, SUMMONER_PROFILE if summoner else {})
+	var paint := SUMMONER_PAINT if summoner else {}
+	var profile := SUMMONER_PROFILE if summoner else {}
+	if skin.has(&"paint"):
+		paint = WARRIOR_PAINT.merged(skin.paint)
+		profile = skin.profile
+	rig.set_costume(paint, profile, Vector2(-6, 56) if skin.has(&"paint") else Vector2.ZERO)
 	if summoner:
 		# Register once on this actor. Grip in the leather wrap, tip at the gem's core.
 		if rig.held_item_info(EmberGuard.RITUAL_STAFF).is_empty() and not rig.register_held_item(
@@ -100,9 +177,10 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		material.set_shader_parameter(&"tone", skin.tone)
 		_materials[kind] = material
 	for part: StringName in EXPOSED:
-		# The summoner's arms and hands already have painted brick-red skin.
-		var painted := summoner and SUMMONER_PAINT.has(part)
+		var painted := paint.has(part)
 		var sprite := rig.get_part(part)
+		if part != &"neck":
+			sprite.self_modulate = skin.get(&"arm_tint", Color.WHITE) if painted else Color.WHITE
 		sprite.use_parent_material = painted
 		sprite.material = null if painted else _materials[kind]
 	# Preserve facing when a pool slot changes archetype.

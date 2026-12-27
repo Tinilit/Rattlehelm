@@ -4,9 +4,11 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**
 
 ## Controls
 
-On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, loot chests and advance through town. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Keyboard or controller input, opening a menu, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
+On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, loot chests and advance through town. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Taking control with a keyboard or controller, opening Training Tools, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
 
-During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. The guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each burst costs up to 12 mana and stops early for a finisher or a ready two-handed attack.
+Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Once you change a hand slot, autoplay keeps your weapon choice when collecting chest loot.
+
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. The guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each burst costs up to 12 mana and can stop early for a ready two-handed attack.
 
 When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
@@ -15,7 +17,6 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Move | WASD or arrow keys | Left stick or D-pad |
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
 | Dash through enemies | Shift | LT |
-| Execute the nearest marked demon | F | LB |
 | Cycle owned weapon loadouts | Mouse wheel | — |
 | Equip an owned arena loadout | 1–0 | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
@@ -45,7 +46,7 @@ Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools 
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
@@ -67,13 +68,13 @@ Press **J** to play a short crafting action. The guard stows both weapons, works
 
 With mouse input the guard faces the cursor and backpedals when moving away from it. Move the cursor past the other side of the guard during a melee swing to turn and hit in that direction. The same swing continues with its original timing and can hit each target only once. Front kicks keep their starting direction. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
 Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and equip a random two-handed weapon. Each cycle of four openings gives one Greatsword, Battle Axe, Ember Rifle and Ember Shotgun in shuffled order. The chest closes and refills as soon as you walk away.
 
 ## Town streets and houses
 
-Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. Fiends have 54 HP, fast imps 40 HP and heavy brutes 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
+Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher is a heavy brute with 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
 
 - At **240 HP**, jump over the expanding orange shockwave or dash through it.
 - At **120 HP**, move off the red marks before three successive eruptions. The marks stay where the boss aimed.
@@ -99,15 +100,21 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 
 The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
-Approach a demon with a diamond marker and press **F** or **LB**. Ordinary demons become vulnerable at **30% HP** or during knockdown. The boss becomes vulnerable at **15% HP**. A finisher selects the nearest eligible demon in your lane, protects you for the action and restores **10 HP and 30 mana** on a successful kill. Successful executions alternate between a decapitation and a severed forearm that the falling demon clutches with its other hand. The body, severed part and dropped weapon disappear together one second after settling. Ordinary kills are unchanged. **Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to Market Square with your current health, mana and gear.
+**Critical hits** trigger an automatic finisher and display **CRIT!**. Each hit from a blade, gun or spell has a **10%** chance per enemy. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds. The Ash Sovereign is eligible when ordinary damage from the hit would leave him at 15% HP or less.
 
-Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, vulnerability and knockback.
+A critical kills the target and restores **10 HP and 30 mana**. A grounded melee strike flows into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling.
+
+**Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to Market Square with your current health, mana and gear.
+
+Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, critical chance, finisher timing, boss threshold and knockback.
 
 ## Inventory
 
-Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. During an unfinished action the panel is read-only.
+Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
 
-The backpack starts empty. The starter falchion and Ember Guard outfit appear in their equipped slots. The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward and equips it. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
+You start with a falchion and the Ember Guard outfit equipped. The backpack contains an **Oak Buckler**, **Griffin Shield** and **Ram Shield**. Each shield takes the main hand and has no blocking, damage or stat effects. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+
+The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard equips the weapon automatically unless you have chosen a hand loadout for autoplay. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
 ## Attacks and movement
 

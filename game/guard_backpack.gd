@@ -21,7 +21,9 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	for id in actor.held_item_ids():
 		var info := actor.held_item_info(id)
 		var width := 4 if info.two_handed else (3 if id == &"falchion" else 2)
-		_add(&"weapon", id, info, Vector2i(width, 1))
+		_add(&"weapon", id, info, Vector2i.ONE if info.shield else Vector2i(width, 1))
+		if info.shield:
+			items.back().stock = 1
 	for id in actor.helmet_ids():
 		_add(&"helmet", id, actor.helmet_info(id))
 	for id in actor.leg_set_ids():
@@ -94,7 +96,7 @@ func owns_weapons(main: StringName, off: StringName) -> bool:
 		if item.id == main:
 			has_main = item.stock >= (2 if main == off else 1)
 		if item.id == off:
-			has_off = item.stock >= 1
+			has_off = not item.shield and not item.two_handed and item.stock >= 1
 		if has_main and has_off:
 			return true
 	return false
@@ -107,7 +109,7 @@ func can_equip(index: int, slot: StringName) -> bool:
 	if item.available < 1 or item.slot == &"ammo":
 		return false
 	if item.slot == &"weapon":
-		return slot == &"near" or (slot == &"far" and not item.two_handed)
+		return slot == &"near" or (slot == &"far" and not item.two_handed and not item.shield)
 	return item.slot == slot
 
 
@@ -147,7 +149,7 @@ func remove(slot: StringName) -> bool:
 
 
 func swap_hands() -> bool:
-	if not _actor.two_handed_item().is_empty():
+	if not _actor.two_handed_item().is_empty() or EmberGuard.GRIP_ART.SHIELDS.has(_actor.held_item(&"near")):
 		return false
 	var main := _actor.held_item(&"near")
 	_actor.equip_hand(&"near", _actor.held_item(&"far"))

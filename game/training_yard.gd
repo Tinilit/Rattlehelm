@@ -73,6 +73,9 @@ const LOADOUTS := {
 	&"rifle": [Guns.RIFLE, &""], &"smg": [Guns.SMG, &""],
 	&"dual_smgs": [Guns.SMG, Guns.SMG], &"falchion_smg": [&"falchion", Guns.SMG],
 	Guns.TESLA: [Guns.TESLA, &""],
+	&"oak_buckler": [&"oak_buckler", &"falchion"],
+	&"griffin_shield": [&"griffin_shield", &"falchion"],
+	&"ram_shield": [&"ram_shield", &"falchion"],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -91,6 +94,9 @@ const LOADOUT_LABELS := {
 	&"falchion_pistol": "Falchion and pistol", &"pistol_falchion": "Pistol and falchion",
 	&"rifle": "Ember Rifle", &"smg": "Ember SMG", &"dual_smgs": "Dual SMGs", &"falchion_smg": "Falchion and SMG",
 	Guns.TESLA: Guns.ITEMS[Guns.TESLA].label,
+	&"oak_buckler": "Oak Buckler and falchion",
+	&"griffin_shield": "Griffin Shield and falchion",
+	&"ram_shield": "Ram Shield and falchion",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -128,8 +134,6 @@ const REACTION_KEYS := {
 @export_range(0.0, 1.0, 0.01) var combo_kick_chance := 0.05
 
 @export_group("Finisher")
-@export_range(50.0, 160.0, 1.0) var execution_reach := 94.0
-@export_range(0.3, 0.6, 0.01) var execution_duration := 0.45
 @export_range(0.0, 1.0, 0.01) var execution_heal := 0.1
 
 @export_group("Hitstop in seconds")
@@ -139,7 +143,6 @@ const REACTION_KEYS := {
 @export_range(0.001, 0.11, 0.001) var kick_pause := 0.035
 @export_range(0.001, 0.11, 0.001) var firearm_pause := 0.020
 @export_range(0.001, 0.11, 0.001) var spell_pause := 0.050
-@export_range(0.001, 0.11, 0.001) var execution_pause := 0.100
 
 @export_group("Impact camera")
 @export_range(0.0, 12.0, 0.1) var shake_intensity := 2.0
@@ -221,7 +224,6 @@ var _next_arc := 0.0
 var _feedback := Feedback.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
-var _victim := -1
 var _shake_age := INF
 var _shake_weight := 0.0
 var _reticle_active := false
@@ -229,6 +231,8 @@ var _training_speed := 1.0
 var _menu_navigation := false
 var _run_locked := true
 var _auto_button: AutoButton
+var _inventory_button: AutoButton
+var _inventory_hands := false
 var _autoplay: Autoplay
 var inventory := Inventory.new()
 var _gold := 0
@@ -266,7 +270,6 @@ func _ready() -> void:
 	motion.auto_relax_after = 3.0
 	motion.configure_player(movement_multiplier, dash_duration, dash_cooldown, dash_speed)
 	motion.combo_kick_chance = combo_kick_chance
-	motion.finisher_impact.connect(_finish_execution)
 	get_window().focus_exited.connect(_release_inputs)
 	opponent.set_facing(-1)
 	opponent_motion = Motion.new(opponent)
@@ -295,6 +298,8 @@ func _ready() -> void:
 	inventory.equipment_changed.connect(_on_equipment_changed)
 	inventory.closed.connect(func() -> void:
 		$Overlay/Controls.show()
+		if _autoplay != null:
+			_autoplay.resume()
 		_refresh_stand()
 		_update_pointer())
 	equipment_stand.bind(guard)
@@ -319,6 +324,7 @@ func _connect_arena(arena: CryptEncounter) -> void:
 	arena.player_hit.connect(_on_crypt_player_hit)
 	arena.enemy_hit.connect(damage_event.emit)
 	arena.damage_number.connect(_show_damage)
+	arena.critical_kill.connect(_reward_critical)
 
 
 func _setup_square() -> void:
@@ -344,6 +350,12 @@ func _enable_touch() -> void:
 	_auto_button.name = &"Autoplay"
 	$Overlay/Controls.add_child(_auto_button)
 	_auto_button.toggled.connect(set_autoplay)
+	_inventory_button = AutoButton.new()
+	_inventory_button.name = &"Inventory"
+	_inventory_button.inventory_button = true
+	$Overlay/Controls.add_child(_inventory_button)
+	_inventory_button.pressed.connect(_open_inventory)
+	inventory.touch_mode = true
 	_actions.hide()
 	_debug_toggle.text = "Training tools"
 	_restart.custom_minimum_size = Vector2(260, 96)
@@ -353,6 +365,18 @@ func _enable_touch() -> void:
 		line.add_theme_font_size_override(&"font_size", 22)
 	_refresh_mana()
 	_refresh_controls()
+	_refresh_passage()
+
+
+func _open_inventory() -> void:
+	if _health.player <= 0 or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
+		return
+	_release_inputs(false)
+	$Overlay/Controls.hide()
+	# Autoplay can stay in combat for minutes without an idle input window.
+	# The motion controller drops a changed weapon's swing/reload on resume.
+	inventory.open(_health.player, _gold, _can_equip() or _autoplay != null)
+	_update_pointer()
 
 
 func set_autoplay(enabled: bool) -> void:
@@ -403,7 +427,7 @@ func _exit_tree() -> void:
 func _input(event: InputEvent) -> void:
 	if show_controls and _auto_button == null and event is InputEventScreenTouch and event.pressed:
 		_enable_touch()
-	if _autoplay != null:
+	if _autoplay != null and not event.is_action_pressed(&"yard_inventory"):
 		if (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
 			set_autoplay(false)
 		elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
@@ -416,7 +440,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_released(&"yard_cast"):
 		_end_lightning()
 	elif event.is_action_released(&"yard_attack"):
-		_release_trigger(&"far" if guard.held_item(&"near").is_empty() else &"near")
+		_release_trigger(guard.primary_weapon_hand())
 	elif event.is_action_released(&"yard_main_attack"):
 		_release_trigger(&"near")
 	elif event.is_action_released(&"yard_far_attack"):
@@ -430,11 +454,7 @@ func _input(event: InputEvent) -> void:
 	if _stage.falling or not show_controls or event.is_echo():
 		return
 	if event.is_action_pressed(&"yard_inventory") and not equipment_stand.is_open() and not _menu_navigation:
-		if _health[&"player"] > 0 and not inventory.visible:
-			_release_inputs()
-			$Overlay/Controls.hide()
-			inventory.open(_health[&"player"], _gold, _can_equip())
-			_update_pointer()
+		_open_inventory()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"yard_toggle_run") and not equipment_stand.is_open() and not _debug_panel.visible:
 		_run_locked = not _run_locked
@@ -483,8 +503,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
 	if event.is_action_pressed(&"yard_dash"):
 		_submit(&"dash", &"", direction)
-	elif _in_crypt and event.is_action_pressed(&"yard_execute"):
-		_submit(&"execute")
 	elif event.is_action_pressed(&"yard_craft"):
 		request_craft()
 	elif event.is_action_pressed(&"yard_next_spell"):
@@ -558,8 +576,6 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 		if motion.snapshot().dash_cooldown > input_buffer_time:
 			return
 		_inputs.clear()
-	if action == &"execute" and _encounter.execution_target(execution_reach) < 0:
-		return
 	if action == &"equip":
 		# Reject missing copies before touching a buffered switch or recovery.
 		if not _owns_loadout(item):
@@ -595,8 +611,6 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 			_trail.clear()
 			_feedback_event(&"dash", guard.global_position, axis if not axis.is_zero_approx() else Vector2(motion.facing(), 0))
 			return true
-		&"execute":
-			return _encounter.execution_target(execution_reach) < 0 or request_execution()
 		&"yard_cast":
 			# A dry cast must not block the next weapon input in the buffer.
 			if not motion.cast_hand().is_empty() or not _can_afford_spell(item):
@@ -613,42 +627,18 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 	# combo must not block the next input or start an unintended fourth hit.
 	var side := item
 	if side.is_empty():
-		side = &"far" if guard.held_item(&"near").is_empty() else &"near"
-	if side == motion.cast_hand() or guard.held_item(side).is_empty() or not motion.snapshot().queued_attack.is_empty():
+		side = guard.primary_weapon_hand()
+	if side == motion.cast_hand() or guard.held_profile(side) == &"none" or not motion.snapshot().queued_attack.is_empty():
 		return true
 	return request_selected_attack(item, axis.x, held)
 
 
-func request_execution() -> bool:
-	if not _in_crypt or _victim >= 0:
-		return false
-	var target := _encounter.execution_target(execution_reach)
-	if target < 0 or not _encounter.reserve_execution(target):
-		return false
-	var facing := 1 if _encounter.target_position(target).x >= guard.global_position.x else -1
-	if not motion.request_finisher(facing, execution_duration):
-		_encounter.cancel_execution()
-		return false
-	_victim = target
-	_trail.clear()
-	return true
-
-
-func _finish_execution() -> void:
-	if _victim < 0:
+func _reward_critical() -> void:
+	if _health.player <= 0:
 		return
-	if _encounter.execute(_victim, execution_pause):
-		var side := &"near" if not guard.held_item(&"near").is_empty() else &"far"
-		if guard.is_firearm(side) and motion.consume_execution_round(side):
-			var gun := guard.held_item(side)
-			_magic.muzzle_flash(gun, guard.pistol_origin(side), guard.pistol_direction(side))
-			_play_spell(gun, 1, guard.pistol_origin(side))
-		motion.hitstop(execution_pause)
-		_health[&"player"] = mini(MAX_HEALTH, _health[&"player"] + roundi(MAX_HEALTH * execution_heal))
-		_encounter.update_player_health(_health[&"player"])
-		mana += EXECUTION_MANA
-	_encounter.cancel_execution()
-	_victim = -1
+	_health.player = mini(MAX_HEALTH, _health.player + roundi(MAX_HEALTH * execution_heal))
+	_encounter.update_player_health(_health.player)
+	mana += EXECUTION_MANA
 
 
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
@@ -881,7 +871,7 @@ func _update_lightning(delta: float) -> void:
 		mana -= SpellBook.SPELLS.lightning.mana
 		_next_arc += ARC_INTERVAL
 		if ray.hit:
-			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, not first)
+			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, true, not first)
 			_magic.channel_impact(ray.end)
 		if mana < SpellBook.SPELLS.lightning.mana:
 			_end_lightning()
@@ -902,7 +892,7 @@ func _tesla_pulse(side: StringName, source: Vector2, axis: Vector2) -> void:
 	else:
 		_magic.show_lightning(source, ray.end)
 	if ray.hit:
-		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, true)
+		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, true, true)
 	if ray.hit or ray.obstructed:
 		_magic.channel_impact(ray.end)
 
@@ -941,7 +931,8 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) 
 	return {&"fraction": fraction, &"target": 0}
 
 
-func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2, sustained := false) -> void:
+func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2,
+		first_contact := true, sustained := false) -> void:
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
 	spec.pause = firearm_pause if firearm else spell_pause
@@ -953,7 +944,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		if target < 0:
 			if not _props.break_object(-target - 1, direction):
 				return
-		elif not _encounter.spell_hit(target, spec, direction, kind):
+		elif not _encounter.spell_hit(target, spec, direction, kind, first_contact):
 			return
 	elif _training_target == &"opponent":
 		# Like the arena, count both hands' impacts even if one has already
@@ -1086,8 +1077,11 @@ func _take_chest_weapon() -> void:
 	if not box.in_reach(guard.global_position) or not box.take_loot():
 		return
 	inventory.pack.collect(box.reward())
-	guard.equip_hand(&"near", box.reward())
-	_on_equipment_changed(&"near", box.reward())
+	if _autoplay == null or not _inventory_hands:
+		guard.equip_hand(&"near", box.reward())
+		_on_equipment_changed(&"near", box.reward())
+	else:
+		_show_loot(_item_label(box.reward()))
 	# The training chest recycles practice weapons. Only its first opening
 	# can give loose rounds. A generated chest also grants an outfit piece.
 	if box == chest and _yard_supplies_checked:
@@ -1170,7 +1164,6 @@ func _enter_house() -> void:
 	_stage = _home_stage
 	_stage.plan = Stage.Plan.new(0, seed_id)
 	_encounter = _home_encounter
-	_encounter.set_gamepad(_last_input_was_gamepad)
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], true)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_set_room(true)
@@ -1181,7 +1174,6 @@ func _leave_house() -> void:
 	_stage.configure(false)
 	_stage = _street_stage
 	_encounter = $CryptEncounter
-	_encounter.set_gamepad(_last_input_was_gamepad)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	if _from_yard:
 		_yard_house_done = true
@@ -1274,7 +1266,6 @@ func _set_room(crypt: bool) -> void:
 
 func _place_player(point: Vector2, facing: int) -> void:
 	_inputs.clear()
-	_victim = -1
 	_feedback.clear()
 	_shake_age = INF
 	_magic.clear()
@@ -1314,6 +1305,7 @@ func _refresh_passage() -> void:
 	if _auto_button != null:
 		_auto_button.visible = _health[&"player"] > 0 and not _stage.falling \
 			and not _debug_panel.visible and not equipment_stand.is_open()
+		_inventory_button.visible = _auto_button.visible
 	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
 	_passage.visible = show_controls and _autoplay == null and not equipment_stand.is_open() and not _menu_navigation \
 		and _can_equip() and _near_passage()
@@ -1387,7 +1379,7 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, held := false) -> bool:
 	var selected_side := side
 	if side.is_empty():
-		selected_side = &"far" if guard.held_item(&"near").is_empty() else &"near"
+		selected_side = guard.primary_weapon_hand()
 	if guard.is_firearm(selected_side):
 		if held and guard.is_automatic(selected_side):
 			return motion.set_trigger(selected_side, true)
@@ -1682,6 +1674,8 @@ func _refresh_stand() -> void:
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
+	if inventory.visible and _slot in EmberGuard.SIDES:
+		_inventory_hands = true
 	_cancel_triggers()
 	var current_items := [guard.held_item(&"near"), guard.held_item(&"far")]
 	for gun: StringName in current_items:
@@ -1797,17 +1791,13 @@ func _play_swing(actor: EmberGuard, side: StringName, point: Vector2, attack: St
 		_sounds.play()
 
 
-func _show_damage(actor: EmberGuard, amount: int) -> void:
+func _show_damage(actor: EmberGuard, amount: int, critical := false) -> void:
 	if not effects_enabled:
 		return
 	var head := actor.get_part(&"head")
 	var bounds := head.global_transform * head.get_rect()
 	var anchor := Vector2(bounds.get_center().x, bounds.position.y - 24)
-	if _in_crypt and actor != guard:
-		# Leave room for the execution prompt before a follow-up hit makes
-		# the enemy vulnerable. A label keeps its position after a knockback.
-		anchor.y = minf(anchor.y, actor.global_position.y - CryptEncounter.MARKER_HEIGHT * absf(actor.scale.y) - 26)
-	_feedback.numbers.add(amount, anchor, actor == guard)
+	_feedback.numbers.add(amount, anchor, actor == guard, critical)
 
 
 func _show_straw_damage(amount: int) -> void:
@@ -1948,7 +1938,6 @@ func _set_controls_hint(gamepad: bool) -> void:
 	if _last_input_was_gamepad == gamepad:
 		return
 	_last_input_was_gamepad = gamepad
-	_encounter.set_gamepad(gamepad)
 	if gamepad:
 		motion.clear_aim()
 	_refresh_action_hint()
@@ -1972,7 +1961,7 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
 	elif guard.has_firearm():
-		var main := _firearm_hint(&"far" if guard.held_item(&"near").is_empty() else &"near")
+		var main := _firearm_hint(guard.primary_weapon_hand())
 		var off := _firearm_hint(&"far")
 		var buttons := "A %s" % main if _last_input_was_gamepad else "LMB %s" % main
 		if not guard.held_item(&"far").is_empty():
@@ -1985,13 +1974,11 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 	var cast_key := "Hold E" if _selected_spell == &"lightning" else "E"
 	_actions.text = "%s   %s · %s   Z Cycle" % [actions, cast_key, SpellBook.SPELLS[_selected_spell].label]
-	if _in_crypt:
-		var shortcuts := PackedStringArray(["LB Execute" if _last_input_was_gamepad else "F Execute"])
-		if not _last_input_was_gamepad:
-			shortcuts.append("Wheel Weapons")
-			for i in HOTBAR.size():
-				if _owns_loadout(HOTBAR[i]):
-					shortcuts.append("%d %s" % [(i + 1) % 10, HOTBAR_NAMES[i]])
+	if _in_crypt and not _last_input_was_gamepad:
+		var shortcuts := PackedStringArray(["Wheel Weapons"])
+		for i in HOTBAR.size():
+			if _owns_loadout(HOTBAR[i]):
+				shortcuts.append("%d %s" % [(i + 1) % 10, HOTBAR_NAMES[i]])
 		_actions.text += "\n" + "   ".join(shortcuts)
 
 

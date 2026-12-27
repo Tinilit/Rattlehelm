@@ -17,6 +17,8 @@ func _run() -> void:
 	_yard = MAIN.instantiate()
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
+	_expect(is_equal_approx(_yard._encounter.critical_chance, 0.10), "Combat starts with a ten percent critical chance")
+	_yard._encounter.critical_chance = 0.0
 	_check_numbers()
 	_yard.motion.attack_started.connect(func(id, _side, _serial): _hits.append(id))
 	_yard.motion.spell_released.connect(func(kind, _point, _facing, _delta): _shots.append(kind))
@@ -29,6 +31,7 @@ func _run() -> void:
 	_check_reward()
 	_check_mid_swing_turn()
 	_check_firearm_impacts()
+	_check_critical_hand()
 	_yard.set_combat_effects(false)
 	_yard.free()
 	_check_execution_deaths()
@@ -159,7 +162,8 @@ func _check_input() -> void:
 	_key(KEY_Z)
 	_expect(_yard.snapshot().selected_spell == &"lightning", "Cycle magic without opening a panel")
 	_key(KEY_F)
-	_expect(_yard.snapshot().buffered_inputs == 0, "No execution target leaves the next input free")
+	_expect(not InputMap.has_action(&"yard_execute") and not "Execute" in _yard._actions.text
+		and _yard.snapshot().buffered_inputs == 0, "No manual finisher binding, prompt or queued input")
 
 
 func _check_buffer() -> void:
@@ -208,16 +212,26 @@ func _check_transitions() -> void:
 	_yard.set_training_health(&"player", 96)
 	_key(KEY_4)
 	var victim = _yard.get_node(^"Demon1")
-	victim.position = _yard.guard.position - Vector2(39, 0)
-	_yard._encounter.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.LEFT)
+	_yard.guard.position = Vector2(640, 548)
+	victim.position = _yard.guard.position + Vector2(68, 0)
+	_yard._encounter.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
 	_step(1)
 	var releases := _shots.size()
+	var rounds: int = _yard.motion.ammo(&"near").loaded
 	_key(KEY_F)
-	_expect(_yard.motion.facing() == -1 and _yard.motion.execution_invulnerable, "F turns to the marked target")
-	_step(42)
+	_expect(not _yard.motion.execution_invulnerable and _yard._encounter.snapshot()[0].health == 13,
+		"F cannot finish a wounded enemy in reach")
+	_yard._encounter.critical_chance = 1.0
+	_yard.motion.aim_at(victim.global_position - Vector2(0, 95))
+	_expect(_yard.request_pistol(), "Fire one rifle round")
+	_step(24)
+	var labels = _yard._feedback.numbers._live
 	_expect(_yard.snapshot().player_health == 100 and _yard._encounter.living_count() == 0
-		and not _yard.motion.execution_invulnerable and _shots.size() == releases,
-		"Rifle execution caps healing and does not release a second shot")
+		and not _yard.motion.execution_invulnerable and _shots.size() == releases + 1
+		and _yard.motion.ammo(&"near").loaded == rounds - 1
+		and not labels.is_empty() and labels.back().text == "CRIT! 13",
+		"A rifle critical shows actual damage, caps healing and consumes only the original round")
+	_yard._encounter.critical_chance = 0.0
 	_yard._encounter.demon_types = 0
 
 
@@ -463,6 +477,7 @@ func _check_firearm_impacts() -> void:
 	var fx = yard._magic
 	arena.demon_types = 1
 	arena.health_multiplier = 2.0
+	arena.critical_chance = 0.0
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
 	var room: Rect2 = yard._floor.world_rect()
@@ -502,6 +517,28 @@ func _check_firearm_impacts() -> void:
 	_expect(arena.snapshot()[0].state == &"grounded" and arena.target_position(0).x > center.x + 55
 		and is_equal_approx(arena.target_position(0).y, center.y),
 		"Shotgun knockback ends with the demon lying on the floor")
+	# Switch the chance on after the first pellet: a second roll on the
+	# same target would incorrectly execute it instead of dealing 7 x 7.
+	fx.struck.connect(func(_id, kind, _at, _axis, _first):
+		if kind == &"shotgun":
+			arena.critical_chance = 1.0)
+	for distance: float in [40.0, 170.0]:
+		arena.start_room(room, PackedVector2Array([center]))
+		arena.critical_chance = 0.0
+		fx.release(&"shotgun", center + Vector2(90 - distance, -95), Vector2.RIGHT,
+			center - Vector2(distance, 0), room, blockers, 0.11, true)
+		_expect(arena.snapshot()[0].health == arena.HEALTH[0] * 2 - 49,
+			"All pellets share one roll at distance %d" % distance)
+	arena.start_room(room, PackedVector2Array([center]))
+	var arc := {&"damage": 8, &"reaction": &"hit_reaction"}
+	arena.critical_chance = 0.0
+	arena.spell_hit(0, arc, Vector2.RIGHT, &"lightning")
+	arena.critical_chance = 1.0
+	arena.spell_hit(0, arc, Vector2.RIGHT, &"lightning")
+	_expect(arena.snapshot()[0].health == arena.HEALTH[0] * 2 - 16, "Simultaneous arcs cannot reroll a critical")
+	arena.tick(0.61)
+	arena.spell_hit(0, arc, Vector2.RIGHT, &"lightning")
+	_expect(arena.living_count() == 0, "A sustained arc can finish its victim after the shared interval")
 	arena.wave_max = 10
 	arena.max_demons = 1
 	arena.spawn_interval = 0.1
@@ -517,6 +554,56 @@ func _check_firearm_impacts() -> void:
 	var guardian: Dictionary = arena.snapshot()[0]
 	_expect(guardian.boss and guardian.health_max - guardian.health == 49 and guardian.reaction == &"stagger",
 		"The guardian takes the full shell without being knocked off his feet")
+	yard.free()
+
+
+func _check_critical_hand() -> void:
+	var yard = MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_loadout(&"pistol_falchion")
+	yard.guard.position = yard.YARD_DOOR
+	yard.request_passage()
+	var arena = yard._encounter
+	arena.critical_chance = 1.0
+	arena.demon_types = 1
+	for restart: bool in [true, false]:
+		yard.restart_encounter()
+		yard.mana = 0
+		var enemy = arena._enemies[0]
+		var rounds: int = yard.motion.ammo(&"near").loaded
+		enemy.rig.position = yard.guard.position + Vector2(104, 0)
+		yard.motion.aim_at(enemy.rig.global_position - Vector2(0, 95))
+		yard.request_attack(&"horizontal", &"far")
+		for frame in 36:
+			yard.tick(STEP, Vector2.ZERO, false)
+			if yard.motion.execution_invulnerable:
+				break
+		_expect(yard.motion.execution_invulnerable and yard.motion._finisher_hand == &"far"
+			and enemy.health == enemy.health_max and not arena.spell_hit(0, {&"damage": 4,
+				&"reaction": &"stagger"}, Vector2.RIGHT, &"fire"),
+			"The offhand blade reserves its victim until impact without involving the pistol")
+		if restart:
+			yard.restart_encounter()
+			yard.mana = 0
+		for frame in 42:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_expect(not yard.motion.execution_invulnerable and yard.motion.ammo(&"near").loaded == rounds
+			and arena.living_count() == int(restart) and yard.mana == (0 if restart else 30),
+			"Restart clears the pending critical" if restart else "Only the executing blade restores mana")
+	yard.restart_encounter()
+	yard.mana = 0
+	yard.guard.equip_hand(&"near", &"oak_buckler")
+	arena._enemies[0].rig.position = yard.guard.position + Vector2(104, 0)
+	yard.set_autoplay(true)
+	var finished := false
+	for frame in 72:
+		yard.tick(STEP, Vector2.ZERO, false)
+		finished = finished or (yard.motion.execution_invulnerable and yard.motion._finisher_hand == &"far")
+		if arena.living_count() == 0:
+			break
+	_expect(finished and yard.mana == 30 and yard.guard.held_item(&"near") == &"oak_buckler"
+		and yard.guard.held_item(&"far") == &"falchion", "Autoplay executes with the blade and keeps its shield")
 	yard.free()
 
 
@@ -539,6 +626,8 @@ func _check_execution_deaths() -> void:
 	_expect(enemy.health == 0 and enemy.execution == null and head.visible and arm.visible,
 		"An ordinary lethal knockdown keeps every body part and consumes no execution variant")
 	_yard.restart_encounter()
+	arena.critical_chance = 1.0
+	var spark := {&"damage": 8, &"reaction": &"hit_reaction"}
 	for i in 4:
 		var cut := &"head" if i % 2 == 0 else &"arm"
 		var facing := 1 if i in [0, 3] else -1
@@ -558,20 +647,13 @@ func _check_execution_deaths() -> void:
 		else:
 			arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, axis)
 		_step(1)
-		var ready: bool = enemy.marker.visible and (enemy.motion.combat_state() == &"grounded") == down
-		_key(KEY_F)
-		_step(5)
-		_expect(ready and _yard.motion.execution_invulnerable and _yard.motion.facing() == facing
-			and enemy.health > 0 and enemy.execution == null and head.visible and arm.visible,
-			"F reserves the marked target without cutting before contact (%s)" % name)
-		for frame in 24:
-			_step(1)
-			if enemy.execution != null:
-				break
+		var ready: bool = (enemy.motion.combat_state() == &"grounded") == down
+		_expect(ready and arena.spell_hit(0, spark, axis, &"fire"),
+			"A spell critical finishes the actual target on contact (%s)" % name)
 		var piece = enemy.execution
 		_expect(is_instance_valid(piece) and piece.cut == cut and enemy.health == 0
-			and arena.living_count() == 0 and not enemy.marker.visible,
-			"F removes one victim and alternates the detached part at impact (%s)" % name)
+			and arena.living_count() == 0,
+			"A critical removes one victim and alternates the detached part at impact (%s)" % name)
 		if not is_instance_valid(piece):
 			break
 		var paint: Node2D = piece._part.paint
@@ -611,8 +693,7 @@ func _check_execution_deaths() -> void:
 			and enemy.rig.visible and head.visible and arm.visible and enemy.execution == null,
 			"The next portal spawn reuses the complete demon (%s)" % name)
 	enemy.rig.position = _yard.guard.position + Vector2(56, 0)
-	arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
-	_key(KEY_F)
+	arena.spell_hit(0, spark, Vector2.RIGHT, &"fire")
 	_step(18)
 	var interrupted = enemy.execution
 	var in_flight: bool = is_instance_valid(interrupted) and not interrupted.settled
@@ -624,7 +705,7 @@ func _check_execution_deaths() -> void:
 	_yard.guard.position = Vector2(640, 548)
 	arena.start_room(Rect2(100, 470, 1400, 180), PackedVector2Array([Vector2(700, 548)]), pits)
 	enemy.health = 1
-	_expect(arena.reserve_execution(0) and arena.execute(0), "A finisher can start beside a pit")
+	_expect(arena.spell_hit(0, spark, Vector2.RIGHT, &"fire"), "A critical can finish a victim beside a pit")
 	for frame in 90:
 		arena.tick(STEP)
 	_expect(enemy.execution != null and enemy.execution.settled and not pit.has_point(enemy.rig.position)
@@ -632,6 +713,20 @@ func _check_execution_deaths() -> void:
 	arena.set_active(false, 100)
 	_expect(enemy.execution == null and not enemy.rig.visible and head.visible and arm.visible,
 		"Leaving a room clears a resting execution without waiting for its timer")
+	pits.clear()
+	arena.start_room(Rect2(100, 470, 1400, 180), PackedVector2Array([Vector2(1360, 550), Vector2(950, 550)]), pits, true)
+	arena.set_active(true, 100)
+	for frame in 73:
+		arena.tick(STEP)
+	var mage = arena._enemies[1]
+	var casting: bool = mage.motion.combat_state() == &"summon"
+	arena.spell_hit(1, spark, Vector2.RIGHT, &"fire")
+	for frame in 90:
+		arena.tick(STEP)
+	var drop = mage.execution._weapon if mage.execution != null else null
+	_expect(casting and not arena._circle.visible and arena.progress().spawned == 2 and drop != null
+		and absf(drop.paint.get_child(0).global_transform.y.normalized().y) < 0.02,
+		"A critical interrupts summoning and drops the offhand staff flat on the floor")
 	_yard.free()
 
 

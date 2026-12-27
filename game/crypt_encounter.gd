@@ -6,7 +6,8 @@ signal swing(actor: EmberGuard, side: StringName, position: Vector2)
 signal ground_impact(position: Vector2, fatal: bool, target: StringName)
 signal player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal enemy_hit(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
-signal damage_number(actor: EmberGuard, amount: int)
+signal damage_number(actor: EmberGuard, amount: int, critical: bool)
+signal critical_kill
 signal feedback(kind: StringName, point: Vector2, direction: Vector2)
 signal obstacle_hit(point: Vector2, direction: Vector2)
 
@@ -19,7 +20,6 @@ const Ability := preload("res://game/sovereign_ability.gd")
 const Circle := preload("res://game/summoning_circle.gd")
 const Witchfire := preload("res://game/summoning_fire.gd")
 const Execution := preload("res://game/execution_remains.gd")
-const Marker := preload("res://game/demon_marker.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
@@ -36,7 +36,7 @@ const SUMMON_RECOVERY := 2.3
 const SUMMON_ALERT_RANGE := 730.0
 const ALERT_RANGE := 590.0
 const PREPARE_INTERVAL := 4
-const MARKER_HEIGHT := 204
+const ARC_CRIT_INTERVAL := 0.6
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 # A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
 const HEALTH := [54, 40, 88, 0, 68] # The Sovereign uses boss_health.
@@ -62,14 +62,16 @@ const SPAWN_OFFSETS := [
 @export_range(0.25, 3.0, 0.05) var damage_multiplier := 1.0
 @export_range(0.25, 2.0, 0.05) var pursuit_multiplier := 1.0
 @export_range(0.0, 1.0, 0.01) var attack_recovery := 0.10
-@export_range(0.0, 1.0, 0.01) var execution_threshold := 0.30
+@export_range(0.0, 1.0, 0.01) var critical_chance := 0.10
+@export_range(0.3, 0.6, 0.01) var execution_duration := 0.45
+@export_range(0.001, 0.11, 0.001) var execution_pause := 0.100
 @export_range(0.0, 1.0, 0.01) var boss_execution_threshold := 0.15
 @export_range(0.25, 2.0, 0.05) var knockback_multiplier := 1.0
 
 
 class Demon:
 	var rig: EmberGuard
-	var marker: Marker
+	var arc_crit_delay := 0.0
 	var execution: Execution
 	var motion: Motion
 	var solid_index := -1
@@ -81,6 +83,7 @@ class Demon:
 	var last_swing := -1
 	var intent: StringName = &"idle"
 	var kind := -1
+	var skin: StringName
 	var formation := 0
 	var cooldown := 0.0
 	var flash := 0.0
@@ -133,7 +136,6 @@ var _player_velocity: Vector2
 var _cleared := false
 var _reserved := -1
 var _next_cut := &"head"
-var _button_label := "F"
 var _tick := 0
 
 
@@ -142,6 +144,7 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2, pits: Array[Rec
 		return
 	_player = actor
 	_player_motion = controller
+	_player_motion.finisher_impact.connect(_finish_critical)
 	_set_floor(bounds, pits)
 	_portal = Portal.new()
 	_portal.name = "DemonPortal"
@@ -244,13 +247,6 @@ func update_player_health(health: int) -> void:
 		_cancel_ritual()
 
 
-func set_gamepad(enabled: bool) -> void:
-	_button_label = "LB" if enabled else "F"
-	for enemy in _enemies:
-		enemy.marker.button_label = _button_label
-		enemy.marker.queue_redraw()
-
-
 func _acquire_slot() -> int:
 	# Lifetime summon counts can grow without increasing the rig budget.
 	var capacity := max_demons if _portal_room else _room_positions.size() + SUMMON_LIMIT
@@ -280,11 +276,6 @@ func _new_slot(index: int) -> Demon:
 	enemy.rig.hide()
 	enemy.rig.show_ground_shadow = true
 	get_parent().add_child(enemy.rig)
-	enemy.marker = Marker.new()
-	enemy.marker.button_label = _button_label
-	enemy.marker.hide()
-	enemy.marker.z_index = 2
-	get_parent().add_child(enemy.marker)
 	enemy.motion = Motion.new(enemy.rig, &"combat", false)
 	enemy.motion.preserve_two_handed_patterns = true
 	enemy.motion.simulation_step = 1.0 / 30.0
@@ -308,7 +299,7 @@ func prepare_slots(target: int) -> void:
 		var kinds := _demon_kinds()
 		if not kinds.is_empty():
 			var ordinal := _spawned if _active and _portal_room and not _cleared else index - 1
-			_prepare_pose(_spares.back(), kinds[ordinal % kinds.size()], -1)
+			_prepare_pose(_spares.back(), kinds[ordinal % kinds.size()], -1, ordinal)
 	elif index < target and demon_types != 0:
 		if _active and _portal_room and not _cleared:
 			for enemy in _enemies:
@@ -321,7 +312,7 @@ func prepare_slots(target: int) -> void:
 		for i in mini(target, _enemies.size()):
 			var enemy := _enemies[i]
 			if enemy.dispersed and not enemy.prepared and i != _boss_index:
-				_prepare_pose(enemy, enemy.kind, -1)
+				_prepare_pose(enemy, enemy.kind, -1, enemy.formation)
 				break
 
 
@@ -386,13 +377,16 @@ func _try_spawn() -> void:
 		return
 
 
-func _prepare_pose(enemy: Demon, kind: int, facing: int) -> bool:
-	if enemy.prepared and enemy.kind == kind and enemy.motion.facing() == facing:
+func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
+	# Pick by spawn order so recycling a pool slot never locks it to one costume.
+	var skin: StringName = &"smith" if kind == FIEND and ordinal % 2 == 1 else TYPES[kind]
+	if enemy.prepared and enemy.skin == skin and enemy.motion.facing() == facing:
 		return true
-	if enemy.kind != kind:
-		if not DemonSkin.apply(enemy.rig, TYPES[kind]):
-			push_error("Unable to equip demon variant %s." % TYPES[kind])
+	if enemy.skin != skin:
+		if not DemonSkin.apply(enemy.rig, skin):
+			push_error("Unable to equip demon variant %s." % skin)
 			return false
+		enemy.skin = skin
 		enemy.kind = kind
 	enemy.motion.reset(facing)
 	enemy.prepared = true
@@ -406,13 +400,13 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 		return -1
 	var enemy := _enemies[slot]
 	enemy.rig.position = point
-	if not _prepare_pose(enemy, kind, -1 if _player.position.x < point.x else 1):
+	if not _prepare_pose(enemy, kind, -1 if _player.position.x < point.x else 1, _spawned):
 		return -1
 	enemy.prepared = false
 	_room_slots = maxi(_room_slots, slot + 1)
 	enemy.summoned = summoned
 	enemy.painted_bounds = Rect2()
-	enemy.marker.button_label = _button_label
+	enemy.arc_crit_delay = 0.0
 	enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
 	enemy.rig.reset_physics_interpolation()
 	var base_health: int = boss_health if boss else HEALTH[kind]
@@ -503,6 +497,7 @@ func tick(delta: float) -> void:
 		enemy.painted_bounds = Rect2()
 		if enemy.dispersed or index == _reserved or enemy.intent == &"guard":
 			continue
+		enemy.arc_crit_delay = maxf(0.0, enemy.arc_crit_delay - delta)
 		var action := enemy.motion.combat_state()
 		if action == &"dead" and enemy.execution != null:
 			if enemy.execution.advance(delta, true):
@@ -567,10 +562,6 @@ func tick(delta: float) -> void:
 			var overlap := 1.0 - smoothstep(15.0, 60.0, absf(relative.x))
 			tint.a *= 1.0 - overlap * 0.66 * (1.0 - smoothstep(85.0, 145.0, relative.y))
 		enemy.rig.modulate = tint
-		enemy.marker.visible = _vulnerable(enemy, state)
-		if enemy.marker.visible:
-			var height := 95 if state in [&"grounded", &"knockdown"] else MARKER_HEIGHT
-			enemy.marker.position = enemy.rig.position - Vector2(0, height * absf(enemy.rig.scale.y) + enemy.motion.visual_height())
 	# Wait for all movement and secondary impacts before claiming a spawn
 	# point or reusing a slot from the current floor simulation.
 	if _caster != null:
@@ -669,7 +660,6 @@ func _cancel_ritual() -> void:
 func _disperse(enemy: Demon) -> void:
 	enemy.dispersed = true
 	enemy.painted_bounds = Rect2()
-	enemy.marker.hide()
 	enemy.rig.hide()
 	if enemy.execution != null:
 		enemy.execution.retire()
@@ -926,31 +916,10 @@ func snapshot() -> Array[Dictionary]:
 		var state := enemy.motion.snapshot()
 		state.merge({&"health": enemy.health, &"health_max": enemy.health_max,
 			&"intent": enemy.intent, &"position": enemy.rig.position, &"outfit": TYPES[enemy.kind],
-			&"boss": enemy.kind == BOSS, &"executable": _vulnerable(enemy, state.state),
+			&"boss": enemy.kind == BOSS,
 			&"dispersed": enemy.dispersed, &"visible": enemy.rig.visible}, true)
 		result.append(state)
 	return result
-
-
-func _vulnerable(enemy: Demon, state: StringName) -> bool:
-	var threshold := boss_execution_threshold if enemy.kind == BOSS else execution_threshold
-	return enemy.health > 0 and (enemy.health <= enemy.health_max * threshold
-		or (enemy.kind != BOSS and state in [&"knockdown", &"grounded"]))
-
-
-func execution_target(reach: float) -> int:
-	if not _active or _reserved != -1 or _player_health <= 0:
-		return -1
-	var best := -1
-	var distance := reach
-	for i in _enemies.size():
-		var enemy := _enemies[i]
-		var offset := enemy.rig.position - _player.position
-		if absf(offset.y) <= Combat.LANE_REACH and offset.length() <= distance \
-				and _vulnerable(enemy, enemy.motion.combat_state()):
-			distance = offset.length()
-			best = i
-	return best
 
 
 func target_position(index: int) -> Vector2:
@@ -967,33 +936,44 @@ func aim_point(index: int) -> Vector2:
 	return torso.to_global(torso.get_rect().get_center())
 
 
-func reserve_execution(index: int) -> bool:
-	if not _active or _reserved != -1 or index < 0 or index >= _enemies.size():
+# Only actual player contacts roll. Scripted damage, traps and collisions
+# stay deterministic. A boss must be in its last health band after this hit.
+func _critical(enemy: Demon, damage: int) -> bool:
+	if _player_health <= 0 or enemy.health <= 0 or damage <= 0 or critical_chance <= 0.0:
 		return false
+	if enemy.kind == BOSS and enemy.health - damage > enemy.health_max * boss_execution_threshold:
+		return false
+	return critical_chance >= 1.0 or randf() < critical_chance
+
+
+func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
 	var enemy := _enemies[index]
-	if not _vulnerable(enemy, enemy.motion.combat_state()):
-		return false
+	var facing := 1 if enemy.rig.position.x >= _player.position.x else -1
+	# Grounded swings flow into the authored finisher. Preserve flight,
+	# casting and additional contacts in a cleave by resolving those now.
+	if _reserved >= 0 or not _player_motion.request_finisher(facing, execution_duration, side):
+		return _execute(index, direction)
 	_reserved = index
 	if enemy == _caster:
 		_cancel_ritual()
 	if index == _boss_index:
 		_power.cancel()
-	enemy.marker.hide()
 	enemy.rig.modulate = Color.WHITE
 	return true
 
 
-func cancel_execution() -> void:
+func _finish_critical() -> void:
+	if _reserved < 0 or not _active:
+		return
+	var index := _reserved
 	_reserved = -1
+	if _execute(index, (_enemies[index].rig.position - _player.position).normalized()):
+		_player_motion.hitstop(execution_pause)
 
 
-func execute(index: int, pause := 0.1) -> bool:
-	if not _active or index < 0 or index != _reserved:
-		return false
-	_reserved = -1
+func _execute(index: int, direction: Vector2) -> bool:
 	var enemy := _enemies[index]
-	var direction := (enemy.rig.position - _player.position).normalized()
-	# Freeze the same painted pose the player saw during the reservation.
+	var pause := execution_pause
 	var joint := enemy.rig.get_part(&"head" if _next_cut == &"head" else &"near_forearm")
 	enemy.motion.execution_cut = _next_cut
 	if not _hit(index, &"knockdown", direction, enemy.health, pause, joint.global_position, &"execution"):
@@ -1003,6 +983,7 @@ func execute(index: int, pause := 0.1) -> bool:
 	get_parent().add_child(enemy.execution)
 	var ground := WalkableArea.new(_bounds, _obstacles + _pits, HALF_EXTENT)
 	enemy.execution.launch(enemy.rig, _next_cut, direction, pause, ground)
+	critical_kill.emit()
 	_next_cut = &"arm" if _next_cut == &"head" else &"head"
 	return true
 
@@ -1039,7 +1020,10 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		if not point.is_finite():
 			continue
 		var direction := _away(_player, enemy.rig, current)
-		if not _hit(index, effect.kind, direction, damage, stop, point):
+		if _critical(enemy, damage):
+			if not _critical_melee(index, side, direction):
+				continue
+		elif not _hit(index, effect.kind, direction, damage, stop, point):
 			continue
 		enemy.last_received = serial
 		if not first.is_finite():
@@ -1089,7 +1073,8 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 	return best
 
 
-func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringName = &"") -> bool:
+func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringName = &"",
+		first_contact := true) -> bool:
 	if not _active or index < 0 or index >= _enemies.size() or index == _reserved:
 		return false
 	var point := target_position(index) - Vector2(0, 95)
@@ -1100,6 +1085,14 @@ func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringNa
 		reaction = &"stagger" if kind in [Guns.RIFLE, Guns.SHOTGUN] else &"hit_reaction"
 	elif reaction == &"hit_reaction" and kind == &"fire":
 		reaction = &"stagger"
+	# One chance per target per shell. Both Tesla guns and channelled
+	# lightning share the same per-target interval, even when retargeting.
+	var enemy := _enemies[index]
+	if first_contact and not kind.is_empty() and (kind != &"lightning" or enemy.arc_crit_delay <= Motion.EPSILON):
+		if kind == &"lightning":
+			enemy.arc_crit_delay = ARC_CRIT_INTERVAL
+		if _critical(enemy, spell.damage):
+			return _execute(index, direction)
 	return _hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point)
 
 
@@ -1153,8 +1146,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 				else:
 					_cleared = true
 	enemy.flash = 0.095
-	enemy.marker.hide()
-	damage_number.emit(enemy.rig, amount)
+	damage_number.emit(enemy.rig, amount, effect == &"execution")
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
 	if effect.is_empty():
 		effect = &"armour" if enemy.kind in [2, BOSS] else &"demon"

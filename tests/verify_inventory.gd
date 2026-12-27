@@ -7,6 +7,7 @@ const PACK := preload("res://game/guard_backpack.gd")
 const PLAN := preload("res://game/depth_room.gd")
 const DROP := preload("res://game/ammo_drop.gd")
 const STEP := 1.0 / 120.0
+const SHIELDS := [&"oak_buckler", &"griffin_shield", &"ram_shield"]
 
 var _yard
 var _inventory: INVENTORY
@@ -30,10 +31,11 @@ func _run() -> void:
 	_pack = _inventory.pack
 	_guard = _yard.guard
 	_check_modal()
+	_check_shields()
 	_check_weapon_shortcuts()
 	# Supply a full bag for interaction tests only.
 	for item in _pack.items:
-		var pairs: bool = item.slot == &"weapon" and not item.two_handed
+		var pairs: bool = item.slot == &"weapon" and not item.two_handed and not item.shield
 		if item.stock == 0:
 			_pack.collect(item.id, item.slot)
 		if pairs:
@@ -49,14 +51,22 @@ func _run() -> void:
 	quit(1 if _failures > 0 else 0)
 
 
+func _starter_bag() -> bool:
+	for item in _pack.items:
+		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
+		if item.available != (1 if shield else 0):
+			return false
+	return _valid_grid()
+
+
 func _check_modal() -> void:
 	_key(KEY_TAB)
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
-	_expect(_pack.items.all(func(item): return item.available == 0) and _valid_grid()
-		and _guard.held_item(&"near") == &"falchion", "The first Tab shows an empty bag and the worn starting kit")
+	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion",
+		"The first Tab shows the three shields and the equipped starting falchion")
 	_click(INVENTORY.SORT.get_center())
-	_expect(_pack.items.all(func(item): return item.available == 0), "Sorting creates no unearned items")
+	_expect(_starter_bag(), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
 	var origin := _guard.position
 	_key(KEY_SHIFT)
@@ -90,22 +100,52 @@ func _check_modal() -> void:
 		"Escape closes the inventory and the frozen action resumes")
 
 
+func _check_shields() -> void:
+	_key(KEY_TAB)
+	for id: StringName in SHIELDS:
+		var item := _item(&"weapon", id)
+		var before := _guard.held_item(&"near")
+		_drag(_item_point(item), _slot_center(&"far"))
+		_expect(not _guard.equip_hand(&"far", id) and not _pack.can_equip(item.index, &"far")
+			and not _pack.owns_weapons(&"falchion", id) and _guard.held_item(&"far").is_empty()
+			and _guard.held_item(&"near") == before, "%s rejects off-hand drops and loadouts" % id)
+		_click(_item_point(item), MOUSE_BUTTON_RIGHT)
+		_drag(_slot_center(&"near"), _slot_center(&"far"))
+		var face := _guard.get_part(&"near_item")
+		_expect(_guard.held_item(&"near") == id and _guard.held_item(&"far").is_empty()
+			and not _pack.swap_hands() and item.available == 0 and _valid_grid(),
+			"%s cannot swap into the off hand" % id)
+		_expect(face.visible and face.texture == item.icon and face.get_index() > _guard.get_part(&"near_hand").get_index()
+			and not _guard.get_part(&"near_fingers").visible and not _guard.get_part(&"near_thumb").visible
+			and face.global_position.distance_to(_guard.get_grip_point(&"near").global_position) < 0.01
+			and _guard.weapon_segment(&"near").is_empty() and not _yard.motion.attack_available(&"horizontal", &"near"),
+			"%s covers the fist, follows its grip and has no damaging edge" % id)
+	_drag(_item_point(_item(&"weapon", &"falchion")), _slot_center(&"far"))
+	_key(KEY_TAB)
+	_expect(_guard.held_item(&"far") == &"falchion" and _yard.request_selected_attack()
+		and _yard.motion.snapshot().attack_side == &"far", "Default attack uses the sword beside the shield")
+	_yard.tick(1.0, Vector2.ZERO, false)
+	_key(KEY_1)
+	_expect(_starter_bag(), "Changing back to the sword returns all three shields to the backpack")
+
+
 func _check_weapon_shortcuts() -> void:
 	var pointer := Vector2(905, 430)
 	for code: Key in [KEY_3, KEY_4, KEY_5, KEY_6]:
 		_key(code)
 	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(_guard.held_item(&"near") == SHIELDS[0] and _guard.held_item(&"far") == &"falchion"
+		and _valid_grid(), "The wheel pairs an owned shield with the off-hand sword")
 	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
 	_expect(_yard.snapshot().loadout == &"near" and _yard.snapshot().buffered_inputs == 0
-		and _pack.items.all(func(item): return item.available == 0),
-		"An empty backpack never creates weapons through the Yard keys or wheel")
+		and _starter_bag(), "The Yard keys and wheel never grant unowned weapons")
 	_pack.collect(&"shotgun")
-	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
-	_expect(_guard.two_handed_item() == &"shotgun" and _item(&"weapon", &"falchion").available == 1,
-		"Reverse wheel skips missing weapons and gives the worn sword back to the bag")
 	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(_guard.two_handed_item() == &"shotgun" and _item(&"weapon", &"falchion").available == 1,
+		"Forward wheel skips missing weapons and gives the worn sword back to the bag")
+	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
 	_expect(_yard.snapshot().loadout == &"near" and _item(&"weapon", &"shotgun").available == 1,
-		"Forward wheel wraps to the starter weapon")
+		"Reverse wheel restores the starter weapon")
 	_pack.collect(&"dagger")
 	_key(KEY_6)
 	_key(KEY_5)
@@ -291,14 +331,14 @@ func _check_supplies() -> void:
 	_expect(cells.cell == cell and not _pack.can_equip(cells.index, &"near") and _guard.held_item(&"near") == &"tesla",
 		"An ammo stack is movable and cannot be equipped")
 	_key(KEY_TAB)
-	_yard.motion.consume_execution_round(&"near")
-	_yard.motion.consume_execution_round(&"near")
+	_yard.motion.consume_round(&"near")
+	_yard.motion.consume_round(&"near")
 	_expect(_yard.motion.request_reload(), "Tesla accepts a reload using bag cells")
 	_yard.motion.advance(1.2, -1, true)
 	_expect(cells.available == total - 2 and cells.cell == cell and _yard.motion.ammo(&"near").loaded == 10,
 		"Reload consumes exactly the missing cells and preserves the custom stack position")
 	_yard.set_loadout(&"pistol")
-	_yard.motion.consume_execution_round(&"near")
+	_yard.motion.consume_round(&"near")
 	_yard.set_loadout(&"far_pistol")
 	_expect(_yard.motion.ammo(&"far").loaded == 5, "Moving one pistol between hands cannot refill its magazine")
 	_yard.set_loadout(&"dual_pistols")

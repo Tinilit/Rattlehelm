@@ -425,15 +425,25 @@ func cancel_recovery() -> bool:
 	return true
 
 
-func request_finisher(direction: int, duration: float) -> bool:
-	if not _player or not is_finite(duration) or duration <= 0.0 or not cancel_recovery():
+func request_finisher(direction: int, duration: float, contact_side: StringName = &"") -> bool:
+	if not _player or not is_finite(duration) or duration <= 0.0:
+		return false
+	if not contact_side.is_empty():
+		# Called from the active blade sample. Keep the hand that landed
+		# the critical instead of switching to a gun in the opposite hand.
+		if _state != &"attack" or _attack_side != contact_side or _air_attack or _front_kick != null \
+				or not _spell.is_empty() or not _pending_shots.is_empty():
+			return false
+		_clear_attack()
+		cancel_triggers()
+	elif not cancel_recovery():
 		return false
 	if direction != 0:
 		_face(signi(direction))
 	_stance = COMBAT_STANCE
 	_finisher_duration = duration
 	_finisher_time = 0.0
-	_finisher_hand = &"far" if _rig.held_item(&"near").is_empty() else &"near"
+	_finisher_hand = _rig.primary_weapon_hand() if contact_side.is_empty() else contact_side
 	execution_invulnerable = true
 	_speed = 0.0
 	_change_state(&"finisher", 0.06)
@@ -449,6 +459,9 @@ func _step_finisher(step: float) -> void:
 	_finisher_time += step
 	var phase := _finisher_time / _finisher_duration
 	var pose := _rig.motion_base_pose()
+	# The mobile backpack can replace the attacking blade while paused.
+	if _rig.held_profile(_finisher_hand) == &"none":
+		_finisher_hand = _rig.primary_weapon_hand()
 	var item := _rig.held_item(_finisher_hand)
 	if _rig.is_firearm(_finisher_hand):
 		_gun_lift = move_toward(_gun_lift, 1.0, step / PISTOL.RAISE)
@@ -458,7 +471,7 @@ func _step_finisher(step: float) -> void:
 		pose.expression = &"effort"
 		if before < impact - EPSILON and _finisher_time >= impact - EPSILON:
 			_recoil[_finisher_hand] = GUNS.RECOVERY[item]
-	elif item.is_empty():
+	elif _rig.held_profile(_finisher_hand) == &"none":
 		pose = CAST.sample(pose, CAST.RELEASE * phase / 0.52, false)
 	else:
 		var shared := not _rig.two_handed_item().is_empty()
@@ -661,7 +674,7 @@ func _choose_cast_hand() -> StringName:
 	# the primary gun. If only the off hand is busy, mirror the palm instead.
 	if _state == &"attack":
 		return &"near" if _attack_side == &"far" else &"far"
-	if not _rig.held_item(&"far").is_empty() and (_rig.held_item(&"near").is_empty() \
+	if not _rig.held_item(&"far").is_empty() and (_rig.primary_weapon_hand() == &"far" \
 			or (_occupied_trigger(&"far") and not _occupied_trigger(&"near"))):
 		return &"near"
 	return &"far"
@@ -803,7 +816,7 @@ func reset_ammo() -> void:
 		_ammo.reset()
 
 
-func consume_execution_round(side: StringName) -> bool:
+func consume_round(side: StringName) -> bool:
 	return _player and _ammo.consume(side, _rig.held_item(side))
 
 
@@ -978,7 +991,7 @@ func _release_shots(frame_remaining: float) -> void:
 	# Both triggers can fire in the same tick, each from its own painted muzzle.
 	for side: StringName in _pending_shots:
 		var gun := _rig.held_item(side)
-		if GUNS.ITEMS.has(gun) and (not _player or _ammo.consume(side, gun)):
+		if GUNS.ITEMS.has(gun) and (not _player or consume_round(side)):
 			_firing_side = side
 			if _player:
 				_ready_at[_gun_slot(side)] = _gun_clock + float(GUNS.CADENCE[gun])

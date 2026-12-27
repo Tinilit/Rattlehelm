@@ -112,14 +112,20 @@ func launch(rig: EmberGuard, variant: StringName, direction: Vector2, pause: flo
 		edge.rotation = axis
 		edge.scale = Vector2.ONE * size
 	var item := rig.get_part(&"near_item")
+	if not item.visible:
+		item = rig.get_part(&"far_item")
 	if item.visible and item.texture != null:
 		_weapon = Toss.new()
 		add_child(_weapon)
 		var middle := to_local(item.to_global(item.get_rect().get_center()))
 		var drop := floor_area.move(position, Vector2(middle.x * 0.25, 24.0)) - position
 		var weapon_frame := rig.transform * item.transform
-		var thickness := item.get_rect().size.y * weapon_frame.y.length()
-		var angle := weapon_frame.x.angle()
+		# The staff is painted upright. Ground its shaft along the floor,
+		# using the width of the crystal head for the resting height.
+		var upright := item.get_rect().size.y > item.get_rect().size.x
+		var thickness := item.get_rect().size.x * weapon_frame.x.length() if upright \
+			else item.get_rect().size.y * weapon_frame.y.length()
+		var angle := weapon_frame.y.angle() if upright else weapon_frame.x.angle()
 		_weapon.launch(middle, drop, 40.0, thickness * 0.32,
 			wrapf(-angle, -PI * 0.5, PI * 0.5), thickness * 0.8)
 		_detach(item, _weapon)

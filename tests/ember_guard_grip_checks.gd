@@ -42,7 +42,7 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 	var catalog: Array = rig.call(&"held_item_ids").filter(
 		func(id: StringName) -> bool:
 			var info: Dictionary = rig.call(&"held_item_info", id)
-			return not info.two_handed)
+			return not info.two_handed and not info.shield)
 	check.call(catalog == [&"falchion", &"dagger", &"pistol", &"smg", &"tesla"],
 		"Both hands offer Falchion, Dagger, Ember Pistol, SMG and Tesla Gun", catalog)
 	var choices := [&""] + catalog

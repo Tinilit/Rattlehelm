@@ -55,10 +55,6 @@ yard_dash={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":4194325), Object(InputEventJoypadMotion,"axis":4,"axis_value":1.0)]
 }
-yard_execute={
-"deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":70), Object(InputEventJoypadButton,"button_index":9)]
-}
 yard_next_spell={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":90)]

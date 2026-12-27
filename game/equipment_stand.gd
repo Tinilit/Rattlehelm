@@ -207,7 +207,7 @@ func _populate_options() -> void:
 		_add_option(picker, &"", {&"label": "Empty"})
 		for item: StringName in items:
 			var info: Dictionary = _guard.held_item_info(item)
-			if picker == _main_hand or not info.two_handed:
+			if picker == _main_hand or (not info.two_handed and not info.shield):
 				_add_option(picker, item, info)
 	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)

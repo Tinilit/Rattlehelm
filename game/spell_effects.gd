@@ -1,7 +1,7 @@
 extends Node2D
 ## Flights and aftermath live on the room canvas, independently of the caster.
 
-signal struck(target: int, spell: StringName, position: Vector2, direction: Vector2)
+signal struck(target: int, spell: StringName, position: Vector2, direction: Vector2, first_contact: bool)
 signal impacted(spell: StringName, position: Vector2)
 
 const BOOK := preload("res://game/spell_book.gd")
@@ -80,27 +80,31 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 				muzzle_flash(kind, source, direction)
 				var count := BOOK.SHOTGUN_SPREAD.size() if kind == BOOK.GUNS.SHOTGUN else 1
 				for pellet in count:
-					struck.emit(hit.target, kind, point, direction)
+					struck.emit(hit.target, kind, point, direction, pellet == 0)
 				_impact(kind, point)
 				return
 	muzzle_flash(kind, source, direction)
 	if kind == BOOK.GUNS.SHOTGUN:
+		# Pellets may arrive on different ticks. Share the shell's contact
+		# history so each target is eligible for one roll, in arrival order.
+		var shell := {}
 		for offset: float in BOOK.SHOTGUN_SPREAD:
 			var ray := direction.rotated(offset)
-			_launch(kind, source, ray, height, FLIGHT.ray_exit(ground, ray, bounds, blockers), elapsed, direction)
+			_launch(kind, source, ray, height, FLIGHT.ray_exit(ground, ray, bounds, blockers), elapsed, direction, shell)
 	else:
 		_launch(kind, source, direction, height, FLIGHT.ray_exit(ground, direction, bounds, blockers), elapsed)
 	queue_redraw()
 
 
 func _launch(kind: StringName, source: Vector2, direction: Vector2, height: float, limit: float,
-		elapsed: float, blast_axis := Vector2.ZERO) -> void:
+		elapsed: float, blast_axis := Vector2.ZERO, shell: Variant = null) -> void:
 	if limit <= 0.0:
 		_impact(kind, source)
 		return
 	var speed := FLIGHT.velocity(direction, BOOK.projectile(kind).speed).length()
 	var shot: Dictionary = {} if _pool.is_empty() else _pool.pop_back()
 	shot.kind = kind
+	shot.shell = shell
 	shot.origin = source
 	shot.position = source
 	shot.direction = direction
@@ -154,7 +158,11 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	if BOOK.GUNS.AMMUNITION.has(shot.kind):
 		_tracers.append({&"kind": shot.kind, &"origin": shot.origin, &"position": shot.position, &"age": 0.0})
 	if hit:
-		struck.emit(contact.target, shot.kind, shot.position, shot.impulse)
+		var first := true
+		if shot.shell != null:
+			first = not shot.shell.has(contact.target)
+			shot.shell[contact.target] = true
+		struck.emit(contact.target, shot.kind, shot.position, shot.impulse, first)
 	if hit or not shot.range_limited:
 		_impact(shot.kind, shot.position)
 	return true

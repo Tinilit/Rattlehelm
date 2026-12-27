@@ -32,21 +32,21 @@ func clear() -> void:
 	queue_redraw()
 
 
-func add(amount: int, at: Vector2, player := false) -> void:
+func add(amount: int, at: Vector2, player := false, critical := false) -> void:
 	if amount <= 0 or not at.is_finite():
 		return
 	if _live.size() == LIMIT:
 		_pool.append(_live.pop_front())
 	var hit: Hit = _pool.pop_back() if not _pool.is_empty() else Hit.new()
-	hit.text = ("−" if player else "") + str(amount)
+	hit.text = "CRIT! %d" % amount if critical else ("−" if player else "") + str(amount)
 	if not _layouts.has(hit.text):
 		if _layouts.size() == LAYOUT_CACHE:
 			_layouts.erase(_layouts.keys()[0])
 		var layout := TextLine.new()
-		layout.add_string(hit.text, FONT, SIZE)
+		layout.add_string(hit.text, FONT, SIZE + 4 if critical else SIZE)
 		_layouts[hit.text] = layout
 	hit.layout = _layouts[hit.text]
-	hit.color = RED if player else (GOLD if amount >= 20 else BONE)
+	hit.color = RED if player else (GOLD if critical or amount >= 20 else BONE)
 	hit.width = hit.layout.get_size().x
 	hit.center = _place(to_local(at), hit.width)
 	hit.age = 0.0

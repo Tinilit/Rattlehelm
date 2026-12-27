@@ -49,7 +49,8 @@ func _check_weapon(weapon: StringName) -> void:
 		and not rig.equip_hand(&"far", &"falchion") and rig.two_handed_item() == weapon,
 		"%s occupies both slots while painting one item" % weapon)
 	_check(rig.held_item_ids() == [&"falchion", &"dagger", &"greatsword", &"battle_axe",
-		&"pistol", &"smg", &"rifle", &"shotgun", &"tesla"], "The catalog offers all melee weapons and five firearms")
+		&"pistol", &"smg", &"rifle", &"shotgun", &"tesla", &"oak_buckler", &"griffin_shield", &"ram_shield"],
+		"The catalog offers melee weapons, five firearms and three shields")
 	var art: Dictionary = ITEMS.ITEMS[weapon]
 	var pixels: Image = art.texture.get_image()
 	_check(pixels.get_pixelv(Vector2i(art.pivot_px)).a > .9 and pixels.get_pixelv(Vector2i(art.grip_px.near)).a > .9
@@ -794,6 +795,7 @@ func _check_rooms(weapon: StringName, distance: float) -> void:
 		_check(false, "Reach the Crypt with %s equipped" % weapon)
 		yard.free()
 		return
+	yard._encounter.critical_chance = 0.0
 	var target := yard.get_node(^"Demon1") as EmberGuard
 	# Start the slow windup outside the demon's opener and let it move into the arc.
 	yard.guard.position = target.position - Vector2(113.0, 0)
@@ -803,7 +805,7 @@ func _check_rooms(weapon: StringName, distance: float) -> void:
 	var victim: Dictionary = yard.snapshot().encounter[0]
 	_check(victim.health < victim.health_max, "%s scores against a live Crypt demon" % weapon)
 	if weapon == &"greatsword":
-		_check(victim.health > 0 and victim.executable, "A fiend survives one heavy greatsword hit and can be finished")
+		_check(victim.health > 0, "A fiend survives a noncritical heavy greatsword hit")
 	yard.free()
 
 
@@ -828,6 +830,7 @@ func _check_crypt_kick() -> void:
 		_check(false, "Enter the Crypt to kick a live demon")
 		yard.free()
 		return
+	yard._encounter.critical_chance = 0.0
 	var target := yard.get_node(^"Demon1") as EmberGuard
 	yard.guard.position = target.position - Vector2(92, 0)
 	yard.motion.front_kick_enabled = true

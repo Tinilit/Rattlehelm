@@ -109,6 +109,7 @@ var _leg_textures: Dictionary = LEG_EQUIPMENT.ORIGINAL
 var _armor := ARMOR_EQUIPMENT.DEFAULT_ID
 var _armor_textures: Dictionary = ARMOR_EQUIPMENT.ORIGINAL
 var _costume: Dictionary = {}
+var _head_paint_offset := Vector2.ZERO
 var _profile_costume: Dictionary = {}
 var _hidden_armor: Dictionary[StringName, bool] = {}
 var _leg := LEG
@@ -129,7 +130,7 @@ var _empty_styles: Dictionary[StringName, StringName] = {&"near": CLOSED_STYLE, 
 var _held_styles: Dictionary[StringName, StringName] = {&"near": GRIP_STYLE, &"far": GRIP_STYLE}
 var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
 var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS).merged(TWO_HANDED.ITEMS) \
-	.merged(GUNS.ITEMS)
+	.merged(GUNS.ITEMS).merged(GRIP_ART.SHIELDS)
 var _workpiece := CRAFT.Workpiece.new()
 var _active_grip_specs: Dictionary = {}
 var _grip_depths: Dictionary[StringName, int] = {}
@@ -295,6 +296,8 @@ func _valid_hand_art(side: StringName, spec: Dictionary) -> bool:
 func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = GRIP_STYLE) -> bool:
 	if side not in SIDES or (not item_id.is_empty() and not _item_specs.has(item_id)):
 		return false
+	if side == &"far" and GRIP_ART.SHIELDS.has(item_id):
+		return false
 	if side == &"far" and (_item_specs.get(item_id, {}).has(&"grip_px") or not two_handed_item().is_empty()):
 		return item_id.is_empty()
 	var shared_before := not two_handed_item().is_empty()
@@ -344,6 +347,10 @@ func held_item(side: StringName) -> StringName:
 	return _held_items.get(side, &"")
 
 
+func primary_weapon_hand() -> StringName:
+	return &"far" if held_profile(&"near") == &"none" else &"near"
+
+
 func two_handed_item() -> StringName:
 	var main := held_item(&"near")
 	return main if _item_specs.get(main, {}).has(&"grip_px") else &""
@@ -376,6 +383,7 @@ func held_item_info(id: StringName) -> Dictionary:
 		&"icon": spec.texture,
 		&"profile": spec.profile,
 		&"two_handed": spec.has(&"grip_px"),
+		&"shield": GRIP_ART.SHIELDS.has(id),
 		&"firearm": GUNS.ITEMS.has(id),
 	}
 
@@ -834,7 +842,10 @@ func head_registration() -> Dictionary:
 
 ## Non-inventory artwork uses the same joints and pixel registrations as
 ## equipment. An empty costume restores every layer on a recycled actor.
-func set_costume(paint: Dictionary, profile: Dictionary = {}) -> void:
+func set_costume(paint: Dictionary, profile: Dictionary = {}, head_offset := Vector2.ZERO) -> void:
+	# Horned costume heads sit deeper over the neck on the same skeleton.
+	_head_paint_offset = head_offset
+	_sprites[&"head"].offset = -_parts[&"head"].pivot_px + head_offset
 	if paint.is_empty() and _costume.is_empty():
 		return
 	var changed := _costume.merged(paint)
@@ -996,6 +1007,9 @@ func _hand_style(side: StringName) -> StringName:
 		return _pose.get(_side_id(side, "empty_style"), CLOSED_STYLE)
 	if _open_cast_palm(side):
 		return &"support"
+	if GRIP_ART.SHIELDS.has(_held_items[side]):
+		# The entire fist is behind the face of a center-gripped shield.
+		return CLOSED_STYLE
 	if side == &"far" and not two_handed_item().is_empty():
 		return &"rifle_support" if GUNS.is_long_gun(two_handed_item()) else GRIP_STYLE
 	if not _held_items[side].is_empty():
@@ -1041,6 +1055,8 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var sprite := _sprites[id]
 	sprite.texture = texture
 	sprite.offset = -spec.pivot_px
+	if id == &"head":
+		sprite.offset += _head_paint_offset
 	if id in ARMOR_EQUIPMENT.OVERLAYS or id == &"belt":
 		sprite.visible = texture != null and not _hidden_armor.get(id, false)
 
@@ -1588,7 +1604,12 @@ func _fit_held_paint(side: StringName) -> void:
 	var item := _side_id(side, "item")
 	if _active_grip_specs.has(item) and two_handed_item().is_empty():
 		_attachments[item].position = Vector2.ZERO
-		_fit_art(item, -_axis(item).angle(), _scale(item))
+		var angle := -_axis(item).angle()
+		if GRIP_ART.SHIELDS.has(held_item(side)):
+			# Keep the crest upright as the wrist swings down into relaxed carry.
+			var socket := _bones[&"torso"].global_transform.affine_inverse() * _grip_points[side].global_transform
+			angle = -socket.x.angle() + deg_to_rad(7.0) * socket.x.x
+		_fit_art(item, angle, _scale(item))
 	for suffix: String in ["fingers", "thumb"]:
 		var layer := _side_id(side, suffix)
 		if _active_grip_specs.has(layer):
@@ -1603,6 +1624,8 @@ func _stow_cast_weapon(side: StringName, pelvis: Vector2, weight: float) -> void
 	var mount := _attachments[item]
 	var frame := global_transform.affine_inverse() * mount.global_transform
 	var rest := Transform2D(deg_to_rad(143.0) - _axis(item).angle(), pelvis + Vector2(-10.0, -4.0))
+	if GRIP_ART.SHIELDS.has(held_item(side)):
+		rest = Transform2D(-0.14, pelvis + Vector2(-19.0, -9.0))
 	rest = rest.scaled_local(Vector2.ONE * _scale(item))
 	mount.global_transform = global_transform * frame.interpolate_with(rest, smoothstep(0.0, 0.38, weight))
 	_sprites[item].global_transform = mount.global_transform
