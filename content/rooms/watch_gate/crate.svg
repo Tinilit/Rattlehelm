@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="280" viewBox="0 0 100 140">
+ <defs>
+  <linearGradient id="wood" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#6d3928"/><stop offset=".6" stop-color="#9b5532"/><stop offset="1" stop-color="#512a26"/></linearGradient>
+  <linearGradient id="frame" x1="0" y1="0" x2=".42" y2="1"><stop stop-color="#d48e4c"/><stop offset=".6" stop-color="#aa6235"/><stop offset="1" stop-color="#74402a"/></linearGradient>
+  <linearGradient id="iron"><stop stop-color="#544748"/><stop offset=".4" stop-color="#b19a79"/><stop offset=".78" stop-color="#605451"/><stop offset="1" stop-color="#29212b"/></linearGradient>
+ </defs>
+ <ellipse cx="50" cy="128" rx="49" ry="9" fill="#15131e" opacity=".6"/>
+ <g stroke="#211821" stroke-width="2.2" stroke-linejoin="round">
+  <path fill="#482629" d="M5 27L21 10H93L96 115L80 128H5Z"/>
+  <path fill="url(#frame)" d="M5 27L21 10H93L80 27Z"/>
+  <path fill="#9d5b35" d="M23 22L30 15H76L70 22Z"/>
+  <path fill="none" stroke-width="1.4" stroke="#321e24" d="M45 15L39 22M62 15L55 22M85 28L86 117"/>
+  <path fill="url(#wood)" d="M5 27H80V128H5Z"/>
+  <path fill="none" stroke="#3d2221" d="M15 57H70M15 77H70M15 98H70"/>
+  <path fill="#3e2424" d="M42 40L44 55L46 40M27 78L26 89L24 78M61 113L58 100L57 114"/>
+  <path fill="none" stroke-width="1.2" stroke="#d0844c" d="M22 50L34 48L41 49M24 53L31 52M18 60H55M59 68L71 66M41 87L55 86L60 88L67 87M44 102L67 103M48 109L58 109"/>
+  <path fill="url(#frame)" d="M7 110L65 30L77 38L18 121Z"/>
+  <path fill="#8f4f33" d="M80 27L93 10L94 23L81 40ZM80 113L95 100L96 115L80 128Z"/>
+  <path fill="url(#frame)" fill-rule="evenodd" d="M5 27H80V128H5ZM16 40H69V115H16Z"/>
+  <path fill="#512b27" d="M16 40H69V45L20 44L16 115Z"/>
+  <path fill="none" stroke="#f7bc6c" stroke-width="1.5" d="M7 30H57M29 117H67M18 105L61 45M8 49L9 82M72 58V99M25 12H75"/>
+  <path fill="url(#iron)" d="M5 27H24V38H15V48H5ZM80 27H61V38H70V48H80ZM5 128H24V117H15V107H5ZM80 128H61V117H70V107H80Z"/>
+  <path fill="#544548" d="M80 27L93 10L94 31L80 48ZM80 107L95 94L96 115L80 128Z"/>
+  <g stroke-width="1.6" fill="#c5a473"><circle cx="11" cy="33" r="2.3"/><circle cx="74" cy="33" r="2.3"/><circle cx="11" cy="122" r="2.3"/><circle cx="74" cy="122" r="2.3"/></g>
+ </g>
+</svg>

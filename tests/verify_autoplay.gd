@@ -45,6 +45,8 @@ func _run() -> void:
 	# movement or health changes. A timeout catches navigation deadlocks.
 	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
+	var portal: int = yard.Stage.Plan.PORTAL_STREET
+	yard._stage.plan = yard.Stage.Plan.new(portal, yard._stage.run_seed)
 	yard._encounter.wave_max = 10
 	# Keep the combat rolls independent of the size of the shuffled chest pool.
 	seed(53)
@@ -61,8 +63,8 @@ func _run() -> void:
 	var reward := false
 	var fell := false
 	# Repeated bounds and pursuit lengthen the duel. Still require the
-	# complete trip to street two, including the guarded reward.
-	for frame in 60 * 105:
+	# complete trip through the portal street, including the guarded reward.
+	for frame in 60 * 120:
 		yard.tick(STEP, Vector2.ZERO, false)
 		melee = melee or yard.motion.combat_state() == &"attack"
 		var progress: Dictionary = yard._encounter.progress()
@@ -78,14 +80,14 @@ func _run() -> void:
 		if not reward and (yard.knows_lightning or not yard.motion.cast_hand().is_empty()):
 			early_magic = true
 		fell = fell or yard._stage.falling
-		if yard._stage.plan.number == 2 or not toggle.button_pressed:
+		if yard._stage.plan.number == portal + 1 or not toggle.button_pressed:
 			break
 	_check(yard._yard_supplies_checked and melee, "Loot the starter chest and swing the equipped weapon")
 	_check(exhaled and landed_breath, "The boss breaks the melee loop and lands a breath after leaping")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
-	_check(not released.has(&"lightning") and not early_magic, "Clear the first street with no starting magic")
+	_check(not released.has(&"lightning") and not early_magic, "Clear the portal street with no starting magic")
 	_check(saw_book and yard.knows_lightning, "Autoplay learns lightning from the boss chest")
-	_check(yard._stage.plan.number == 2 and not fell and toggle.button_pressed, "Continue through the exit")
+	_check(yard._stage.plan.number == portal + 1 and not fell and toggle.button_pressed, "Continue through the exit")
 	toggle.button_pressed = false
 	_check(yard._autoplay == null and not yard.motion.has_aim(), "Stop clears targeting")
 
@@ -204,7 +206,7 @@ func _touch_pack() -> void:
 			break
 	_check(attacks == [&"far"], "Advance into combat with a shield and swing the off-hand sword")
 	yard._inventory_button.pressed.emit()
-	for item in bag.pack.items:
+	for item in bag.pack.items.duplicate():
 		if item.slot != &"ammo":
 			bag.pack.collect(item.id, item.slot)
 	_tap(bag, bag.TOUCH_NEXT.get_center())

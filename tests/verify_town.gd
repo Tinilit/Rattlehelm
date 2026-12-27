@@ -136,7 +136,7 @@ func _run() -> void:
 	_house()
 	_check(not yard._in_crypt and not yard._yard_marker.visible, "Outside the workshop again")
 	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage() and yard._encounter.progress().portal_room, "First street still has its portal")
+	_check(yard.request_passage() and not yard._encounter.progress().portal_room, "Opening street has a patrol")
 	_check(yard._stage.plan.scenery == -1 and yard._stage.plan.location_name() == "Lantern Row"
 		and yard._stage._background._art == null, "Lantern Row retains its original art and name")
 	var well = yard._stage.well
@@ -167,7 +167,11 @@ func _run() -> void:
 	var outside = yard._active_chest()
 	var props = yard._props.footprints()
 	_check(outside.has_loot() and not props.is_empty() and yard._stage.marker.unlocked, "Outside loot and house available")
-	_house()
+	_check(yard.request_passage() and yard._stage.plan.merchant and yard._stage.merchant.visible
+		and yard._encounter.cleared() and yard._encounter.living_count() == 0, "The trader has a safe house")
+	_step(60)
+	yard.guard.position = yard._stage.plan.exit
+	_check(yard.request_passage(), "Leave the safe house")
 	_check(yard._encounter.cleared() and yard._stage.plan.number == 2 and yard._stage.gate.lift == 1.0
 		and yard._props.footprints() == props and outside.has_loot(), "Street props, unclaimed loot and open exit preserved")
 	yard.guard.position = yard._stage.plan.exit

@@ -634,7 +634,7 @@ func _check_chest(rig: EmberGuard) -> void:
 		_yard.tick(1.6, Vector2.ZERO, false)
 		_check(reopened and not chest.has_loot() and refill != reward and _holds_reward(rig, refill),
 			"Returning to the chest equips a different weapon at the cycle boundary")
-	var weapons := rig.held_item_ids().filter(func(id): return not rig.held_item_info(id).shield)
+	var weapons := rig.held_item_ids().filter(func(id): return rig.held_item_info(id).profile != &"none")
 	_check(weapons.size() == claimed.size() and weapons.all(func(id): return claimed.count(id) == 1),
 		"One random cycle covers each one-handed and two-handed weapon exactly once")
 	for reward: StringName in [&"dagger", &"tesla"]:

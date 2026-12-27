@@ -24,6 +24,11 @@ var _getting_up := false
 var _follow_up := Vector2.ZERO
 var _escape_delay := 0.0
 var _waypoint := Vector2.ZERO
+var _salvage_target := Vector2.INF
+var _salvage_best := INF
+var _salvage_stalled := 0.0
+var _skipped: Array[Vector2] = []
+var _trade_wait := 0.0
 
 
 func _init(yard) -> void:
@@ -124,7 +129,17 @@ func _decide() -> void:
 		return
 	var plan = _yard._stage.plan
 	var box: Chest = _yard._active_chest()
-	if plan.number == 1 and not box.landed():
+	if plan.has_portal and not box.landed():
+		return
+	if plan.merchant and _trade_wait < 4.0:
+		# Stop in front of the trader long enough to tap Trade on mobile.
+		var counter: Vector2 = _yard._stage.merchant.position + Vector2(-96, 32)
+		if _hero.position.distance_to(counter) > 14.0:
+			_go(counter)
+		else:
+			_trade_wait += THINK_TIME
+		return
+	if _scavenge():
 		return
 	if box.has_loot():
 		_loot(box)
@@ -144,9 +159,72 @@ func _decide() -> void:
 		_go(plan.exit)
 
 
+func _scavenge() -> bool:
+	# Once the street is safe, approach each pot, cask or crate from
+	# the side. Only an actual weapon hit releases its loot.
+	var target := Vector2.INF
+	var best := INF
+	var smash := false
+	var piles: PackedVector2Array = _yard._props.loose_gold()
+	for point in piles:
+		var cost := ((_hero.position - point) / PROJECTION).length_squared()
+		if cost < best and not _skipped.has(point):
+			best = cost
+			target = point
+	for box: Rect2 in _yard._props.footprints():
+		var point := box.get_center()
+		var cost := ((_hero.position - point) / PROJECTION).length_squared()
+		if cost < best and not _skipped.has(point):
+			best = cost
+			target = point
+			smash = true
+	if not target.is_finite():
+		return false
+	# A blocked approach or an empty arsenal must never strand autoplay.
+	if target != _salvage_target or best < _salvage_best - 1.0:
+		_salvage_target = target
+		_salvage_best = best
+		_salvage_stalled = 0.0
+	else:
+		_salvage_stalled += THINK_TIME
+		if _salvage_stalled > 3.0:
+			_skipped.append(target)
+			return true
+	if not smash:
+		_motion.clear_aim()
+		_go(target)
+		return true
+	var hand := &""
+	for side: StringName in EmberGuard.SIDES:
+		if not _hero.is_firearm(side) and _hero.held_profile(side) != &"none":
+			hand = side
+			break
+	if hand.is_empty():
+		hand = _prepare_weapon()
+	var magic: bool = hand.is_empty() and not _motion.is_reloading() and _yard._can_afford_spell(&"lightning")
+	if hand.is_empty() and not magic:
+		return true
+	var ranged := magic or _hero.is_firearm(hand)
+	var reach := 150.0 if ranged else (116.0 if _yard._heavy_only() else 80.0)
+	var offset := target - _hero.position
+	var facing := 1.0 if offset.x >= 0 else -1.0
+	_motion.aim_at(_yard.to_global(target - Vector2(0, 83)))
+	if absf(absf(offset.x) - reach) > 12.0 or absf(offset.y) > 9.0:
+		_go(target - Vector2(facing * reach, 0))
+	elif _motion.can_switch_stance():
+		if magic:
+			_yard.request_spell()
+		else:
+			_yard.request_selected_attack(hand, facing)
+	return true
+
+
 func _passage() -> void:
 	if _yard.request_passage():
 		_arena = _yard._encounter
+		_trade_wait = 0.0
+		_skipped.clear()
+		_salvage_target = Vector2.INF
 		_follow_up = Vector2.ZERO
 		_escape_delay = 0.0
 		_waypoint = _hero.position
@@ -185,8 +263,11 @@ func _escape_crowd(foes: Dictionary[int, Vector2]) -> bool:
 	var radius := PURSUIT_RANGE if second else CROWD_RANGE
 	var count := 0
 	var nearest := INF
-	var left := false
-	var right := false
+	# Treat a wall at our back like an occupied flank. A shielded
+	# patrol can otherwise pin the guard there through repeated get-ups.
+	var room: Rect2 = _yard._floor.world_rect()
+	var left := _hero.position.x - room.position.x < 90.0
+	var right := room.end.x - _hero.position.x < 90.0
 	for id in foes:
 		var delta := (foes[id] - _hero.position) / PROJECTION
 		var distance := delta.length()
@@ -252,7 +333,14 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	if hand.is_empty():
 		if _yard.knows_lightning and not _motion.is_reloading() and _motion.cast_hand().is_empty():
 			_yard._cast(&"lightning", true)
-		_go(feet - Vector2(244.0 * facing, 0))
+		var retreat := feet - Vector2(244.0 * facing, 0)
+		if _motion.is_reloading():
+			# Reload while changing lanes when the back wall cuts off
+			# the retreat. Running into the wall leaves the gunner exposed.
+			var room: Rect2 = _yard._floor.world_rect()
+			if not room.has_point(retreat):
+				retreat.y = room.position.y + 14 if feet.y > room.get_center().y else room.end.y - 14
+		_go(retreat)
 		return
 	var heavy: bool = _yard._heavy_only()
 	var reach := 116.0 if heavy else 80.0
@@ -312,16 +400,26 @@ func _prepare_weapon() -> StringName:
 		return &""
 	if not blade.is_empty():
 		return blade
+	# A lone staff casts with the other hand. Keep it equipped until
+	# the player needs a physical attack again.
+	if not _hero.ruby_staff_hand().is_empty() and _yard._can_afford_spell(&"lightning"):
+		return &""
 	# Keep the player's shield when the other hand needs a replacement.
 	var main := _hero.held_item(&"near")
 	if EmberGuard.GRIP_ART.SHIELDS.has(main) and _yard._owns_loadout(main):
 		_yard.set_loadout(main)
 		return &""
-	# The starter falchion stays in the pack after looting.
+	# A visit to the trader can leave the pack without any blades.
 	for id: StringName in [&"greatsword", &"battle_axe", &"near", &"dagger"]:
 		if _yard._owns_loadout(id):
 			_yard.set_loadout(id)
 			return &""
+	for gun: StringName in EmberGuard.GUNS.ITEMS:
+		if _yard._owns_loadout(gun):
+			var spare := _motion.ammunition().snapshot(&"near", gun)
+			if spare.loaded > 0 or spare.reserve > 0:
+				_yard.set_loadout(gun)
+				return &""
 	return &""
 
 

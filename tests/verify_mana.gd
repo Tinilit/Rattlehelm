@@ -121,6 +121,7 @@ func _finishers() -> void:
 		_yard.restart_encounter()
 		_check(_yard.mana == _yard.MAX_MANA, "Restart resets mana")
 		_yard.mana = start
+		var living: int = _yard._encounter.living_count()
 		_yard._encounter._enemies[0].health = 24
 		var victim: EmberGuard = _yard.get_node(^"Demon1")
 		victim.position = _yard.guard.position + Vector2(104, 0)
@@ -132,5 +133,6 @@ func _finishers() -> void:
 				break
 		_check(_yard.motion.execution_invulnerable and _yard.mana == start, "No mana before the critical impact")
 		_tick(0.6)
-		_check(_yard.mana == mini(start + 30, _yard.MAX_MANA) and _yard._encounter.living_count() == 0,
+		_check(_yard.mana == mini(start + 30, _yard.MAX_MANA) and _yard._encounter.living_count() == living - 1
+			and _yard._encounter._enemies[0].health == 0,
 			"A lethal critical restores a third once, capped at full")

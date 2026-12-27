@@ -25,6 +25,8 @@ const SLOTS := {
 const GRID_ORIGIN := Vector2(579, 175)
 const CELL := 54
 const EXIT := Rect2(1090, 73, 38, 36)
+const PREV := Rect2(797, 130, 54, 31)
+const NEXT := Rect2(935, 130, 54, 31)
 const SORT := Rect2(1023, 130, 96, 31)
 const MAIN := Rect2(868, 544, 115, 40)
 const OFF := Rect2(993, 544, 115, 40)
@@ -121,7 +123,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _cell(pos: Vector2) -> Vector2i:
-	return Vector2i(((pos - GRID_ORIGIN) / CELL).floor())
+	var cell := Vector2i(((pos - GRID_ORIGIN) / CELL).floor())
+	if not Rect2i(Vector2i.ZERO, Backpack.GRID).has_point(cell):
+		return Vector2i(-1, -1)
+	return cell + Vector2i(0, _page * Backpack.GRID.y)
 
 
 func _slot_at(pos: Vector2) -> StringName:
@@ -185,7 +190,13 @@ func _gui_input(event: InputEvent) -> void:
 	if EXIT.has_point(_pointer):
 		close()
 		return
+	if PREV.has_point(_pointer) or NEXT.has_point(_pointer):
+		_page = clampi(_page + (-1 if PREV.has_point(_pointer) else 1), 0, pack.pages()-1)
+		_selected = -1
+		_slot = &""
+		return
 	if SORT.has_point(_pointer):
+		_page = 0
 		pack.arrange()
 		return
 	if MAIN.has_point(_pointer):
@@ -221,7 +232,7 @@ func _drop() -> void:
 			_preview.sync_appearance(_guard)
 		return
 	var cell := _cell(_pointer) - _grab
-	if not pack.fits(_selected, cell):
+	if cell.y < _page * Backpack.GRID.y or not pack.fits(_selected, cell):
 		return
 	if not _slot.is_empty():
 		_apply()
@@ -300,9 +311,10 @@ func _grid() -> void:
 			draw_rect(Rect2(origin+Vector2.ONE,Vector2.ONE*(CELL-2)),Color("242024"))
 			_diamond(origin+Vector2.ONE*CELL/2,3,Color("453633"))
 	for item in pack.items:
-		if item.available <= 0:
+		if item.available <= 0 or item.cell.y / Backpack.GRID.y != _page:
 			continue
-		var box := Rect2(GRID_ORIGIN + Vector2(item.cell)*CELL, Vector2(item.size)*CELL).grow(-2)
+		var local := Vector2(item.cell.x, item.cell.y % Backpack.GRID.y)
+		var box := Rect2(GRID_ORIGIN + local*CELL, Vector2(item.size)*CELL).grow(-2)
 		var focus: bool = _selected == item.index and _slot.is_empty()
 		var hover := box.has_point(_pointer)
 		var fill := Color("392b24") if item.slot == &"weapon" else Color("292c32")
@@ -318,10 +330,15 @@ func _grid() -> void:
 func _details() -> void:
 	_frame(Rect2(579,520,540,89),Color("251e1d"),Color("594233"))
 	if _selected < 0:
-		_label("Backpack empty",Vector2(598,556),21,GOLD,0,SERIF)
-		_label("Open a chest or change gear at the Workshop.",Vector2(598,584),14,MUTED)
+		_label("Select an item",Vector2(598,556),21,GOLD,0,SERIF)
+		_label("Choose an item to view its details.",Vector2(598,584),14,MUTED)
 		return
 	var item := pack.items[_selected]
+	if item.slot == &"resource":
+		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
+		_label(_description(item),Vector2(596,585),15,MUTED)
+		_label("×%d" % item.available,Vector2(944,570),19,PAPER,155)
+		return
 	if item.slot == &"ammo":
 		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
 		_label("Ammunition   /   " + item.fits,Vector2(596,585),14,MUTED)
@@ -350,14 +367,18 @@ func _base_outfit(item: Dictionary) -> bool:
 func _description(item: Dictionary) -> String:
 	if item.slot == &"ammo":
 		return "%d in reserve" % item.available
+	if item.slot == &"resource":
+		return "Material   /   %d gold each" % item.value
+	if item.id == &"ruby_staff":
+		return "Chain lightning   /   3 targets   /   2 s"
 	if item.get(&"shield", false):
-		return "Shield   /   Main hand"
+		return "Shield   /   %d%% block" % EmberGuard.shield_value(item.id)
 	var kind: String
 	if item.slot == &"weapon":
 		kind = "Two-handed" if item.two_handed else "One-handed"
 		kind += "   /   " + ("Ranged" if item.firearm else "Melee")
 	else:
-		kind = SLOT_LABELS[item.slot] + "   /   Armor"
+		kind = "%s   /   %d%% armor" % [SLOT_LABELS[item.slot], EmberGuard.armor_value(&"torso" if item.slot == &"armor" else item.slot, item.id)]
 	return kind if _slot.is_empty() or touch_mode else kind + "   /   Equipped"
 
 
@@ -370,7 +391,7 @@ func _hover_item() -> void:
 	var hint: String
 	if item.slot == &"ammo":
 		hint = "%s   /   ×%d" % [item.fits, item.available]
-	elif item.slot != &"weapon" or item.get(&"shield", false):
+	elif item.slot != &"weapon" or item.id == &"ruby_staff" or item.get(&"shield", false):
 		hint = _description(item)
 	elif item.id == Guns.TESLA:
 		hint = "Continuous arc   /   %d cells" % Guns.AMMUNITION[item.id].x
@@ -414,6 +435,7 @@ func _draw() -> void:
 			_diamond(p,3,GOLD)
 	_label("Inventory",Vector2(149,100),33,PAPER,0,SERIF)
 	_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
+	_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
 	_label("Backpack",Vector2(579,152),20,GOLD,0,SERIF)
 	_diamond(Vector2(777,90),10,Color("dc5443"))
 	_diamond(Vector2(775,87),3,Color("ffb386"))
@@ -423,6 +445,12 @@ func _draw() -> void:
 	_diamond(Vector2(918,90),4,GOLD)
 	_label("%d gold" % _gold,Vector2(938,96),17,GOLD)
 	_button(EXIT,"×")
+	var pages := pack.pages()
+	_page = mini(_page, pages - 1)
+	if pages > 1:
+		_button(PREV, "‹")
+		_label("%d / %d" % [_page+1, pages], Vector2(851,152), 16, GOLD, 84)
+		_button(NEXT, "›")
 	_button(SORT,"Sort")
 	draw_line(Vector2(550,139),Vector2(550,609),Color("594233"))
 	_diamond(Vector2(550,374),6,BRASS)
@@ -500,7 +528,7 @@ func _draw_touch() -> void:
 			_touch_button(TOUCH_NEXT, "Next")
 	_touch_button(TOUCH_EXIT, "Close", true)
 	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
-	_label("Ember Guard", Vector2(205, 500), 26, GOLD, 291, SERIF)
+	_label("%d%% armor" % _guard.armor_rating(), Vector2(205, 500), 26, GOLD, 291, SERIF)
 	for key: StringName in TOUCH_SLOTS:
 		var rect: Rect2 = TOUCH_SLOTS[key]
 		var active := key == _slot
@@ -532,7 +560,9 @@ func _draw_touch() -> void:
 	var selected := pack.items[_selected]
 	_label(selected.label, Vector2(548, 604), 28, GOLD, 0, SERIF)
 	_label(_description(selected), Vector2(548, 646), 23, MUTED)
-	if selected.slot == &"ammo":
+	if selected.slot == &"resource":
+		_label("×%d" % selected.available, Vector2(887,625),25,PAPER,353)
+	elif selected.slot == &"ammo":
 		_label(selected.fits, Vector2(887, 625), 21, PAPER, 353)
 	elif not _editable:
 		_label("Finish action to equip", Vector2(887, 625), 23, MUTED, 353)

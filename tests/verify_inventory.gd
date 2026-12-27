@@ -34,8 +34,10 @@ func _run() -> void:
 	_check_shields()
 	_check_weapon_shortcuts()
 	# Supply a full bag for interaction tests only.
-	for item in _pack.items:
-		var pairs: bool = item.slot == &"weapon" and not item.two_handed and not item.shield
+	for item in _pack.items.duplicate():
+		if item.slot == &"resource":
+			continue
+		var pairs: bool = item.id == &"dagger"
 		if item.stock == 0:
 			_pack.collect(item.id, item.slot)
 		if pairs:
@@ -184,19 +186,20 @@ func _check_hands() -> void:
 	_key(KEY_TAB)
 	var dagger := _item(&"weapon", &"dagger")
 	var greatsword := _item(&"weapon", &"greatsword")
-	var dagger_stock := int(dagger.stock)
+	var spare := _pack.items.filter(func(i): return i.id == &"dagger" and i.index != dagger.index)[0] as Dictionary
 	_click(_item_point(dagger), MOUSE_BUTTON_RIGHT)
-	_drag(_item_point(dagger), _slot_center(&"far"))
+	_drag(_item_point(spare), _slot_center(&"far"))
 	_expect(_guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far") == &"dagger"
-		and dagger.stock == dagger_stock and dagger.available == dagger_stock - 2,
+		and dagger.stock == 1 and spare.stock == 1 and dagger.available + spare.available == 0
+		and _pack.worn.near != _pack.worn.far,
 		"Two copies of a one-handed item can occupy both hands")
 	_click(_item_point(greatsword), MOUSE_BUTTON_RIGHT)
 	_expect(_guard.two_handed_item() == &"greatsword" and not _pack.worn.has(&"far")
-		and greatsword.available == 0 and dagger.available == dagger_stock,
+		and greatsword.available == 0 and dagger.available == 1 and spare.available == 1,
 		"A two-handed weapon reserves both hands and returns the two daggers")
 	_drag(_item_point(dagger), _slot_center(&"far"))
 	_expect(_guard.held_item(&"near").is_empty() and _guard.held_item(&"far") == &"dagger"
-		and greatsword.available == 1 and dagger.available == dagger_stock - 1,
+		and greatsword.available == 1 and dagger.available == 0 and spare.available == 1,
 		"An off-hand drop replaces the two-handed grip and puts the shared weapon back")
 	_drag(_slot_center(&"far"), _slot_center(&"near"))
 	_expect(_guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far").is_empty(),
@@ -205,7 +208,7 @@ func _check_hands() -> void:
 	_expect(_guard.held_item(&"near") == &"dagger", "A blocked drop keeps the equipped weapon in hand")
 	_drag(_slot_center(&"near"), _slot_center(&"far"))
 	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
-	_expect(_guard.held_item(&"far").is_empty() and dagger.available == dagger_stock and _valid_grid(),
+	_expect(_guard.held_item(&"far").is_empty() and dagger.available == 1 and spare.available == 1 and _valid_grid(),
 		"Removing the off-hand item restores its available copy")
 	_key(KEY_TAB)
 
@@ -252,27 +255,34 @@ func _check_grid_drag() -> void:
 	_key(KEY_TAB)
 
 
+func _copies(id: StringName, only_spares := false) -> int:
+	var count := 0
+	for item in _pack.items:
+		if item.slot == &"weapon" and item.id == id:
+			count += item.available if only_spares else item.stock
+	return count
+
+
 func _check_chest_stock() -> void:
 	_yard.reset_training()
 	_yard.set_loadout(&"near")
 	var chest: Node2D = _yard.chest
 	var reward: StringName = chest.reward()
-	var item := _item(&"weapon", reward)
-	var prior_stock := int(item.stock)
+	var prior_stock := _copies(reward)
 	_guard.position = chest.global_position + Vector2(-66, 4)
 	_key(KEY_ENTER)
 	for frame in 210:
 		_yard.tick(STEP, Vector2.ZERO, false)
-	_expect(not chest.has_loot() and _guard.held_item(&"near") == reward and item.stock == prior_stock + 1,
+	_expect(not chest.has_loot() and _guard.held_item(&"near") == reward and _copies(reward) == prior_stock + 1,
 		"Collecting the live chest reward adds precisely one copy and equips it")
 	_key(KEY_ENTER)
 	_yard.tick(.2, Vector2.ZERO, false)
 	_key(KEY_TAB)
-	_expect(item.stock == prior_stock + 1 and item.available == prior_stock
-		and _pack.worn[&"near"] == item.index and _valid_grid(),
+	_expect(_copies(reward) == prior_stock + 1 and _copies(reward,true) == prior_stock
+		and _pack.items[_pack.worn[&"near"]].id == reward and _valid_grid(),
 		"Reopening preserves the worn reward and the spare copy without duplicate collection")
 	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
-	_expect(_guard.held_item(&"near").is_empty() and item.available == prior_stock + 1,
+	_expect(_guard.held_item(&"near").is_empty() and _copies(reward,true) == prior_stock + 1,
 		"Unequipping the chest reward puts its copy back in the backpack")
 	_key(KEY_TAB)
 	_guard.position = _yard.YARD_DOOR
@@ -282,7 +292,7 @@ func _check_chest_stock() -> void:
 	_yard.tick(.5, Vector2.RIGHT, true)
 	var frozen: Dictionary = _yard.snapshot()
 	_expect(arrival.room == &"watch_crypt" and paused and _inventory.visible and _valid_grid()
-		and frozen.encounter == arrival.encounter and item.available == prior_stock + 1,
+		and frozen.encounter == arrival.encounter and _copies(reward,true) == prior_stock + 1,
 		"The backpack keeps collected copies across rooms and pauses the live Crypt encounter")
 	_key(KEY_TAB)
 
@@ -390,6 +400,7 @@ func _valid_grid() -> bool:
 		if item.available == 0:
 			continue
 		var area := Rect2i(item.cell, item.size)
+		bounds.position.y = (item.cell.y / PACK.GRID.y) * PACK.GRID.y
 		if not bounds.encloses(area):
 			return false
 		for occupied: Rect2i in used:

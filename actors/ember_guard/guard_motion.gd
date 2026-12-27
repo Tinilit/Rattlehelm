@@ -97,6 +97,9 @@ var preserve_two_handed_patterns := false
 
 # Player-only action rules. Reviews and AI keep the original animation clock.
 var _player := false
+var _block_held := false
+var _shield_lift := 0.0
+var _painted_lift := 0.0
 var _dash_duration := 0.18
 var _dash_interval := 0.60
 var _dash_speed := 0.0
@@ -274,7 +277,33 @@ func facing() -> int:
 	return _facing
 
 
+# Hold through recovery, but do not grant protection during the swing,
+# a jump, hitstun, casting or an interaction.
+func set_blocking(held: bool) -> void:
+	_block_held = held and _rig.has_shield()
+	if _block_held:
+		cancel_triggers()
+		set_stance(COMBAT_STANCE)
+
+
+func is_blocking() -> bool:
+	return _block_held and _rig.has_shield() and _free_on_ground() and _spell.is_empty()
+
+
+func blocks(direction: Vector2) -> bool:
+	return is_blocking() and direction.x * _facing < -EPSILON
+
+
+func protection(blocked: bool) -> int:
+	var amount := _rig.armor_rating()
+	if blocked:
+		amount += EmberGuard.shield_value(_rig.held_item(&"near"))
+	return mini(100, amount)
+
+
 func set_stance(stance: StringName) -> bool:
+	if stance == RELAXED_STANCE and is_blocking():
+		return false
 	if not can_switch_stance() or stance not in [COMBAT_STANCE, RELAXED_STANCE]:
 		return false
 	_time_out_of_combat = 0.0
@@ -296,7 +325,7 @@ func toggle_stance() -> bool:
 func _advance_auto_relax(step: float) -> void:
 	if auto_relax_after <= 0.0 or _stance != COMBAT_STANCE:
 		return
-	if _damage != null or not _attack.is_empty() or _state in [&"cast", &"dash", &"finisher", &"reload"] \
+	if is_blocking() or _damage != null or not _attack.is_empty() or _state in [&"cast", &"dash", &"finisher", &"reload"] \
 			or not _held_triggers.is_empty() or not _pending_shots.is_empty():
 		_time_out_of_combat = 0.0
 		return
@@ -428,6 +457,8 @@ func cancel_recovery() -> bool:
 
 
 func request_finisher(direction: int, duration: float, contact_side: StringName = &"") -> bool:
+	if is_blocking():
+		return false
 	if not _player or not is_finite(duration) or duration <= 0.0:
 		return false
 	if not contact_side.is_empty():
@@ -584,6 +615,8 @@ func _launch_jump(height: float, delay: float, impulse := JUMP_IMPULSE) -> void:
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
+	if is_blocking():
+		return false
 	if is_dashing() or _state in [&"finisher", &"reload", &"summon"]:
 		return false
 	var paired := attack != &"kick" and _can_pair_cast(side)
@@ -734,13 +767,17 @@ func summon_time() -> float:
 
 
 func request_cast(spell: StringName, held := false) -> bool:
+	if is_blocking():
+		return false
 	if spell != &"lightning" or _cast_cooldown > EPSILON or not _spell.is_empty():
 		return false
 	var striking := _state == &"attack" and _front_kick == null and not _air_attack
+	var staff := _rig.ruby_staff_hand()
 	var paired := _player and _rig.two_handed_item().is_empty() and (striking or _free_on_ground())
-	var hand := &"far"
+	var hand := staff if not staff.is_empty() else &"far"
 	if paired:
-		hand = _choose_cast_hand()
+		if staff.is_empty():
+			hand = _choose_cast_hand()
 		if hand in _pending_shots or (_queued_side == hand and not _queued_default):
 			return false
 		if _queued_side == hand:
@@ -754,8 +791,8 @@ func request_cast(spell: StringName, held := false) -> bool:
 	_spell = spell
 	_cast_side = hand
 	_cast_time = 0.0
-	_holding_lightning = held
-	_cast_cooldown = CAST.COOLDOWN
+	_holding_lightning = held and staff.is_empty()
+	_cast_cooldown = CAST.COOLDOWN if staff.is_empty() else CAST.STAFF_COOLDOWN
 	if _state == &"attack":
 		return true
 	var moving := _state in [&"walk", &"run"]
@@ -809,6 +846,9 @@ func clear_aim() -> void:
 func ranged_direction(kind: StringName) -> Vector2:
 	if GUNS.ITEMS.has(kind):
 		return _rig.pistol_direction(_firing_side)
+	if not _cast_side.is_empty() and _rig.held_item(_cast_side) == EmberGuard.RUBY_STAFF and has_aim():
+		var axis := _rig.spell_origin(_cast_side).direction_to(_aim_world)
+		return Vector2(_facing, 0) if axis.is_zero_approx() else axis
 	return _rig.spell_direction() if _aim_world.is_finite() else Vector2(_facing, 0)
 
 
@@ -845,6 +885,8 @@ func is_reloading() -> bool:
 
 
 func request_reload() -> bool:
+	if is_blocking():
+		return false
 	if not _player or not _free_on_ground() or not _pending_shots.is_empty():
 		return false
 	var targets: Array[StringName] = []
@@ -934,7 +976,7 @@ func set_trigger(side: StringName, pressed: bool) -> bool:
 	if not pressed:
 		var was_dry := _dry_triggers.erase(side)
 		return _held_triggers.erase(side) or was_dry
-	if side == _cast_side:
+	if is_blocking() or side == _cast_side:
 		return false
 	var gun := _rig.held_item(side)
 	if not _rig.is_automatic(side):
@@ -959,6 +1001,8 @@ func cancel_triggers() -> void:
 
 
 func request_shot(side: StringName = &"near") -> bool:
+	if is_blocking():
+		return false
 	if side == _cast_side or not _rig.is_firearm(side) or side in _pending_shots or not _shot_ready(side):
 		return false
 	if _player and not _ammo.loaded(side, _rig.held_item(side)):
@@ -1125,6 +1169,8 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	_block_held = false
+	_shield_lift = 0.0
 	execution_cut = &""
 	_reload = null
 	_reload_base = {}
@@ -1214,7 +1260,7 @@ func snapshot() -> Dictionary:
 	elif attacking:
 		locomotion = &"idle"
 	return {
-		&"state": _state, &"phase": phase, &"locomotion_state": locomotion,
+		&"state": _state, &"phase": phase, &"locomotion_state": locomotion, &"blocking": is_blocking(),
 		&"attacking": attacking, &"airborne_attack": _air_attack,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
 		&"can_switch_stance": can_switch_stance(),
@@ -1327,9 +1373,11 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 				_action_clock += step
 		# Tick the trigger before sampling either locomotion pose. Emit the round
 		# only after the lifted rig and both grips have reached the new frame.
+		if _block_held or _shield_lift > 0.0:
+			_shield_lift = move_toward(_shield_lift, float(is_blocking()), step / 0.105)
 		var can_fire := _can_fire()
 		if can_fire:
-			var raised := _rig.has_firearm() and _stance == COMBAT_STANCE
+			var raised := _rig.has_firearm() and _stance == COMBAT_STANCE and not is_blocking()
 			_gun_lift = move_toward(_gun_lift, float(raised), step / PISTOL.RAISE)
 			_advance_triggers(step)
 		if is_dashing():
@@ -1627,6 +1675,8 @@ func _attack_profile(attack: StringName, side: StringName) -> Dictionary:
 
 
 func attack_available(attack: StringName, side: StringName = &"") -> bool:
+	if is_blocking():
+		return false
 	if attack == &"heavy" and _rig.two_handed_item() in TWO_HANDED.ITEMS and not preserve_two_handed_patterns:
 		return true
 	if side.is_empty():
@@ -2329,7 +2379,7 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	var idle := _standing_pose(base)
 	# Skip idle repaint only when both arms have actually settled.
 	if _stance == COMBAT_STANCE and _blend_time >= _blend_duration and _settle_from.is_empty() \
-			and not _rig.has_firearm() and _pose == idle:
+			and not _rig.has_firearm() and is_equal_approx(_shield_lift, _painted_lift) and _pose == idle:
 		return
 	_apply_pose(idle, step)
 
@@ -2404,7 +2454,12 @@ func _set_pose(pose: Dictionary) -> void:
 		# neither bend the extended casting arm nor restart its wind-up.
 		pose = pose.duplicate()
 		pose[&"cast_side"] = _cast_side
-		pose[&"cast_weight"] = CAST.reach(_cast_time)
+		if _rig.held_item(_cast_side) == EmberGuard.RUBY_STAFF:
+			# Keep the staff grip closed and the opposite gear in hand.
+			pose[&"cast_weight"] = 0.0
+			pose[&"staff_lift"] = smoothstep(0.0, CAST.RELEASE, _cast_time) * (1.0 - smoothstep(CAST.HOLD, CAST.DURATION, _cast_time))
+		else:
+			pose[&"cast_weight"] = CAST.reach(_cast_time)
 	_pose = pose
 	var painted := pose
 	var aiming := _gun_lift > 0.0 and _rig.has_firearm() and _damage == null and not _looting()
@@ -2446,6 +2501,10 @@ func _set_pose(pose: Dictionary) -> void:
 		else:
 			painted[&"pistol_weight"] = weight
 			painted[&"torso_deg"] -= 2.0 * maxf(painted.near_recoil, painted.far_recoil)
+	_painted_lift = _shield_lift
+	if _shield_lift > 0.0:
+		painted = painted.duplicate()
+		painted[&"shield_lift"] = smoothstep(0.0, 1.0, _shield_lift)
 	if defer_paint:
 		_pending_paint = painted
 	else:

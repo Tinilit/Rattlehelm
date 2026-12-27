@@ -193,4 +193,10 @@ const ITEMS := {
 		"impact_scale": 0.78,
 		"strike_pause": 0.034,
 	},
+	&"ruby_staff": {
+		"label": "Ruby Staff", "profile": &"none",
+		"texture": preload("res://actors/ember_guard/art/props/ruby-staff.svg"),
+		"units_per_px": 0.138,
+		"pivot_px": Vector2(443, 120), "end_px": Vector2(988, 120),
+	},
 }

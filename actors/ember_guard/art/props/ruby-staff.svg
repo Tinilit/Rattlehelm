@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 240" width="1000" height="240">
+  <!-- Ash stave, leather grip and the ferrule. The casting axis runs along y=120. -->
+  <g stroke="#20131b" stroke-width="10" stroke-linejoin="round">
+    <path fill="#713623" d="M40 102L715 97L737 143L40 138Z"/>
+    <path fill="#bf6936" stroke="none" d="M43 108L659 103L577 112L723 108L724 121L95 122L194 114L43 116Z"/>
+    <path fill="#ffb254" stroke="none" d="M62 108L262 107L185 112L63 113ZM524 106L656 103L600 109Z"/>
+    <path fill="#bf762c" d="M8 120L29 90L77 94L77 146L29 150Z"/>
+    <path fill="#ffe089" stroke="none" d="M18 118L33 95L66 99L66 110L33 110Z"/>
+    <path fill="#623122" stroke="none" d="M16 125L70 127L69 141L33 145Z"/>
+    <path fill="#56312b" d="M125 99L521 96L521 144L125 141Z"/>
+    <path fill="#8b5342" stroke="none" d="M133 105L515 102L509 118L134 119Z"/>
+    <path stroke-width="7" stroke="#311c20" fill="none" d="M134 141L159 98M168 141L193 98M202 141L227 98M236 141L261 98M270 141L295 98M304 141L329 98M338 141L363 98M372 141L397 98M406 141L431 98M440 141L465 98M474 141L499 98"/>
+    <path fill="#d38932" d="M100 95L132 91L132 149L100 145ZM502 90L535 94L535 146L502 150ZM619 93H643V147H619Z"/>
+    <path fill="#ffdf89" stroke="none" d="M106 102L126 98V113H106ZM508 97L529 100V112H508ZM625 99H637V110H625Z"/>
+    <path fill="#281d28" d="M669 92L731 81L799 48L823 69V171L799 192L731 159L669 148Z"/>
+    <path fill="#60616b" stroke="none" d="M673 100L730 90L787 62L776 93L743 108L673 115Z"/>
+    <path fill="#eb972c" d="M666 90L687 86L699 120L687 154L666 150L676 120Z"/>
+    <!-- Twin cast-bronze talons framing a ruby. -->
+    <path fill="#b55d24" d="M715 120L752 75L817 27L892 31L922 68L867 54L812 87L807 120L812 153L867 186L922 172L892 209L817 213L752 165Z"/>
+    <path stroke="none" fill="#f2a939" d="M721 119L757 78L819 33L887 36L907 57L860 45L811 64L764 115L802 142L823 174L866 191L907 182L888 195L820 201L755 156Z"/>
+    <path stroke="none" fill="#ffec9d" d="M739 103L821 35L883 38L822 47ZM752 141L819 192L873 197L823 194Z"/>
+    <path fill="#902039" d="M793 120L844 62L907 67L988 120L907 173L844 178Z"/>
+    <path stroke="none" fill="#fa2635" d="M804 118L848 68L904 73L975 119L913 136L850 148Z"/>
+    <path stroke="none" fill="#ff8359" d="M809 113L848 68L905 73L964 112L891 96L855 96Z"/>
+    <path stroke="none" fill="#c40e37" d="M856 146L894 126L975 119L905 167L850 170Z"/>
+    <path stroke="none" fill="#650e2e" d="M816 130L856 146L905 166L848 171Z"/>
+    <path stroke="none" fill="#fff4c9" d="M817 111L850 72L885 76L852 86L847 101ZM896 78L919 90L896 87Z"/>
+    <path fill="#9c5524" d="M730 120L765 84L830 120L765 156Z"/>
+    <path stroke="none" fill="#f9ba41" d="M740 119L766 91L816 119L765 132Z"/>
+    <path stroke="none" fill="#fff3a8" d="M740 119L766 91L787 103L768 102Z"/>
+    <path fill="#7f2430" stroke-width="6" d="M754 119L768 106L790 119L768 132Z"/>
+  </g>
+</svg>

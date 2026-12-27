@@ -160,9 +160,11 @@ func _check_warriors() -> void:
 	for i in names.size():
 		var actor := _encounter._enemies[i].rig
 		var key: String = "res://actors/demon/art/warriors/" + names[i]
+		var hand := &"far" if i == 2 else &"near"
+		var other := &"near" if i == 2 else &"far"
 		_check(actor.get_part(&"head").texture.resource_path == key + "-head.png"
-			and actor.held_item(&"near") == &"falchion" and actor.held_item(&"far").is_empty()
-			and actor.weapon_segment(&"near").size() == 2 and actor.weapon_segment(&"far").is_empty(),
+			and actor.held_item(hand) == &"falchion" and actor.held_item(other) == (&"oak_buckler" if i == 2 else &"")
+			and actor.weapon_segment(hand).size() == 2 and actor.weapon_segment(other).is_empty(),
 			"Patrol slot %d carries the existing one-handed falchion" % i)
 		for view in [2, 1]:
 			actor.set_polish_variant(view)
@@ -339,7 +341,7 @@ func _check_summoner() -> void:
 	_encounter.tick(0.55)
 	var adds := _encounter.snapshot()
 	_check(adds.size() == 3 and adds[2].position == marked and adds[2].outfit == &"fiend"
-		and _encounter._enemies[2].rig.held_item(&"near") == &"falchion",
+		and _encounter._enemies[2].rig.held_item(&"far") == &"falchion" and _encounter._enemies[2].rig.has_shield(),
 		"Crossing release on a long tick spawns one ordinary armed fiend at the seal")
 	var cap := 2 + Encounter.SUMMON_LIMIT
 	for i in 120:

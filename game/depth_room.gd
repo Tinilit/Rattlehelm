@@ -1,6 +1,7 @@
 extends RefCounted
 ## One seeded street. Depth zero is a side trip into a house, never a new street.
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
+const PORTAL_STREET := 5
 const BAY := 344
 const ENTRY := Vector2(150, 548)
 const NAMES := ["Lantern Row", "Forge Street", "Vesper Lane", "Baker's Row"]
@@ -42,26 +43,35 @@ var well := Vector2.ZERO
 var well_spent := false
 var house := Vector2.ZERO
 var house_cleared := false
+var searches_taken := 0
+var merchant := false
+var has_portal: bool:
+	get: return number == PORTAL_STREET
+var merchant_house: bool:
+	get: return number % 4 == 2
 var indoors: bool:
 	get: return number == 0
 
 
 func location_name() -> String:
+	if merchant:
+		return "Trader's House"
 	if scenery < 0:
 		return "Hearth Hall" if indoors else NAMES[theme]
 	var district: Dictionary = DISTRICTS[scenery]
 	return district.home if indoors else district.street
 
 
-func _init(index: int, run_seed: int, home_scenery := -1) -> void:
+func _init(index: int, run_seed: int, home_scenery := -1, shop := false) -> void:
 	number = index
+	merchant = indoors and shop
 	# The original street plus ten lanes is an odd cycle. Every second
 	# visit to the same lane lands on a depth with an accessible house.
 	scenery = home_scenery if indoors else (number - 1) % (DISTRICTS.size() + 1) - 1
 	room_seed = hash(Vector2i(run_seed, index))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room_seed
-	if number > 1:
+	if number > 1 and not has_portal:
 		bays = rng.randi_range(7, 9) + mini(2, (index - 2) / 3)
 		theme = ((number - 1) % 2) + 2 * rng.randi_range(0, 1)
 		if number % 2 == 0:
@@ -70,15 +80,17 @@ func _init(index: int, run_seed: int, home_scenery := -1) -> void:
 	bounds = Rect2(94, 472, width - 188, 178)
 	exit = Vector2(width - BAY / 2.0, 530)
 	if indoors:
+		if merchant:
+			return
 		for x in [540, 827, 1115, 1430]:
 			enemies.append(Vector2(x, rng.randf_range(500, 617)))
 		chest_position = Vector2(1620, 558)
 		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]
 		return
-	# First fountain beyond the original portal, then every third street.
+	# One well every three streets.
 	if (number - 1) % 3 == 0:
 		well = Vector2(width - 594, 478)
-	if number == 1:
+	if has_portal:
 		return
 
 	# Keep both gates and the house approach clear. Breakables alternate
@@ -96,7 +108,7 @@ func _init(index: int, run_seed: int, home_scenery := -1) -> void:
 		enemies.append(Vector2(patrol, lane))
 		if bay > 1 and enemies.size() < 9 and rng.randf() < minf(0.25 + number * 0.04, 0.64):
 			enemies.append(Vector2(patrol + 26, 612 if lane < 553 else 498))
-	if rng.randf() < CHEST_CHANCE:
+	if number == 1 or rng.randf() < CHEST_CHANCE:
 		_place_chest(rng)
 
 

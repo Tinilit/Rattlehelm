@@ -9,44 +9,49 @@ const Flight := preload("res://game/ranged_trajectory.gd")
 const Plan := preload("res://game/depth_room.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
 const GoldPile := preload("res://game/gold_pile.gd")
+const Search := preload("res://game/scenery_search.gd")
+const CRATE := preload("res://content/rooms/watch_gate/crate.svg")
 const CASK := preload("res://content/rooms/watch_gate/cask.svg")
 const URN := preload("res://content/rooms/watch_gate/reliquary.svg")
 const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
 const HALF_SIZE := Vector2(32, 13)
 const HEIGHT := 123.0
+const HITBOX := Rect2(-33, -HEIGHT, 66, HEIGHT)
 
+var search := Search.new()
 var _room: Node2D
 var _items: Array[Sprite2D] = []
 var _gold: Dictionary[int, GoldPile] = {}
 var _drops: Dictionary[int, AmmoDrop] = {}
 var _barrel_rewards: Dictionary[int, StringName] = {}
 var _plan: Plan
+var _collected_gold := 0
 var _parked: Array[Node2D] = []
 var _indoors := false
 
 
 func setup(room: Node2D) -> void:
 	_room = room
+	_room.add_child(search)
+	search.configure(null)
 	_grow(PLACEMENT.size())
 
 
 func _grow(count: int) -> void:
 	for index in range(_items.size(), count):
 		var sprite := Sprite2D.new()
-		sprite.texture = CASK if index % 2 == 0 else URN
+		sprite.texture = [CASK, URN, CRATE, URN][index % 4]
 		sprite.scale = Vector2.ONE * 0.5
 		sprite.offset = Vector2(0, -116)
 		sprite.position = Vector2.ZERO
 		sprite.hide()
 		_room.add_child(sprite)
 		_items.append(sprite)
-		if sprite.texture == URN:
-			var pile := GoldPile.new()
-			pile.position = sprite.position
-			pile.hide()
-			_room.add_child(pile)
-			_gold[index] = pile
-		else:
+		var pile := GoldPile.new()
+		pile.hide()
+		_room.add_child(pile)
+		_gold[index] = pile
+		if sprite.texture != URN:
 			var supply := AmmoDrop.new()
 			supply.hide()
 			_room.add_child(supply)
@@ -59,6 +64,7 @@ func set_effects_enabled(enabled: bool) -> void:
 
 
 func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
+	search.configure(plan if enabled else null)
 	# Side encounters have their own chest. Leave broken barrels, loose
 	# rounds and gold exactly where the player left them on the street.
 	if plan.indoors:
@@ -76,11 +82,12 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 		_parked.clear()
 		_indoors = false
 		return
-	var placement := PackedVector2Array(PLACEMENT) if plan.number == 1 else plan.props
+	var placement := PackedVector2Array(PLACEMENT) if plan.has_portal else plan.props
 	_grow(placement.size())
 	# Returning through the west door must not reroll or duplicate supplies.
 	if enabled and plan != _plan:
 		_plan = plan
+		_collected_gold = 0
 		_barrel_rewards.clear()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = plan.room_seed ^ 0xA660
@@ -111,16 +118,23 @@ func advance_loot(delta: float, player: Vector2, can_collect := true) -> int:
 	var collected := 0
 	for index in _gold:
 		if _gold[index].visible:
-			collected += _gold[index].advance(delta, player, can_collect)
+			var coins := _gold[index].advance(delta, player, can_collect)
+			if coins > 0:
+				_collected_gold |= 1 << index
+				collected += coins
 	return collected
 
 
-func gold_piles() -> int:
-	var count := 0
+func loose_gold() -> PackedVector2Array:
+	var points := PackedVector2Array()
 	for index in _gold:
 		if _gold[index].available():
-			count += 1
-	return count
+			points.append(_gold[index].position)
+	return points
+
+
+func gold_piles() -> int:
+	return loose_gold().size()
 
 
 func update_visibility(player: Vector2) -> void:
@@ -154,6 +168,17 @@ func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2
 	return hit
 
 
+# A bolt from a raised staff changes height along its path. A hovered
+# container supplies a floor lane independent of the height of the pointer.
+func lightning_target(cursor: Vector2) -> Dictionary:
+	for index in _items.size():
+		var item := _items[index]
+		var origin := item.global_position
+		if item.visible and HITBOX.has_point(cursor - origin):
+			return {&"target": -1 - index, &"point": cursor, &"feet": origin}
+	return {}
+
+
 func contact(height: float, start: Vector2, end: Vector2, radius: float, end_height := INF) -> Dictionary:
 	var best := INF
 	var target := 0
@@ -164,7 +189,7 @@ func contact(height: float, start: Vector2, end: Vector2, radius: float, end_hei
 			continue
 		var origin := item.global_position
 		var span := Flight.depth_span(start, lane_end, height, origin.y, 28.0)
-		var rect := Rect2(origin - Vector2(33, HEIGHT), Vector2(66, HEIGHT)).grow(radius)
+		var rect := Rect2(origin + HITBOX.position, HITBOX.size).grow(radius)
 		var edge := Flight.ray_interval(start, end - start, rect)
 		var t := maxf(edge.x, span.x)
 		if t <= minf(edge.y, span.y) and t < best:
@@ -186,9 +211,9 @@ func break_object(index: int, direction: Vector2) -> bool:
 		return false
 	var item := _items[index]
 	item.hide()
-	if _gold.has(index):
+	if (_collected_gold & (1 << index)) == 0:
 		_gold[index].drop()
-	elif _barrel_rewards.has(index):
+	if _barrel_rewards.has(index):
 		_drops[index].drop(_barrel_rewards[index], item.position)
-	broken.emit(&"wood" if item.texture == CASK else &"ceramic", item.global_position - Vector2(0, 62), direction)
+	broken.emit(&"ceramic" if item.texture == URN else &"wood", item.global_position - Vector2(0, 62), direction)
 	return true

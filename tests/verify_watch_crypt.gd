@@ -21,6 +21,7 @@ func _run() -> void:
 	var yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
+	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
 	yard.damage_event.connect(func(target: StringName, kind: StringName, _direction: Vector2, _amount: int, _fatal: bool) -> void:
 		if target == &"player":
 			_received.append(kind))
@@ -422,9 +423,13 @@ func _check_whirlwind(yard: Node2D, arena: Node) -> void:
 		var travel := [0.0, 0.0]
 		var ticks := [0, 0]
 		var slip := 0.0
+		var airborne := false
+		var knocked_down := false
 		for frame in 190:
 			var start := rig.position.x
 			yard.tick(STEP, Vector2.ZERO, false)
+			airborne = airborne or yard.motion.visual_height() > 5.0
+			knocked_down = knocked_down or yard.motion.combat_state() == &"grounded"
 			if frame == 0:
 				_check(move.spinning(), "Phase %d starts spinning at exactly half a second" % phase)
 			if move.kind != &"whirlwind":
@@ -437,11 +442,13 @@ func _check_whirlwind(yard: Node2D, arena: Node) -> void:
 				ticks[pass_index] += 1
 				travel[pass_index] += (rig.position.x - start) * side
 		_check(slip < 0.1, "Both palms stay attached as the axe turns in depth, max slip %.3f" % slip)
+		_check(airborne and knocked_down and (yard.guard.position.x - center.x) * side > 145,
+			"Phase %d throws the player away from the axe and onto the ground" % phase)
 		if phase == 1:
-			_check(ticks == [42, 0] and rig.position.is_equal_approx(center) and yard.snapshot().player_health == 84,
+			_check(ticks == [42, 0] and is_zero_approx(travel[0]) and yard.snapshot().player_health == 88,
 				"Phase one spins in place and hits once even when the windup crosses into phase two")
 		else:
-			_check(ticks == [42, 42] and travel[0] > 110 and travel[1] < -110 and yard.snapshot().player_health == 68,
+			_check(ticks == [42, 42] and travel[0] > 110 and travel[1] < -110 and yard.snapshot().player_health == 76,
 				"Phase %d spins through the target and back, hitting once per pass" % phase)
 		_check(not move.spinning() and not move.return_pass and is_equal_approx(move._spin_delay, 7.0),
 			"Phase %d starts the cooldown after the whole whirlwind" % phase)
@@ -481,6 +488,42 @@ func _check_whirlwind(yard: Node2D, arena: Node) -> void:
 		"A lethal hit during windup cancels the whirlwind")
 
 
+func _check_spin_defense(yard: Node2D, arena: Node) -> void:
+	var center := Vector2(765, 535)
+	var original: StringName = yard.guard.held_item(&"near")
+	var torso: StringName = yard.guard.armor_id()
+	for setup: StringName in [&"stagger", &"partial", &"full"]:
+		_summon(yard, arena, center - Vector2(110, 0), center)
+		var boss = arena._enemies[0]
+		boss.special._spin_delay = 0.0
+		boss.special._fire_delay = 5.0
+		var warned := _wait_for_power(yard, arena, &"whirlwind")
+		for frame in 27:
+			yard.tick(STEP, Vector2.ZERO, false)
+		if setup == &"stagger":
+			yard.apply_training_hit(&"player", &"stagger", Vector2.LEFT)
+		else:
+			if setup == &"full":
+				yard.guard.equip_armor(&"plate")
+			yard.guard.equip_hand(&"near", &"ram_shield" if setup == &"full" else &"oak_buckler")
+			yard.motion.set_blocking(true)
+		var before: int = yard.snapshot().player_health
+		var ready: bool = yard.motion.combat_state() == &"stagger" if setup == &"stagger" else yard.motion.is_blocking()
+		for frame in 65:
+			yard.tick(STEP, Vector2.ZERO, false)
+		var loss: int = before - yard.snapshot().player_health
+		if setup == &"full":
+			_check(warned and ready and loss == 0 and yard.motion.is_blocking()
+				and is_equal_approx(yard.guard.position.x, center.x - 110), "Full plate guard stops whirlwind")
+		else:
+			_check(warned and ready and loss == (2 if setup == &"partial" else 12)
+				and yard.motion.combat_state() == &"grounded" and yard.guard.position.x < center.x - 145,
+				"Whirlwind knockdown overrides %s" % setup)
+		yard.motion.set_blocking(false)
+		yard.guard.equip_hand(&"near", original)
+		yard.guard.equip_armor(torso)
+
+
 func _check_breath_leap(yard: Node2D, arena: Node) -> void:
 	for side: int in [-1, 1]:
 		var origin := Vector2(765, 535)
@@ -510,7 +553,7 @@ func _check_breath_leap(yard: Node2D, arena: Node) -> void:
 			"The breath aims at the lane reached during the leap")
 		for frame in 67:
 			yard.tick(STEP, Vector2.ZERO, false)
-		_check(yard.snapshot().player_health == 76, "One breath hits the new lane exactly once")
+		_check(yard.snapshot().player_health == 82, "One breath hits the new lane exactly once")
 
 	# Keep room bounds and solid props active in flight.
 	var center := Vector2(755, 545)
@@ -562,7 +605,9 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 	_check(yard.snapshot().player_health < 100 and yard.guard.position.x < 1100,
 		"The guardian catches a running player and hits before the wall")
 
+	_check(yard.guard.armor_rating() == 26, "Chainmail and coif together mitigate 26% of each hit")
 	_check_whirlwind(yard, arena)
+	_check_spin_defense(yard, arena)
 	_check_breath_leap(yard, arena)
 	var to_phase_two := {&"damage": 200, &"reaction": &"hit_reaction"}
 	for dodge: bool in [false, true]:
@@ -574,7 +619,7 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 			"The crowned Brute braces before its first charge")
 		for frame in 54:
 			yard.tick(STEP, Vector2.ZERO, false)
-		_check(yard.snapshot().player_health == (100 if dodge else 73),
+		_check(yard.snapshot().player_health == (100 if dodge else 80),
 			"A sidestep beats the charge" if dodge else "The shoulder strikes just once")
 
 		_summon(yard, arena, Vector2(915, 535), Vector2(515, 535))
@@ -586,7 +631,7 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 			"Phase two locks its lane before breathing fire")
 		for frame in 66:
 			yard.tick(STEP, Vector2.DOWN if dodge else Vector2.ZERO, true)
-		_check(yard.snapshot().player_health == (100 if dodge else 76),
+		_check(yard.snapshot().player_health == (100 if dodge else 82),
 			"Leaving the cone avoids the fire" if dodge else "The longer breath hits once at 400 pixels")
 
 	_summon(yard, arena, Vector2(920, 535), Vector2(555, 535))
@@ -603,7 +648,7 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 		and yard.snapshot().player_health == 100, "A missed charge turns and warns before tracking the new lane")
 	for frame in 100:
 		yard.tick(STEP, Vector2.ZERO, false)
-	_check(yard.snapshot().player_health == 73 and not arena.progress().return_pass,
+	_check(yard.snapshot().player_health == 80 and not arena.progress().return_pass,
 		"The returning charge hits once and ends")
 
 	_summon(yard, arena, Vector2(733, 548), Vector2(540, 548))

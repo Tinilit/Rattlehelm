@@ -196,8 +196,8 @@ func stop_channel(emitter := &"spell") -> void:
 		queue_redraw()
 
 
-func show_lightning(source: Vector2, end: Vector2) -> void:
-	_beams.append({&"start": source, &"end": end, &"age": 0.0})
+func show_lightning(source: Vector2, end: Vector2, chained := false) -> void:
+	_beams.append({&"start": source, &"end": end, &"age": 0.0, &"chained": chained})
 	queue_redraw()
 
 
@@ -263,26 +263,27 @@ func _draw_beam(beam: Dictionary, local: Transform2D) -> void:
 	var axis := (end - start).normalized()
 	var fade := 1.0 - smoothstep(0.022, BEAM_LIFE, beam.age)
 	var phase: float = beam.get(&"phase", 0.0)
+	var width := 2.4 if beam.get(&"chained", false) else 1.0
 	var count := clampi(ceili(distance / 20.0), 2, 15)
 	var points := PackedVector2Array([start])
 	for index in range(1, count):
 		var t := float(index) / count
 		var wobble := (1.0 if index % 2 else -1.0) * (3.5 + 2.8 * sin(index * 1.9 + phase))
-		points.append(start.lerp(end, t) + axis.orthogonal() * wobble)
+		points.append(start.lerp(end, t) + axis.orthogonal() * wobble * sqrt(width))
 	points.append(end)
-	_arc(points, fade)
+	_arc(points, fade, width)
 	for index in [2, 5, 9]:
 		if index >= count:
 			break
 		var peak := points[index]
-		var branch := axis * 13.0 + axis.orthogonal() * (-12.0 if index % 2 else 10.0)
-		_arc(PackedVector2Array([peak, peak + branch * Vector2(0.5, 0.85), peak + branch]), fade * 0.55)
+		var branch := (axis * 13.0 + axis.orthogonal() * (-12.0 if index % 2 else 10.0)) * width
+		_arc(PackedVector2Array([peak, peak + branch * Vector2(0.5, 0.85), peak + branch]), fade * 0.55, sqrt(width))
 
 
-func _arc(points: PackedVector2Array, alpha: float) -> void:
-	draw_polyline(points, Color(0.26, 0.47, 1.0, alpha * 0.60), 6.0, true)
-	draw_polyline(points, Color(0.52, 0.82, 1.0, alpha), 3.1, true)
-	draw_polyline(points, Color(0.93, 1.0, 1.0, alpha), 1.4, true)
+func _arc(points: PackedVector2Array, alpha: float, width := 1.0) -> void:
+	draw_polyline(points, Color(0.26, 0.47, 1.0, alpha * 0.60), 6.0 * width, true)
+	draw_polyline(points, Color(0.52, 0.82, 1.0, alpha), 3.1 * width, true)
+	draw_polyline(points, Color(0.93, 1.0, 1.0, alpha), 1.4 * width, true)
 
 
 func _draw_burst(burst: Dictionary, point: Vector2) -> void:
@@ -290,6 +291,11 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 	var phase := float(burst.age) / BURST_LIFE
 	var fade := 1.0 - phase
 	if burst.flash:
+		if burst.kind == &"lightning":
+			var glow := 1.0 - smoothstep(0.035, BEAM_LIFE, burst.age)
+			draw_circle(point, 13.0 * glow, Color(spec.light, glow * 0.42), true, -1, true)
+			draw_circle(point, 4.5 * glow, Color(WHITE, glow), true, -1, true)
+			return
 		if BOOK.GUNS.is_long_gun(burst.kind) or burst.kind == BOOK.GUNS.SMG:
 			var intensity := 1.0 - smoothstep(0.0, 0.073, burst.age)
 			if intensity <= 0.0:

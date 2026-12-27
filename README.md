@@ -8,9 +8,9 @@ On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard co
 
 Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Once you change a hand slot, autoplay keeps your weapon choice when collecting chest loot.
 
-During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each burst costs up to 12 mana and can stop early for a ready two-handed attack.
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each regular burst costs up to 12 mana and can stop early for a ready two-handed attack.
 
-When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
+When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. After combat it breaks barrels, crates and urns and collects loose coins. At a trader it pauses for four seconds. Tap **Trade** to pause play and shop. Closing the shop resumes the route. Autoplay never buys or sells anything on its own. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -24,6 +24,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
 | Direct main-hand attack | Left click opens with the main hand when equipped | R3 |
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
+| Block with an equipped shield | Hold right click | Hold X |
 | Thrust with a compatible weapon | Middle click | Y |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
@@ -33,15 +34,17 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Cast lightning after learning it | Tap or hold E | — |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
-| Open a chest, drink from a well or use a door | Enter | RT |
+| Search, trade, loot, drink or use a door | Enter | RT |
 | Restart the current arena room | Backspace or click **Restart** after defeat | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the HUD.
 
-**Learning magic.** The guard starts without spells. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, claim the chest after the Ash Sovereign or find a chest on a later street. The reusable practice chest only supplies equipment and ammunition. Taking the loot teaches **Блискавка** (lightning) once, reveals the mana bar and unlocks **E** for the rest of the run, including room restarts.
+**Learning magic.** The guard starts without spells. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, search the equipment chest on Lantern Row or claim a later reward. The reusable practice chest only supplies equipment and ammunition. Taking the loot teaches **Блискавка** (lightning) once, reveals the mana bar and unlocks **E** for the rest of the run, including room restarts.
 
 Tap **E** to cast lightning. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+
+**Ruby Staff** costs 36 gold at the trader and fits either hand. It has no melee attack. With lightning learned, tap **E** to raise the staff and fire a single thick bolt from the ruby. It jumps to up to two more enemies within 300 pixels of the previous target and knocks victims down. The whole cast costs 6 mana and has a two-second cooldown.
 
 **Mana** starts at 90. Lightning costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
 
@@ -69,15 +72,15 @@ Press **J** to play a short crafting action. The guard stows both weapons, works
 
 With mouse input the guard faces the cursor and backpedals when moving away from it. Move the cursor past the other side of the guard during a melee swing to turn and hit in that direction. The same swing continues with its original timing and can hit each target only once. Front kicks keep their starting direction. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun, Ruby Staff or empty slot independently for each hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
 Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and pick up a random weapon. Each cycle of nine openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle and Ember Shotgun. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
 
 ## Town streets and houses
 
-Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
+Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first four streets have patrols. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
-- **Phase 1**. The Sovereign lowers his shoulder and sprints along the arrows. Sidestep the charge to avoid 27 damage and knockback. In melee, a filling gold ring warns of **Whirlwind**. He winds up for **0.5 seconds** and spins in place. Hits still deal damage, but cannot stun him during the windup or spin.
+- **Phase 1**. The Sovereign lowers his shoulder and sprints along the arrows. Sidestep the charge to avoid 27 damage and knockback. In melee, a filling gold ring warns of **Whirlwind**. He winds up for **0.5 seconds** and spins in place. The blade throws you backward and knocks you down. A partial block reduces the damage, and a full block stops the knockdown as well. Hits still deal damage, but cannot stun him during the windup or spin.
 - **Phase 2** begins at **400 HP**. He bounds backward up to 200 pixels, drawing heat into his mouth. He aims at your lane as he lands. Sidestep the glowing line or dash across it before the jet reaches you. Each breath reaches up to 430 pixels from his mouth and deals 24 damage once. Walls and barrels shorten his retreat. Whirlwind now sends him charging twice, even if the first pass connects. Watch the new arrows when he turns. Each pass deals **16 damage** at most once. Counterattack during his **1.25-second** recovery. Whirlwind then goes on cooldown for **7 seconds**.
 - **Phase 3** begins at **200 HP**. He keeps the double Whirlwind. If his regular shoulder charge misses and he has room to turn, he can brace again, aim a second charge at your new position and sprint back. Watch the new arrows before sidestepping again.
 
@@ -87,7 +90,7 @@ Later streets have patrols along the cobbles. The run seed determines street lay
 
 Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room, so a lane without an accessible house on the first circuit has one on the next. Market Square still opens into Hearth Hall. The new everyday objects on the square, in the hall and on Lantern Row are scenery and leave the walkways clear.
 
-On each street after Lantern Row, the fifth sentry is a **Brute** with **280 HP**. He fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
+On each patrol street after Lantern Row, the fifth sentry is a **Brute** with **280 HP**. He fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
 
 - **Charge** — When he braces low and arrows appear on the ground, move across his path. He sprints in a straight line. A collision deals 20 base damage and knocks you back. Solid obstacles stop him.
 - **Fire breath** — He leans back and draws sparks into his mouth, then exhales a widening jet. Move out of the lane or get behind him. The flames deal 18 base damage once per breath. A stagger can interrupt either special attack.
@@ -104,13 +107,16 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Teleport** costs 20 mana. Within 145 pixels, the summoner can interrupt a ritual and blink away every 3 seconds. He can teleport between spells but keeps running once he starts a retreat.
 
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
-- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each house opens only once.
+- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each combat house opens only once.
 
-After Lantern Row, each street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+- **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. Approach Havel, use **Enter** or **RT** and select **Buy** or **Sell**. Choose an item and confirm the price. The merchant sells weapons, shields, armor and ammunition. He buys spare equipment and materials one at a time. Unequip gear before selling it. You can revisit his house until you leave the street.
+- **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **Enter** or **RT**. Each site gives iron ingots, gunpowder, brass casings, sage, mint, yarrow or a rare ruby (2.5%). Returning or restarting keeps the site searched.
+
+After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
 
 Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
-Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each urn drops **10 gold**. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
+Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each barrel, crate and urn drops **10 gold** once. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
 
 | Arena key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -128,9 +134,11 @@ Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo ki
 
 ## Inventory
 
-Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Click an item in the 10 × 6 backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
+Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Weapons occupy separate cells. Ammunition and materials stack by type. Additional 10 × 6 pages appear as needed. Click an item in the backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
 
-You start with a falchion and the Ember Guard outfit equipped. The backpack contains an **Oak Buckler**, **Griffin Shield** and **Ram Shield**. Each shield takes the main hand and has no blocking, damage or stat effects. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+You start with a falchion and the Ember Guard outfit equipped. The backpack contains an **Oak Buckler**, **Griffin Shield** and **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+
+Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. A raised buckler adds 60 percentage points, a Griffin Shield 65 and a Ram Shield 70 against frontal weapon hits. At 100% a block prevents all damage. Spells and fire bypass the shield.
 
 The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard equips the weapon automatically unless you have chosen a hand loadout for autoplay. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
@@ -194,6 +202,10 @@ godot --headless --path . --script tests/verify_watch_crypt.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
 godot --headless --path . --script tests/verify_town.gd
 godot --headless --path . --script tests/verify_brute.gd
+godot --headless --path . --script tests/verify_shields.gd
+godot --headless --path . --script tests/verify_ruby_staff.gd
+godot --headless --path . --script tests/verify_scavenging.gd
+godot --headless --path . --script tests/verify_trade.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
 godot --headless --path . --script tests/verify_autoplay.gd

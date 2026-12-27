@@ -4,6 +4,7 @@ const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
 const Door := preload("res://game/depth_door.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
+const Merchant := preload("res://game/merchant.gd")
 const Well := preload("res://game/mana_well.gd")
 const HouseMarker := preload("res://game/house_marker.gd")
 const Spike := preload("res://game/spike_trap.gd")
@@ -17,6 +18,7 @@ var run_seed := randi()
 var plan := Plan.new(1, run_seed)
 var gate := Door.new()
 var well := Well.new()
+var merchant := Merchant.new()
 var marker := HouseMarker.new()
 var traps: Array[Spike] = []
 var room_chest: LootChest
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_camera = get_parent().get_node(^"Camera")
 	add_child(_background)
 	add_child(well)
+	add_child(merchant)
+	merchant.hide()
 	add_child(marker)
 	well.hide()
 	marker.hide()
@@ -70,8 +74,9 @@ func configure(enabled: bool) -> void:
 	well.position = plan.well
 	well.visible = not plan.well.is_zero_approx()
 	well.spent = plan.well_spent
-	marker.place(plan.house)
-	marker.visible = not plan.house.is_zero_approx() and not plan.house_cleared
+	merchant.visible = plan.merchant
+	marker.place(plan.house, plan.merchant_house)
+	marker.visible = not plan.house.is_zero_approx() and (not plan.house_cleared or plan.merchant_house)
 	marker.unlocked = false
 	_entry.setup(Plan.BAY * 0.5, true)
 	_entry.visible = not plan.indoors

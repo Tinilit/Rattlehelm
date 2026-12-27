@@ -1,5 +1,5 @@
 extends Node2D
-## One reusable drop per ceramic urn. Collection is immediate, including
+## One reusable drop per breakable. Collection is immediate, including
 ## while the coins are still tumbling out of a point-blank smash.
 
 const REACH := Vector2(40, 24)

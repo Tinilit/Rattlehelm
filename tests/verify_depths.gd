@@ -35,7 +35,7 @@ func _layouts() -> void:
 	var rewards := {}
 	var chest_count := 0
 	var home := Plan.new(0, 191)
-	var square := Plan.new(1, 191)
+	var square := Plan.new(5, 191)
 	_check(home.indoors and not home.enemies.is_empty() and home.spikes.is_empty() and home.pits.is_empty()
 		and square.spikes.is_empty() and square.pits.is_empty(), "Homes and the portal square have continuous floors")
 	for index in range(2, 102):
@@ -45,7 +45,7 @@ func _layouts() -> void:
 		palettes[plan.theme] = true
 		var valid := plan.enemies == same.enemies and plan.props == same.props and plan.width == same.width
 		valid = valid and plan.theme == same.theme and plan.pits.is_empty() and plan.spikes.is_empty()
-		valid = valid and plan.enemies.size() >= 5 and plan.bounds.has_point(Plan.ENTRY)
+		valid = valid and (plan.enemies.is_empty() if index == 5 else plan.enemies.size() >= 5) and plan.bounds.has_point(Plan.ENTRY)
 		valid = valid and plan.bounds.has_point(plan.exit) and plan.well == same.well and plan.house == same.house
 		valid = valid and (plan.house != Vector2.ZERO) == (index % 2 == 0)
 		valid = valid and (plan.well != Vector2.ZERO) == ((index - 1) % 3 == 0)
@@ -104,14 +104,9 @@ func _run() -> void:
 	# Two consecutive street chests, the first containing a rifle and six loose rounds.
 	yard._stage.run_seed = 37
 	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the portal arena")
+	_check(yard.request_passage(), "Enter the first patrol street")
 	arena = yard._encounter
-	arena.wave_min = 10
-	arena.wave_max = 10
-	arena.max_demons = 1
-	arena.demon_types = 1
-	arena.spawn_interval = 0.10
-	yard.restart_encounter()
+	_check(not arena.progress().portal_room and arena.living_count() >= 4, "The opening patrol has no portal")
 	var stage = yard._stage
 	yard.guard.position = stage.plan.exit
 	_step(24)
@@ -121,12 +116,8 @@ func _run() -> void:
 	_check(yard._floor.move(yard.guard.position, Vector2(1000, 0)).x < stage.plan.bounds.end.x,
 		"The new east wall stops the player past the door")
 	yard.guard.position = Plan.ENTRY
-	for i in 10:
-		arena.spell_hit(0, FINISH, Vector2.RIGHT)
-		_step(7)
-	_step(85)
-	_check(not yard.snapshot().exit_open and arena.progress().phase == &"boss", "The boss guards the last gate")
-	arena.spell_hit(arena.progress().boss_index, FINISH, Vector2.RIGHT)
+	for i in arena.live_positions():
+		arena.spell_hit(i, FINISH, Vector2.RIGHT)
 	_step(12)
 	yard.guard.position = stage.plan.exit
 	_check(not stage.gate.visible and stage._upcoming != null, "The off-screen gate rises while the next street is prepared")
@@ -137,7 +128,7 @@ func _run() -> void:
 	_check(stage._background._plan == original and prepared != null and prepared.number == 2,
 		"Preparing the next patrol leaves the square visible while its gate rises")
 	_step(104)
-	_check(yard.snapshot().exit_open and yard.request_passage(), "The gate opens after the boss")
+	_check(yard.snapshot().exit_open and yard.request_passage(), "The gate opens after the patrol")
 	_check(yard.snapshot().depth == 2 and not arena.progress().portal_room and not arena._portal.visible
 		and arena.living_count() == stage.plan.enemies.size() and not yard.boss_chest.visible
 		and yard._camera.position.x == 640 and yard.guard.position == Plan.ENTRY,
@@ -176,6 +167,18 @@ func _run() -> void:
 	_check(next_chest != null and stage.room_chest == next_chest and next_chest.has_loot(),
 		"Returning from the Yard keeps the same chest")
 	await _restart_button(restart)
+	for depth in [3,4]:
+		_check(stage.plan.number == depth and not arena.progress().portal_room, "No early boss")
+		for id in arena.live_positions():
+			arena.spell_hit(id, FINISH, Vector2.RIGHT)
+		_step(55)
+		yard.guard.position = stage.plan.exit
+		_check(yard.request_passage(), "Advance from street %d" % depth)
+	_check(stage.plan.number == 5 and arena._portal.visible and arena.progress().portal_room
+		and not yard.snapshot().exit_open, "The fifth street starts the portal encounter")
+	yard._next_room()
+	_check(stage.plan.number == 6 and not arena._portal.visible and arena.living_count() > 0,
+		"Street patrols resume beyond the portal")
 	yard.free()
 	print("Room failures: ", failures)
 	quit(int(failures > 0))

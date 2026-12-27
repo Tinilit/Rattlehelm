@@ -6,6 +6,7 @@ const RELEASE := 0.255
 const HOLD := 0.30
 const DURATION := 0.60
 const COOLDOWN := 0.80
+const STAFF_COOLDOWN := 2.0
 const SUMMON_RELEASE := 1.25
 const SUMMON_DURATION := 1.75
 

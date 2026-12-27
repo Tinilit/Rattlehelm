@@ -32,6 +32,7 @@ const SIDES: Array[StringName] = [&"near", &"far"]
 const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
 const RITUAL_STAFF := &"ritual_staff"
+const RUBY_STAFF := &"ruby_staff"
 const CLOSED_STYLE := &"closed"
 const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
 const THUMB_BEHIND := &"behind_item"
@@ -301,6 +302,7 @@ func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = 
 	if side == &"far" and (_item_specs.get(item_id, {}).has(&"grip_px") or not two_handed_item().is_empty()):
 		return item_id.is_empty()
 	var shared_before := not two_handed_item().is_empty()
+	var shield_changed := side == &"near" and (has_shield() or GRIP_ART.SHIELDS.has(item_id))
 	var firearm_changed := is_firearm(side) or GUNS.ITEMS.has(item_id)
 	if not item_id.is_empty():
 		var style: Dictionary = _hand_styles[side].get(grip_style, {})
@@ -311,7 +313,7 @@ func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = 
 	_held_items[side] = item_id
 	if not two_handed_item().is_empty():
 		_held_items[&"far"] = &""
-	if not _pose.is_empty() and (shared_before or not two_handed_item().is_empty() or firearm_changed):
+	if not _pose.is_empty() and (shared_before or not two_handed_item().is_empty() or firearm_changed or shield_changed):
 		_set_pose(_pose, POLISH.FITTINGS[_variant_index])
 		return true
 	_refresh_hand(side)
@@ -349,6 +351,12 @@ func held_item(side: StringName) -> StringName:
 
 func primary_weapon_hand() -> StringName:
 	return &"far" if held_profile(&"near") == &"none" else &"near"
+
+
+func ruby_staff_hand() -> StringName:
+	if held_item(&"far") == RUBY_STAFF:
+		return &"far"
+	return &"near" if held_item(&"near") == RUBY_STAFF else &""
 
 
 func two_handed_item() -> StringName:
@@ -443,9 +451,13 @@ func kick_segment(side: StringName) -> PackedVector2Array:
 
 
 func spell_origin(side: StringName = &"") -> Vector2:
-	# The hand bone runs from the wrist to the painted palm center.
 	if side.is_empty():
 		side = _pose.get(&"cast_side", &"far")
+	if held_item(side) == RUBY_STAFF:
+		var staff := _sprites[_side_id(side, "item")]
+		if staff.visible:
+			return staff.to_global(staff.offset + _item_specs[RUBY_STAFF].end_px)
+	# The hand bone runs from the wrist to the painted palm center.
 	return _bones[_side_id(side, "hand")].to_global(Vector2(HAND + 2.5, 0.0))
 
 
@@ -467,6 +479,32 @@ func is_firearm(side: StringName) -> bool:
 
 func is_automatic(side: StringName) -> bool:
 	return held_item(side) in [GUNS.SMG, GUNS.RIFLE, GUNS.TESLA]
+
+
+func has_shield() -> bool:
+	return GRIP_ART.SHIELDS.has(_held_items[&"near"])
+
+
+static func shield_value(id: StringName) -> int:
+	match id:
+		&"oak_buckler": return 60
+		&"griffin_shield": return 65
+		&"ram_shield": return 70
+	return 0
+
+
+# Percentages of the original hit. The three slots stack independently.
+static func armor_value(slot: StringName, id: StringName) -> int:
+	match slot:
+		&"torso": return {&"leather": 10, &"chainmail": 20, &"plate": 30}.get(id, 0)
+		&"legs": return {&"leather": 3, &"chainmail": 6, &"plate": 10}.get(id, 0)
+		&"helmet":
+			return {&"ember_guard_helmet": 2, &"leather_cap": 3, &"chainmail_coif": 6, &"plate_helmet": 10}.get(id, 0)
+	return 0
+
+
+func armor_rating() -> int:
+	return armor_value(&"torso", _armor) + armor_value(&"legs", _leg_set) + armor_value(&"helmet", _helmet_id)
 
 
 func has_firearm() -> bool:
@@ -1558,6 +1596,23 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 			grip = grip.lerp(shoulder + rest, weight)
 			hand_angle = lerp_angle(hand_angle, 0.85, weight)
 			alignment = lerpf(alignment, 0.75, weight)
+	# Keep the centre grip braced on the torso through the gait cycle.
+	# Casting and hands-free activities can still stow the shield.
+	var shield := side == &"near" and has_shield() and not pose.has(&"hands_free")
+	if shield:
+		var lift: float = pose.get(&"shield_lift", 0.0)
+		grip = shoulder + Vector2(35, 21).lerp(Vector2(49, 5), lift).rotated(turn)
+		alignment = 1.0
+	if held_item(side) == RUBY_STAFF and not pose.has(&"hands_free"):
+		# Lift the ruby on the summoner's arc, clear of the face.
+		var lift := float(pose.get(&"staff_lift", 0.0)) if side == ruby_staff_hand() else 0.0
+		var arc := 6.0 * sin(PI * lift)
+		var far := side == &"far"
+		var reach := Vector2(29 + arc - 14 * lift, 16 - 51 * lift) if far else Vector2(-23 - arc, 23 - 53 * lift)
+		grip = shoulder + reach
+		var staff_deg := lerpf(-65.0, -81.0, lift) if far else lerpf(-107.0, -112.0, lift)
+		hand_angle = deg_to_rad(staff_deg - float(_active_grip_specs[hand].grip_axis_offset_deg))
+		alignment = 0.0
 	var free := float(pose.get(&"cast_weight", 0.0)) if side == pose.get(&"cast_side", &"far") else 0.0
 	if free > 0.0:
 		var aim: Vector2 = pose.get(&"aim_direction", Vector2.RIGHT)
@@ -1572,7 +1627,7 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		grip = grip.lerp(shoulder + aim * full_reach, free)
 		hand_angle = lerp_angle(hand_angle, aim.angle(), free)
 		alignment = lerpf(alignment, 0.0, free)
-	var bend: float = pose.get(_side_id(side, "arm_bend"), 1.0)
+	var bend: float = 1.0 if shield else pose.get(_side_id(side, "arm_bend"), 1.0)
 	var chain := PackedVector2Array()
 	if alignment > 0.0:
 		# A neutral wrist continues the forearm to the same grip point.

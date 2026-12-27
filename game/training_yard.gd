@@ -8,6 +8,7 @@ signal ground_contact(target: StringName, position: Vector2, fatal: bool)
 
 const Autoplay := preload("res://game/autoplay.gd")
 const AutoButton := preload("res://game/autoplay_button.gd")
+const Trade := preload("res://game/trade_screen.gd")
 const Inventory := preload("res://game/guard_inventory.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Target := preload("res://game/practice_target.gd")
@@ -72,6 +73,7 @@ const LOADOUTS := {
 	&"oak_buckler": [&"oak_buckler", &"falchion"],
 	&"griffin_shield": [&"griffin_shield", &"falchion"],
 	&"ram_shield": [&"ram_shield", &"falchion"],
+	&"ruby_staff": [&"", &"ruby_staff"],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -93,6 +95,7 @@ const LOADOUT_LABELS := {
 	&"oak_buckler": "Oak Buckler and falchion",
 	&"griffin_shield": "Griffin Shield and falchion",
 	&"ram_shield": "Ram Shield and falchion",
+	&"ruby_staff": "Ruby Staff",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -194,6 +197,8 @@ var _in_crypt := false
 var _stage := Stage.new()
 var _street_stage := _stage
 var _home_stage: Stage
+var _shop_plan: Stage.Plan
+var _street_started := false
 var _home_encounter: CryptEncounter
 var _from_yard := false
 var _yard_house_done := false
@@ -229,6 +234,7 @@ var _auto_button: AutoButton
 var _inventory_button: AutoButton
 var _inventory_hands := false
 var _autoplay: Autoplay
+var trade := Trade.new()
 var inventory := Inventory.new()
 var _gold := 0
 var _notice_time := 0.0
@@ -274,7 +280,7 @@ func _ready() -> void:
 	_floor = _yard_floor
 	_connect_arena(_encounter)
 	_setup_square()
-	_passage.pressed.connect(request_passage)
+	_passage.pressed.connect(request_interaction)
 	_restart.pressed.connect(reset_training)
 	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
@@ -290,6 +296,14 @@ func _ready() -> void:
 	motion.loot_taken.connect(_take_chest_loot)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
+	$Overlay.add_child(trade)
+	trade.balance_changed.connect(func(gold: int) -> void: _gold = gold)
+	trade.closed.connect(func() -> void:
+		$Overlay/Controls.show()
+		if _autoplay != null:
+			_autoplay.resume()
+		_refresh_passage()
+		_update_pointer())
 	$Overlay.add_child(inventory)
 	inventory.bind(guard, motion.ammunition())
 	inventory.equipment_changed.connect(_on_equipment_changed)
@@ -366,7 +380,7 @@ func _enable_touch() -> void:
 
 
 func _open_inventory() -> void:
-	if _health.player <= 0 or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
+	if _health.player <= 0 or trade.visible or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
 		return
 	_release_inputs(false)
 	$Overlay/Controls.hide()
@@ -377,7 +391,7 @@ func _open_inventory() -> void:
 
 
 func set_autoplay(enabled: bool) -> void:
-	if enabled and (_health[&"player"] <= 0 or inventory.visible or equipment_stand.is_open()
+	if enabled and (_health[&"player"] <= 0 or trade.visible or inventory.visible or equipment_stand.is_open()
 			or _debug_panel.visible or _stage.falling):
 		enabled = false
 	if _auto_button != null:
@@ -402,7 +416,7 @@ func _run_requested() -> bool:
 
 
 func _pointer_over_menu() -> bool:
-	return inventory.visible or equipment_stand.is_open() or get_viewport().gui_get_hovered_control() != null \
+	return trade.visible or inventory.visible or equipment_stand.is_open() or get_viewport().gui_get_hovered_control() != null \
 		or (_debug_panel.visible and _debug_panel.get_global_rect().has_point(get_viewport().get_mouse_position()))
 
 
@@ -441,7 +455,9 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_released(&"yard_main_attack"):
 		_release_trigger(&"near")
 	elif event.is_action_released(&"yard_far_attack"):
-		_release_trigger(&"far")
+		motion.set_blocking(false)
+		if not guard.has_shield():
+			_release_trigger(&"far")
 	if event is InputEventJoypadButton and event.pressed:
 		_set_controls_hint(true)
 	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
@@ -456,7 +472,7 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_toggle_run") and not equipment_stand.is_open() and not _debug_panel.visible:
 		_run_locked = not _run_locked
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"yard_passage") and (request_chest() or request_passage()):
+	elif event.is_action_pressed(&"yard_passage") and request_interaction():
 		get_viewport().set_input_as_handled()
 	elif not _in_crypt and event.is_action_pressed(&"yard_equipment"):
 		if equipment_stand.is_open():
@@ -513,7 +529,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_main_attack"):
 		_submit(&"yard_main_attack", &"near", direction)
 	elif event.is_action_pressed(&"yard_far_attack"):
-		_submit(&"yard_far_attack", &"far", direction)
+		if guard.has_shield():
+			_inputs.clear()
+			_cancel_triggers()
+			_end_lightning()
+			motion.set_blocking(true)
+		else:
+			_submit(&"yard_far_attack", &"far", direction)
 	elif event.is_action_pressed(&"yard_thrust"):
 		_submit(&"thrust", &"", direction)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -598,6 +620,9 @@ func _drain_inputs(delta: float) -> void:
 
 
 func _try_command(action: StringName, item: StringName, axis: Vector2, held: bool) -> bool:
+	# Discard attacks during guard instead of buffering one for button-up.
+	if motion.is_blocking() and action not in [&"dash", &"equip"]:
+		return true
 	match action:
 		&"dash":
 			if not motion.request_dash(axis):
@@ -636,7 +661,7 @@ func _reward_critical() -> void:
 
 
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
-	if inventory.visible:
+	if trade.visible or inventory.visible:
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
@@ -656,7 +681,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_drain_inputs(delta)
 	if _in_crypt:
 		_encounter.tick(delta)
-		if _stage.plan.number == 1:
+		if _stage.plan.has_portal:
 			_advance_boss_reward(delta)
 		elif _stage.room_chest != null:
 			_stage.room_chest.advance(delta)
@@ -686,12 +711,14 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		if guard.position.x > YARD_DOOR.x - 340.0:
 			_encounter.prepare_slots(1)
 		chest.advance(delta)
+	_props.search.advance(delta, guard.position, show_controls and _health.player > 0 and not _stage.falling)
 	_active_chest().update_context(guard.global_position, show_controls and _autoplay == null and state.can_switch_stance
 		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
 	if state.spell.is_empty():
 		_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
 	else:
-		_magic.show_charge(state.spell, guard.spell_origin(), motion.ranged_direction(state.spell), state.cast_time)
+		var offset := motion.ranged_direction(state.spell) if guard.ruby_staff_hand().is_empty() else Vector2.ZERO
+		_magic.show_charge(state.spell, guard.spell_origin(), offset, state.cast_time)
 	if state.channeling:
 		_update_lightning(delta)
 	else:
@@ -771,11 +798,14 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 	if kind == Guns.TESLA:
 		_tesla_pulse(motion.firing_side(), source, direction)
 		return
-	# Pay when a cast actually leaves the palm. The channel pays per pulse
+	# Pay on release from the palm or the ruby. The channel pays per pulse
 	# below, including its first one. Firearms already paid from their magazines.
 	if SpellBook.SPELLS.has(kind):
 		mana -= SpellBook.SPELLS[kind].mana
 	_play_spell(kind, 1, source)
+	if kind == &"lightning" and not guard.ruby_staff_hand().is_empty():
+		_release_chain(source, direction)
+		return
 	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
 		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
 
@@ -792,35 +822,50 @@ func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
 	return obstacles
 
 
-func _lightning_target(cursor: Vector2) -> Dictionary:
+func _lightning_target(cursor: Vector2, staff := false) -> Dictionary:
+	if not cursor.is_finite():
+		return {}
 	if _in_crypt:
-		return _encounter.lightning_target(cursor)
-	if cursor.is_finite() and _training_target == &"opponent" and _health[&"opponent"] > 0:
+		var selected := _encounter.lightning_target(cursor)
+		return _props.lightning_target(cursor) if staff and selected.is_empty() else selected
+	if staff and _training_target == &"straw" and cursor.distance_to(practice_target.contact_center()) <= Target.TARGET_RADIUS:
+		return {&"target": 0, &"point": cursor, &"feet": practice_target.global_position}
+	if _training_target == &"opponent" and _health[&"opponent"] > 0:
 		var point := Sweep.lightning_contact(opponent, cursor)
 		if point.is_finite():
 			return {&"target": 0, &"point": point, &"feet": opponent.global_position}
 	return {}
 
 
-func _arc_path(source: Vector2, axis: Vector2) -> Dictionary:
+func _arc_path(source: Vector2, axis: Vector2, staff := false) -> Dictionary:
 	var feet := guard.global_position
 	var height := feet.y - source.y
 	var radius: float = SpellBook.SPELLS.lightning.radius
 	var bounds := (global_transform * _floor.world_rect()).grow(-radius)
 	var blockers := _spell_blockers(&"lightning", source)
 	var obstructed := false
-	var selected := _lightning_target(motion.aim_target())
+	var selected := _lightning_target(motion.aim_target(), staff)
+	if staff and selected.is_empty() and not motion.has_aim():
+		# Without a pointer, acquire a forward target at chest height.
+		# A horizontal ray at the raised ruby would pass above the patrol.
+		var chest := feet - Vector2(0.0, 95.0)
+		var far := chest + axis * Flight.ray_exit(feet, axis, bounds, blockers)
+		var ahead := _spell_contact(95.0, chest, far, radius)
+		if is_finite(ahead.fraction):
+			var point := chest.lerp(far, ahead.fraction)
+			selected = {&"target": ahead.target, &"point": point, &"feet": Vector2(point.x, feet.y)}
 	# A hovered body supplies the depth independently of the height of the
 	# body part under the pointer. Another demon cannot steal this selection.
 	var base := Vector2(source.x, feet.y)
-	var origin := Vector2(feet.x, source.y)
+	var origin := source if staff else Vector2(feet.x, source.y)
 	var end: Vector2
 	var contact: Dictionary
 	if not selected.is_empty():
 		end = selected.point
 		var floor_end: Vector2 = selected.feet
-		var path := floor_end - feet
-		var limit := Flight.ray_exit(feet, path.normalized(), bounds, blockers)
+		var floor_start := base if staff else feet
+		var path := floor_end - floor_start
+		var limit := Flight.ray_exit(floor_start, path.normalized(), bounds, blockers)
 		var blocked := limit < path.length()
 		if blocked:
 			end = origin.lerp(end, limit / path.length())
@@ -829,6 +874,9 @@ func _arc_path(source: Vector2, axis: Vector2) -> Dictionary:
 			var prop := _props.contact(height, origin, end, radius, floor_end.y - end.y)
 			if prop.fraction < contact.fraction:
 				contact = prop
+	elif staff:
+		end = source + axis * Flight.ray_exit(base, axis, bounds, blockers)
+		contact = _spell_contact(height, source, end, radius)
 	else:
 		# Check the reach of the extended hand as well as the forward ray.
 		var reach := base - feet
@@ -850,6 +898,33 @@ func _arc_path(source: Vector2, axis: Vector2) -> Dictionary:
 	var impulse := origin.direction_to(end)
 	return {&"end": end, &"hit": hit, &"target": contact.target, &"obstructed": obstructed,
 		&"direction": axis if impulse.is_zero_approx() else impulse}
+
+
+func _release_chain(source: Vector2, direction: Vector2) -> void:
+	# Resolve the complete bolt now. Kills and knockdowns must not move the
+	# previous contact point or cause the same target to be hit again.
+	var ray := _arc_path(source, direction, true)
+	_magic.muzzle_flash(&"lightning", source, ray.direction)
+	var struck: Array[int] = []
+	var point: Vector2 = ray.end
+	var target: int = ray.target
+	direction = ray.direction
+	for hop in SpellBook.CHAIN_TARGETS:
+		_magic.show_lightning(source, point, true)
+		if not ray.hit:
+			return
+		_magic.channel_impact(point)
+		if not _on_spell_struck(target, &"lightning", point, direction, {}, false, true):
+			return
+		if not _in_crypt or target < 0 or hop + 1 == SpellBook.CHAIN_TARGETS:
+			return
+		struck.append(target)
+		target = _encounter.next_lightning_target(point, struck, SpellBook.CHAIN_REACH)
+		if target < 0:
+			return
+		source = point
+		point = _encounter.aim_point(target)
+		direction = source.direction_to(point)
 
 
 func _update_lightning(delta: float) -> void:
@@ -925,7 +1000,7 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) 
 
 
 func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2,
-		shell_rolls: Dictionary, sustained := false) -> void:
+		shell_rolls: Dictionary, sustained := false, chained := false) -> bool:
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
 	spec.pause = firearm_pause if firearm else spell_pause
@@ -933,12 +1008,14 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		spec.damage = ARC_DAMAGE
 		spec.pause = 0.0
 		spec.reaction = &"hit_reaction"
+	elif chained:
+		spec.reaction = &"knockdown"
 	if _in_crypt:
 		if target < 0:
 			if not _props.break_object(-target - 1, direction):
-				return
+				return false
 		elif not _encounter.spell_hit(target, spec, direction, kind, shell_rolls):
-			return
+			return false
 	elif _training_target == &"opponent":
 		# Like the arena, count both hands' impacts even if one has already
 		# staggered the target. Launched spells can outlive their cast pose.
@@ -948,7 +1025,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 			if not sustained:
 				_feedback_event(&"blood", point, direction)
 		else:
-			return
+			return false
 	else:
 		practice_target.hits += 1
 		_show_straw_damage(spec.damage)
@@ -957,6 +1034,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 	if not sustained:
 		_feedback_event(&"bullet" if firearm else kind, point, direction)
 	_refresh_controls()
+	return true
 
 
 func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
@@ -1006,6 +1084,7 @@ func _release_inputs(stop_auto := true) -> void:
 		motion.clear_aim()
 	_inputs.clear()
 	if motion != null:
+		motion.set_blocking(false)
 		_cancel_triggers()
 		motion.cancel_cast()
 		_magic.stop_channel()
@@ -1021,7 +1100,7 @@ func request_jump(axis := Vector2.ZERO, running := false) -> bool:
 
 
 func _advance_boss_reward(delta: float) -> void:
-	if _stage.plan.number != 1 or not _encounter.cleared():
+	if not _stage.plan.has_portal or not _encounter.cleared():
 		return
 	if not _boss_reward_launched:
 		if not _encounter.progress().portal_destroyed:
@@ -1038,7 +1117,7 @@ func _advance_boss_reward(delta: float) -> void:
 func _active_chest() -> LootChest:
 	if not _in_crypt:
 		return chest
-	if _stage.plan.number != 1 and _stage.room_chest != null:
+	if not _stage.plan.has_portal and _stage.room_chest != null:
 		return _stage.room_chest
 	return boss_chest
 
@@ -1108,6 +1187,35 @@ func _show_loot(title: String) -> void:
 	_loot_notice.show()
 
 
+func _can_trade() -> bool:
+	return _in_crypt and _stage.plan.merchant and (_autoplay != null or _stage.merchant.in_reach(guard.position))
+
+
+func request_interaction() -> bool:
+	if trade.visible or inventory.visible or _health.player <= 0 or equipment_stand.is_open() or _menu_navigation:
+		return false
+	if request_chest():
+		return true
+	if not _can_equip():
+		return false
+	if _autoplay == null and request_passage():
+		return true
+	if _autoplay == null:
+		var found := _props.search.take(guard.position)
+		if not found.is_empty():
+			inventory.pack.add_resource(found.id, found.amount)
+			_show_loot("%s ×%d" % [Inventory.Backpack.MATERIALS[found.id].label, found.amount])
+			_refresh_passage()
+			return true
+	if not _can_trade():
+		return false
+	_release_inputs(false)
+	$Overlay/Controls.hide()
+	trade.open(inventory.pack, _gold)
+	_update_pointer()
+	return true
+
+
 func request_passage() -> bool:
 	if _menu_navigation or equipment_stand.is_open() or not _can_equip() or not _near_passage():
 		return false
@@ -1135,7 +1243,9 @@ func _near_well() -> bool:
 
 func _near_house() -> bool:
 	if _in_crypt:
-		if _stage.plan.house.is_zero_approx() or _stage.plan.house_cleared or not _encounter.cleared():
+		if _stage.plan.house.is_zero_approx() or not _encounter.cleared():
+			return false
+		if _stage.plan.house_cleared and not _stage.plan.merchant_house:
 			return false
 	elif _yard_house_done:
 		return false
@@ -1158,8 +1268,14 @@ func _enter_house() -> void:
 	_stage.configure(false)
 	var seed_id := _stage.run_seed if _from_yard else _stage.plan.room_seed
 	var scenery := -1 if _from_yard else _stage.plan.scenery
+	var shop := not _from_yard and _stage.plan.merchant_house
 	_stage = _home_stage
-	_stage.plan = Stage.Plan.new(0, seed_id, scenery)
+	if shop:
+		if _shop_plan == null:
+			_shop_plan = Stage.Plan.new(0, seed_id, scenery, true)
+		_stage.plan = _shop_plan
+	else:
+		_stage.plan = Stage.Plan.new(0, seed_id, scenery)
 	_encounter = _home_encounter
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], true)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
@@ -1188,7 +1304,17 @@ func _leave_house() -> void:
 	_refresh_passage()
 
 
+func _start_street() -> void:
+	var plan := _stage.plan
+	if plan.has_portal:
+		_encounter.start_portal_room(plan.bounds, plan.pits)
+	else:
+		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.number > 1)
+	_street_started = true
+
+
 func _next_room() -> void:
+	_shop_plan = null
 	_boss_reward_launched = false
 	boss_chest.reset_boss()
 	_stage.next()
@@ -1197,7 +1323,7 @@ func _next_room() -> void:
 	_floor = _crypt_floor
 	_place_player(CRYPT_DOOR, 1)
 	_reset_room_props(true)
-	_encounter.start_room(plan.bounds, plan.enemies, plan.pits, true)
+	_start_street()
 	_refresh_passage()
 
 
@@ -1252,6 +1378,8 @@ func _set_room(crypt: bool) -> void:
 		practice_target.hide()
 	_place_player(CRYPT_DOOR if crypt else YARD_DOOR, 1 if crypt else -1)
 	_reset_room_props(crypt)
+	if crypt and not _stage.plan.indoors and not _street_started:
+		_start_street()
 	_encounter.set_active(crypt, _health[&"player"])
 	if not crypt:
 		set_training_target(_training_target)
@@ -1304,15 +1432,23 @@ func _refresh_passage() -> void:
 			and not _debug_panel.visible and not equipment_stand.is_open()
 		_inventory_button.visible = _auto_button.visible
 	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
-	_passage.visible = show_controls and _autoplay == null and not equipment_stand.is_open() and not _menu_navigation \
-		and _can_equip() and _near_passage()
+	var passage := _near_passage() and _autoplay == null
+	var search := not passage and _autoplay == null and _props.search.nearby(guard.position)
+	var trading := _can_trade() and not search and not passage
+	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
+		and _health.player > 0 and _can_equip() and (passage or search or trading) \
+		and not (_active_chest().has_loot() and _active_chest().in_reach(guard.global_position) and _chest_unlocked())
 	var key := "RT" if _last_input_was_gamepad else "Enter"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	var label := "Return to Market Square" if _in_crypt else "Enter Lantern Row"
-	if _near_well():
+	if trading:
+		label = "Trade"
+	elif search:
+		label = "Search"
+	elif _near_well():
 		label = "Drink · Restore mana" if mana < MAX_MANA else "Mana full"
 	elif _near_house():
-		label = "Enter house"
+		label = "Visit trader" if _in_crypt and _stage.plan.merchant_house else "Enter house"
 	elif _stage.plan.indoors:
 		label = "Return outside"
 	elif _near_exit():
@@ -1359,16 +1495,18 @@ func _refresh_passage() -> void:
 				title = "Victory · Chest incoming"
 			elif boss_chest.has_loot():
 				title = "Victory · Claim your loot"
-	if _stage.plan.indoors and _health.player > 0:
+	if _stage.plan.merchant:
+		title = _stage.plan.location_name() + "   ·   Safe"
+	elif _stage.plan.indoors and _health.player > 0:
 		title = _stage.plan.location_name() + "   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % _encounter.living_count())
-	elif _stage.plan.number > 1 and _health[&"player"] > 0:
+	elif not _stage.plan.has_portal and _health[&"player"] > 0:
 		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.location_name(),
 			"Exit open" if _encounter.cleared() else "%d left" % _encounter.living_count()]
 	_room_status.text = title
 	if _encounter.cleared() and _health[&"player"] > 0:
 		var destination := "Return outside" if _stage.plan.indoors else "East passage"
 		if _stage.marker.visible:
-			destination = "House available"
+			destination = "Trader available" if _stage.plan.merchant_house else "House available"
 		_room_detail.text = "%d gold   ·   %s" % [_gold, destination]
 	else:
 		_room_detail.text = "%d gold" % _gold if _auto_button != null else "%d gold   ·   %s Restart" % [_gold, restart]
@@ -1377,8 +1515,11 @@ func _refresh_passage() -> void:
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
 	_health[&"player"] -= amount
 	_show_damage(guard, amount)
-	_flash_time[&"player"] = HIT_FLASH_LENGTH
-	_feedback_event(&"blood", guard.global_position - Vector2(0, 94), direction)
+	if kind == &"block":
+		_feedback_event(&"armour", guard.get_grip_point(&"near").global_position, direction)
+	else:
+		_flash_time[&"player"] = HIT_FLASH_LENGTH
+		_feedback_event(&"blood", guard.global_position - Vector2(0, 94), direction)
 	damage_event.emit(&"player", kind, direction, amount, fatal)
 
 
@@ -1680,6 +1821,7 @@ func _refresh_stand() -> void:
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
+	motion.set_blocking(false)
 	if inventory.visible and _slot in EmberGuard.SIDES:
 		_inventory_hands = true
 	_cancel_triggers()
@@ -1721,7 +1863,11 @@ func _record_training_hit(target: StringName, kind: StringName, direction: Vecto
 		return -1.0
 	_health[target] -= hit.amount
 	_show_damage(_combatant(target), hit.amount)
-	_flash_time[target] = HIT_FLASH_LENGTH
+	if hit.get(&"blocked", false):
+		kind = &"block"
+		_feedback_event(&"armour", _combatant(target).get_grip_point(&"near").global_position, direction)
+	else:
+		_flash_time[target] = HIT_FLASH_LENGTH
 	damage_event.emit(target, kind, direction, hit.amount, hit.fatal)
 	return hit.pause
 
@@ -1962,11 +2108,15 @@ func _refresh_action_hint() -> void:
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
-	elif guard.has_firearm():
+	elif guard.has_firearm() or guard.has_shield() or not guard.ruby_staff_hand().is_empty():
 		var main := _firearm_hint(guard.primary_weapon_hand())
 		var off := _firearm_hint(&"far")
 		var buttons := "A %s" % main if _last_input_was_gamepad else "LMB %s" % main
-		if not guard.held_item(&"far").is_empty():
+		if guard.held_profile(guard.primary_weapon_hand()) == &"none":
+			buttons = ""
+		if guard.has_shield():
+			buttons += "   Hold X Block" if _last_input_was_gamepad else "   Hold RMB Block"
+		elif guard.held_profile(&"far") != &"none":
 			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + off
 		if motion.attack_available(&"thrust"):
 			buttons += "   Y Thrust" if _last_input_was_gamepad else "   MMB Thrust"
@@ -1976,7 +2126,10 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 	_actions.text = actions
 	if knows_lightning:
-		_actions.text += "   Hold E · " + SpellBook.SPELLS.lightning.label
+		if guard.ruby_staff_hand().is_empty():
+			_actions.text += "   Hold E · " + SpellBook.SPELLS.lightning.label
+		else:
+			_actions.text += "   E · Chain Lightning (2s)"
 	if _in_crypt and not _last_input_was_gamepad:
 		var shortcuts := PackedStringArray(["Wheel Weapons"])
 		for i in HOTBAR.size():

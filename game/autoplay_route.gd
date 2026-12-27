@@ -36,7 +36,10 @@ func escape_axis(origin: Vector2, reach: float, bounds: Rect2, obstacles: Array[
 			gap = minf(gap, ((foes[id] - end) / PROJECTION).length())
 		if gap < 42.0:
 			continue
-		var safety := gap + 36.0 * axis.dot(previous)
+		# A clear landing against a side wall leaves no room for the
+		# follow-up dash when the whole mob turns toward us.
+		var margin := minf(end.x - _bounds.position.x, _bounds.end.x - end.x)
+		var safety := gap + 36.0 * axis.dot(previous) - maxf(0.0, reach - margin)
 		if safety > score:
 			best = axis
 			score = safety

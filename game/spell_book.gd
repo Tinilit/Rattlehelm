@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CHAIN_REACH := 300.0
+const CHAIN_TARGETS := 3
 const SPELLS := {
 	&"lightning": {&"label": "Блискавка", &"mana": 6, &"speed": 0.0, &"radius": 2.0,
 		&"damage": 16, &"reaction": &"stagger", &"color": Color("588fff"), &"light": Color("99ecff")},

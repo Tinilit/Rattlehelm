@@ -4,6 +4,8 @@ extends RefCounted
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
+enum Guard { BLOCKABLE, BYPASS, BREAK }
+
 const LANE_REACH := 28.0
 const ATTACK_REACTIONS := {
 	&"horizontal": &"hit_reaction",
@@ -59,8 +61,14 @@ static func apply_hit(receiver: Motion, health: int, kind: StringName, direction
 	return apply_damage(receiver, health, kind, direction, raw, weapon_pause, follow_up)
 
 
+static func mitigated(receiver: Motion, damage: int, blocked: bool) -> int:
+	var protection := receiver.protection(blocked)
+	# A partial block cannot round a small hit away completely.
+	return 0 if protection >= 100 else maxi(1, roundi(damage * (100 - protection) * 0.01))
+
+
 static func apply_damage(receiver: Motion, health: int, kind: StringName, direction: Vector2,
-		damage: int, weapon_pause: float = 0.0, sustained := false) -> Dictionary:
+		damage: int, weapon_pause: float = 0.0, sustained := false, guard := Guard.BLOCKABLE) -> Dictionary:
 	if health <= 0 or damage <= 0 or not direction.is_finite():
 		return {}
 	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
@@ -68,8 +76,13 @@ static func apply_damage(receiver: Motion, health: int, kind: StringName, direct
 		return {}
 	if weapon_pause > 0.0:
 		profile.hitstop_duration = clampf(weapon_pause, 0.001, 0.11)
-	var amount := mini(health, damage)
+	var blocked := guard != Guard.BYPASS and kind != &"death" and receiver.blocks(direction)
+	var amount := health if kind == &"death" else mini(health, mitigated(receiver, damage, blocked))
 	var fatal := amount == health
+	# The Sovereign's spinning axe breaks a partial guard. A shield
+	# that absorbs every point of damage can still hold the ground.
+	if blocked and not fatal and (amount == 0 or guard != Guard.BREAK):
+		return {&"amount": amount, &"fatal": false, &"pause": profile.hitstop_duration, &"blocked": true}
 	if not receiver.receive_hit(profile, direction, fatal):
 		# Independent hits still deal damage during the original stun without
 		# replacing its stronger reaction or extending its hitstop.

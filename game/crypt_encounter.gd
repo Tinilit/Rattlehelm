@@ -105,6 +105,8 @@ class Demon:
 	var skin: StringName
 	var formation := 0
 	var cooldown := 0.0
+	var block_time := 0.0
+	var block_cooldown := 0.0
 	var flash := 0.0
 	var emerging := 0.0
 	var pending_time := 0.0
@@ -405,7 +407,8 @@ func _try_spawn() -> void:
 func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 	# Pick by spawn order so recycling a pool slot never locks it to one costume.
 	var skin: StringName = &"smith" if kind == FIEND and ordinal % 2 == 1 else TYPES[kind]
-	if enemy.prepared and enemy.skin == skin and enemy.motion.facing() == facing:
+	var carry_shield := kind < BOSS and ordinal % 4 == 2
+	if enemy.prepared and enemy.skin == skin and enemy.motion.facing() == facing and enemy.rig.has_shield() == carry_shield:
 		return true
 	if enemy.skin != skin:
 		if not DemonSkin.apply(enemy.rig, skin):
@@ -413,6 +416,11 @@ func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 			return false
 		enemy.skin = skin
 		enemy.kind = kind
+	# A pooled swordsman can rotate between patrol and shield duty.
+	if carry_shield != enemy.rig.has_shield():
+		if not enemy.rig.equip_hand(&"near", &"oak_buckler" if carry_shield else &"falchion") \
+				or not enemy.rig.equip_hand(&"far", &"falchion" if carry_shield else &""):
+			return false
 	enemy.motion.reset(facing)
 	enemy.prepared = true
 	return true
@@ -456,6 +464,8 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	enemy.last_dealt = -1
 	enemy.last_swing = -1
 	enemy.cooldown = 0.35 if kind == SUMMONER else 0.0
+	enemy.block_time = 0.0
+	enemy.block_cooldown = 0.0
 	enemy.flash = 0.0
 	enemy.propelled = false
 	enemy.intent = &"approach" if _portal_room or summoned else &"guard"
@@ -766,7 +776,7 @@ func _erupt() -> void:
 		return
 	var direction := (_player.position - _mage.rig.position).normalized()
 	var damage := maxi(1, roundi(PILLAR_DAMAGE * damage_multiplier))
-	var hit := Combat.apply_damage(_player_motion, _player_health, &"stagger", direction, damage)
+	var hit := Combat.apply_damage(_player_motion, _player_health, &"stagger", direction, damage, 0.0, false, Combat.Guard.BYPASS)
 	if not hit.is_empty():
 		_damage_player(&"stagger", direction, hit, _player.global_position)
 
@@ -864,6 +874,21 @@ func _disperse(enemy: Demon) -> void:
 		enemy.motion.execution_cut = &""
 
 
+func _guard_sword(enemy: Demon, offset: Vector2, delta: float) -> void:
+	# Cover the approach to a gun or answer an incoming swing. A short
+	# commitment and a cooldown leave time to counter and to be punished.
+	enemy.block_time = maxf(0.0, enemy.block_time - delta)
+	enemy.block_cooldown = maxf(0.0, enemy.block_cooldown - delta)
+	if enemy.block_cooldown <= 0 and absf(offset.y) < 36:
+		var threatened := (absf(offset.x) <= 170 and not _player_motion.attack_name().is_empty()) \
+			or (absf(offset.x) <= 320 and _player.has_firearm())
+		if threatened:
+			enemy.block_time = 0.58
+			enemy.block_cooldown = 2.1
+	if (enemy.block_time > 0.0) != enemy.motion.is_blocking():
+		enemy.motion.set_blocking(enemy.block_time > 0.0)
+
+
 func _intent(enemy: Demon, delta: float, action: StringName, target_height: float, density: float) -> Vector2:
 	if enemy.health <= 0 or _player_health <= 0:
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
@@ -904,6 +929,8 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	# At point blank the player's feet are inside the rig's aim dead zone.
 	# Keep axe wielders facing the incoming side until the wind-up starts.
 	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if axeman else _player.global_position)
+	if enemy.rig.has_shield():
+		_guard_sword(enemy, offset, delta)
 	var side := 1.0 if enemy.formation % 2 == 0 else -1.0
 	var lane: float = [0, -16, 16][(enemy.formation >> 1) % 3]
 	# Alternate shoulders. Route around the player through a free depth lane
@@ -938,6 +965,9 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		enemy.motion.movement_multiplier = pursuit_multiplier * lerpf(PACE[enemy.kind], 1.11, smoothstep(95, 200, retreat))
 		in_reach = absf(offset.x) + 0.31 * retreat <= 155
 	if not flank and in_reach and absf(offset.y) <= 19:
+		if enemy.motion.is_blocking():
+			enemy.intent = &"block"
+			return Vector2.ZERO
 		if enemy.cooldown <= 0 and target_height < 29.0:
 			var heavy: bool = enemy.kind == BUTCHER or (enemy.motion.attack_id() + enemy.formation) % 4 == 2
 			var attack := &"overhead" if heavy and absf(offset.x) < 66 else &"horizontal"
@@ -945,7 +975,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 				attack = BOSS_ATTACKS[enemy.motion.attack_id() % BOSS_ATTACKS.size()]
 				if attack == &"heavy" and (absf(offset.x + 0.54 * _player_velocity.x) > 185 or absf(_player_velocity.y) > 50):
 					attack = &"horizontal"
-			if enemy.motion.request_attack(attack, &"near", facing):
+			if enemy.motion.request_attack(attack, enemy.rig.primary_weapon_hand(), facing):
 				enemy.intent = &"attack"
 				enemy.cooldown = attack_recovery / PACE[enemy.kind]
 				return Vector2.ZERO
@@ -1031,7 +1061,7 @@ func trap_hit(index: int, amount: int, direction := Vector2.UP) -> bool:
 	if index == -1:
 		if _player_motion.visual_height() > 18.0:
 			return false
-		var hit := Combat.apply_damage(_player_motion, _player_health, &"stagger", direction, amount)
+		var hit := Combat.apply_damage(_player_motion, _player_health, &"stagger", direction, amount, 0.0, false, Combat.Guard.BYPASS)
 		if hit.is_empty():
 			return false
 		_damage_player(&"stagger", direction, hit, _player.global_position)
@@ -1128,15 +1158,19 @@ func _critical(enemy: Demon, damage: int) -> bool:
 
 
 func _player_hit(index: int, reaction: StringName, direction: Vector2, damage: int,
-		pause: float, point: Vector2, critical: bool, melee_hand: StringName = &"") -> bool:
+		pause: float, point: Vector2, critical: bool, melee_hand: StringName = &"", blockable := true) -> bool:
+	var enemy := _enemies[index]
+	var blocked := blockable and enemy.motion.blocks(direction)
 	if critical:
 		# Double the ordinary integer hit, including the weapon's rounding.
 		damage *= 2
-		if damage >= _enemies[index].health:
-			if not melee_hand.is_empty():
-				return _critical_melee(index, melee_hand, direction)
-			return _execute(index, direction)
-	return _hit(index, reaction, direction, damage, pause, point, critical)
+	if blocked and damage > 0:
+		damage = Combat.mitigated(enemy.motion, damage, true)
+	if critical and damage >= enemy.health:
+		if not melee_hand.is_empty():
+			return _critical_melee(index, melee_hand, direction)
+		return _execute(index, direction)
+	return _hit(index, reaction, direction, damage, pause, point, critical, blocked)
 
 
 func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
@@ -1263,6 +1297,19 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 	return best
 
 
+func next_lightning_target(from: Vector2, struck: Array[int], reach: float) -> int:
+	var target := -1
+	var closest := reach * reach
+	for index in _enemies.size():
+		if index == _reserved or index in struck or _enemies[index].health <= 0:
+			continue
+		var distance := from.distance_squared_to(aim_point(index))
+		if distance <= closest:
+			closest = distance
+			target = index
+	return target
+
+
 func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringName = &"",
 		shell_rolls: Dictionary = {}) -> bool:
 	if not _active or index < 0 or index >= _enemies.size() or index == _reserved or _enemies[index].health <= 0:
@@ -1287,11 +1334,12 @@ func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringNa
 		if kind == &"lightning":
 			enemy.arc_crit_delay = ARC_CRIT_INTERVAL
 		critical = _critical(enemy, spell.damage)
-	return _player_hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point, critical)
+	return _player_hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point,
+		critical, &"", Guns.AMMUNITION.has(kind))
 
 
 func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
-		pause: float, point: Vector2, critical := false) -> bool:
+		pause: float, point: Vector2, critical := false, blocked := false) -> bool:
 	var enemy := _enemies[index]
 	var profile := Damage.preset(reaction)
 	if enemy.health <= 0 or damage <= 0 or profile == null or not direction.is_finite():
@@ -1312,7 +1360,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	# hitstun on every bullet or disrupting the landing/get-up animation.
 	var casting := _committed(enemy) or (enemy.kind == BRUTE and reaction == &"hit_reaction"
 		and not enemy.special.kind.is_empty())
-	if (not casting or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
+	if (not casting and not blocked or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
 		if enemy == _mage:
 			_cancel_ritual()
 		if enemy.special != null:
@@ -1343,10 +1391,14 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 					_next_spawn = 0.65
 				else:
 					_cleared = true
-	enemy.flash = 0.095
+	if blocked and not fatal:
+		reaction = &"block"
+		point = enemy.rig.get_grip_point(&"near").global_position
+	else:
+		enemy.flash = 0.095
 	damage_number.emit(enemy.rig, amount, critical)
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
-	var effect := &"armour" if enemy.kind in [BUTCHER, BOSS] else &"demon"
+	var effect := &"armour" if blocked or enemy.kind in [BUTCHER, BOSS] else &"demon"
 	feedback.emit(&"execution" if critical and fatal else effect, point, direction)
 	return true
 
@@ -1461,13 +1513,17 @@ func _brute_hit(enemy: Demon) -> void:
 	var direction := Vector2(enemy.special.direction, 0)
 	var base := 20 if rush else 18
 	if spin:
+		reaction = &"knockdown"
 		base = 16
 		if _player.position.x != enemy.rig.position.x:
 			direction.x = signf(_player.position.x - enemy.rig.position.x)
 	elif enemy.kind == BOSS:
 		base = 27 if rush else 24
 	var damage := maxi(1, roundi(base * damage_multiplier))
-	var hit := Combat.apply_damage(_player_motion, _player_health, reaction, direction, damage)
+	var guard := Combat.Guard.BLOCKABLE if rush else Combat.Guard.BYPASS
+	if spin:
+		guard = Combat.Guard.BREAK
+	var hit := Combat.apply_damage(_player_motion, _player_health, reaction, direction, damage, 0.0, spin, guard)
 	if not hit.is_empty():
 		enemy.special.dealt_damage = true
 		var point := _player.global_position + Vector2.UP * 85
@@ -1481,7 +1537,7 @@ func _damage_player(kind: StringName, direction: Vector2, hit: Dictionary, point
 		_floor_dirty = true
 		_clear_magic()
 		_cancel_brutes()
-	player_hit.emit(kind, direction, hit.amount, hit.fatal)
+	player_hit.emit(&"block" if hit.get(&"blocked", false) else kind, direction, hit.amount, hit.fatal)
 	impact.emit(point)
 
 

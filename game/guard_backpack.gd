@@ -4,11 +4,21 @@ extends RefCounted
 
 const Ammo := preload("res://actors/ember_guard/guard_ammo.gd")
 const Supply := preload("res://game/ammo_drop.gd")
+const MATERIALS := {
+	&"ingot": {label = "Iron ingot", value = 5, icon = preload("res://content/salvage/ingot.svg")},
+	&"powder": {label = "Gunpowder", value = 3, icon = preload("res://content/salvage/powder.svg")},
+	&"casings": {label = "Brass casings", value = 2, icon = preload("res://content/salvage/casings.svg")},
+	&"sage": {label = "Sage", value = 2, icon = preload("res://content/salvage/sage.svg")},
+	&"mint": {label = "Mint", value = 2, icon = preload("res://content/salvage/mint.svg")},
+	&"yarrow": {label = "Yarrow", value = 3, icon = preload("res://content/salvage/yarrow.svg")},
+	&"ruby": {label = "Ruby", value = 30, icon = preload("res://content/salvage/ruby.svg")},
+}
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
 const SLOTS := [&"helmet", &"armor", &"legs", &"near", &"far"]
 
 var items: Array[Dictionary] = []
+var catalog_size := 0
 var worn: Dictionary = {}
 var _actor: EmberGuard
 var _ammo: Ammo
@@ -20,7 +30,7 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	_ammo.reserves_changed.connect(reconcile)
 	for id in actor.held_item_ids():
 		var info := actor.held_item_info(id)
-		var width := 4 if info.two_handed else (3 if id == &"falchion" else 2)
+		var width := 4 if info.two_handed else (3 if id in [&"falchion", &"ruby_staff"] else 2)
 		_add(&"weapon", id, info, Vector2i.ONE if info.shield else Vector2i(width, 1))
 		if info.shield:
 			items.back().stock = 1
@@ -32,6 +42,9 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		_add(&"armor", id, actor.armor_info(id), Vector2i(2, 2))
 	for id: StringName in Supply.TYPES:
 		_add(&"ammo", id, Supply.TYPES[id])
+	for id: StringName in MATERIALS:
+		_add(&"resource", id, MATERIALS[id])
+	catalog_size = items.size()
 	arrange()
 
 
@@ -40,15 +53,51 @@ func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.O
 		index = items.size(), cell = Vector2i(-1, -1)}))
 
 
-func collect(id: StringName, kind: StringName = &"weapon") -> void:
-	if kind == &"ammo":
-		_ammo.collect(id, 1)
-		return
+# Stable indices allow two identical weapons to have different grid cells
+# and hand assignments. Reuse a sold copy before growing the collection.
+func _obtain(kind: StringName, id: StringName) -> Dictionary:
+	var original: Dictionary
 	for item in items:
-		if item.slot == kind and item.id == id:
-			item.stock += 1
-			reconcile()
-			break
+		if item.slot != kind or item.id != id:
+			continue
+		if kind != &"weapon" or item.stock == 0:
+			return item
+		original = item
+	if original.is_empty():
+		return {}
+	var copy := original.duplicate()
+	copy.merge({index = items.size(), stock = 0, available = 0, cell = Vector2i(-1, -1)}, true)
+	items.append(copy)
+	return copy
+
+
+func collect(id: StringName, kind: StringName = &"weapon", count := 1) -> void:
+	if count <= 0:
+		return
+	if kind == &"ammo":
+		_ammo.collect(id, count)
+		return
+	for i in (count if kind == &"weapon" else 1):
+		var item := _obtain(kind, id)
+		if item.is_empty():
+			return
+		item.stock += 1 if kind == &"weapon" else count
+	reconcile()
+
+
+func add_resource(id: StringName, count: int) -> void:
+	collect(id, &"resource", count)
+
+
+func sell(index: int) -> bool:
+	if index < 0 or index >= items.size():
+		return false
+	var item := items[index]
+	if item.available <= 0 or item.slot == &"ammo" or item.id == &"ember_guard":
+		return false
+	item.stock -= 1
+	reconcile()
+	return true
 
 
 func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
@@ -64,7 +113,8 @@ func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
 
 
 func sync() -> void:
-	worn.clear()
+	var previous := worn
+	worn = {}
 	var equipped := {
 		&"near": _actor.held_item(&"near"), &"far": _actor.held_item(&"far"),
 		&"armor": _actor.armor_id(), &"legs": _actor.equipped_leg_set(), &"helmet": _actor.helmet_id(),
@@ -72,41 +122,51 @@ func sync() -> void:
 	for item in items:
 		if item.slot == &"ammo":
 			item.stock = _ammo.reserve(item.id)
-			item.available = item.stock
+		item.available = item.stock
+	# Reserve unchanged hands first, even when the other hand now holds
+	# the same weapon. Workshop choices can grant missing copies.
+	for slot: StringName in previous:
+		var item := items[previous[slot]]
+		if item.id == equipped[slot] and item.available > 0:
+			worn[slot] = item.index
+			item.available -= 1
+	for slot: StringName in SLOTS:
+		var id: StringName = equipped[slot]
+		if id.is_empty() or worn.has(slot):
 			continue
-		var equipped_count := 0
-		for slot: StringName in SLOTS:
-			var kind: StringName = &"weapon" if slot in HANDS else slot
-			if item.slot == kind and item.id == equipped[slot]:
+		var kind: StringName = &"weapon" if slot in HANDS else slot
+		for item in items:
+			if item.id == id and item.slot == kind and item.available > 0:
 				worn[slot] = item.index
-				equipped_count += 1
-		# A loadout or Workshop choice grants only the pieces actually fitted.
-		item.stock = maxi(item.stock, equipped_count)
-		item.available = item.stock - equipped_count
+				item.available -= 1
+				break
+		if not worn.has(slot):
+			var added := _obtain(kind, id)
+			if not added.is_empty():
+				added.stock = 1
+				worn[slot] = added.index
 
 
-# A quick swap can reuse either equipped weapon. Count each copy once,
-# before changing hands: sync() also grants new Workshop selections.
 func owns_weapons(main: StringName, off: StringName) -> bool:
 	var has_main := main.is_empty()
 	var has_off := off.is_empty()
 	for item in items:
-		if item.slot != &"weapon":
+		if item.slot != &"weapon" or not item.stock:
 			continue
-		if item.id == main:
-			has_main = item.stock >= (2 if main == off else 1)
-		if item.id == off:
-			has_off = not item.shield and not item.two_handed and item.stock >= 1
-		if has_main and has_off:
-			return true
-	return false
+		if not has_main and item.id == main:
+			if item.two_handed and not off.is_empty():
+				return false
+			has_main = true
+		elif item.id == off and not item.shield and not item.two_handed:
+			has_off = true
+	return has_main and has_off
 
 
 func can_equip(index: int, slot: StringName) -> bool:
 	if index < 0 or index >= items.size():
 		return false
 	var item := items[index]
-	if item.available < 1 or item.slot == &"ammo":
+	if item.available < 1 or item.slot in [&"ammo", &"resource"]:
 		return false
 	if item.slot == &"weapon":
 		return slot == &"near" or (slot == &"far" and not item.two_handed and not item.shield)
@@ -126,6 +186,8 @@ func equip(index: int, slot: StringName) -> bool:
 		&"helmet": changed = _actor.equip_helmet(id)
 		&"armor": changed = _actor.equip_armor(id)
 		&"legs": changed = _actor.equip_leg_set(id)
+	if changed:
+		worn[slot] = index
 	sync()
 	return changed
 
@@ -158,6 +220,14 @@ func swap_hands() -> bool:
 	return true
 
 
+func pages() -> int:
+	var last := 0
+	for item in items:
+		if item.available > 0:
+			last = maxi(last, item.cell.y)
+	return 1 + last / GRID.y
+
+
 func item_at(cell: Vector2i) -> int:
 	for item in items:
 		if item.available > 0 and Rect2i(item.cell, item.size).has_point(cell):
@@ -167,7 +237,8 @@ func item_at(cell: Vector2i) -> int:
 
 func fits(index: int, cell: Vector2i) -> bool:
 	var destination := Rect2i(cell, items[index].size)
-	if not Rect2i(Vector2i.ZERO, GRID).encloses(destination):
+	var page_origin := Vector2i(0, (cell.y / GRID.y) * GRID.y)
+	if cell.y < 0 or not Rect2i(page_origin, GRID).encloses(destination):
 		return false
 	for item in items:
 		if item.index != index and item.available > 0 and item.cell.x >= 0 \
@@ -184,7 +255,7 @@ func move(index: int, cell: Vector2i) -> bool:
 
 
 func _place(index: int) -> bool:
-	for y in GRID.y:
+	for y in (pages() + 1) * GRID.y:
 		for x in GRID.x:
 			if move(index, Vector2i(x, y)):
 				return true
@@ -196,7 +267,7 @@ func arrange() -> void:
 	for item in items:
 		item.cell = Vector2i(-1, -1)
 	# Fill larger rectangles first so small items do not fragment the grid.
-	for category: StringName in [&"armor", &"weapon", &"helmet", &"legs", &"ammo"]:
+	for category: StringName in [&"armor", &"weapon", &"helmet", &"legs", &"ammo", &"resource"]:
 		for item in items:
 			if item.available and item.slot == category:
 				_place(item.index)

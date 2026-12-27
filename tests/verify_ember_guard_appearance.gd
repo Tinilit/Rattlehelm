@@ -370,7 +370,7 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	var single_hand := [&"", &"falchion", &"dagger", &"pistol", &"smg", &"tesla"]
+	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"pistol", &"smg", &"tesla"]
 	_expect(_picker_items(main) == [&""] + guard.held_item_ids() and _picker_items(off) == single_hand,
 		"The Workshop offers the SMG and Tesla Gun in both hands and the rifle in the main hand only")
 	for near: StringName in single_hand:

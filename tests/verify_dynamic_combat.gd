@@ -148,8 +148,9 @@ func _check_input() -> void:
 	_yard.inventory.pack.collect(&"battle_axe")
 	_click(MOUSE_BUTTON_WHEEL_DOWN)
 	_expect(_yard.snapshot().loadout == &"battle_axe", "Mouse wheel selects an owned combat weapon")
+	_yard._stage.plan = _yard.Stage.Plan.new(_yard.Stage.Plan.PORTAL_STREET, _yard._stage.run_seed)
 	_yard.guard.position = _yard.YARD_DOOR
-	_expect(_yard.request_passage(), "Enter the second room")
+	_expect(_yard.request_passage(), "Enter the portal street")
 	_yard._encounter.demon_types = 0
 	_yard.restart_encounter()
 	_key(KEY_4)
@@ -263,7 +264,7 @@ func _check_props() -> void:
 		_step(55)
 		_expect(_yard.snapshot().breakables == initial - 1 and _yard._magic._shots.is_empty(),
 			"%s hits destructible scenery once, including point-blank fire" % mode)
-	_expect(_yard.snapshot().gold_piles == 0, "Barrels never drop gold")
+	_expect(_yard.snapshot().gold_piles == 1, "Barrels drop one gold pile alongside any ammunition")
 	_yard.restart_encounter()
 	var urn: Vector2 = _yard._props.PLACEMENT[1]
 	_yard.guard.position = urn - Vector2(142, 0)
@@ -479,6 +480,7 @@ func _check_firearm_impacts() -> void:
 	arena.demon_types = 1
 	arena.health_multiplier = 2.0
 	arena.critical_chance = 0.0
+	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
 	var room: Rect2 = yard._floor.world_rect()
@@ -597,6 +599,7 @@ func _check_critical_hand() -> void:
 	yard.set_physics_process(false)
 	yard.learn_lightning()
 	yard.set_loadout(&"pistol_falchion")
+	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
 	var arena = yard._encounter
@@ -654,6 +657,7 @@ func _check_execution_deaths() -> void:
 	arena.demon_types = 1
 	arena.max_demons = 1
 	arena.spawn_interval = 0.1
+	_yard._stage.plan = _yard.Stage.Plan.new(_yard.Stage.Plan.PORTAL_STREET, _yard._stage.run_seed)
 	_yard.guard.position = _yard.YARD_DOOR
 	_yard.request_passage()
 	var enemy = arena._enemies[0]
