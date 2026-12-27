@@ -14,7 +14,6 @@ const PALETTE := {
 	&"ceramic": [Color("666575"), Color("9ba5b7"), Color("df9c55")],
 	&"wood": [Color("aa5730"), Color("eeb46a"), Color("60362a")],
 	&"lightning": [Color("80d6ff"), Color("fffaff")],
-	&"ice": [Color("6bb8eb"), Color("a2fafa")],
 	&"fire": [Color("ff5726"), Color("fff579")],
 }
 # Pitch, decay in seconds, noise mix, sweep and gain. Short synthesized
@@ -32,7 +31,6 @@ const SOUNDS := {
 	&"ceramic": [1160, 0.35, 0.45, -460, 0.6],
 	&"fire": [93, 0.36, 0.7, -58, 0.89],
 	&"lightning": [221, 0.24, 0.88, 490, 0.55],
-	&"ice": [879, 0.24, 0.40, 380, 0.32],
 }
 static var _clips: Dictionary = {}
 
@@ -99,7 +97,7 @@ func _synthesize(kind: StringName, spec: Array) -> AudioStreamWAV:
 	data.resize(length * 2)
 	var noise := 0.0
 	var phase := 0.0
-	var bright := kind in [&"armour", &"ice", &"ceramic", &"lightning", &"wood"]
+	var bright := kind in [&"armour", &"ceramic", &"lightning", &"wood"]
 	for i in length:
 		var t := float(i) / length
 		var gain := (1.0 - t) * (1.0 - t) * minf(1, t * 90) * float(spec[4])
@@ -162,7 +160,7 @@ func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
 		&"wood", &"ceramic":
 			_emit(kind, center, direction, 24)
 			_emit(&"dust", center, Vector2.UP, 12)
-		&"ice", &"lightning", &"fire":
+		&"lightning", &"fire":
 			_emit(kind, center, Vector2.ZERO, 20)
 		_:
 			if PALETTE.has(kind):

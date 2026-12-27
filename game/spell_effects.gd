@@ -1,7 +1,7 @@
 extends Node2D
 ## Flights and aftermath live on the room canvas, independently of the caster.
 
-signal struck(target: int, spell: StringName, position: Vector2, direction: Vector2, first_contact: bool)
+signal struck(target: int, spell: StringName, position: Vector2, direction: Vector2, shell_rolls: Dictionary)
 signal impacted(spell: StringName, position: Vector2)
 
 const BOOK := preload("res://game/spell_book.gd")
@@ -79,14 +79,15 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 				var point := base.lerp(source, hit.fraction)
 				muzzle_flash(kind, source, direction)
 				var count := BOOK.SHOTGUN_SPREAD.size() if kind == BOOK.GUNS.SHOTGUN else 1
+				var shell_rolls := {}
 				for pellet in count:
-					struck.emit(hit.target, kind, point, direction, pellet == 0)
+					struck.emit(hit.target, kind, point, direction, shell_rolls)
 				_impact(kind, point)
 				return
 	muzzle_flash(kind, source, direction)
 	if kind == BOOK.GUNS.SHOTGUN:
-		# Pellets may arrive on different ticks. Share the shell's contact
-		# history so each target is eligible for one roll, in arrival order.
+		# Pellets can arrive on different ticks. Keep the per-target
+		# critical rolls with their shell until the last pellet is gone.
 		var shell := {}
 		for offset: float in BOOK.SHOTGUN_SPREAD:
 			var ray := direction.rotated(offset)
@@ -97,7 +98,7 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 
 
 func _launch(kind: StringName, source: Vector2, direction: Vector2, height: float, limit: float,
-		elapsed: float, blast_axis := Vector2.ZERO, shell: Variant = null) -> void:
+		elapsed: float, blast_axis := Vector2.ZERO, shell: Dictionary = {}) -> void:
 	if limit <= 0.0:
 		_impact(kind, source)
 		return
@@ -115,7 +116,6 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 	shot.range_limited = kind == BOOK.GUNS.SHOTGUN and limit > BOOK.SHOTGUN_RANGE
 	shot.remaining = BOOK.SHOTGUN_RANGE if shot.range_limited else limit
 	shot.speed = speed
-	shot.age = 0.0
 	if kind == &"lightning":
 		_step_shot(shot, limit)
 		show_lightning(source, shot.position)
@@ -135,7 +135,6 @@ func advance(delta: float) -> void:
 	_age(_bursts, delta, BURST_LIFE)
 	for index in range(_shots.size() - 1, -1, -1):
 		var shot := _shots[index]
-		shot.age += delta
 		if _step_shot(shot, float(shot.speed) * delta):
 			_shots.remove_at(index)
 			_reclaim(shot)
@@ -158,11 +157,7 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	if BOOK.GUNS.AMMUNITION.has(shot.kind):
 		_tracers.append({&"kind": shot.kind, &"origin": shot.origin, &"position": shot.position, &"age": 0.0})
 	if hit:
-		var first := true
-		if shot.shell != null:
-			first = not shot.shell.has(contact.target)
-			shot.shell[contact.target] = true
-		struck.emit(contact.target, shot.kind, shot.position, shot.impulse, first)
+		struck.emit(contact.target, shot.kind, shot.position, shot.impulse, shot.shell)
 	if hit or not shot.range_limited:
 		_impact(shot.kind, shot.position)
 	return true
@@ -223,19 +218,13 @@ func _draw() -> void:
 	if not _charging.is_empty():
 		var phase := smoothstep(0.025, 0.19, _charge_time)
 		var center := local * _palm + _direction * 4.0
-		if _charging == &"lightning":
-			var flicker := sin(_charge_time * 85.0)
-			_arc(PackedVector2Array([center + Vector2(-5, -5), center + Vector2(0, -1),
-				center + Vector2(-1, 3), center + Vector2(6, flicker * 4.0)]), phase)
-			_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
-				center + Vector2(5, 0)]), phase * 0.7)
-		else:
-			_bolt(_charging, center, _direction, 0.18 + phase * 0.36, _charge_time)
+		var flicker := sin(_charge_time * 85.0)
+		_arc(PackedVector2Array([center + Vector2(-5, -5), center + Vector2(0, -1),
+			center + Vector2(-1, 3), center + Vector2(6, flicker * 4.0)]), phase)
+		_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
+			center + Vector2(5, 0)]), phase * 0.7)
 	for shot: Dictionary in _shots:
-		if BOOK.GUNS.AMMUNITION.has(shot.kind):
-			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
-		else:
-			_bolt(shot.kind, local * shot.position, shot.direction, 1.0, shot.age)
+		_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
 	for trace: Dictionary in _tracers:
 		_tracer(trace.kind, local * trace.origin, local * trace.position, 1.0 - trace.age / TRACER_LIFE)
 	for live: Dictionary in _channels.values():
@@ -265,29 +254,6 @@ func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> vo
 	draw_polyline_colors(path, PackedColorArray([Color(spec.light, 0.0), Color(spec.light, fade), Color(WHITE, fade)]),
 		1.0 if pellet else 2.0, true)
 	draw_line(path[1], tip, Color(WHITE, fade), 1.0 if pellet else 1.3, true)
-
-
-func _bolt(kind: StringName, center: Vector2, axis: Vector2, amount: float, age: float) -> void:
-	var spec := BOOK.projectile(kind)
-	var orientation := Transform2D(axis.angle(), center).scaled_local(Vector2.ONE * amount)
-	if kind == &"fire":
-		var ripple := sin(age * 55.0)
-		var flame := PackedVector2Array([Vector2(5, -4), Vector2(-4, -8), Vector2(-13, -4),
-			Vector2(-23, ripple * 4), Vector2(-13, 2), Vector2(-7, 7), Vector2(4, 5)])
-		_shape(orientation, flame, spec.color.darkened(0.21))
-		draw_circle(center, 7.0 * amount, spec.color, true, -1.0, true)
-		draw_circle(center + axis * amount, 4.7 * amount, spec.light, true, -1.0, true)
-		draw_circle(center + axis * 2.4 * amount - Vector2(0, 1.5) * amount, 2.4 * amount, WHITE, true, -1.0, true)
-		return
-	var frost := Color(0.57, 0.85, 1.0, 0.45)
-	draw_line(center - axis * 24.0 * amount, center - axis * 5.0 * amount, frost, maxf(1.0, 2.5 * amount), true)
-	var shard := PackedVector2Array([Vector2(-11, 1), Vector2(-6, -5), Vector2(0, -4),
-		Vector2(6, 0), Vector2(0, 4), Vector2(-5, 5)])
-	_shape(orientation, shard, spec.color.darkened(0.36))
-	_shape(orientation, PackedVector2Array([Vector2(-9, 1), Vector2(-5, -3), Vector2(0, -3),
-		Vector2(5, 0), Vector2(-1, 1)]), spec.light)
-	_shape(orientation, PackedVector2Array([Vector2(-9, 1), Vector2(-1, 1), Vector2(5, 0),
-		Vector2(-1, 3), Vector2(-5, 4)]), spec.color)
 
 
 func _draw_beam(beam: Dictionary, local: Transform2D) -> void:
@@ -354,15 +320,9 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 	for index in _impact_rays.size():
 		var ray := _impact_rays[index]
 		var tip := point + ray * (5.0 + (13.0 + 2.0 * (index % 3)) * phase)
-		if burst.kind == &"ice":
-			var cross := ray.orthogonal() * 2.7 * fade
-			draw_colored_polygon(PackedVector2Array([tip + ray * 5.0 * fade, tip + cross,
-				tip - ray * 2.0, tip - cross]), light)
-		else:
-			streaks.append(tip)
-			streaks.append(tip - ray * (3.0 + 4.0 * fade))
-	if not streaks.is_empty():
-		draw_multiline(streaks, light, 1.8, true)
+		streaks.append(tip)
+		streaks.append(tip - ray * (3.0 + 4.0 * fade))
+	draw_multiline(streaks, light, 1.8, true)
 
 
 func _shape(frame: Transform2D, points: PackedVector2Array, color: Color) -> void:

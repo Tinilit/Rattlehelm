@@ -211,22 +211,14 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(940);
   const recovered = await capture('yard-get-up');
   assert.ok(!recovered.equals(fallen), 'The fallen opponent recovers');
-  await page.keyboard.press('KeyE', { delay: 75 });
-  await page.waitForTimeout(180);
-  const casting = await capture('yard-spell');
-  assert.ok(!casting.equals(recovered), 'E plays the selected spell');
-  await page.waitForTimeout(580);
+  // No grimoire in the practice yard. Holding E must not damage the opponent.
+  const locked = await page.screenshot({ clip: hitCounter });
+  await hold(page, ['KeyE'], 630);
+  const untrained = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-untrained.png') });
+  assert.ok(locked.equals(untrained), 'No spell hits before finding the lightning book');
   await page.mouse.move(1050, 400);
-  await page.keyboard.press('KeyZ', { delay: 70 });
-  await page.keyboard.down('KeyE');
   await hold(page, ['KeyA'], 320);
-  await page.waitForTimeout(590);
-  const channel = await capture('yard-lightning');
-  await page.keyboard.up('KeyE');
   await page.waitForTimeout(450);
-  assert.ok(!channel.equals(await capture('yard-release')), 'Held lightning ends on key release');
-  await page.keyboard.press('KeyZ', { delay: 70 });
-  await page.keyboard.press('KeyZ', { delay: 70 });
   const beforePanel = await page.screenshot();
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.waitForTimeout(120);
@@ -234,7 +226,7 @@ async function exerciseYard(page, output) {
   assert.ok(!panel.equals(beforePanel), 'The exported game opens its debug controls');
   // The Training Tools fitting grants each kit to the pack. Bring those
   // weapons into the arena to exercise the inventory-aware shortcuts.
-  const loadoutRow = 147;
+  const loadoutRow = 116;
   const loadoutLabel = { x: 965, y: loadoutRow - 9, width: 235, height: 18 };
   await changeEquipment(page, loadoutRow, 7, 'battle axe loadout', loadoutLabel);
   await changeEquipment(page, loadoutRow, 8, 'shotgun loadout', loadoutLabel);
@@ -301,13 +293,12 @@ async function exerciseYard(page, output) {
   await page.mouse.up();
   await capture('arena-dash');
   await page.waitForTimeout(290);
-  await page.keyboard.press('KeyZ', { delay: 80 });
-  await page.keyboard.down('KeyE');
+  await page.mouse.down();
   await hold(page, ['KeyD'], 400);
   await page.mouse.move(685, 433);
   await page.waitForTimeout(470);
   await page.screenshot({ path: join(output, 'arena-combat.png') });
-  await page.keyboard.up('KeyE');
+  await page.mouse.up();
   await page.keyboard.press('Backspace', { delay: 90 });
   await page.waitForTimeout(160);
   await page.keyboard.press('Enter', { delay: 90 });

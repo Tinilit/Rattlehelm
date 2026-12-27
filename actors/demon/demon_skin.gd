@@ -3,16 +3,40 @@ extends RefCounted
 
 const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
-const ROAR := preload("res://actors/demon/art/brute/roar.png")
 # The two regular swordsmen share the fiend's combat profile. Their outfit
-# keys only choose artwork. The axe-wielding brute matches the boss in scale.
+# keys only choose artwork. Both axe wielders have a second head for breath.
 const SKINS := {
-	&"boss": {head = preload("res://actors/demon/art/brute.png"), size = 1.46,
-		armor = &"plate", tone = Color("c44638")},
+	&"boss": {
+		head = preload("res://actors/demon/art/sovereign/head.png"), size = 1.64,
+		roar = preload("res://actors/demon/art/sovereign/roar.png"), mouth = Vector2(305, 270),
+		armor = &"plate", tone = Color("aa2e20"), arm_tint = Color(0.86, 0.66, 0.76),
+		cloth_tint = Color(0.76, 0.68, 0.72),
+		paint = {
+			&"torso": preload("res://actors/demon/art/sovereign/torso.png"),
+			&"belt": preload("res://actors/demon/art/sovereign/waist.png"),
+			&"near_forearm": preload("res://actors/demon/art/warriors/bare-forearm.png"),
+			&"far_forearm": preload("res://actors/demon/art/warriors/bare-forearm-far.png"),
+			&"near_pauldron": preload("res://actors/demon/art/sovereign/near-pauldron.png"),
+			&"far_pauldron": preload("res://actors/demon/art/sovereign/far-pauldron.png"),
+			&"near_bracer": preload("res://actors/demon/art/sovereign/near-bracer.png"),
+			&"far_bracer": preload("res://actors/demon/art/sovereign/far-bracer.png"),
+			&"far_fingers": preload("res://actors/demon/art/summoner/far-grip-fingers.png"),
+			&"far_thumb": preload("res://actors/demon/art/summoner/far-grip-thumb.png"),
+			&"near_lower_leg": preload("res://actors/demon/art/sovereign/near-lower-leg.png"),
+			&"far_lower_leg": preload("res://actors/demon/art/sovereign/far-lower-leg.png"),
+			&"near_item": preload("res://actors/demon/art/sovereign/battle-axe.png"),
+		},
+		profile = {
+			&"torso": preload("res://actors/demon/art/sovereign/torso-profile.png"),
+			&"belt": preload("res://actors/demon/art/sovereign/waist-profile.png"),
+			&"near_lower_leg": preload("res://actors/demon/art/sovereign/near-lower-leg-profile.png"),
+		},
+	},
 	&"summoner": {head = preload("res://actors/demon/art/summoner.png"), size = 1.03,
 		armor = &"ember_guard", tone = Color("d04e35"), cloth_tint = Color(0.81, 0.76, 0.75)},
 	&"brute": {
 		head = preload("res://actors/demon/art/brute/head.png"), size = 1.46,
+		roar = preload("res://actors/demon/art/brute/roar.png"), mouth = Vector2(309, 270),
 		armor = &"ember_guard", tone = Color("cf4834"), arm_tint = Color(1.0, 0.82, 0.88),
 		cloth_tint = Color(0.76, 0.86, 1.0),
 		paint = {
@@ -148,9 +172,10 @@ static var _materials: Dictionary[StringName, ShaderMaterial] = {}
 
 
 static func breathe(rig: EmberGuard, opened: bool) -> void:
-	if rig.get_meta(&"demon_skin", &"") != &"brute":
+	var skin: Dictionary = SKINS.get(rig.get_meta(&"demon_skin", &""), {})
+	if not skin.has(&"roar"):
 		return
-	var paint: Texture2D = ROAR if opened else SKINS.brute.head
+	var paint: Texture2D = skin.roar if opened else skin.head
 	if rig.get_part(&"head").texture != paint:
 		rig.set_part_texture(&"head", paint)
 
@@ -158,7 +183,8 @@ static func breathe(rig: EmberGuard, opened: bool) -> void:
 static func mouth(rig: EmberGuard) -> Vector2:
 	# At the opening between the tusks, in the roar frame's pixel space.
 	var head := rig.get_part(&"head")
-	return head.to_global(head.get_rect().position + Vector2(309, 270))
+	var skin: Dictionary = SKINS[rig.get_meta(&"demon_skin")]
+	return head.to_global(head.get_rect().position + skin.mouth)
 
 
 static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
@@ -178,7 +204,7 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	var paint := SUMMONER_PAINT if summoner else {}
 	var profile := SUMMONER_PROFILE if summoner else {}
 	if skin.has(&"paint"):
-		paint = WARRIOR_PAINT.merged(skin.paint)
+		paint = WARRIOR_PAINT.merged(skin.paint, true)
 		profile = skin.profile
 	rig.set_costume(paint, profile, Vector2(-6, 56) if skin.has(&"paint") else Vector2.ZERO)
 	if summoner:
@@ -191,17 +217,6 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	rig.set_equipment_visible(&"scarf_tail", false)
 	var head := rig.get_part(&"head")
 	head.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var crown := head.get_node_or_null(^"Crown") as Crown
-	if sovereign and crown == null:
-		crown = Crown.new()
-		crown.name = "Crown"
-		head.add_child(crown)
-	if crown != null:
-		crown.position = head.get_rect().position
-		crown.visible = sovereign
-	var tint := Color(1.55, 1.01, 0.67) if sovereign else Color.WHITE
-	for part: StringName in [&"torso", &"belt", &"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]:
-		rig.get_part(part).self_modulate = tint
 	for part: StringName in [&"neck", &"pelvis", &"near_thigh", &"far_thigh"]:
 		rig.get_part(part).self_modulate = skin.get(&"cloth_tint", Color.WHITE)
 	if not _materials.has(kind):
@@ -223,33 +238,3 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	rig.transform = basis
 	rig.set_meta(&"demon_skin", kind)
 	return true
-
-
-# Faceted gold and a burning diamond echo the keystone above the portal.
-# Draw on the head canvas so the crown follows every turn and hit reaction.
-class Crown extends Node2D:
-	const GLOW := preload("res://actors/demon/art/aura.png")
-
-	func _draw() -> void:
-		var rim := PackedVector2Array([Vector2(85, 58), Vector2(183, 102), Vector2(173, 21),
-			Vector2(234, 69), Vector2(266, -94), Vector2(324, 62), Vector2(375, 3),
-			Vector2(361, 111), Vector2(426, 68), Vector2(391, 164), Vector2(320, 193),
-			Vector2(296, 229), Vector2(264, 197), Vector2(138, 165)])
-		draw_colored_polygon(rim, Color("71341f"))
-		draw_colored_polygon(PackedVector2Array([Vector2(85, 58), Vector2(182, 132), Vector2(238, 105),
-			Vector2(173, 21), Vector2(183, 102)]), Color("f9a242"))
-		draw_colored_polygon(PackedVector2Array([Vector2(266, -94), Vector2(234, 69), Vector2(173, 21),
-			Vector2(238, 133), Vector2(286, 104)]), Color("ffc568"))
-		draw_colored_polygon(PackedVector2Array([Vector2(266, -94), Vector2(286, 104),
-			Vector2(335, 131), Vector2(375, 3), Vector2(324, 62)]), Color("ba5935"))
-		draw_polyline(PackedVector2Array([Vector2(146, 151), Vector2(223, 166), Vector2(284, 130),
-			Vector2(337, 166), Vector2(394, 145)]), Color("ffc068"), 13, true)
-		rim.append(rim[0])
-		draw_polyline(rim, Color("241222"), 10, true)
-		var gem := PackedVector2Array([Vector2(274, 8), Vector2(326, 100), Vector2(290, 192), Vector2(235, 102)])
-		draw_colored_polygon(gem, Color("eb4c1a"))
-		gem.append(gem[0])
-		draw_polyline(gem, Color("34142a"), 13, true)
-		draw_texture_rect(GLOW, Rect2(162, -8, 236, 233), false)
-		draw_colored_polygon(PackedVector2Array([Vector2(276, 39), Vector2(301, 102),
-			Vector2(289, 158), Vector2(257, 98)]), Color("fff3b3"))

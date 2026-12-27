@@ -561,7 +561,7 @@ func _check_player_auto_relax() -> void:
 	_expect(motion.request_attack() and motion.get_stance() == &"combat" and motion.snapshot().time == 0.0,
 		"An attack immediately interrupts automatic lowering")
 	yard.tick(motion.snapshot().state_duration + 2.9, Vector2.ZERO, false)
-	var cast := motion.request_cast(&"fire")
+	var cast := motion.request_cast(&"lightning")
 	yard.tick(MOTION.CAST.DURATION + 2.5, Vector2.ZERO, false)
 	yard.tick(0.25, Vector2.LEFT, false)
 	_expect(cast and motion.get_stance() == &"combat", "A cast restarts the full combat timeout")

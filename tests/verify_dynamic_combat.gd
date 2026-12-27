@@ -17,6 +17,9 @@ func _run() -> void:
 	_yard = MAIN.instantiate()
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
+	_expect(not _yard.knows_lightning and _yard.snapshot().selected_spell.is_empty(),
+		"Before studying the spellbook there is no selected spell")
+	_yard.learn_lightning()
 	_expect(is_equal_approx(_yard._encounter.critical_chance, 0.10), "Combat starts with a ten percent critical chance")
 	_yard._encounter.critical_chance = 0.0
 	_check_numbers()
@@ -78,14 +81,14 @@ func _check_numbers() -> void:
 		"Repeated samples on the straw stand display the equivalent melee damage once")
 	_step(48)
 	_expect(numbers._live.is_empty(), "Damage numbers expire independently of the impact flash")
-	for item: StringName in [&"pistol", &"fire", &"tesla"]:
+	for item: StringName in [&"pistol", &"lightning", &"tesla"]:
 		_yard.reset_training()
 		_yard.set_training_target(&"opponent")
-		_yard.set_loadout(&"near" if item == &"fire" else item)
+		_yard.set_loadout(&"near" if item == &"lightning" else item)
 		_yard.guard.position = Vector2(530, 548)
 		_yard.opponent.position = Vector2(741, 548)
 		_yard.motion.aim_at(_yard.opponent.position - Vector2(0, 100))
-		var started: bool = _yard.request_spell() if item == &"fire" else _yard.request_pistol()
+		var started: bool = _yard.request_spell() if item == &"lightning" else _yard.request_pistol()
 		for frame in 70:
 			_step(1)
 			if not numbers._live.is_empty():
@@ -159,8 +162,6 @@ func _check_input() -> void:
 	for i in 10:
 		_key(KEY_1 + i if i < 9 else KEY_0)
 		_expect(_yard.snapshot().loadout == _yard.HOTBAR[i], "Arena hotbar slot %d" % (i + 1))
-	_key(KEY_Z)
-	_expect(_yard.snapshot().selected_spell == &"lightning", "Cycle magic without opening a panel")
 	_key(KEY_F)
 	_expect(not InputMap.has_action(&"yard_execute") and not "Execute" in _yard._actions.text
 		and _yard.snapshot().buffered_inputs == 0, "No manual finisher binding, prompt or queued input")
@@ -250,7 +251,7 @@ func _check_props() -> void:
 	_step(48)
 	_expect(_yard.snapshot().breakables == initial - 1 and _yard._floor.contains(cask),
 		"A painted blade sweep frees the prop's footprint")
-	for mode: StringName in [&"pistol", &"rifle", &"fire", &"ice", &"lightning"]:
+	for mode: StringName in [&"pistol", &"rifle", &"lightning"]:
 		_yard.restart_encounter()
 		_yard.guard.position = cask - Vector2(55 if mode == &"rifle" else 137, 0)
 		_yard.motion.aim_at(cask - Vector2(0, 103))
@@ -258,7 +259,6 @@ func _check_props() -> void:
 			_yard.set_loadout(mode)
 			_yard.request_pistol()
 		else:
-			_yard.set_spell(mode)
 			_yard.request_spell()
 		_step(55)
 		_expect(_yard.snapshot().breakables == initial - 1 and _yard._magic._shots.is_empty(),
@@ -364,7 +364,7 @@ func _check_reward() -> void:
 	_step(85)
 	_expect(arena.progress().phase == &"boss" and _yard._boss_ability.visible
 		and "Phase 1" in _yard._boss_ability.text, "Boss health and phase appear together")
-	arena.spell_hit(arena.progress().boss_index, {&"reaction": &"hit_reaction", &"damage": 500}, Vector2.RIGHT)
+	arena.spell_hit(arena.progress().boss_index, {&"reaction": &"hit_reaction", &"damage": arena.boss_health + 1}, Vector2.RIGHT)
 	var numbers = _yard._feedback.numbers
 	_expect(numbers._live.size() == 1 and numbers._live[0].text == str(arena.progress().boss_health_max),
 		"Even a fatal blow displays only the boss's remaining health")
@@ -473,6 +473,7 @@ func _check_firearm_impacts() -> void:
 	var yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
+	yard.learn_lightning()
 	var arena = yard._encounter
 	var fx = yard._magic
 	arena.demon_types = 1
@@ -504,6 +505,21 @@ func _check_firearm_impacts() -> void:
 			and arena.snapshot()[1].health == pair[1].health,
 			"%s leaves only a short, non-damaging afterimage" % weapon)
 
+	yard.mana = 0
+	yard.set_training_health(&"player", 60)
+	arena.critical_chance = 1.0
+	for kind: StringName in [&"pistol", &"smg", &"rifle", &"lightning"]:
+		arena.start_room(room, PackedVector2Array([center]))
+		yard._feedback.numbers.clear()
+		yard._on_spell_struck(0, kind, center - Vector2(0, 95), Vector2.RIGHT, {})
+		var amount: int = yard.SpellBook.projectile(kind).damage * 2
+		var enemy = arena._enemies[0]
+		var labels = yard._feedback.numbers._live
+		_expect(enemy.health == enemy.health_max - amount and enemy.execution == null
+			and labels.size() == 1 and labels[0].text == "CRIT! %d" % amount
+			and yard.mana == 0 and yard.snapshot().player_health == 60,
+			"A nonlethal %s critical displays double damage and grants no resources" % kind)
+	arena.critical_chance = 0.0
 	arena.start_room(room, PackedVector2Array([center]))
 	var launches: Array[StringName] = []
 	arena._enemies[0].motion.reaction_started.connect(func(state, _direction, _fatal): launches.append(state))
@@ -517,18 +533,29 @@ func _check_firearm_impacts() -> void:
 	_expect(arena.snapshot()[0].state == &"grounded" and arena.target_position(0).x > center.x + 55
 		and is_equal_approx(arena.target_position(0).y, center.y),
 		"Shotgun knockback ends with the demon lying on the floor")
-	# Switch the chance on after the first pellet: a second roll on the
-	# same target would incorrectly execute it instead of dealing 7 x 7.
-	fx.struck.connect(func(_id, kind, _at, _axis, _first):
+	# Flip the chance after the first pellet. Each shell must preserve
+	# both positive and negative rolls, even at muzzle contact.
+	fx.struck.connect(func(_id, kind, _at, _axis, _rolls):
 		if kind == &"shotgun":
-			arena.critical_chance = 1.0)
+			arena.critical_chance = 1.0 - arena.critical_chance)
 	for distance: float in [40.0, 170.0]:
-		arena.start_room(room, PackedVector2Array([center]))
-		arena.critical_chance = 0.0
-		fx.release(&"shotgun", center + Vector2(90 - distance, -95), Vector2.RIGHT,
-			center - Vector2(distance, 0), room, blockers, 0.11, true)
-		_expect(arena.snapshot()[0].health == arena.HEALTH[0] * 2 - 49,
-			"All pellets share one roll at distance %d" % distance)
+		for chance: int in [0, 1]:
+			arena.start_room(room, PackedVector2Array([center]))
+			arena.critical_chance = chance
+			fx.release(&"shotgun", center + Vector2(90 - distance, -95), Vector2.RIGHT,
+				center - Vector2(distance, 0), room, blockers, 0.11, true)
+			_expect(arena.snapshot()[0].health == arena.HEALTH[0] * 2 - 49 * (1 + chance),
+				"All pellets share one roll at distance %d, critical chance %d" % [distance, chance])
+	arena.start_room(room, PackedVector2Array([center]))
+	arena._enemies[0].health = 54
+	arena.critical_chance = 1.0
+	yard._feedback.numbers.clear()
+	fx.release(&"shotgun", center + Vector2(50, -95), Vector2.RIGHT,
+		center - Vector2(40, 0), room, blockers, 0.11, true)
+	var hits = yard._feedback.numbers._live.map(func(hit): return hit.text)
+	_expect(hits == ["CRIT! 14", "CRIT! 14", "CRIT! 14", "CRIT! 12"] and arena.living_count() == 0
+		and arena._enemies[0].execution != null and yard.mana == 30 and yard.snapshot().player_health == 70,
+		"The lethal pellet alone executes, caps the displayed damage and grants one reward")
 	arena.start_room(room, PackedVector2Array([center]))
 	var arc := {&"damage": 8, &"reaction": &"hit_reaction"}
 	arena.critical_chance = 0.0
@@ -538,7 +565,14 @@ func _check_firearm_impacts() -> void:
 	_expect(arena.snapshot()[0].health == arena.HEALTH[0] * 2 - 16, "Simultaneous arcs cannot reroll a critical")
 	arena.tick(0.61)
 	arena.spell_hit(0, arc, Vector2.RIGHT, &"lightning")
-	_expect(arena.living_count() == 0, "A sustained arc can finish its victim after the shared interval")
+	_expect(arena.snapshot()[0].health == arena.HEALTH[0] * 2 - 32,
+		"After the shared interval a sustained arc can deal double damage")
+	arena.tick(0.61)
+	arena._enemies[0].health = 16
+	arena.spell_hit(0, arc, Vector2.RIGHT, &"lightning")
+	_expect(arena.living_count() == 0 and arena._enemies[0].execution != null,
+		"A sustained arc finishes a target when its doubled damage is lethal")
+	arena.critical_chance = 0.0
 	arena.wave_max = 10
 	arena.max_demons = 1
 	arena.spawn_interval = 0.1
@@ -561,6 +595,7 @@ func _check_critical_hand() -> void:
 	var yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
+	yard.learn_lightning()
 	yard.set_loadout(&"pistol_falchion")
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
@@ -571,6 +606,7 @@ func _check_critical_hand() -> void:
 		yard.restart_encounter()
 		yard.mana = 0
 		var enemy = arena._enemies[0]
+		enemy.health = 24
 		var rounds: int = yard.motion.ammo(&"near").loaded
 		enemy.rig.position = yard.guard.position + Vector2(104, 0)
 		yard.motion.aim_at(enemy.rig.global_position - Vector2(0, 95))
@@ -580,8 +616,8 @@ func _check_critical_hand() -> void:
 			if yard.motion.execution_invulnerable:
 				break
 		_expect(yard.motion.execution_invulnerable and yard.motion._finisher_hand == &"far"
-			and enemy.health == enemy.health_max and not arena.spell_hit(0, {&"damage": 4,
-				&"reaction": &"stagger"}, Vector2.RIGHT, &"fire"),
+			and enemy.health == 24 and not arena.spell_hit(0, {&"damage": 4,
+				&"reaction": &"stagger"}, Vector2.RIGHT, &"lightning"),
 			"The offhand blade reserves its victim until impact without involving the pistol")
 		if restart:
 			yard.restart_encounter()
@@ -613,6 +649,7 @@ func _check_execution_deaths() -> void:
 	_yard = MAIN.instantiate()
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
+	_yard.learn_lightning()
 	var arena = _yard._encounter
 	arena.demon_types = 1
 	arena.max_demons = 1
@@ -638,7 +675,7 @@ func _check_execution_deaths() -> void:
 		enemy.motion.reset(-facing)
 		_yard.guard.position = enemy.rig.position - axis * 56
 		if down:
-			arena.spell_hit(0, {&"damage": 4, &"reaction": &"knockdown"}, axis)
+			arena.spell_hit(0, {&"damage": 41, &"reaction": &"knockdown"}, axis)
 			for frame in 72:
 				_step(1)
 				if enemy.motion.combat_state() == &"grounded":
@@ -648,7 +685,7 @@ func _check_execution_deaths() -> void:
 			arena.spell_hit(0, {&"damage": 41, &"reaction": &"hit_reaction"}, axis)
 		_step(1)
 		var ready: bool = (enemy.motion.combat_state() == &"grounded") == down
-		_expect(ready and arena.spell_hit(0, spark, axis, &"fire"),
+		_expect(ready and arena.spell_hit(0, spark, axis, &"lightning"),
 			"A spell critical finishes the actual target on contact (%s)" % name)
 		var piece = enemy.execution
 		_expect(is_instance_valid(piece) and piece.cut == cut and enemy.health == 0
@@ -693,7 +730,8 @@ func _check_execution_deaths() -> void:
 			and enemy.rig.visible and head.visible and arm.visible and enemy.execution == null,
 			"The next portal spawn reuses the complete demon (%s)" % name)
 	enemy.rig.position = _yard.guard.position + Vector2(56, 0)
-	arena.spell_hit(0, spark, Vector2.RIGHT, &"fire")
+	enemy.health = 16
+	arena.spell_hit(0, spark, Vector2.RIGHT, &"lightning")
 	_step(18)
 	var interrupted = enemy.execution
 	var in_flight: bool = is_instance_valid(interrupted) and not interrupted.settled
@@ -705,7 +743,7 @@ func _check_execution_deaths() -> void:
 	_yard.guard.position = Vector2(640, 548)
 	arena.start_room(Rect2(100, 470, 1400, 180), PackedVector2Array([Vector2(700, 548)]), pits)
 	enemy.health = 1
-	_expect(arena.spell_hit(0, spark, Vector2.RIGHT, &"fire"), "A critical can finish a victim beside a pit")
+	_expect(arena.spell_hit(0, spark, Vector2.RIGHT, &"lightning"), "A critical can finish a victim beside a pit")
 	for frame in 90:
 		arena.tick(STEP)
 	_expect(enemy.execution != null and enemy.execution.settled and not pit.has_point(enemy.rig.position)
@@ -722,7 +760,8 @@ func _check_execution_deaths() -> void:
 	var casting: bool = mage.motion.combat_state() == &"summon"
 	# Close the gap before firing. A long-range shot would trigger the ward.
 	_yard.guard.position = mage.rig.position - Vector2(90, 0)
-	arena.spell_hit(1, spark, Vector2.RIGHT, &"fire")
+	mage.health = 16
+	arena.spell_hit(1, spark, Vector2.RIGHT, &"lightning")
 	for frame in 90:
 		arena.tick(STEP)
 	var drop = mage.execution._weapon if mage.execution != null else null

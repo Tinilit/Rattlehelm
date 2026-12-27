@@ -98,6 +98,7 @@ func _house() -> void:
 	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "A summoner guards the house")
 	_check(yard._props.footprints().is_empty(), "No street props block the house")
 	_check(not yard.request_passage(), "No shortcut through the indoor spawn")
+	var learned: bool = yard.knows_lightning
 	var box = yard._active_chest()
 	yard.guard.position = box.position + Vector2(-65, 0)
 	_check(not yard.request_chest(), "The patrol guards the house reward")
@@ -106,12 +107,14 @@ func _house() -> void:
 	_clear()
 	yard.guard.position = box.position + Vector2(-65, 0)
 	_check(yard.request_chest(), "Clearing the house unlocks the reward")
-	_step(120)
-	_check(not box.has_loot(), "The reward is collected")
+	_step(39)
+	_check(box.has_grimoire != learned, "The first house offers the book without repeats")
+	_step(81)
+	_check(not box.has_loot() and yard.knows_lightning, "The house gives its reward and teaches lightning")
 	yard.guard.position = yard._stage.plan.exit
 	_check(yard.request_passage(), "Return through the open gate")
 	_step(2)
-	_check(yard._stage == street and yard._encounter == encounter and not box.visible,
+	_check(yard.knows_lightning and yard._stage == street and yard._encounter == encounter and not box.visible,
 		"Return to the same street with the interior and its chest retired")
 	_check(street.plan == outside and _art_path(street._background) == street_path
 		and is_equal_approx(yard.guard.position.x, entrance.x), "Restore the original painting and doorway on return")

@@ -103,7 +103,7 @@ func _check_interruption() -> void:
 	_motion.request_shot()
 	_motion.advance(0.3, 0, false)
 	_expect(_motion.request_reload() and not _motion.request_jump() and not _motion.request_attack()
-		and not _motion.request_cast(&"ice") and not _motion.request_shot() and not _motion.cancel_recovery(),
+		and not _motion.request_cast(&"lightning") and not _motion.request_shot() and not _motion.cancel_recovery(),
 		"Reload owns both hands and cannot fire, switch weapons or cast")
 	_motion.advance(0.65, 0, false)
 	_motion.request_dash(Vector2.RIGHT)

@@ -51,24 +51,29 @@ func _run() -> void:
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
-	var mana_spent := false
+	var early_magic := false
+	var saw_book := false
 	var melee := false
 	var boss_melee := false
 	var reward := false
 	var fell := false
 	for frame in 60 * 80:
 		yard.tick(STEP, Vector2.ZERO, false)
-		mana_spent = mana_spent or yard.mana < yard.MAX_MANA
 		melee = melee or yard.motion.combat_state() == &"attack"
 		if yard._encounter.progress().phase == &"boss" and yard.motion.combat_state() == &"attack":
 			boss_melee = true
+		if yard.boss_chest.is_open() and yard.boss_chest.has_loot():
+			saw_book = saw_book or (yard.boss_chest.has_grimoire and not yard.knows_lightning)
 		reward = reward or (yard.boss_chest.landed() and not yard.boss_chest.has_loot())
+		if not reward and (yard.knows_lightning or not yard.motion.cast_hand().is_empty()):
+			early_magic = true
 		fell = fell or yard._stage.falling
 		if yard._stage.plan.number == 2 or not toggle.button_pressed:
 			break
 	_check(yard._yard_supplies_checked and melee, "Loot the starter chest and swing the equipped weapon")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
-	_check(released.has(&"lightning") and mana_spent, "Spend real mana while armed with the greatsword")
+	_check(not released.has(&"lightning") and not early_magic, "Clear the first street with no starting magic")
+	_check(saw_book and yard.knows_lightning, "Autoplay learns lightning from the boss chest")
 	_check(yard._stage.plan.number == 2 and not fell and toggle.button_pressed, "Continue through the exit")
 	toggle.button_pressed = false
 	_check(yard._autoplay == null and not yard.motion.has_aim(), "Stop clears targeting")
@@ -111,6 +116,7 @@ func _magic() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
+	yard.learn_lightning()
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
 	yard._encounter.critical_chance = 0.0

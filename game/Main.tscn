@@ -354,14 +354,6 @@ custom_minimum_size = Vector2(0, 26)
 size_flags_horizontal = 3
 tooltip_text = "Choose the attack used by the Main and Far controls"
 
-[node name="SpellLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
-text = "E — каст"
-
-[node name="SpellPicker" type="OptionButton" parent="Overlay/Controls/DebugPanel/Content/Setup"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 26)
-size_flags_horizontal = 3
-
 [node name="LoadoutLabel" type="Label" parent="Overlay/Controls/DebugPanel/Content/Setup"]
 text = "Loadout"
 

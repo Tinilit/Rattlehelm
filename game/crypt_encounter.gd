@@ -16,7 +16,6 @@ const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
-const Ability := preload("res://game/sovereign_ability.gd")
 const Brute := preload("res://game/brute_ability.gd")
 const Circle := preload("res://game/summoning_circle.gd")
 const Vitals := preload("res://game/enemy_vitals.gd")
@@ -57,9 +56,9 @@ const ARC_CRIT_INTERVAL := 0.6
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 # A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
 const HEALTH := [54, 40, 88, 0, 68, 280] # The Sovereign uses boss_health.
-const PACE := [1.0, 1.23, 0.83, 0.89, 1.08, 1.06]
+const PACE := [1.0, 1.23, 0.83, 1.08, 1.08, 1.06]
 const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0, 0.32]
-const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.86, 0.0, 0.72]
+const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.95, 0.0, 0.72]
 const SPAWN_OFFSETS := [
 	Vector2(-38, 30), Vector2(58, 10), Vector2(-84, 55), Vector2(38, 66),
 	Vector2(-72, -10), Vector2(95, 42), Vector2(-4, 0), Vector2(-24, 63),
@@ -74,7 +73,7 @@ const SPAWN_OFFSETS := [
 @export_range(10, 15, 1) var wave_max := 15
 @export_flags("Fiend", "Imp", "Butcher") var demon_types := 7
 @export_group("Demon difficulty")
-@export_range(100, 2000, 10) var boss_health := 360
+@export_range(100, 2000, 10) var boss_health := 600
 @export_range(0.25, 3.0, 0.05) var health_multiplier := 1.0
 @export_range(0.25, 3.0, 0.05) var damage_multiplier := 1.0
 @export_range(0.25, 2.0, 0.05) var pursuit_multiplier := 1.0
@@ -82,7 +81,6 @@ const SPAWN_OFFSETS := [
 @export_range(0.0, 1.0, 0.01) var critical_chance := 0.10
 @export_range(0.3, 0.6, 0.01) var execution_duration := 0.45
 @export_range(0.001, 0.11, 0.001) var execution_pause := 0.100
-@export_range(0.0, 1.0, 0.01) var boss_execution_threshold := 0.15
 @export_range(0.25, 2.0, 0.05) var knockback_multiplier := 1.0
 
 
@@ -155,8 +153,6 @@ var _spawned := 0
 var _total := 0
 var _killed := 0
 var _boss_index := -1
-var _power: Ability
-var _power_delay := 0.0
 var _last_player_position: Vector2
 var _player_velocity: Vector2
 var _cleared := false
@@ -177,11 +173,6 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2, pits: Array[Rec
 	_portal.position = portal_position
 	_portal.hide()
 	get_parent().get_node(^"WatchCrypt").add_child(_portal)
-	_power = Ability.new()
-	_power.name = "SovereignAbility"
-	_power.hide()
-	_power.release.connect(func(kind: StringName, point: Vector2) -> void: feedback.emit(kind, point, Vector2.UP))
-	get_parent().get_node(^"WatchCrypt").add_child(_power)
 	_vitals = Vitals.new()
 	_vitals.name = "EnemyVitals"
 	get_parent().add_child(_vitals)
@@ -234,7 +225,6 @@ func reset() -> void:
 	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max)) if _portal_room else _room_positions.size()
 	_killed = 0
 	_boss_index = -1
-	_power_delay = 0.0
 	_last_player_position = _player.position if _player != null else Vector2.ZERO
 	_cleared = false
 	_tick = 0
@@ -243,7 +233,6 @@ func reset() -> void:
 		enemy.health = 0
 		_disperse(enemy)
 	if _portal != null:
-		_power.cancel()
 		_portal.reset()
 		_portal.visible = _active and _portal_room
 	if _active:
@@ -266,7 +255,6 @@ func set_active(active: bool, player_health: int) -> void:
 		if not active:
 			_clear_magic()
 			_vitals.update_vitals([])
-			_power.cancel()
 			_reserved = -1
 			for enemy in _enemies:
 				enemy.health = 0
@@ -441,7 +429,7 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 		return -1
 	enemy.prepared = false
 	enemy.shaft.clear()
-	if kind == BRUTE:
+	if kind in [BOSS, BRUTE]:
 		if enemy.special == null:
 			enemy.special = Brute.new()
 			get_parent().add_child(enemy.special)
@@ -534,8 +522,6 @@ func tick(delta: float) -> void:
 	if (_boss_index >= 0 or not _portal_room) and not _cleared:
 		_player_velocity = ((_player.position - _last_player_position) / delta).limit_length(240.0)
 		_last_player_position = _player.position
-		if _player_health <= 0:
-			_power.cancel()
 	if _mage != null:
 		var harvested := _magic.advance(delta)
 		_mage.mana = mini(_mage.mana_max, _mage.mana + harvested * SOUL_MANA)
@@ -564,7 +550,7 @@ func tick(delta: float) -> void:
 		var distance := enemy.rig.position.distance_to(_player.position)
 		var stride := 1 if count < 8 else (3 if count >= 14 and distance > 115.0 else 2)
 		var paint := (_tick + index) % stride == stride - 1 and frame != enemy.last_paint_frame
-		if enemy.kind != BRUTE and count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
+		if enemy.kind not in [BRUTE, BOSS] and count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
 				and distance > 90.0 and action in [&"idle", &"walk", &"run"]:
 			if paint:
 				enemy.motion.flush_paint()
@@ -585,7 +571,7 @@ func tick(delta: float) -> void:
 		if enemy.execution != null and _execution_banks != null:
 			# A fatal impulse must not turn a finisher into an instant pit cleanup.
 			enemy.rig.position = _execution_banks.move(origin, enemy.rig.position - origin)
-		if enemy.kind == BRUTE and not enemy.special.kind.is_empty():
+		if enemy.special != null and not enemy.special.kind.is_empty():
 			enemy.motion.flush_paint(enemy.special.pose)
 			if enemy.special.contact(enemy.rig, origin, _player.position, target_height):
 				_brute_hit(enemy)
@@ -862,7 +848,7 @@ func _cancel_ritual() -> void:
 
 
 func _disperse(enemy: Demon) -> void:
-	if enemy.kind == BRUTE:
+	if enemy.special != null:
 		enemy.special.cancel(enemy.rig)
 	enemy.dispersed = true
 	enemy.painted_bounds = Rect2()
@@ -881,21 +867,17 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	var axeman := boss or enemy.kind == BRUTE
 	if enemy == _mage and action in [&"idle", &"walk", &"run", &"summon"]:
 		return _summoner_intent(enemy, delta, action)
-	if boss:
-		if not _power.kind.is_empty():
-			_advance_power(enemy, delta, target_height)
-			return Vector2.ZERO
-		_power_delay = maxf(0, _power_delay - delta)
-	if enemy.kind == BRUTE:
+	if axeman:
 		var special := enemy.special
 		special.advance(enemy.rig, delta, _player.position - enemy.rig.position,
-			action in [&"idle", &"walk", &"run"] and enemy.cooldown <= 0 and target_height < 50)
+			action in [&"idle", &"walk", &"run"] and enemy.cooldown <= 0 and target_height < 50,
+			_boss_phase(enemy) if boss else 0)
 		if not special.kind.is_empty():
 			enemy.intent = special.kind
 			enemy.motion.aim_at(enemy.rig.global_position + Vector2(180 * special.direction, 0))
 			if special.rushing():
-				enemy.motion.movement_multiplier = Brute.CHARGE_SPEED
-				return Vector2(special.direction, 0)
+				enemy.motion.movement_multiplier = 2.7 if boss else Brute.CHARGE_SPEED
+				return special.axis
 			return Vector2.ZERO
 	if action not in [&"idle", &"walk", &"run"]:
 		enemy.intent = &"attack" if action == &"attack" else &"damage_reaction"
@@ -907,12 +889,6 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 	# At point blank the player's feet are inside the rig's aim dead zone.
 	# Keep axe wielders facing the incoming side until the wind-up starts.
 	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if axeman else _player.global_position)
-	if boss and _boss_phase(enemy) > 1 and _power_delay <= 0:
-		_power.start(_boss_phase(enemy), center, _player.position, _bounds.grow(-15))
-		enemy.intent = _power.kind
-		_power_delay = 3.2 if _power.kind == &"shockwave" else 2.7
-		feedback.emit(&"spawn", center, Vector2.UP)
-		return Vector2.ZERO
 	var side := 1.0 if enemy.formation % 2 == 0 else -1.0
 	var lane: float = [0, -16, 16][(enemy.formation >> 1) % 3]
 	# Alternate shoulders. Route around the player through a free depth lane
@@ -1071,27 +1047,6 @@ func _boss_phase(enemy: Demon) -> int:
 	return 2 if enemy.health * 3 <= enemy.health_max * 2 else 1
 
 
-func _advance_power(enemy: Demon, delta: float, height: float) -> void:
-	# Match the common heavy axe's 0.54 s downswing to the warning's end.
-	var windup := Ability.WINDUP - 0.54
-	if _power.elapsed < windup and _power.elapsed + delta >= windup:
-		if enemy.motion.request_attack(&"heavy", &"near", enemy.motion.facing()):
-			# This swing channels the floor effect. It must not also hit with
-			# the axe if a finisher reserves and then releases the boss.
-			enemy.last_dealt = enemy.motion.attack_id()
-	var wave := _power.kind == &"shockwave"
-	if not _power.advance(delta, _player.position, height):
-		return
-	var kind := &"ground_knockback" if wave else &"stagger"
-	var direction := (_player.position - _power.origin).normalized()
-	var damage := maxi(1, roundi((18 if wave else 23) * damage_multiplier))
-	var hit := Combat.apply_damage(_player_motion, _player_health, kind, direction, damage)
-	if not hit.is_empty():
-		_damage_player(kind, direction, hit, _player.global_position)
-		if hit.fatal:
-			_power.cancel()
-
-
 # The opponent has committed to a swing but the blade has not reached
 # its first active frame yet. A recovery pose is not a new warning.
 func winding_up(index: int) -> bool:
@@ -1100,13 +1055,9 @@ func winding_up(index: int) -> bool:
 		and (_player.position.x - foe.rig.position.x) * foe.motion.facing() > 0.0
 
 
-func shockwave_eta(spot: Vector2) -> float:
-	if _power == null or _power.kind != &"shockwave":
-		return INF
-	var distance := ((spot - _power.origin) / Ability.PROJECTION).length()
-	if distance > Ability.WAVE_RANGE:
-		return INF
-	return Ability.WINDUP + Ability.WAVE_TIME * distance / Ability.WAVE_RANGE - _power.elapsed
+func special_attack(index: int) -> Brute:
+	var move := _enemies[index].special
+	return move if move != null and not move.kind.is_empty() else null
 
 
 func progress() -> Dictionary:
@@ -1115,7 +1066,8 @@ func progress() -> Dictionary:
 	return {&"phase": phase, &"total": _total, &"spawned": _spawned, &"killed": _killed,
 		&"boss_index": _boss_index, &"boss_health": boss.health if boss != null else 0,
 		&"boss_health_max": boss.health_max if boss != null else roundi(boss_health * health_multiplier),
-		&"boss_phase": _boss_phase(boss), &"ability": _power.kind if _power != null else &"",
+		&"boss_phase": _boss_phase(boss), &"ability": boss.special.kind if boss != null else &"",
+		&"return_pass": boss != null and boss.special.return_pass,
 		&"portal_room": _portal_room, &"portal_broken": _portal_room and _cleared,
 		&"portal_destroyed": _portal_room and _cleared and _portal.destroyed()}
 
@@ -1151,13 +1103,23 @@ func aim_point(index: int) -> Vector2:
 
 
 # Only actual player contacts roll. Scripted damage, traps and collisions
-# stay deterministic. A boss must be in its last health band after this hit.
+# stay deterministic. Bosses use the same rule at every health level.
 func _critical(enemy: Demon, damage: int) -> bool:
 	if _player_health <= 0 or enemy.health <= 0 or damage <= 0 or critical_chance <= 0.0:
 		return false
-	if enemy.kind == BOSS and enemy.health - damage > enemy.health_max * boss_execution_threshold:
-		return false
 	return critical_chance >= 1.0 or randf() < critical_chance
+
+
+func _player_hit(index: int, reaction: StringName, direction: Vector2, damage: int,
+		pause: float, point: Vector2, critical: bool, melee_hand: StringName = &"") -> bool:
+	if critical:
+		# Double the ordinary integer hit, including the weapon's rounding.
+		damage *= 2
+		if damage >= _enemies[index].health:
+			if not melee_hand.is_empty():
+				return _critical_melee(index, melee_hand, direction)
+			return _execute(index, direction)
+	return _hit(index, reaction, direction, damage, pause, point, critical)
 
 
 func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
@@ -1170,10 +1132,8 @@ func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
 	_reserved = index
 	if enemy == _mage:
 		_clear_magic()
-	if enemy.kind == BRUTE:
+	if enemy.special != null:
 		enemy.special.cancel(enemy.rig)
-	if index == _boss_index:
-		_power.cancel()
 	enemy.rig.modulate = Color.WHITE
 	return true
 
@@ -1192,7 +1152,7 @@ func _execute(index: int, direction: Vector2) -> bool:
 	var pause := execution_pause
 	var joint := enemy.rig.get_part(&"head" if _next_cut == &"head" else &"near_forearm")
 	enemy.motion.execution_cut = _next_cut
-	if not _hit(index, &"knockdown", direction, enemy.health, pause, joint.global_position, &"execution"):
+	if not _hit(index, &"knockdown", direction, enemy.health, pause, joint.global_position, true):
 		enemy.motion.execution_cut = &""
 		return false
 	enemy.execution = Execution.new()
@@ -1236,10 +1196,7 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		if not point.is_finite():
 			continue
 		var direction := _away(_player, enemy.rig, current)
-		if _critical(enemy, damage):
-			if not _critical_melee(index, side, direction):
-				continue
-		elif not _hit(index, effect.kind, direction, damage, stop, point):
+		if not _player_hit(index, effect.kind, direction, damage, stop, point, _critical(enemy, damage), side):
 			continue
 		enemy.last_received = serial
 		if not first.is_finite():
@@ -1290,8 +1247,8 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 
 
 func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringName = &"",
-		first_contact := true) -> bool:
-	if not _active or index < 0 or index >= _enemies.size() or index == _reserved:
+		shell_rolls: Dictionary = {}) -> bool:
+	if not _active or index < 0 or index >= _enemies.size() or index == _reserved or _enemies[index].health <= 0:
 		return false
 	var point := target_position(index) - Vector2(0, 95)
 	var reaction: StringName = spell.reaction
@@ -1299,23 +1256,25 @@ func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringNa
 	# must not launch him or keep restarting his get-up between abilities.
 	if _enemies[index].kind == BOSS and Guns.AMMUNITION.has(kind):
 		reaction = &"stagger" if kind in [Guns.RIFLE, Guns.SHOTGUN] else &"hit_reaction"
-	elif reaction == &"hit_reaction" and kind == &"fire":
-		reaction = &"stagger"
 	var enemy := _enemies[index]
 	if enemy == _mage and not kind.is_empty() and spell.damage > 0 and _ward_blocks(enemy):
 		return false
-	# One chance per target per shell. Both Tesla guns and channelled
-	# lightning share the same per-target interval, even when retargeting.
-	if first_contact and not kind.is_empty() and (kind != &"lightning" or enemy.arc_crit_delay <= Motion.EPSILON):
+	var critical := false
+	if kind == Guns.SHOTGUN:
+		# Every pellet hitting this target inherits the shell's first roll.
+		if not shell_rolls.has(index):
+			shell_rolls[index] = _critical(enemy, spell.damage)
+		critical = shell_rolls[index]
+	elif not kind.is_empty() and (kind != &"lightning" or enemy.arc_crit_delay <= Motion.EPSILON):
+		# Both Tesla guns and channelled lightning share this opportunity.
 		if kind == &"lightning":
 			enemy.arc_crit_delay = ARC_CRIT_INTERVAL
-		if _critical(enemy, spell.damage):
-			return _execute(index, direction)
-	return _hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point)
+		critical = _critical(enemy, spell.damage)
+	return _player_hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point, critical)
 
 
 func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
-		pause: float, point: Vector2, effect: StringName = &"") -> bool:
+		pause: float, point: Vector2, critical := false) -> bool:
 	var enemy := _enemies[index]
 	var profile := Damage.preset(reaction)
 	if enemy.health <= 0 or damage <= 0 or profile == null or not direction.is_finite():
@@ -1326,8 +1285,7 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		&"stumbling_back": profile.knockback_velocity = 430.0
 		&"airborne_knockback", &"knockdown": profile.knockback_velocity = 420.0
 	if enemy.kind in [BOSS, BRUTE]:
-		# Committed axe swings absorb light hits. The boss still takes damage
-		# and can be executed once his actual health crosses the threshold.
+		# Committed axe swings absorb the reaction but still take damage.
 		profile.interrupts_attack = false
 	profile.knockback_velocity *= RESISTANCE[enemy.kind] * knockback_multiplier
 	profile.hitstop_duration = pause
@@ -1335,13 +1293,12 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	var fatal := amount == enemy.health
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
-	var casting := (enemy.kind == BOSS and not _power.kind.is_empty()) or (
-		enemy.kind == BRUTE and not enemy.special.kind.is_empty() and reaction == &"hit_reaction")
-	var phase := _boss_phase(enemy) if enemy.kind == BOSS else 0
+	var casting := enemy.special != null and not enemy.special.kind.is_empty() and (
+		enemy.kind == BOSS or reaction == &"hit_reaction")
 	if (not casting or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
 		if enemy == _mage:
 			_cancel_ritual()
-		if enemy.kind == BRUTE:
+		if enemy.special != null:
 			enemy.special.cancel(enemy.rig)
 		enemy.painted_bounds = Rect2()
 		enemy.pending_time = 0.0
@@ -1351,8 +1308,6 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	enemy.health -= amount
 	if enemy.intent == &"guard":
 		enemy.intent = &"approach"
-	if phase > 0 and _boss_phase(enemy) != phase:
-		_power_delay = 0.0
 	if fatal:
 		if enemy == _mage:
 			_clear_magic()
@@ -1361,7 +1316,6 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 			var chest := enemy.rig.get_part(&"torso")
 			_magic.harvest(chest.to_global(chest.get_rect().get_center()))
 		if enemy.kind == BOSS:
-			_power.cancel()
 			_cleared = true
 			_portal.shatter()
 			feedback.emit(&"wall", portal_position - Vector2(0, 120), Vector2.DOWN)
@@ -1373,11 +1327,10 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 				else:
 					_cleared = true
 	enemy.flash = 0.095
-	damage_number.emit(enemy.rig, amount, effect == &"execution")
+	damage_number.emit(enemy.rig, amount, critical)
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
-	if effect.is_empty():
-		effect = &"armour" if enemy.kind in [BUTCHER, BOSS] else &"demon"
-	feedback.emit(effect, point, direction)
+	var effect := &"armour" if enemy.kind in [BUTCHER, BOSS] else &"demon"
+	feedback.emit(&"execution" if critical and fatal else effect, point, direction)
 	return true
 
 
@@ -1404,7 +1357,7 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 		hit.knockback_velocity = impulse
 		hit.hitstop_duration = 0.035
 		if other.motion.receive_hit(hit, direction):
-			if other.kind == BRUTE:
+			if other.special != null:
 				other.special.cancel(other.rig)
 			other.intent = &"damage_reaction"
 			other.pending_time = 0.0
@@ -1436,7 +1389,7 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 	if not _active or _player_health <= 0:
 		return
 	var enemy := _enemies[index]
-	if enemy.health == 0 or (enemy.kind == BOSS and not _power.kind.is_empty()):
+	if enemy.health == 0:
 		return
 	if serial != enemy.last_swing:
 		enemy.shaft.clear()
@@ -1472,7 +1425,7 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 
 func _cancel_brutes() -> void:
 	for enemy in _enemies:
-		if enemy.kind == BRUTE:
+		if enemy.special != null:
 			enemy.special.cancel(enemy.rig)
 
 
@@ -1480,7 +1433,10 @@ func _brute_hit(enemy: Demon) -> void:
 	var rush := enemy.special.kind == Brute.RUSH
 	var reaction := &"ground_knockback" if rush else &"stagger"
 	var direction := Vector2(enemy.special.direction, 0)
-	var damage := maxi(1, roundi((20 if rush else 18) * damage_multiplier))
+	var base := 20 if rush else 18
+	if enemy.kind == BOSS:
+		base = 27 if rush else 24
+	var damage := maxi(1, roundi(base * damage_multiplier))
 	var hit := Combat.apply_damage(_player_motion, _player_health, reaction, direction, damage)
 	if not hit.is_empty():
 		enemy.special.dealt_damage = true

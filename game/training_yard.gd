@@ -34,12 +34,8 @@ const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
 const SPELL_AUDIO := {
-	&"fire": [preload("res://content/audio/spell_fire_charge.wav"), preload("res://content/audio/spell_fire_release.wav"),
-		preload("res://content/audio/spell_fire_impact.wav")],
 	&"lightning": [preload("res://content/audio/spell_lightning_charge.wav"), preload("res://content/audio/spell_lightning_release.wav"),
 		preload("res://content/audio/spell_lightning_impact.wav")],
-	&"ice": [preload("res://content/audio/spell_ice_charge.wav"), preload("res://content/audio/spell_ice_release.wav"),
-		preload("res://content/audio/spell_ice_impact.wav")],
 }
 const FOOTPRINT_HALF_EXTENT := Vector2(14.0, 7.0)
 const IMPACT_LENGTH := 0.14
@@ -173,7 +169,6 @@ const REACTION_KEYS := {
 @onready var _debug_panel: PanelContainer = %DebugPanel
 @onready var _debug_toggle: Button = %DebugToggle
 @onready var _attack_picker: OptionButton = %AttackPicker
-@onready var _spell_picker: OptionButton = %SpellPicker
 @onready var _loadout_picker: OptionButton = %LoadoutPicker
 @onready var _target_button: Button = %TargetButton
 @onready var _reaction_picker: OptionButton = %ReactionPicker
@@ -213,7 +208,7 @@ var _opponent_hits := 0
 var _training_target: StringName = &"straw"
 var _reaction_preset: StringName = &"hit_reaction"
 var _attack_selection: StringName = &""
-var _selected_spell: StringName = SpellBook.DEFAULT
+var knows_lightning := false
 var mana := MAX_MANA:
 	set(value):
 		mana = clampi(value, 0, MAX_MANA)
@@ -289,8 +284,10 @@ func _ready() -> void:
 		_inputs.clear()
 		_craft_sound.stop())
 	boss_chest.reset_boss()
-	motion.loot_opened.connect(func() -> void: _active_chest().open())
-	motion.loot_taken.connect(_take_chest_weapon)
+	motion.loot_opened.connect(func() -> void:
+		var box := _active_chest()
+		box.open(box != chest and not knows_lightning))
+	motion.loot_taken.connect(_take_chest_loot)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	$Overlay.add_child(inventory)
@@ -505,13 +502,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_submit(&"dash", &"", direction)
 	elif event.is_action_pressed(&"yard_craft"):
 		request_craft()
-	elif event.is_action_pressed(&"yard_next_spell"):
-		var spells := SpellBook.SPELLS.keys()
-		set_spell(spells[(spells.find(_selected_spell) + 1) % spells.size()])
-	elif event.is_action_pressed(&"yard_cast"):
+	elif event.is_action_pressed(&"yard_cast") and knows_lightning:
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
-		_submit(&"yard_cast", _selected_spell)
+		_submit(&"yard_cast", &"lightning")
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		request_jump(direction, _run_requested())
 	elif event.is_action_pressed(&"yard_attack"):
@@ -726,7 +720,7 @@ func request_craft() -> bool:
 
 
 func request_spell() -> bool:
-	return _cast(_selected_spell)
+	return _cast(&"lightning")
 
 
 func refill_mana() -> void:
@@ -734,12 +728,13 @@ func refill_mana() -> void:
 
 
 func _refresh_mana() -> void:
-	_mana_meter.display(mana, MAX_MANA, SpellBook.SPELLS[_selected_spell].mana,
-		_selected_spell == &"lightning", _auto_button != null)
+	_mana_meter.visible = knows_lightning
+	if knows_lightning:
+		_mana_meter.display(mana, MAX_MANA, SpellBook.SPELLS.lightning.mana, _auto_button != null)
 
 
 func _can_afford_spell(kind: StringName) -> bool:
-	return SpellBook.SPELLS.has(kind) and mana >= SpellBook.SPELLS[kind].mana
+	return knows_lightning and SpellBook.SPELLS.has(kind) and mana >= SpellBook.SPELLS[kind].mana
 
 
 func _cast(kind: StringName, held := false) -> bool:
@@ -757,14 +752,12 @@ func request_pistol(side: StringName = &"near") -> bool:
 	return not equipment_stand.is_open() and motion.request_shot(side)
 
 
-func set_spell(kind: StringName) -> bool:
-	if not SpellBook.SPELLS.has(kind):
+# Knowledge belongs to this run, like equipment. A room restart keeps it.
+func learn_lightning() -> bool:
+	if knows_lightning:
 		return false
-	if kind != _selected_spell:
-		_end_lightning()
-	_selected_spell = kind
+	knows_lightning = true
 	_refresh_mana()
-	_spell_picker.select(SpellBook.SPELLS.keys().find(kind))
 	_refresh_action_hint()
 	return true
 
@@ -871,7 +864,7 @@ func _update_lightning(delta: float) -> void:
 		mana -= SpellBook.SPELLS.lightning.mana
 		_next_arc += ARC_INTERVAL
 		if ray.hit:
-			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, true, not first)
+			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, not first)
 			_magic.channel_impact(ray.end)
 		if mana < SpellBook.SPELLS.lightning.mana:
 			_end_lightning()
@@ -892,7 +885,7 @@ func _tesla_pulse(side: StringName, source: Vector2, axis: Vector2) -> void:
 	else:
 		_magic.show_lightning(source, ray.end)
 	if ray.hit:
-		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, true, true)
+		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, true)
 	if ray.hit or ray.obstructed:
 		_magic.channel_impact(ray.end)
 
@@ -932,7 +925,7 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) 
 
 
 func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2,
-		first_contact := true, sustained := false) -> void:
+		shell_rolls: Dictionary, sustained := false) -> void:
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
 	spec.pause = firearm_pause if firearm else spell_pause
@@ -944,7 +937,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		if target < 0:
 			if not _props.break_object(-target - 1, direction):
 				return
-		elif not _encounter.spell_hit(target, spec, direction, kind, first_contact):
+		elif not _encounter.spell_hit(target, spec, direction, kind, shell_rolls):
 			return
 	elif _training_target == &"opponent":
 		# Like the arena, count both hands' impacts even if one has already
@@ -1072,10 +1065,12 @@ func request_chest() -> bool:
 	return motion.request_loot(spot, facing, box.reward())
 
 
-func _take_chest_weapon() -> void:
+func _take_chest_loot() -> void:
 	var box := _active_chest()
 	if not box.in_reach(guard.global_position) or not box.take_loot():
 		return
+	if box.has_grimoire and learn_lightning():
+		_show_loot("Блискавку вивчено · E" if _auto_button == null else "Блискавку вивчено")
 	inventory.pack.collect(box.reward())
 	if _autoplay == null or not _inventory_hands:
 		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
@@ -1339,10 +1334,10 @@ func _refresh_passage() -> void:
 		title = "Defeated"
 	elif wave.phase == &"boss":
 		var hint := "Axe strike"
-		if wave.ability == &"shockwave" or wave.boss_phase == 2:
-			hint = "Shockwave · Jump"
-		elif wave.boss_phase == 3:
-			hint = "Eruption · Move"
+		if wave.ability == &"charge":
+			hint = "Return · Dodge" if wave.return_pass else "Charge · Dodge"
+		elif wave.ability == &"fire_breath":
+			hint = "Breath · Move"
 		_boss_ability.text = "Phase %d   %s" % [wave.boss_phase, hint]
 		_boss_ability.modulate.a = 0.78 if wave.ability == &"" else 1.0
 		_boss_health.max_value = wave.boss_health_max
@@ -1605,7 +1600,7 @@ func snapshot() -> Dictionary:
 		&"buffered_inputs": _inputs.size(),
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
-		&"selected_spell": _selected_spell,
+		&"selected_spell": &"lightning" if knows_lightning else &"",
 		&"mana": mana,
 		&"leg_set": guard.equipped_leg_set(),
 		&"equipment_open": equipment_stand.is_open(),
@@ -1836,8 +1831,6 @@ func _setup_training_controls() -> void:
 		_menu_controls.append(node as Control)
 	for label: String in ATTACK_LABELS.values():
 		_attack_picker.add_item(label)
-	for kind: StringName in SpellBook.SPELLS:
-		_spell_picker.add_item(SpellBook.SPELLS[kind].label)
 	for label: String in LOADOUT_LABELS.values():
 		_loadout_picker.add_item(label)
 	_loadout_picker.add_item("Custom kit")
@@ -1849,7 +1842,6 @@ func _setup_training_controls() -> void:
 	_debug_toggle.toggled.connect(func(enabled: bool) -> void: set_debug_panel_visible(enabled))
 	_attack_picker.item_selected.connect(func(index: int) -> void:
 		set_attack_selection(ATTACK_LABELS.keys()[index]))
-	_spell_picker.item_selected.connect(func(index: int) -> void: set_spell(SpellBook.SPELLS.keys()[index]))
 	_loadout_picker.item_selected.connect(func(index: int) -> void:
 		if index >= LOADOUTS.size() or not set_loadout(LOADOUTS.keys()[index]):
 			_refresh_loadout_picker())
@@ -1871,7 +1863,7 @@ func _setup_training_controls() -> void:
 	_skeleton_toggle.toggled.connect(set_skeleton_visible)
 	set_debug_panel_visible(false)
 	set_attack_selection(&"")
-	set_spell(SpellBook.DEFAULT)
+	_refresh_mana()
 	set_training_target(&"straw")
 	set_reaction_preset(&"hit_reaction")
 	set_training_speed(1.0)
@@ -1973,8 +1965,9 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
-	var cast_key := "Hold E" if _selected_spell == &"lightning" else "E"
-	_actions.text = "%s   %s · %s   Z Cycle" % [actions, cast_key, SpellBook.SPELLS[_selected_spell].label]
+	_actions.text = actions
+	if knows_lightning:
+		_actions.text += "   Hold E · " + SpellBook.SPELLS.lightning.label
 	if _in_crypt and not _last_input_was_gamepad:
 		var shortcuts := PackedStringArray(["Wheel Weapons"])
 		for i in HOTBAR.size():
@@ -2174,7 +2167,7 @@ func _feedback_event(kind: StringName, point: Vector2, direction: Vector2) -> vo
 	match kind:
 		&"execution": weight = 3.2
 		&"heavy", &"fire", &"lightning": weight = 1.8
-		&"wall", &"collision", &"ice", &"wood", &"ceramic": weight = 1.15
+		&"wall", &"collision", &"wood", &"ceramic": weight = 1.15
 		&"light", &"blood": weight = 0.85
 		&"bullet": weight = 0.55
 	if weight <= 0:

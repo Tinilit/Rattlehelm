@@ -37,10 +37,6 @@ static func head_top(rig: EmberGuard) -> Vector2:
 		var part := rig.get_part(layer)
 		if part.visible and part.texture != null:
 			top = minf(top, (part.global_transform * part.get_rect()).position.y)
-	var crown := head.get_node_or_null(^"Crown") as Node2D
-	if crown != null and crown.visible:
-		# The Sovereign's tallest point extends above the head texture.
-		top = minf(top, crown.to_global(Vector2(266, -99)).y)
 	# Keep the staff wielder's strips clear of the ward even as the head
 	# lowers to release a spell. Casting the ward must not move the strips.
 	if rig.held_item(&"far") == EmberGuard.RITUAL_STAFF:

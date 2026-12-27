@@ -31,7 +31,9 @@ func _run() -> void:
 		if id == &"spell_impact":
 			_impacts.append(at))
 
-	_check(yard.snapshot().selected_spell == &"fire", "Fire is the default selection")
+	_check(yard.snapshot().selected_spell.is_empty() and not yard.request_spell() and not yard.knows_lightning,
+		"The player begins without magic")
+	_check(yard.learn_lightning() and BOOK.SPELLS.keys() == [&"lightning"], "Only lightning can be learned")
 	for facing: int in [1, -1]:
 		for kind: StringName in BOOK.SPELLS:
 			_ready_case(yard, kind, facing, Vector2(155.0, 0.0))
@@ -61,7 +63,7 @@ func _run() -> void:
 
 	for weapon: StringName in [&"greatsword", &"battle_axe"]:
 		for facing: int in [1, -1]:
-			_ready_case(yard, &"fire", facing, Vector2(170, 0))
+			_ready_case(yard, &"lightning", facing, Vector2(170, 0))
 			yard.set_loadout(weapon)
 			var rig: EmberGuard = yard.guard
 			var motion = yard.motion
@@ -81,7 +83,7 @@ func _run() -> void:
 				"%s releases the offhand and restores its %s socket facing %d" % [weapon, stance, facing])
 
 	for running: bool in [false, true]:
-		_ready_case(yard, &"ice", 1, Vector2(185, 0))
+		_ready_case(yard, &"lightning", 1, Vector2(185, 0))
 		yard.tick(0.24, Vector2.RIGHT, running)
 		var anchor: Vector2 = yard.guard.position
 		var started: bool = yard.request_spell()
@@ -91,7 +93,7 @@ func _run() -> void:
 		_check(started and moving_cast and yard.guard.position.x > anchor.x,
 			"Cast permits a direction change and returns to its %s input" % ("run" if running else "walk"))
 
-	_ready_case(yard, &"fire", 1, Vector2(155, 0))
+	_ready_case(yard, &"lightning", 1, Vector2(155, 0))
 	yard.set_loadout(&"mixed")
 	var rig: EmberGuard = yard.guard
 	var blade := rig.get_part(&"far_item")
@@ -102,19 +104,18 @@ func _run() -> void:
 	_check(stowed and blade.visible and blade.global_position.distance_to(rig.get_grip_point(&"far").global_position) < 0.05
 		and rig.held_item(&"far") == &"dagger", "The same offhand blade stays visible and returns from the hip")
 
-	_ready_case(yard, &"fire", 1, Vector2(155, 0))
+	_ready_case(yard, &"lightning", 1, Vector2(155, 0))
 	yard.request_spell()
-	yard.set_spell(&"ice")
 	yard.tick(0.63, Vector2.ZERO, false)
 	var rejects_repeat: bool = not yard.request_spell()
 	yard.tick(0.18, Vector2.ZERO, false)
 	var can_recast: bool = yard.request_spell()
 	yard.tick(0.7, Vector2.ZERO, false)
-	_check(rejects_repeat and can_recast and _releases.size() == 2 and _releases[0].kind == &"fire"
-		and _releases[1].kind == &"ice", "The cooldown and selection apply between casts")
+	_check(rejects_repeat and can_recast and _releases.size() == 2 and _releases[0].kind == &"lightning"
+		and _releases[1].kind == &"lightning", "The cooldown applies between casts")
 
 	for after_release: bool in [false, true]:
-		_ready_case(yard, &"ice", 1, Vector2(220, 0))
+		_ready_case(yard, &"lightning", 1, Vector2(220, 0))
 		yard.set_loadout(&"greatsword")
 		yard.request_spell()
 		yard.tick(0.28 if after_release else 0.14, Vector2.ZERO, false)
@@ -122,7 +123,7 @@ func _run() -> void:
 		yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
 		yard.tick(0.77, Vector2.ZERO, false)
 		_check(attack_blocked and _releases.size() == int(after_release)
-			and yard.snapshot().opponent_health == (86 if after_release else 100)
+			and yard.snapshot().opponent_health == (84 if after_release else 100)
 			and _grip_error(yard.guard, &"far") < 0.04,
 			"Interrupting %s release restores the grip and preserves only an existing projectile" %
 			("after" if after_release else "before"))
@@ -178,7 +179,7 @@ func _check_parallel_casts(yard: Node) -> void:
 	var rig: EmberGuard = yard.guard
 	for loadout: StringName in [&"near", &"pistol"]:
 		var melee := loadout == &"near"
-		_ready_case(yard, &"fire", 1, Vector2(102 if melee else 210, 0))
+		_ready_case(yard, &"lightning", 1, Vector2(102 if melee else 210, 0))
 		yard.set_loadout(loadout)
 		yard.set_training_stance(&"combat")
 		var target: Vector2 = yard.opponent.position - Vector2(0, 97)
@@ -197,12 +198,12 @@ func _check_parallel_casts(yard: Node) -> void:
 		root.push_input(mouse, true)
 		for i in 60:
 			yard.tick(1.0 / 60.0, Vector2.ZERO, false)
-		_check(_count(&"fire") == 1 and yard.snapshot().opponent_health == (70 if melee else 63),
+		_check(_count(&"lightning") == 1 and yard.snapshot().opponent_health == (72 if melee else 65),
 			"LMB and E both damage the same opponent once with %s" % loadout)
 
 	for facing in [1, -1]:
 		for first in [true, false]:
-			var spell := &"fire" if first else &"ice"
+			var spell := &"lightning"
 			var hand := &"near" if facing > 0 else &"far"
 			var palm := &"far" if hand == &"near" else &"near"
 			_ready_pair(yard, &"mixed" if facing > 0 else &"far", spell, facing)
@@ -290,7 +291,7 @@ func _check_parallel_casts(yard: Node) -> void:
 	_check(both and yard._magic.channel_active() and not yard._magic.channel_active(&"near"),
 		"Tesla and lightning sustain independent arcs, letting go of the trigger leaves E active")
 	_hold_cast(false)
-	_ready_pair(yard, &"near", &"fire", 1)
+	_ready_pair(yard, &"near", &"lightning", 1)
 	yard.request_attack()
 	yard.request_spell()
 	yard.tick(0.1, Vector2.ZERO, false)
@@ -329,7 +330,7 @@ func _check_channel(yard: Node) -> void:
 		yard.tick(0.65, Vector2.ZERO, false)
 		_check(yard.snapshot().opponent_health == health and yard.snapshot().state == &"idle",
 			"Release restores the stance with no trailing damage")
-	for interrupt: StringName in [&"focus", &"dash", &"damage", &"cycle", &"menu", &"reset"]:
+	for interrupt: StringName in [&"focus", &"dash", &"damage", &"menu", &"reset"]:
 		_ready_case(yard, &"lightning", 1, Vector2(185, 0))
 		_hold_cast(true)
 		yard.tick(0.35, Vector2.ZERO, false)
@@ -337,7 +338,6 @@ func _check_channel(yard: Node) -> void:
 			&"focus": yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 			&"dash": _press(KEY_SHIFT)
 			&"damage": yard.motion.receive_hit(DAMAGE.preset(&"hit_reaction"), Vector2.LEFT)
-			&"cycle": _press(KEY_Z)
 			&"menu": yard.set_debug_panel_visible(true)
 			&"reset": yard.reset_training()
 		yard.tick(0.45, Vector2.ZERO, false)
@@ -444,7 +444,7 @@ func _ready_case(yard: Node, kind: StringName, facing: int, offset: Vector2) -> 
 	yard.motion.reset(facing)
 	yard.guard.position = Vector2(600, 548)
 	yard.opponent.position = yard.guard.position + Vector2(offset.x * facing, offset.y)
-	yard.set_spell(kind)
+	assert(yard.snapshot().selected_spell == kind)
 	_releases.clear()
 	_impacts.clear()
 

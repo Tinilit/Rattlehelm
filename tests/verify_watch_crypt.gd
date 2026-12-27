@@ -89,7 +89,7 @@ func _run() -> void:
 		"Encounter restart preserves equipped gear")
 	_check_airborne_contact(yard, &"near", &"overhead", 19)
 	encounter.critical_chance = 1.0
-	_check_airborne_contact(yard, &"far", &"horizontal", 27)
+	_check_airborne_contact(yard, &"far", &"horizontal", 27, 10)
 	_check(encounter._enemies[0].execution != null and not yard.motion.execution_invulnerable,
 		"An airborne critical finishes the demon without planting the player mid-jump")
 	encounter.critical_chance = 0.0
@@ -123,8 +123,11 @@ func _run() -> void:
 	quit(1 if _failures else 0)
 
 
-func _check_airborne_contact(yard: Node2D, side: StringName, attack: StringName, preparation_frames: int) -> void:
+func _check_airborne_contact(yard: Node2D, side: StringName, attack: StringName, preparation_frames: int,
+		remaining_hp := 0) -> void:
 	yard.restart_encounter()
+	if remaining_hp > 0:
+		yard._encounter._enemies[0].health = remaining_hp
 	var first: Dictionary = yard.snapshot().encounter[0]
 	# Start this sweep fixture just outside the first demon's reach. Its own AI closes the distance.
 	yard.guard.position = first.position - Vector2(90.0, 0.0)
@@ -330,6 +333,7 @@ func _check_integration(yard: Node2D, arena: Node) -> void:
 	yard.restart_encounter()
 	yard.set_training_health(&"player", 70)
 	demon.position = yard.guard.position + Vector2(104, 0)
+	arena._enemies[0].health = 24
 	arena.critical_chance = 1.0
 	yard.motion.aim_at(demon.global_position - Vector2(0, 96))
 	var started: bool = yard.request_attack(&"horizontal", &"near")
@@ -378,6 +382,11 @@ func _summon(yard: Node2D, arena: Node, player: Vector2, boss: Vector2) -> Ember
 	yard.guard.position = player
 	var rig := yard.get_node(^"Demon1") as EmberGuard
 	rig.position = boss
+	var foe = arena._enemies[0]
+	foe.special.reset(rig)
+	foe.motion.reset(1 if player.x > boss.x else -1)
+	foe.cooldown = 0
+	arena._last_player_position = player
 	return rig
 
 
@@ -407,52 +416,67 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 	_check(yard.snapshot().player_health < 100 and yard.guard.position.x < 1100,
 		"The guardian catches a running player and hits before the wall")
 
+	var to_phase_two := {&"damage": 200, &"reaction": &"hit_reaction"}
 	for dodge: bool in [false, true]:
-		_summon(yard, arena, Vector2(733, 548), Vector2(540, 548))
-		var damage := {&"damage": 120, &"reaction": &"hit_reaction"}
-		arena.spell_hit(0, damage, Vector2.LEFT)
-		var warned := _wait_for_power(yard, arena, &"shockwave")
-		for frame in 53:
-			yard.tick(STEP, Vector2.ZERO, false)
-		_check(warned and arena.progress().boss_phase == 2 and yard.snapshot().player_health == 100,
-			"The second phase gives a damage-free warning before its expanding wave")
-		if dodge:
-			yard.request_jump()
-		for frame in 67:
-			yard.tick(STEP, Vector2.ZERO, false)
-		var expected := 100 if dodge else 82
-		_check(yard.snapshot().player_health == expected and arena.progress().ability.is_empty(),
-			"A jump clears the passing wave" if dodge else "The wave hits a grounded player just once")
-		arena.spell_hit(0, damage, Vector2.LEFT)
-		warned = _wait_for_power(yard, arena, &"eruption")
-		for frame in 53:
+		_summon(yard, arena, Vector2(875, 535), Vector2(487, 535))
+		var warned := _wait_for_power(yard, arena, &"charge")
+		for frame in 20:
 			yard.tick(STEP, Vector2.DOWN if dodge else Vector2.ZERO, true)
-		_check(warned and arena.progress().boss_phase == 3 and yard.snapshot().player_health == expected,
-			"The third phase locks three ground warnings before any fire damage")
-		for frame in 56:
+		_check(warned and arena.progress().boss_phase == 1 and yard.snapshot().player_health == 100,
+			"The crowned Brute braces before its first charge")
+		for frame in 54:
 			yard.tick(STEP, Vector2.ZERO, false)
-		_check(yard.snapshot().player_health == (100 if dodge else 59) and arena.progress().ability.is_empty(),
-			"Leaving the marked lane avoids all three vents" if dodge else "The marked volley hits a stationary player once")
+		_check(yard.snapshot().player_health == (100 if dodge else 73),
+			"A sidestep beats the charge" if dodge else "The shoulder strikes just once")
+
+		_summon(yard, arena, Vector2(915, 535), Vector2(515, 535))
+		arena.spell_hit(0, to_phase_two, Vector2.LEFT)
+		warned = _wait_for_power(yard, arena, &"fire_breath")
+		for frame in 31:
+			yard.tick(STEP, Vector2.DOWN if dodge else Vector2.ZERO, true)
+		_check(warned and arena.progress().boss_phase == 2 and yard.snapshot().player_health == 100,
+			"Phase two locks its lane before breathing fire")
+		for frame in 58:
+			yard.tick(STEP, Vector2.ZERO, false)
+		_check(yard.snapshot().player_health == (100 if dodge else 76),
+			"Leaving the cone avoids the fire" if dodge else "The longer breath hits once at 400 pixels")
+
+	_summon(yard, arena, Vector2(920, 535), Vector2(555, 535))
+	arena.spell_hit(0, {&"damage": 400, &"reaction": &"hit_reaction"}, Vector2.LEFT)
+	_check(_wait_for_power(yard, arena, &"charge") and arena.progress().boss_phase == 3,
+		"The final phase opens with a charge")
+	yard.guard.position.y += 70
+	for frame in 110:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if arena.progress().return_pass:
+			break
+	var returning = arena.special_attack(0)
+	_check(arena.progress().return_pass and returning.axis.x < 0 and returning.axis.y > 0
+		and yard.snapshot().player_health == 100, "A missed charge turns and warns before tracking the new lane")
+	for frame in 100:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(yard.snapshot().player_health == 73 and not arena.progress().return_pass,
+		"The returning charge hits once and ends")
 
 	_summon(yard, arena, Vector2(733, 548), Vector2(540, 548))
-	arena.spell_hit(0, {&"damage": 120, &"reaction": &"hit_reaction"}, Vector2.LEFT)
-	_wait_for_power(yard, arena, &"shockwave")
-	arena.spell_hit(0, {&"damage": 500, &"reaction": &"stagger"}, Vector2.LEFT)
+	arena.spell_hit(0, to_phase_two, Vector2.LEFT)
+	_wait_for_power(yard, arena, &"fire_breath")
+	arena.spell_hit(0, {&"damage": 1000, &"reaction": &"stagger"}, Vector2.LEFT)
 	var cancelled: bool = arena.progress().ability.is_empty() and not arena.progress().portal_destroyed
 	for frame in 74:
 		arena.tick(STEP)
 	_check(cancelled and arena.cleared() and not arena.progress().portal_destroyed and yard.snapshot().player_health == 100,
-		"A lethal hit cancels the pending cast and starts the gate collapse")
+		"A lethal hit cancels the inhale and starts the gate collapse")
 	arena.tick(STEP)
 	_check(arena.progress().portal_destroyed, "The portal reports destruction only after the last stone falls")
 	for leave: bool in [false, true]:
 		_summon(yard, arena, CRYPT_APPROACH, Vector2(540, 548))
-		arena.spell_hit(0, {&"damage": 240, &"reaction": &"hit_reaction"}, Vector2.LEFT)
-		var started := _wait_for_power(yard, arena, &"eruption")
+		arena.spell_hit(0, to_phase_two, Vector2.LEFT)
+		var started := _wait_for_power(yard, arena, &"fire_breath")
+		var move = arena.special_attack(0)
 		var reset: bool = yard.request_passage() if leave else yard.restart_encounter()
-		_check(started and reset and arena.progress().ability.is_empty()
-			and not yard.get_node(^"WatchCrypt/SovereignAbility").visible,
-			"Leaving the crypt clears marks" if leave else "Restart clears marks before they erupt")
+		_check(started and reset and arena.progress().ability.is_empty() and not move.visible,
+			"Leaving clears the breath" if leave else "Restart clears the breath")
 		if leave:
 			yard.request_passage()
 	arena.wave_max = 15
@@ -489,8 +513,9 @@ func _check_guardian(yard: Node2D, arena: Node) -> void:
 	var rig := yard.get_node(^"Demon1") as EmberGuard
 	var state: Dictionary = arena.progress()
 	_check(state.phase == &"boss" and state.boss_index == 0 and state.boss_health == state.boss_health_max
-		and boss.boss and boss.health > 3 * arena.HEALTH[2] and rig.armor_id() == &"plate" and rig.two_handed_item() == &"battle_axe"
-		and rig.get_part(&"head").get_node(^"Crown").visible and effects.count(&"spawn") == total + 1,
+		and boss.boss and boss.health >= 2 * arena.HEALTH[arena.BRUTE] and rig.armor_id() == &"plate" and rig.two_handed_item() == &"battle_axe"
+		and rig.get_part(&"head").texture == arena.DemonSkin.SKINS.boss.head
+		and absf(rig.scale.x) > arena.DemonSkin.SKINS.brute.size and effects.count(&"spawn") == total + 1,
 		"One crowned, armoured guardian emerges with his own health and battle axe")
 	var torso := rig.get_part(&"torso")
 	var aimed := torso.to_global(torso.get_rect().get_center())
@@ -510,17 +535,17 @@ func _check_guardian(yard: Node2D, arena: Node) -> void:
 	_check(yard.snapshot().player_health < 100, "The axe connects with the player at the guardian's chosen distance")
 	arena.critical_chance = 1.0
 	arena.spell_hit(0, {&"damage": 8, &"reaction": &"knockdown"}, Vector2.RIGHT, &"shotgun")
-	_check(arena.progress().boss_health == boss.health - 8,
-		"A guaranteed critical never bypasses the guardian's first phases")
-	var to_threshold: int = arena.progress().boss_health - floori(boss.health_max * 0.15)
-	arena.spell_hit(0, {&"damage": to_threshold - 1, &"reaction": &"stagger"}, Vector2.RIGHT, &"fire")
-	_check(arena.progress().boss_health == floori(boss.health_max * 0.15) + 1,
-		"The guardian stays protected one HP above 15%")
+	_check(arena.progress().boss_health == boss.health - 16 and not effects.has(&"execution"),
+		"The guardian takes double damage even at full health")
+	arena.spell_hit(0, {&"damage": arena.progress().boss_health - 3, &"reaction": &"stagger"}, Vector2.RIGHT)
+	arena.spell_hit(0, {&"damage": 1, &"reaction": &"stagger"}, Vector2.RIGHT, &"pistol")
+	_check(arena.progress().boss_health == 1 and not effects.has(&"execution"),
+		"The guardian survives a critical that leaves a single HP")
 	aimed = torso.to_global(torso.get_rect().get_center())
 	_check(arena.lightning_target(aimed).get(&"target", -1) == 0
 		and arena.spell_hit(0, {&"damage": 1, &"reaction": &"stagger"}, Vector2.RIGHT, &"lightning")
-		and arena.lightning_target(aimed).is_empty() and effects.has(&"execution"),
-		"A critical crossing 15% automatically finishes the guardian")
+		and arena.lightning_target(aimed).is_empty() and effects.count(&"execution") == 1,
+		"A lethal critical finishes the guardian exactly once")
 	arena.critical_chance = 0.0
 	for frame in 120:
 		yard.tick(STEP, Vector2.ZERO, false)

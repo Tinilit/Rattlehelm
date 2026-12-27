@@ -86,6 +86,7 @@ var simulation_step := STEP
 # reach the skeleton immediately, even within a single physics step.
 var defer_paint := false
 var _pending_paint: Dictionary = {}
+var _overlay_pose: Dictionary = {}
 var execution_invulnerable := false
 ## Set just before a fatal hit on the victim. Never affects ordinary reactions.
 var execution_cut: StringName = &""
@@ -714,7 +715,7 @@ func summon_time() -> float:
 
 
 func request_cast(spell: StringName, held := false) -> bool:
-	if spell.is_empty() or _cast_cooldown > EPSILON or not _spell.is_empty():
+	if spell != &"lightning" or _cast_cooldown > EPSILON or not _spell.is_empty():
 		return false
 	var striking := _state == &"attack" and _front_kick == null and not _air_attack
 	var paired := _player and _rig.two_handed_item().is_empty() and (striking or _free_on_ground())
@@ -734,7 +735,7 @@ func request_cast(spell: StringName, held := false) -> bool:
 	_spell = spell
 	_cast_side = hand
 	_cast_time = 0.0
-	_holding_lightning = held and spell == &"lightning"
+	_holding_lightning = held
 	_cast_cooldown = CAST.COOLDOWN
 	if _state == &"attack":
 		return true
@@ -1853,6 +1854,10 @@ func _can_take_hit(profile: GuardDamageProfile) -> bool:
 
 func _enter_reaction(state: StringName, blend: float, hilt_arc := Vector2.ZERO) -> void:
 	_change_state(state, blend)
+	if not _overlay_pose.is_empty():
+		# A stagger must start at the visible sprint, not the underlying gait.
+		_blend_from = _overlay_pose
+		_overlay_pose = {}
 	_hilt_blend_arc = hilt_arc
 	_state_time = 0.0
 	if defer_paint and blend > 0.0:
@@ -2432,7 +2437,13 @@ func flush_paint(overlay := Callable()) -> void:
 	# An enemy can animate over a settled stance without changing its
 	# locomotion clock or feeding the previous overlay back into the IK.
 	if overlay.is_valid():
-		_pending_paint = overlay.call(_pose.duplicate())
+		_overlay_pose = overlay.call(_pose.duplicate(), _rig)
+		_pending_paint = _overlay_pose
+	elif not _overlay_pose.is_empty():
+		# An idle actor can skip _set_pose on the tick the overlay ends.
+		_overlay_pose = {}
+		if _pending_paint.is_empty():
+			_pending_paint = _pose
 	if not _pending_paint.is_empty():
 		_rig.apply_motion_pose(_pending_paint)
 		_pending_paint = {}

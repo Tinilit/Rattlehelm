@@ -57,7 +57,7 @@ func _check_dash() -> void:
 		_motion.hitstop(0.08)
 		_check(_motion.request_dash(Vector2.ZERO), "Dash breaks a frozen heavy windup")
 		_check(not _motion.receive_hit(DAMAGE.new(), Vector2.LEFT, true), "Invulnerable throughout dash")
-		_check(not _motion.request_attack() and not _motion.request_cast(&"fire"), "No attacks during dash")
+		_check(not _motion.request_attack() and not _motion.request_cast(&"lightning"), "No attacks during dash")
 		_motion.advance(0.18, 0, false)
 		_check(not _motion.is_dashing() and absf(_rig.position.x - 115.2 * facing) < 0.01,
 			"Stationary dash follows facing at the configured speed")
@@ -100,10 +100,10 @@ func _check_movement() -> void:
 		_motion.advance(0.28, 1, running)
 		_check(_rig.position.x - start > speed * 0.14 and _strikes == [&"horizontal"], "Keep moving during swing")
 		_motion.advance(0.05, 0, running)
-		_check(_motion.request_cast(&"fire"), "The other hand starts a spell during melee recovery")
+		_check(_motion.request_cast(&"lightning"), "The other hand starts a spell during melee recovery")
 		start = _rig.position.x
 		_motion.advance(0.31, 1, running)
-		_check(_rig.position.x - start > speed * 0.18 and _releases == [&"fire"], "Cast on the move")
+		_check(_rig.position.x - start > speed * 0.18 and _releases == [&"lightning"], "Cast on the move")
 		_check(_motion.request_attack(&"kick"), "Kick cancels released spell")
 
 
@@ -257,20 +257,20 @@ func _check_rates() -> void:
 	_rig.equip_hand(&"far", &"pistol")
 	_check(not _motion.request_shot(&"far"), "Changing hands does not reset a pistol")
 	_rig.equip_hand(&"far", &"")
-	_motion.request_cast(&"ice")
+	_motion.request_cast(&"lightning")
 	_motion.advance(0.13, 0, false)
 	_motion.request_dash(Vector2.RIGHT)
 	_motion.advance(0.22, 0, false)
-	_check(_releases == [&"pistol"] and not _motion.request_cast(&"fire"), "Interrupted spell has no ghost release or free recast")
+	_check(_releases == [&"pistol"] and not _motion.request_cast(&"lightning"), "Interrupted spell has no ghost release or free recast")
 	for weapon: StringName in [&"smg", &"rifle"]:
 		for kick: bool in [true, false]:
 			_setup(weapon)
 			_motion.set_trigger(&"near", true)
 			_motion.advance(0.165, 0, false)
-			var started := _motion.request_attack(&"kick") if kick else _motion.request_cast(&"ice")
+			var started := _motion.request_attack(&"kick") if kick else _motion.request_cast(&"lightning")
 			_motion.advance(0.5, 0, false)
 			if weapon == &"smg" and not kick:
-				_check(started and _releases.count(weapon) >= 5 and _releases.count(&"ice") == 1,
+				_check(started and _releases.count(weapon) >= 5 and _releases.count(&"lightning") == 1,
 					"Held SMG fire continues while the other hand casts")
 			else:
 				_check(started and _releases.count(weapon) == 1, "Kick or two-hand cast stops held %s fire" % weapon)

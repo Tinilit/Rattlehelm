@@ -8,15 +8,13 @@ const BRASS := Color("a2744f")
 var _amount: int
 var _capacity: int
 var _cost: int
-var _pulse: bool
 var _touch: bool
 
 
-func display(amount: int, capacity: int, cost: int, pulse: bool, touch: bool) -> void:
+func display(amount: int, capacity: int, cost: int, touch: bool) -> void:
 	_amount = amount
 	_capacity = capacity
 	_cost = cost
-	_pulse = pulse
 	_touch = touch
 	custom_minimum_size = Vector2(280, 28) if touch else Vector2(314, 20)
 	accessibility_name = "Mana %d of %d" % [amount, capacity]
@@ -48,5 +46,5 @@ func _draw() -> void:
 			draw_rect(Rect2(fill.position, Vector2(fill.size.x, fill.size.y * 0.6)), Color("399ee8"))
 			draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1)), CYAN)
 	if not _touch:
-		var price := "%d / pulse" % _cost if _pulse else "%d / cast" % _cost
+		var price := "%d / pulse" % _cost
 		draw_string(FONT, Vector2(left + 135, baseline), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tint)

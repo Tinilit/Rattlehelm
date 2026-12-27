@@ -427,7 +427,7 @@ func _check_ward() -> void:
 	var before := mage.mana
 	var chance := _encounter.critical_chance
 	_encounter.critical_chance = 1.0
-	for kind: StringName in [&"pistol", &"lightning", &"fire"]:
+	for kind: StringName in [&"pistol", &"lightning", &"rifle"]:
 		_check(not _encounter.spell_hit(1, SHOT, Vector2.LEFT, kind) and mage.health == mage.health_max
 			and mage.mana == before - Encounter.WARD_COST, "One ward stops even a critical %s" % kind)
 	_encounter.critical_chance = 0.0
@@ -447,7 +447,7 @@ func _check_ward() -> void:
 		and mage.health < mage.health_max, "A raised ward still admits melee hits")
 	mage = _mage_room()
 	mage.mana = Encounter.WARD_COST - 1
-	_check(_encounter.spell_hit(1, SHOT, Vector2.LEFT, &"fire") and mage.mana == Encounter.WARD_COST - 1,
+	_check(_encounter.spell_hit(1, SHOT, Vector2.LEFT, &"rifle") and mage.mana == Encounter.WARD_COST - 1,
 		"Insufficient mana cannot buy a barrier")
 	_encounter.critical_chance = chance
 

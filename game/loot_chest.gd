@@ -1,6 +1,8 @@
 extends Node2D
 ## Share the lid and weapon handoff sequence with authored and generated rooms.
 
+const GRIMOIRE := preload("res://content/rooms/training/lightning-book.png")
+const GLOW := preload("res://actors/demon/art/aura.png")
 const CHEST := preload("res://content/rooms/training/loot-chest.png")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
 const REWARDS := LOOT.REWARDS
@@ -14,6 +16,8 @@ const BOUNCE_TIME := 0.26
 
 @onready var _hint: Label = $Hint
 
+var has_grimoire := false
+var _book_age := 0.0
 var _open := false
 var _taken := false
 var _lift := 0.0
@@ -112,10 +116,12 @@ func has_loot() -> bool:
 	return landed() and not _taken
 
 
-func open() -> void:
+func open(with_grimoire := false) -> void:
 	if not has_loot():
 		return
 	_hint.hide()
+	has_grimoire = with_grimoire
+	_book_age = 0.0
 	_open = true
 
 
@@ -128,6 +134,9 @@ func advance(delta: float) -> void:
 		global_position = _from.lerp(_destination, t) - Vector2(0, lift)
 		if landed():
 			z_index = 0
+		queue_redraw()
+	if _open and has_grimoire and _book_age < 1.25:
+		_book_age += delta
 		queue_redraw()
 	if _open and _lift < 1.0:
 		_lift = move_toward(_lift, 1.0, delta / OPEN_TIME)
@@ -143,6 +152,7 @@ func take_loot() -> bool:
 
 
 func close() -> void:
+	has_grimoire = false
 	_open = false
 	if _taken and _refill_after_take:
 		_refill()
@@ -188,3 +198,10 @@ func _draw() -> void:
 			Vector2(_item_facing, 1.0) * float(item.units_per_px))
 		var pivot: Vector2 = item.grip_px.near if shared else item.pivot_px
 		draw_texture(item.texture, -pivot, Color(1, 1, 1, reveal))
+	if has_grimoire and _open and _book_age < 1.25:
+		var rise := smoothstep(0.0, 0.38, _book_age)
+		var alpha := rise * (1.0 - smoothstep(0.76, 1.25, _book_age))
+		var point := Vector2(_item_facing * 10 * rise, -55 - rise * 70 - _book_age * 20)
+		draw_set_transform(point, 0, Vector2.ONE * (0.7 + 0.30 * rise))
+		draw_texture_rect(GLOW, Rect2(-52, -52, 104, 104), false, Color(0.18, 0.65, 1, alpha))
+		draw_texture_rect(GRIMOIRE, Rect2(-30, -30, 60, 60), false, Color(1, 1, 1, alpha))

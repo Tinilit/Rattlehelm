@@ -199,7 +199,7 @@ func _check_depth_chest() -> void:
 	for item: Dictionary in yard.inventory.pack.items:
 		if item.slot in [&"helmet", &"armor", &"legs"]:
 			extras += item.available
-	_check(extras == 1 and yard.guard.two_handed_item() == chest.reward(),
+	_check(yard.knows_lightning and extras == 1 and yard.guard.two_handed_item() == chest.reward(),
 		"The seeded chest grants an outfit piece in the bag and equips its weapon")
 	_check(chest.reward() == &"rifle" and yard.motion.ammo(&"near").reserve == 14,
 		"The room 2 rifle also receives its seeded six-round supply")

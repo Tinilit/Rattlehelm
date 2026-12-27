@@ -19,7 +19,6 @@ var _arena: Encounter
 var _route: Route
 var _next := 0.0
 var _target := -1
-var _escape_lane := 0.0
 var _channel_time := 0.0
 var _getting_up := false
 var _follow_up := Vector2.ZERO
@@ -230,10 +229,23 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var boss: bool = index == wave.boss_index
 	var hand := _prepare_weapon()
 	var ranged := _hero.is_firearm(hand)
-	if boss and _evade_boss(wave.ability, offset, facing, ranged or _motion.is_reloading()):
+	var threat := _arena.special_attack(index)
+	if threat != null:
+		# The projected line stays fixed through the sprint. Read it again
+		# on the return pass, when the Sovereign can target another lane.
+		var slope := threat.axis.y * PROJECTION.y / threat.axis.x
+		var lane := feet.y - offset.x * slope
+		if offset.x * threat.direction < 0.0 and not threat.dealt_damage:
+			var room: Rect2 = _yard._floor.world_rect()
+			var safe := room.position.y + 12 if lane > room.get_center().y else room.end.y - 12
+			_go(Vector2(_hero.position.x, safe))
+			if ranged:
+				_yard._release_trigger(hand)
+			return
+	elif boss and _evade_boss(offset, facing, ranged or _motion.is_reloading()):
 		return
 	if hand.is_empty():
-		if not _motion.is_reloading() and _motion.cast_hand().is_empty():
+		if _yard.knows_lightning and not _motion.is_reloading() and _motion.cast_hand().is_empty():
 			_yard._cast(&"lightning", true)
 		_go(feet - Vector2(244.0 * facing, 0))
 		return
@@ -246,15 +258,6 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	elif ranged:
 		space = 410.0 if boss else 213.0
 	var goal := feet - Vector2(facing * space, 0)
-	if boss and wave.ability == &"eruption":
-		# Marks stay where the warning first appeared. Commit to a lane
-		# until the last strike instead of oscillating across the marks.
-		var bounds: Rect2 = _yard._floor.world_rect()
-		if _escape_lane == 0.0:
-			_escape_lane = bounds.position.y + 16 if _hero.position.y > bounds.get_center().y else bounds.end.y - 16
-		goal = Vector2(_hero.position.x, _escape_lane)
-	else:
-		_escape_lane = 0.0
 	# Do not run straight back into the group between evasive dashes.
 	var move := goal - _hero.position
 	if _follow_up.is_zero_approx() and (absf(move.x) > 19.0 or absf(move.y) > 10.0):
@@ -267,7 +270,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	if not _hero.two_handed_item().is_empty() and (fire or swing or _motion.combat_state() == &"attack"):
 		if _motion.channel_active():
 			_yard._end_lightning()
-	elif _motion.cast_hand().is_empty():
+	elif _yard.knows_lightning and _motion.cast_hand().is_empty():
 		_yard._cast(&"lightning", true)
 	if ranged:
 		if fire:
@@ -317,16 +320,8 @@ func _prepare_weapon() -> StringName:
 	return &""
 
 
-func _evade_boss(ability: StringName, offset: Vector2, facing: float, retreat: bool) -> bool:
-	if ability == &"shockwave":
-		var arrival := _arena.shockwave_eta(_hero.position)
-		if arrival > 0.0 and arrival <= 0.46:
-			_release()
-			if arrival <= 0.34:
-				_yard.request_jump()
-			return true
-		return false
-	if not ability.is_empty() or absf(offset.x) > 165.0 or absf(offset.y) >= 35.0:
+func _evade_boss(offset: Vector2, facing: float, retreat: bool) -> bool:
+	if absf(offset.x) > 165.0 or absf(offset.y) >= 35.0:
 		return false
 	# With a blade, slip behind a committed swing to counter. A gun needs
 	# space instead. Only take the opposite direction if the floor demands it.

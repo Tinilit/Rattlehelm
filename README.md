@@ -8,7 +8,7 @@ On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard co
 
 Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Once you change a hand slot, autoplay keeps your weapon choice when collecting chest loot.
 
-During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. The guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each burst costs up to 12 mana and can stop early for a ready two-handed attack.
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each burst costs up to 12 mana and can stop early for a ready two-handed attack.
 
 When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
@@ -30,8 +30,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Craft | J | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
-| Cast selected spell | E | — |
-| Cycle spells | Z | — |
+| Cast lightning after learning it | Tap or hold E | — |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Open a chest, drink from a well or use a door | Enter | RT |
@@ -40,13 +39,15 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the HUD.
 
-Choose **Вогонь**, **Блискавка** or **Лід** in Training Tools and press **E** to cast. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Fire is selected when the game starts. Press **Z** once to select lightning. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+**Learning magic.** The guard starts without spells. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, claim the chest after the Ash Sovereign or find a chest on a later street. The reusable practice chest only supplies equipment and ammunition. Taking the loot teaches **Блискавка** (lightning) once, reveals the mana bar and unlocks **E** for the rest of the run, including room restarts.
 
-**Mana** starts at 90. Fire costs 12, ice costs 15 and lightning costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
+Tap **E** to cast lightning. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+
+**Mana** starts at 90. Lightning costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and spells, including diagonally across the arena. Bullets, fire and ice travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and lightning, including diagonally across the arena. Bullets travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
@@ -74,10 +75,11 @@ Find the closed chest by the back wall to the left of the Workshop. Press **Ente
 
 ## Town streets and houses
 
-Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, an armored axe-wielding boss with 360 HP. His axe can hit with the haft at point-blank range. Watch the phase indicator by his health bar.
+Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first street's portal releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
-- At **240 HP**, jump over the expanding orange shockwave or dash through it.
-- At **120 HP**, move off the red marks before three successive eruptions. The marks stay where the boss aimed.
+- **Phase 1**. The Sovereign lowers his shoulder and sprints along the arrows. Sidestep the charge to avoid 27 damage and knockback.
+- **Phase 2** begins at **400 HP**. He also breathes fire up to 430 pixels from his mouth for 24 damage. Move out of the widening cone during the inhale.
+- **Phase 3** begins at **200 HP**. If the first charge misses and he has room to turn, he can brace again, aim a second charge at your new position and sprint back. Watch the new arrows before sidestepping again.
 
 When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **Enter** or **RT** to take a random weapon from the same nine-weapon pool. Continue east past the portal and press **Enter** or **RT** at the exit to advance.
 
@@ -85,9 +87,9 @@ Later streets have patrols along the cobbles. The run seed determines street lay
 
 Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room, so a lane without an accessible house on the first circuit has one on the next. Market Square still opens into Hearth Hall. The new everyday objects on the square, in the hall and on Lantern Row are scenery and leave the walkways clear.
 
-On each street after Lantern Row, the fifth sentry is a **Brute** with **280 HP**. He is as tall as the Sovereign and fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
+On each street after Lantern Row, the fifth sentry is a **Brute** with **280 HP**. He fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
 
-- **Charge** — When he braces low and arrows appear on the ground, move across his path. He commits to a straight line. A collision deals 20 base damage and knocks you back. Solid obstacles stop him.
+- **Charge** — When he braces low and arrows appear on the ground, move across his path. He sprints in a straight line. A collision deals 20 base damage and knocks you back. Solid obstacles stop him.
 - **Fire breath** — He leans back and draws sparks into his mouth, then exhales a widening jet. Move out of the lane or get behind him. The flames deal 18 base damage once per breath. A stagger can interrupt either special attack.
 
 Wounded enemies have a thin red health bar above their heads. The **summoner** also has a blue bar showing his remaining mana. Look for his hood, copper-bound horns and crystal staff in houses and patrols beyond Lantern Row.
@@ -114,15 +116,15 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Weapon | Falchion | Axe | Pistol | Rifle | Shotgun | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
 
-The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. **Z** cycles through fire, lightning and ice. **E** casts while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
+The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. After you find the book, **E** casts lightning while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
-**Critical hits** trigger an automatic finisher and display **CRIT!**. Each hit from a blade, gun or spell has a **10%** chance per enemy. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds. The Ash Sovereign is eligible when ordinary damage from the hit would leave him at 15% HP or less.
+**Critical hits** deal **double damage** to any enemy, including the Sovereign, and display **CRIT!**. Each hit from a blade, gun or spell has a **10%** chance per enemy. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
 
-A critical kills the target and restores **10 HP and 30 mana**. A grounded melee strike flows into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling.
+Only a lethal critical triggers an automatic finisher and restores **10 HP and 30 mana**. A grounded melee strike flows into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling.
 
 **Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to Market Square with your current health, mana and gear.
 
-Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, critical chance, finisher timing, boss threshold and knockback.
+Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, critical chance, finisher timing and knockback.
 
 ## Inventory
 

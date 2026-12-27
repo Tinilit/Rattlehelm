@@ -37,7 +37,9 @@ func _run() -> void:
 		for gap: int in [26, 80, 148]:
 			_place(gap, side)
 			_brute.special._fire_delay = 4.0
-			_ticks(34)
+			# The pooled axeman cycles through horizontal, heavy and reverse.
+			# Allow the slowest swing to reach its contact frame.
+			_ticks(45)
 			_check(_arena._player_health < 100, "Axe connects at %d facing %d" % [gap, side])
 	_check_interrupts()
 	if _errors == 0:
@@ -58,8 +60,9 @@ func _place(gap: int, side: int) -> void:
 func _check_rush(side: int) -> void:
 	_place(415, side)
 	_check(_brute.kind == Encounter.BRUTE and _brute.health == 280 and _brute.rig.held_item(&"near") == &"battle_axe"
-		and is_equal_approx(_brute.rig.transform.x.length(), Move.DemonSkin.SKINS.boss.size),
-		"The street Brute is an axe wielder the size of the Sovereign")
+		and is_equal_approx(_brute.rig.transform.x.length(), 1.46)
+		and _brute.rig.transform.x.length() < Move.DemonSkin.SKINS.boss.size,
+		"The street Brute is a large axe wielder smaller than the Sovereign")
 	var start := _brute.rig.position
 	_ticks(20)
 	_check(_brute.intent == Move.RUSH and _brute.rig.position.is_equal_approx(start)
@@ -73,7 +76,7 @@ func _check_rush(side: int) -> void:
 	_place(415, side)
 	_ticks(20)
 	_hero.position.y += 78
-	_ticks(57)
+	_check_sprint()
 	_check(_arena._player_health == 100 and _brute.motion.facing() == side
 		and (_brute.rig.position.x - _hero.position.x) * side > 0, "Sidestepping lets the rush pass")
 	_place(415, side)
@@ -84,11 +87,49 @@ func _check_rush(side: int) -> void:
 		"A solid prop stops a rushing Brute")
 
 
+func _check_sprint() -> void:
+	var supports: Array[StringName] = []
+	var planted := {}
+	var longest := 0.0
+	var lift := 0.0
+	var drift := 0.0
+	var grip := 0.0
+	var flight := 0
+	var sprint := true
+	for frame in 57:
+		_ticks(1)
+		if not _brute.special.rushing():
+			continue
+		var rig := _brute.rig
+		var pose := rig.diagnostics()
+		sprint = sprint and pose.name == "Charge" and not _brute.motion.is_dashing()
+		if pose.support == "air":
+			flight += 1
+		longest = maxf(longest, absf(pose.contacts[0].point.x - pose.contacts[1].point.x))
+		for boot: Dictionary in pose.contacts:
+			var side: StringName = boot.side
+			grip = maxf(grip, pose.hands[side].grip.distance_to(pose.two_hand_sockets[side]))
+			if not boot.planted:
+				lift = maxf(lift, boot.floor_y - boot.support_point.y)
+				planted.erase(side)
+				continue
+			var heel := rig.to_global(boot.heel)
+			if not planted.has(side):
+				planted[side] = heel
+				if supports.is_empty() or supports.back() != side:
+					supports.append(side)
+			drift = maxf(drift, heel.distance_to(planted[side]))
+	_check(sprint and supports.size() >= 5 and flight >= 5 and longest > 69 and lift > 18,
+		"A separate sprint has long alternating steps, heel lift and flight between landings")
+	_check(drift < 0.05 and grip < 0.05,
+		"Each planted boot holds its world position and both hands stay on the axe")
+
+
 func _check_breath(side: int) -> void:
 	_place(205, side)
 	_ticks(31)
 	_check(_brute.intent == Move.FIRE and _arena._player_health == 100 and _brute.motion.facing() == side
-		and _brute.rig.get_part(&"head").texture == Move.DemonSkin.ROAR, "The mouth opens before damage")
+		and _brute.rig.get_part(&"head").texture == Move.DemonSkin.SKINS.brute.roar, "The mouth opens before damage")
 	_motion.execution_invulnerable = true
 	_ticks(20)
 	_check(_arena._player_health == 100 and not _brute.special.dealt_damage, "Invulnerability blocks fire")

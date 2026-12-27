@@ -27,9 +27,13 @@ func _run() -> void:
 	_yard.set_physics_process(false)
 	_yard.set_combat_effects(false)
 	_check(_yard.snapshot().mana == 90, "New runs start with a full pool")
+	_yard._submit(&"yard_cast", &"lightning")
+	_check(not _yard.knows_lightning and _yard.snapshot().selected_spell.is_empty()
+		and not _yard._mana_meter.visible and not _yard.request_spell() and _yard._inputs.is_empty(),
+		"No spells, queued magic or mana bar before the first grimoire")
+	_firearms()
 	_casts()
 	_channel()
-	_firearms()
 	_finishers()
 	_yard.free()
 	print("Mana failures: %d" % _failed)
@@ -37,33 +41,34 @@ func _run() -> void:
 
 
 func _casts() -> void:
-	for kind: StringName in [&"fire", &"ice", &"lightning"]:
-		var cost: int = _yard.SpellBook.SPELLS[kind].mana
-		_yard.reset_training()
-		_yard.set_spell(kind)
-		_yard.mana = cost
-		_check(_yard.request_spell() and not _yard.request_spell(), "One accepted %s cast" % kind)
-		_tick(CAST.RELEASE - 0.03)
-		_check(_yard.mana == cost, "No charge before %s release" % kind)
-		_tick(0.06)
-		_check(_yard.mana == 0, "Spend exactly one %s cost on release" % kind)
-		_tick(3.0)
-		_yard._submit(&"yard_cast", kind)
-		_check(not _yard.request_spell() and _yard._inputs.is_empty() and _yard.mana == 0,
-			"An empty pool never recharges or blocks the next weapon command")
-		_yard.refill_mana()
-		_check(_yard.mana == _yard.MAX_MANA and _yard.request_spell(), "A refill enables %s" % kind)
-		_tick(0.11)
-		_yard.get_window().focus_exited.emit()
-		_tick(0.7)
-		_check(_yard.mana == _yard.MAX_MANA and not _yard.motion.channel_active(),
-			"Focus loss before release cancels %s without charge" % kind)
+	_yard.reset_training()
+	_yard.set_loadout(&"near")
+	_check(_yard.learn_lightning() and not _yard.learn_lightning()
+		and _yard._mana_meter.visible and _yard.snapshot().selected_spell == &"lightning",
+		"The first grimoire unlocks lightning and its mana meter exactly once")
+	var cost: int = _yard.SpellBook.SPELLS.lightning.mana
+	_yard.mana = cost
+	_check(_yard.request_spell() and not _yard.request_spell(), "One accepted lightning cast")
+	_tick(CAST.RELEASE - 0.03)
+	_check(_yard.mana == cost, "No charge before release")
+	_tick(0.06)
+	_check(_yard.mana == 0, "Spend exactly one lightning cost on release")
+	_tick(3.0)
+	_yard._submit(&"yard_cast", &"lightning")
+	_check(not _yard.request_spell() and _yard._inputs.is_empty() and _yard.mana == 0,
+		"An empty pool never recharges or blocks the next weapon command")
+	_yard.refill_mana()
+	_check(_yard.mana == _yard.MAX_MANA and _yard.request_spell(), "A refill enables lightning")
+	_tick(0.11)
+	_yard.get_window().focus_exited.emit()
+	_tick(0.7)
+	_check(_yard.mana == _yard.MAX_MANA and not _yard.motion.channel_active(),
+		"Focus loss before release cancels lightning without charge")
 
 
 func _channel() -> void:
 	_yard.reset_training()
 	_yard.mana = 20
-	_yard.set_spell(&"lightning")
 	_yard._submit(&"yard_cast", &"lightning")
 	_tick(CAST.RELEASE + 0.01)
 	_check(_yard.motion.channel_active() and _yard.mana == 14, "Opening pulse charges once")
@@ -103,15 +108,24 @@ func _finishers() -> void:
 	_yard.guard.position = _yard.YARD_DOOR
 	_check(_yard.request_passage() and _yard.mana == 7, "Switching rooms preserves mana")
 	_yard._encounter.critical_chance = 1.0
+	_yard.set_training_health(&"player", 60)
+	var fiend = _yard._encounter._enemies[0]
+	fiend.rig.position = _yard.guard.position + Vector2(104, 0)
+	_yard.motion.aim_at(fiend.rig.global_position - Vector2(0, 95))
+	_check(_yard.request_attack(&"horizontal", &"near"), "Attack the uninjured fiend")
+	_tick(0.4)
+	_check(fiend.health == fiend.health_max - 24 and not _yard.motion.execution_invulnerable
+		and fiend.execution == null and _yard.mana == 7 and _yard.snapshot().player_health == 60,
+		"A nonlethal sword critical deals double damage without a finisher, healing or mana")
 	for start: int in [7, 78]:
-		if start != 7:
-			_yard.restart_encounter()
-			_check(_yard.mana == _yard.MAX_MANA, "Restart resets mana")
-			_yard.mana = start
+		_yard.restart_encounter()
+		_check(_yard.mana == _yard.MAX_MANA, "Restart resets mana")
+		_yard.mana = start
+		_yard._encounter._enemies[0].health = 24
 		var victim: EmberGuard = _yard.get_node(^"Demon1")
 		victim.position = _yard.guard.position + Vector2(104, 0)
 		_yard.motion.aim_at(victim.global_position - Vector2(0, 95))
-		_check(_yard.request_attack(&"horizontal", &"near"), "Attack the uninjured fiend")
+		_check(_yard.request_attack(&"horizontal", &"near"), "Attack a fiend on exactly twice the base damage")
 		for frame in 30:
 			_tick(1.0 / 60)
 			if _yard.motion.execution_invulnerable:
@@ -119,4 +133,4 @@ func _finishers() -> void:
 		_check(_yard.motion.execution_invulnerable and _yard.mana == start, "No mana before the critical impact")
 		_tick(0.6)
 		_check(_yard.mana == mini(start + 30, _yard.MAX_MANA) and _yard._encounter.living_count() == 0,
-			"A critical restores a third once, capped at full")
+			"A lethal critical restores a third once, capped at full")

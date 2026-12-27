@@ -22,6 +22,7 @@ func _run() -> void:
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
 	_yard.set_combat_effects(false)
+	_yard.learn_lightning()
 	await process_frame
 	_yard.motion.spell_released.connect(_record)
 	_yard.sound_event.connect(func(id: StringName, at: Vector2) -> void:
@@ -124,7 +125,7 @@ func _run() -> void:
 				and (start_x - rig.position.x) * side > 12.0 and started_attack and _yard.motion.facing() == int(side),
 				"%s faces the cursor while idle, backpedaling and starting a melee attack" % loadout)
 
-	for kind: StringName in [&"pistol", &"fire", &"ice", &"lightning"]:
+	for kind: StringName in [&"pistol", &"lightning"]:
 		_reset()
 		var wall: float = _yard._floor.wall_x(1)
 		rig.position = Vector2(206, 577)
@@ -138,7 +139,7 @@ func _run() -> void:
 			var origin := rig.to_global(PISTOL.AIM_ORIGIN)
 			cursor = origin + origin.direction_to(chest.to_global(chest.get_rect().get_center())) * 162.0
 		_yard.motion.aim_at(cursor)
-		var started: bool = _yard.request_pistol() if kind == &"pistol" else _yard.set_spell(kind) and _yard.request_spell()
+		var started: bool = _yard.request_pistol() if kind == &"pistol" else _yard.request_spell()
 		_yard.tick(0.28, Vector2.ZERO, false)
 		_yard.motion.aim_at(rig.global_position + Vector2(-140, -204))
 		_yard.tick(3.4, Vector2.ZERO, false)
@@ -154,7 +155,7 @@ func _run() -> void:
 		if kind == &"pistol":
 			_yard.request_pistol()
 		else:
-			_yard.set_spell(kind)
+
 			_yard.request_spell()
 		_yard.tick(3.4, Vector2.ZERO, false)
 		_check(_impacts.size() == 1 and absf(_impacts[0].x - (wall - BOOK.projectile(kind).radius)) < 0.4,
@@ -167,7 +168,7 @@ func _run() -> void:
 		if kind == &"pistol":
 			_yard.request_pistol()
 		else:
-			_yard.set_spell(kind)
+
 			_yard.request_spell()
 		_yard.tick(1.05, Vector2.ZERO, false)
 		_check(_released.size() == 1 and _release_matches_aim(kind, target)
@@ -269,7 +270,7 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_yard.tick(0.04, Vector2.ZERO, false)
 		_check(_extended(rig, &"near") and _extended(rig, &"far"), "Recoil keeps both elbows extended")
 		_yard.tick(0.36, Vector2.ZERO, false)
-		_yard.set_spell(&"fire")
+
 		_yard.request_spell()
 		_yard.tick(0.18, Vector2.ZERO, false)
 		var cast_heading := rig.spell_direction()
@@ -280,7 +281,7 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_yard.motion.aim_at(rig.global_position + Vector2(-17 * facing, -91))
 		_yard.tick(0.04, Vector2.ZERO, false)
 		_check(_extended(rig, &"far") and _extended(rig, &"near")
-			and _released.size() == 3 and _released[2].kind == &"fire"
+			and _released.size() == 3 and _released[2].kind == &"lightning"
 			and rig.spell_direction().dot(direction) > 0.9999 and cast_heading.dot(direction) > 0.99,
 			"Casting from dual pistols holds a steady open hand over a close cursor")
 		_yard.tick(0.39, Vector2.ZERO, false)
@@ -495,7 +496,7 @@ func _check_tesla(rig: EmberGuard) -> void:
 	for side: StringName in EmberGuard.SIDES:
 		for facing: int in [1, -1]:
 			_reset()
-			_yard.set_spell(&"ice")
+
 			if side == &"near":
 				_yard.set_loadout(&"tesla")
 			else:
@@ -538,7 +539,7 @@ func _check_tesla(rig: EmberGuard) -> void:
 			_check(not _yard._magic.channel_active(side), "Trigger release immediately ends the Tesla arc")
 			_yard.tick(0.5, Vector2.ZERO, false)
 			_check(_released.size() == 5 and _yard.request_spell()
-				and _yard.motion.snapshot().spell == &"ice", "Tesla ticks stop on release and preserve the E spell")
+				and _yard.motion.snapshot().spell == &"lightning", "Tesla ticks stop on release and preserve the E spell")
 	_reset()
 	_yard.set_loadout(&"tesla")
 	rig.equip_hand(&"far", &"tesla")
