@@ -24,7 +24,25 @@ func _run() -> void:
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
 	_yard.set_combat_effects(false)
-	_check(_yard.set_loadout(STAFF) and not _yard.request_spell(), "The staff does not replace a grimoire")
+	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far") == STAFF
+		and _yard.inventory.pack.owns_weapons(&"falchion", STAFF) and _yard._mana_meter.visible
+		and _yard.snapshot().selected_spell == &"lightning", "Ready to cast with the starting sword and staff")
+	_yard.motion.aim_at(_yard.practice_target.contact_center())
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_E
+	press.pressed = true
+	root.push_input(press, true)
+	_yard.tick(CAST.RELEASE, Vector2.ZERO, false)
+	press.pressed = false
+	root.push_input(press, true)
+	_check(_yard.practice_target.hits == 1 and _yard.mana == 84 and not _yard.knows_lightning
+		and _yard._magic._beams.size() == 1 and _yard._magic._beams[0].chained,
+		"E hits the practice target directly from spawn before collecting any loot")
+	_yard.tick(2.0, Vector2.ZERO, false)
+	_check(_yard.set_loadout(&"near") and not _yard.request_spell() and not _yard._mana_meter.visible,
+		"Stowing the staff leaves the unlearned palm spell locked")
+	_check(_yard.set_loadout(&"falchion_staff") and _yard.lightning_available() and _yard._mana_meter.visible,
+		"Re-equipping the pair restores staff casting")
 	_yard.learn_lightning()
 	for side: StringName in [&"near", &"far"]:
 		for facing: int in [-1, 1]:

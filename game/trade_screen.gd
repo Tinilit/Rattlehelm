@@ -267,7 +267,7 @@ func _draw() -> void:
 	_text(current.label,365,610,26,GOLD,-1,SERIF)
 	var note := "Equipped items stay with you." if _selling else "Purchases go to your backpack."
 	if current.id == &"ruby_staff" and not _selling:
-		note = "Needs learned lightning. Strikes up to 3 enemies."
+		note = "Chain lightning strikes up to 3 enemies. No book needed."
 	_text(_notice if not _notice.is_empty() else note,365,646,19,MUTED)
 	var action := ("Sell" if _selling else "Buy") + "  ·  %d gold" % amount
 	_button(DEAL,action if enough else "Not enough gold",true,enough)

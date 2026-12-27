@@ -100,6 +100,13 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(230);
   assert.ok((await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C returns to the initial stance');
   const initial = await capture('yard-start');
+  const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
+  const fresh = await page.screenshot({ clip: hitCounter });
+  await page.mouse.move(751, 474);
+  await page.keyboard.press('KeyE', { delay: 90 });
+  await page.waitForTimeout(700);
+  const staffHit = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-staff-hit.png') });
+  assert.ok(!fresh.equals(staffHit), 'The starting staff hits the straw target before opening a chest');
   await page.keyboard.press('Space', { delay: 60 });
   await page.waitForTimeout(210);
   const jumping = await capture('yard-jump');
@@ -185,7 +192,6 @@ async function exerciseYard(page, output) {
 
   await page.keyboard.press('Backspace');
   await hold(page, ['KeyD'], 720);
-  const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
   await checkSwing(page, hitCounter, 'left', 'yard-main-hit', output);
   await checkSwing(page, hitCounter, 'right', 'yard-off-hit', output);
   const beforeCombo = await page.screenshot({ clip: hitCounter });
@@ -211,11 +217,11 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(940);
   const recovered = await capture('yard-get-up');
   assert.ok(!recovered.equals(fallen), 'The fallen opponent recovers');
-  // No grimoire in the practice yard. Holding E must not damage the opponent.
+  // The Workshop stowed the staff. Palm lightning still requires a book.
   const locked = await page.screenshot({ clip: hitCounter });
   await hold(page, ['KeyE'], 630);
   const untrained = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-untrained.png') });
-  assert.ok(locked.equals(untrained), 'No spell hits before finding the lightning book');
+  assert.ok(locked.equals(untrained), 'No palm spell hits without the book');
   await page.mouse.move(1050, 400);
   await hold(page, ['KeyA'], 320);
   await page.waitForTimeout(450);

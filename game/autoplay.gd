@@ -331,7 +331,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	elif boss and _evade_boss(offset, facing, ranged or _motion.is_reloading()):
 		return
 	if hand.is_empty():
-		if _yard.knows_lightning and not _motion.is_reloading() and _motion.cast_hand().is_empty():
+		if _yard.lightning_available() and not _motion.is_reloading() and _motion.cast_hand().is_empty():
 			_yard._cast(&"lightning", true)
 		var retreat := feet - Vector2(244.0 * facing, 0)
 		if _motion.is_reloading():
@@ -363,7 +363,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	if not _hero.two_handed_item().is_empty() and (fire or swing or _motion.combat_state() == &"attack"):
 		if _motion.channel_active():
 			_yard._end_lightning()
-	elif _yard.knows_lightning and _motion.cast_hand().is_empty():
+	elif _yard.lightning_available() and _motion.cast_hand().is_empty():
 		_yard._cast(&"lightning", true)
 	if ranged:
 		if fire:
@@ -400,7 +400,7 @@ func _prepare_weapon() -> StringName:
 		return &""
 	if not blade.is_empty():
 		return blade
-	# A lone staff casts with the other hand. Keep it equipped until
+	# A lone staff casts from its ruby. Keep it equipped until
 	# the player needs a physical attack again.
 	if not _hero.ruby_staff_hand().is_empty() and _yard._can_afford_spell(&"lightning"):
 		return &""

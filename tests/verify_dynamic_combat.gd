@@ -17,8 +17,9 @@ func _run() -> void:
 	_yard = MAIN.instantiate()
 	root.add_child(_yard)
 	_yard.set_physics_process(false)
+	_yard.set_loadout(&"near")
 	_expect(not _yard.knows_lightning and _yard.snapshot().selected_spell.is_empty(),
-		"Before studying the spellbook there is no selected spell")
+		"No palm spell without the book")
 	_yard.learn_lightning()
 	_expect(is_equal_approx(_yard._encounter.critical_chance, 0.10), "Combat starts with a ten percent critical chance")
 	_yard._encounter.critical_chance = 0.0

@@ -56,7 +56,8 @@ func _run() -> void:
 func _starter_bag() -> bool:
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
-		if item.available != (1 if shield else 0):
+		var spare_staff: bool = item.id == &"ruby_staff" and _guard.ruby_staff_hand().is_empty()
+		if item.available != (1 if shield or spare_staff else 0):
 			return false
 	return _valid_grid()
 
@@ -65,8 +66,8 @@ func _check_modal() -> void:
 	_key(KEY_TAB)
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
-	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion",
-		"The first Tab shows the three shields and the equipped starting falchion")
+	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far") == &"ruby_staff",
+		"The first Tab shows the three shields and the equipped sword and staff")
 	_click(INVENTORY.SORT.get_center())
 	_expect(_starter_bag(), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
@@ -104,6 +105,8 @@ func _check_modal() -> void:
 
 func _check_shields() -> void:
 	_key(KEY_TAB)
+	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.held_item(&"far").is_empty() and _starter_bag(), "Stow the starter staff before shield tests")
 	for id: StringName in SHIELDS:
 		var item := _item(&"weapon", id)
 		var before := _guard.held_item(&"near")

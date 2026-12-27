@@ -90,7 +90,7 @@ func _run() -> void:
 	_advance(1)
 	yard._passage.pressed.emit()
 	_check(shop.visible and paused and not yard.inventory.visible, "Trade pauses play")
-	_check(_offer(&"ruby_staff") >= 0 and not shop.transact() and _count(&"ruby_staff") == 0,
+	_check(_offer(&"ruby_staff") >= 0 and not shop.transact() and _count(&"ruby_staff") == 1,
 		"An unaffordable item stays with the merchant")
 	_click(Trade.SELL)
 	_check(_offer(&"falchion") == -1 and not pack.sell(pack.worn.near), "Worn items are protected")
@@ -102,8 +102,8 @@ func _run() -> void:
 	_click(Trade.DEAL)
 	_click(Trade.DEAL)
 	_click(Trade.BUY)
-	_check(_offer(&"ruby_staff") >= 0 and shop.transact() and _count(&"ruby_staff") == 1
-		and yard._gold == 54, "Purchase one staff")
+	_check(_offer(&"ruby_staff") >= 0 and shop.transact() and _count(&"ruby_staff") == 2
+		and yard._gold == 54, "Purchase a second staff")
 	var ammunition := _count(&"battery")
 	_check(_offer(&"battery", &"ammo") >= 0 and shop.transact() and shop.transact()
 		and _count(&"battery") == ammunition+8 and yard._gold == 42, "Ammunition packs share the live reserve")
@@ -121,7 +121,7 @@ func _run() -> void:
 	yard.guard.position = yard._stage.plan.exit
 	_check(yard.request_passage() and yard.request_passage(), "A trader can be visited again")
 	yard.guard.position = site
-	_check(not yard._props.search.nearby(site) and _count(&"ruby_staff") == 1 and yard._gold == 26,
+	_check(not yard._props.search.nearby(site) and _count(&"ruby_staff") == 2 and yard._gold == 26,
 		"Return visits preserve searched sites and both sides of the trade")
 	yard.set_autoplay(true)
 	_advance(2)

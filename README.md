@@ -1,6 +1,6 @@
 # Rattlehelm
 
-Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a lowered falchion in the right hand. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
+Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a falchion in the main hand and a Ruby Staff in the off hand. Aim at the round straw pad and tap **E** to test chain lightning immediately. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
 
 ## Controls
 
@@ -8,7 +8,7 @@ On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard co
 
 Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Once you change a hand slot, autoplay keeps your weapon choice when collecting chest loot.
 
-During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each regular burst costs up to 12 mana and can stop early for a ready two-handed attack.
+Autoplay keeps the starting sword and staff equipped and puts chest rewards in the backpack while the staff is held. During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each regular burst costs up to 12 mana and can stop early for a ready two-handed attack.
 
 When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. After combat it breaks barrels, crates and urns and collects loose coins. At a trader it pauses for four seconds. Tap **Trade** to pause play and shop. Closing the shop resumes the route. Autoplay never buys or sells anything on its own. It visits houses on even-numbered streets after clearing the street and looting any chest. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
@@ -31,7 +31,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Craft | J | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
-| Cast lightning after learning it | Tap or hold E | — |
+| Cast lightning with a staff or after learning it | Tap or hold E | — |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Search, trade, loot, drink or use a door | Enter | RT |
@@ -40,11 +40,11 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the HUD.
 
-**Learning magic.** The guard starts without spells. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, search the equipment chest on Lantern Row or claim a later reward. The reusable practice chest only supplies equipment and ammunition. Taking the loot teaches **Блискавка** (lightning) once, reveals the mana bar and unlocks **E** for the rest of the run, including room restarts.
+**Learning magic.** The staff grants chain lightning while equipped. Casting from the palm requires the lightning book. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, search the equipment chest on Lantern Row or claim a later reward. The reusable practice chest only supplies equipment and ammunition. Taking the loot teaches **Блискавка** (lightning) for the rest of the run, including room restarts.
 
-Tap **E** to cast lightning. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+With the staff stowed and the spell learned, tap **E** to cast from the palm. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
 
-**Ruby Staff** costs 36 gold at the trader and fits either hand. It has no melee attack. With lightning learned, tap **E** to raise the staff and fire a single thick bolt from the ruby. It jumps to up to two more enemies within 300 pixels of the previous target and knocks victims down. The whole cast costs 6 mana and has a two-second cooldown.
+The **Ruby Staff** fits either hand. The trader sells extra copies for 36 gold. It has no melee attack. Tap **E** to raise the staff and fire a single thick bolt from the ruby. It jumps to up to two more enemies within 300 pixels of the previous target and knocks victims down. The whole cast costs 6 mana and has a two-second cooldown.
 
 **Mana** starts at 90. Lightning costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
 
@@ -136,11 +136,11 @@ Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo ki
 
 Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Weapons occupy separate cells. Ammunition and materials stack by type. Additional 10 × 6 pages appear as needed. Click an item in the backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
 
-You start with a falchion and the Ember Guard outfit equipped. The backpack contains an **Oak Buckler**, **Griffin Shield** and **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+You start with a falchion, Ruby Staff and Ember Guard outfit equipped. The backpack contains an **Oak Buckler**, **Griffin Shield** and **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
 
 Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. A raised buckler adds 60 percentage points, a Griffin Shield 65 and a Ram Shield 70 against frontal weapon hits. At 100% a block prevents all damage. Spells and fire bypass the shield.
 
-The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard equips the weapon automatically unless you have chosen a hand loadout for autoplay. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
+The Workshop and Training Tools can equip test gear directly. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard equips the weapon automatically unless autoplay is keeping a staff or your chosen hand loadout. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
 ## Attacks and movement
 

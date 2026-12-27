@@ -31,8 +31,9 @@ func _run() -> void:
 		if id == &"spell_impact":
 			_impacts.append(at))
 
+	yard.set_loadout(&"near")
 	_check(yard.snapshot().selected_spell.is_empty() and not yard.request_spell() and not yard.knows_lightning,
-		"The player begins without magic")
+		"The free hand needs a grimoire")
 	_check(yard.learn_lightning() and BOOK.SPELLS.keys() == [&"lightning"], "Only lightning can be learned")
 	for facing: int in [1, -1]:
 		for kind: StringName in BOOK.SPELLS:

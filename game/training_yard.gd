@@ -74,6 +74,7 @@ const LOADOUTS := {
 	&"griffin_shield": [&"griffin_shield", &"falchion"],
 	&"ram_shield": [&"ram_shield", &"falchion"],
 	&"ruby_staff": [&"", &"ruby_staff"],
+	&"falchion_staff": [&"falchion", EmberGuard.RUBY_STAFF],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -96,6 +97,7 @@ const LOADOUT_LABELS := {
 	&"griffin_shield": "Griffin Shield and falchion",
 	&"ram_shield": "Ram Shield and falchion",
 	&"ruby_staff": "Ruby Staff",
+	&"falchion_staff": "Falchion and Ruby Staff",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -204,7 +206,7 @@ var _from_yard := false
 var _yard_house_done := false
 var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
-var _loadout: StringName = &"near"
+var _loadout: StringName = &"falchion_staff"
 var _last_swing := -1
 var _swing_paused := false
 var _swing_impacted := false
@@ -267,6 +269,9 @@ func _ready() -> void:
 	_magic.contact_query = _spell_contact
 	_magic.struck.connect(_on_spell_struck)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
+	# Fit only the player before sampling the first pose and binding the bag.
+	guard.equip_hand(&"near", LOADOUTS[_loadout][0])
+	guard.equip_hand(&"far", LOADOUTS[_loadout][1])
 	motion = Motion.new(guard, &"relaxed")
 	motion.auto_relax_after = 3.0
 	motion.configure_player(movement_multiplier, dash_duration, dash_cooldown, dash_speed)
@@ -518,7 +523,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_submit(&"dash", &"", direction)
 	elif event.is_action_pressed(&"yard_craft"):
 		request_craft()
-	elif event.is_action_pressed(&"yard_cast") and knows_lightning:
+	elif event.is_action_pressed(&"yard_cast") and lightning_available():
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
 		_submit(&"yard_cast", &"lightning")
@@ -754,14 +759,19 @@ func refill_mana() -> void:
 	mana = MAX_MANA
 
 
+# A staff powers its own bolt. The book still teaches the free-hand spell.
+func lightning_available() -> bool:
+	return knows_lightning or not guard.ruby_staff_hand().is_empty()
+
+
 func _refresh_mana() -> void:
-	_mana_meter.visible = knows_lightning
-	if knows_lightning:
+	_mana_meter.visible = lightning_available()
+	if _mana_meter.visible:
 		_mana_meter.display(mana, MAX_MANA, SpellBook.SPELLS.lightning.mana, _auto_button != null)
 
 
 func _can_afford_spell(kind: StringName) -> bool:
-	return knows_lightning and SpellBook.SPELLS.has(kind) and mana >= SpellBook.SPELLS[kind].mana
+	return lightning_available() and SpellBook.SPELLS.has(kind) and mana >= SpellBook.SPELLS[kind].mana
 
 
 func _cast(kind: StringName, held := false) -> bool:
@@ -1151,7 +1161,7 @@ func _take_chest_loot() -> void:
 	if box.has_grimoire and learn_lightning():
 		_show_loot("Блискавку вивчено · E" if _auto_button == null else "Блискавку вивчено")
 	inventory.pack.collect(box.reward())
-	if _autoplay == null or not _inventory_hands:
+	if _autoplay == null or (not _inventory_hands and guard.ruby_staff_hand().is_empty()):
 		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
 		guard.equip_hand(side, box.reward())
 		_on_equipment_changed(side, box.reward())
@@ -1750,7 +1760,7 @@ func snapshot() -> Dictionary:
 		&"buffered_inputs": _inputs.size(),
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
-		&"selected_spell": &"lightning" if knows_lightning else &"",
+		&"selected_spell": &"lightning" if lightning_available() else &"",
 		&"mana": mana,
 		&"leg_set": guard.equipped_leg_set(),
 		&"equipment_open": equipment_stand.is_open(),
@@ -1835,6 +1845,7 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 			_loadout = id
 			break
 	_refresh_loadout_picker()
+	_refresh_mana()
 	var heavy := _heavy_only()
 	(%MainAttack as Button).text = "Heavy attack" if heavy else "Main attack"
 	(%FarAttack as Button).visible = not heavy
@@ -2125,7 +2136,7 @@ func _refresh_action_hint() -> void:
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 	_actions.text = actions
-	if knows_lightning:
+	if lightning_available():
 		if guard.ruby_staff_hand().is_empty():
 			_actions.text += "   Hold E · " + SpellBook.SPELLS.lightning.label
 		else:

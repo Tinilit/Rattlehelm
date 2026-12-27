@@ -43,6 +43,7 @@ func _run() -> void:
 
 	# Fix the loot roll and wave size, then play from spawn with no injected
 	# movement or health changes. A timeout catches navigation deadlocks.
+	_check(yard.set_loadout(&"near"), "Stow the staff for the untrained portal run")
 	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
 	var portal: int = yard.Stage.Plan.PORTAL_STREET
@@ -118,10 +119,34 @@ func _run() -> void:
 	yard._restart.pressed.emit()
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0, "Restart waits for a new tap")
 	yard.free()
+	_starter_pair()
 	_magic()
 	_touch_pack()
 	print("Autoplay failures: %d" % _failed)
 	quit(int(_failed != 0))
+
+
+func _starter_pair() -> void:
+	var yard := MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	yard._enable_touch()
+	yard.chest._reward = &"greatsword"
+	yard._auto_button.button_pressed = true
+	var released: Array[StringName] = []
+	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
+	for frame in 60 * 15:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if released.has(&"lightning"):
+			break
+	_check(yard._yard_supplies_checked and yard.inventory.pack.owns_weapons(&"greatsword", &""),
+		"The starter chest adds its weapon to the backpack")
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"ruby_staff",
+		"Autoplay keeps the starting sword and staff through the first chest")
+	_check(yard._in_crypt and not yard.knows_lightning and released.has(&"lightning"),
+		"Autoplay casts from the ruby on the first patrol before finding a book")
+	yard.free()
 
 
 func _magic() -> void:

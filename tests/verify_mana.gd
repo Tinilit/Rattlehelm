@@ -27,10 +27,11 @@ func _run() -> void:
 	_yard.set_physics_process(false)
 	_yard.set_combat_effects(false)
 	_check(_yard.snapshot().mana == 90, "New runs start with a full pool")
+	_yard.set_loadout(&"near")
 	_yard._submit(&"yard_cast", &"lightning")
 	_check(not _yard.knows_lightning and _yard.snapshot().selected_spell.is_empty()
 		and not _yard._mana_meter.visible and not _yard.request_spell() and _yard._inputs.is_empty(),
-		"No spells, queued magic or mana bar before the first grimoire")
+		"Without a staff or grimoire there is no queued magic or mana bar")
 	_firearms()
 	_casts()
 	_channel()
