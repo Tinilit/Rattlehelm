@@ -48,6 +48,10 @@ func _offer_point(id: StringName, slot := &"weapon") -> Vector2:
 func _bag_point(item: Dictionary) -> Vector2:
 	var cell: Vector2i = item.cell
 	_check(item.available > 0 and cell.y / Pack.GRID.y == shop._bag_page, "Visible copy of " + str(item.id))
+	return _cell_point(cell)
+
+
+func _cell_point(cell: Vector2i) -> Vector2:
 	return Trade.ORIGIN + Vector2(cell.x + 0.5, (cell.y % Pack.GRID.y) + 0.5) * Trade.Grid.CELL
 
 
@@ -84,14 +88,41 @@ func _click(point: Vector2, twice := false) -> void:
 		_button(point, false)
 
 
-func _drag(source: Vector2, target: Vector2) -> void:
-	_button(source, true)
+func _drag(source: Vector2, target: Vector2, twice := false) -> void:
+	_button(source, true, twice)
 	var motion := InputEventMouseMotion.new()
 	motion.position = target
 	motion.relative = target - source
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 	shop._gui_input(motion)
 	_button(target, false)
+
+
+func _check_selection() -> void:
+	var seen := {}
+	for room_seed in 128:
+		var offers := Trade.stock(pack, room_seed)
+		var armor := 0
+		var weapons := 0
+		var supplies := {}
+		var ids := {}
+		for item in offers:
+			_check(not Pack.is_base_outfit(item) and item.index < pack.catalog_size,
+				"Only purchasable catalogue items")
+			ids[item.id] = true
+			seen[item.id] = true
+			if item.slot in [&"armor", &"helmet", &"legs"] or item.get(&"shield", false):
+				armor += 1
+			elif item.slot == &"weapon" and item.id not in EmberGuard.STAFFS:
+				weapons += 1
+			elif item.slot == &"ammo":
+				supplies[item.id] = true
+		_check(offers.size() == 6 + EmberGuard.STAFFS.size() and armor == 1 and weapons == 1
+			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
+			and ids.has_all(EmberGuard.STAFFS.keys()), "Each shop offers the full mix, seed %d" % room_seed)
+	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle",
+		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
+		"Different houses can sell every ammo type, shields, armor, blades and firearms")
 
 
 func _run() -> void:
@@ -101,10 +132,12 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	pack = yard.inventory.pack
 	shop = yard.trade
+	_check_selection()
 	for depth in range(1, 15):
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
-	yard._stage.plan = Plan.new(2,29)
+	# This house sells a buckler, falchion and batteries for the transaction tests.
+	yard._stage.plan = Plan.new(2,196)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house
@@ -159,8 +192,11 @@ func _run() -> void:
 	_check(portrait.can_process() and portrait.is_processing(), "Shop portrait moves during trade")
 	_check(_offer(&"ember_guard", &"armor") < 0 and _offer(&"ember_guard", &"legs") < 0,
 		"The built-in outfit is never for sale")
+	var selection := shop._offers.map(func(item): return item.index)
+	_check(selection.size() == 8 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
+		and _offer(&"battery", &"ammo") >= 0, "The house seed selects the displayed stock")
 	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
-		_check(_count(id) == 0 and _offer(id) >= 0, "Buy %s instead of receiving it at spawn" % id)
+		_check(_count(id) == 0, "No free shield at spawn")
 	for id: StringName in Pack.Supply.TYPES:
 		var rounds := pack.entry(id)
 		_check(rounds.count * Trade.price(rounds, true) <= Trade.price(rounds, false),
@@ -173,8 +209,15 @@ func _run() -> void:
 	_check(pack.items[pack.worn.near].available == 0 and not pack.sell(pack.worn.near), "Worn items are protected")
 	var ruby := pack.entry(&"ruby")
 	var before := _count(&"ruby")
-	_drag(_bag_point(ruby), Trade.RIGHT.get_center())
-	_check(_count(&"ruby") == before and yard._gold == 0, "A same-panel drag makes no trade")
+	var corner := Vector2i(9,5)
+	_drag(_bag_point(ruby), _cell_point(corner), true)
+	_check(ruby.cell == corner and _count(&"ruby") == before and yard._gold == 0,
+		"Dragging on the second press moves the whole stack without selling")
+	var crystal := pack.entry(&"crystal")
+	var origin: Vector2i = crystal.cell
+	_drag(_bag_point(crystal), _bag_point(ruby))
+	_check(crystal.cell == corner and ruby.cell == origin and yard._gold == 0,
+		"Matching footprints swap without a transaction")
 	shop._select_bag(ruby.index)
 	_click(Trade.DEAL.get_center())
 	_check(_count(&"ruby") == before-1 and yard._gold == 30 and not pack.can_equip(ruby.index, &"near"),
@@ -185,6 +228,15 @@ func _run() -> void:
 	_check(_count(&"ruby") == before-3 and yard._gold == 90, "Dropping on the merchant sells one ruby")
 	_click(_offer_point(&"ruby_staff"), true)
 	_check(_count(&"ruby_staff") == 1 and yard._gold == 54, "A double-click buys the first staff")
+	var staff := _spare(&"ruby_staff")
+	var spot := Vector2i(5,5)
+	_drag(_cell_point(staff.cell + Vector2i.RIGHT), _cell_point(spot + Vector2i.RIGHT))
+	_check(staff.cell == spot and pack.item_at(spot + Vector2i(2,0)) == staff.index,
+		"Dragging the middle of a staff retains the grab offset")
+	_drag(_bag_point(staff), _cell_point(Vector2i(8,4)))
+	_drag(_bag_point(crystal), _bag_point(staff))
+	_check(staff.cell == spot and crystal.cell == corner and yard._gold == 54,
+		"Bad fits and incompatible swaps leave both items and gold untouched")
 	var ammunition := _count(&"battery")
 	_drag(_offer_point(&"battery", &"ammo"), Trade.RIGHT.get_center())
 	_check(_count(&"battery") == ammunition+4 and yard._gold == 48, "Drop a bundle into the backpack")
@@ -212,6 +264,10 @@ func _run() -> void:
 		"Return visits preserve searched sites and both sides of the trade")
 	_approach_merchant()
 	_check(yard.request_interaction() and shop.visible, "Reopen the merchant after a return visit")
+	_check(selection == shop._offers.map(func(item): return item.index),
+		"Reopening after purchases and sales keeps the same goods")
+	_check(staff.cell == spot and crystal.cell == corner,
+		"The shared backpack keeps custom placements across transactions and visits")
 	var doses := pack.quick_count()
 	_click(_offer_point(Pack.POTION, &"consumable"), true)
 	_check(pack.quick_count() == doses + 1 and yard._gold == 15, "Purchased potions join the Q stack")
@@ -226,7 +282,6 @@ func _run() -> void:
 	_click(_offer_point(&"oak_buckler"), true)
 	_check(pack.owns_weapons(&"oak_buckler", &"falchion") and _count(&"oak_buckler") == 1
 		and yard._gold == 3, "A bought shield unlocks the shield and sword loadout")
-	var crystal := pack.entry(&"crystal")
 	var crystals := _count(&"crystal")
 	_click(_bag_point(crystal), true)
 	_drag(_bag_point(crystal), Trade.LEFT.get_center())
@@ -252,6 +307,8 @@ func _run() -> void:
 	_check(pack.pages() > 1 and cells.size() == 22, "Overflow pages keep every copy accessible")
 	_approach_merchant()
 	_check(yard.request_interaction() and shop.visible, "Trade with a multi-page backpack")
+	_check(selection == shop._offers.map(func(item): return item.index),
+		"Duplicate equipment cannot change the merchant's selection")
 	_click(Trade.BAG_NEXT.get_center())
 	for item in pack.items:
 		if item.id == &"greatsword" and item.cell.y / Pack.GRID.y == 1:

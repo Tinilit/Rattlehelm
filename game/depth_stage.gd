@@ -4,6 +4,7 @@ const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
 const Door := preload("res://game/depth_door.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
+const Display := preload("res://game/house_display.gd")
 const Merchant := preload("res://game/merchant.gd")
 const Well := preload("res://game/mana_well.gd")
 const HouseMarker := preload("res://game/house_marker.gd")
@@ -18,6 +19,7 @@ var run_seed := randi()
 var plan := Plan.new(1, run_seed)
 var gate := Door.new()
 var well := Well.new()
+var display := Display.new()
 var merchant := Merchant.new()
 var marker := HouseMarker.new()
 var traps: Array[Spike] = []
@@ -40,6 +42,8 @@ func _ready() -> void:
 	_camera = get_parent().get_node(^"Camera")
 	add_child(_background)
 	add_child(well)
+	add_child(display)
+	display.hide()
 	add_child(merchant)
 	merchant.hide()
 	add_child(marker)
@@ -65,8 +69,12 @@ func configure(enabled: bool) -> void:
 			wall.shape.resource_local_to_scene = true
 		wall.shape.size.x = plan.width
 		wall.position.x = plan.width * 0.5
-	walls.get_node(^"EastWall").position.x = plan.width - 58
-	_camera.limit_right = plan.width
+	walls.get_node(^"WestWall").position.x = plan.bounds.position.x - 36
+	walls.get_node(^"EastWall").position.x = plan.bounds.end.x + 36
+	# Exactly one screen indoors. Restore the full side-scrolling range outside.
+	var margin := (1280 - plan.width) / 2 if plan.indoors else 0
+	_camera.limit_left = -margin
+	_camera.limit_right = plan.width + margin
 	_camera.position.x = plan.entry.x if plan.indoors else 640
 	_camera.reset_smoothing()
 	_camera.force_update_scroll()
@@ -75,15 +83,16 @@ func configure(enabled: bool) -> void:
 	well.visible = not plan.well.is_zero_approx()
 	well.spent = plan.well_spent
 	merchant.visible = plan.merchant
-	marker.place(plan.house, plan.merchant_house)
-	marker.visible = not plan.house.is_zero_approx() and (not plan.house_cleared or plan.merchant_house)
+	display.configure(plan)
+	marker.place(plan.house, plan.merchant_house, plan.watchman_house, plan.herbalist_house)
+	marker.visible = not plan.house.is_zero_approx() and (not plan.house_cleared or plan.merchant_house or plan.special_house)
 	marker.unlocked = false
 	if plan.indoors:
 		_entry.hide()
 	else:
 		_entry.setup(Plan.BAY * 0.5, true)
 	gate.setup(plan.exit.x, false, plan.indoors)
-	if plan.merchant:
+	if plan.merchant or display.visible:
 		gate.advance(1.0, true)
 	safe = plan.entry
 	var rng := RandomNumberGenerator.new()
@@ -123,7 +132,7 @@ func next() -> void:
 
 
 func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool) -> void:
-	var target := clampf(player.position.x + (0.0 if plan.indoors else 90.0), 640.0, plan.width - 640.0)
+	var target := plan.exit.x if plan.indoors else clampf(player.position.x + 90.0, 640.0, plan.width - 640.0)
 	if _camera.position.x != target:
 		var next_x := lerpf(_camera.position.x, target, 1.0 - exp(-10.0 * delta))
 		_camera.position.x = target if absf(next_x - target) < 0.01 else next_x
@@ -136,6 +145,7 @@ func advance(delta: float, player: EmberGuard, height: float, encounter: Encount
 		_entry.advance(delta, true)
 	gate.advance(delta, encounter.cleared())
 	marker.unlocked = encounter.cleared()
+	display.advance(delta)
 	if encounter.cleared() and not plan.indoors:
 		if _upcoming == null:
 			_upcoming = Plan.new(plan.number + 1, run_seed)

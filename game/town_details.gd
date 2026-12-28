@@ -29,9 +29,9 @@ static func decorate(canvas: Node2D, plan: Plan) -> void:
 		_place(canvas, COAL, 550 + shift, 466, 37, forge, 0.46)
 		_place(canvas, FLOWERS, 742 + shift, 391, 87, forge)
 	elif plan.indoors:
-		_place(canvas, WOOL, 240, 466, 43, Color("c8bdbd"), 0.45)
-		_place(canvas, CAT, 834, 469, 54, Color("ffccaa"), 0.50)
-		_place(canvas, LUTE, 1483, 465, 44, Color("c8bdbd"), 0.32)
+		_place(canvas, WOOL, 110, 466, 43, Color("c8bdbd"), 0.45)
+		_place(canvas, CAT, 367, 469, 54, Color("ffccaa"), 0.50)
+		_place(canvas, LUTE, 792, 465, 44, Color("c8bdbd"), 0.32)
 	else:
 		var dusk := Color("c6c3d5") if plan.theme == 0 else Color("98b4ca")
 		_place(canvas, GARLIC, 506, 248, 25, dusk)

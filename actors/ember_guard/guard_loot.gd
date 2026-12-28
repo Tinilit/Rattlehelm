@@ -34,7 +34,7 @@ static func pickup_hand(reward: StringName, main: StringName) -> StringName:
 	return &"near"
 
 
-static func sample(base: Dictionary, time: float, reward: StringName, side: StringName) -> Dictionary:
+static func sample(base: Dictionary, time: float, reward: StringName, side: StringName, display := false) -> Dictionary:
 	if time <= 0.0:
 		return base
 	var pose := base.duplicate()
@@ -71,6 +71,14 @@ static func sample(base: Dictionary, time: float, reward: StringName, side: Stri
 	pose.far_grip = (base.far_grip as Vector2).lerp(latch, reach)
 	pose.far_hand_deg = lerpf(base.far_hand_deg, 29.0 - 43.0 * lift + 17.0 * dip, reach)
 	pose.far_empty_style = &"support" if time >= 0.12 and time < TAKE else &"closed"
+	if display:
+		# The guard kneels like a search but reaches up to the shelf.
+		pose.torso_deg -= 17.0 * lower
+		pose.head_deg -= 39.0 * lower
+		var grasp := Vector2(54, -99).lerp(Vector2(26, -64), gather)
+		pose.far_grip = (base.far_grip as Vector2).lerp(grasp, reach)
+		pose.far_hand_deg = lerpf(base.far_hand_deg, -14.0, reach)
+		return pose
 	if reward.is_empty():
 		# Search with the same kneel, closing the fingers at TAKE. Never
 		# register a weapon grip for a handful of loose materials.

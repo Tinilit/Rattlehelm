@@ -142,6 +142,13 @@ func _decide() -> void:
 	var box: Chest = _yard._active_chest()
 	if plan.has_portal and not box.landed():
 		return
+	if not plan.stand_items.is_empty():
+		if _yard._near_display():
+			_yard.request_interaction()
+		else:
+			var display = _yard._stage.display
+			_go(display.approach(1 if _hero.position.x < display.position.x else -1))
+		return
 	if plan.merchant and _trade_wait < 4.0:
 		# Stop in front of the trader long enough to tap Trade on mobile.
 		var counter: Vector2 = _yard._stage.merchant.position + Vector2(-96, 32)

@@ -306,8 +306,13 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(size * intensity)
 			var bloom := PackedVector2Array([Vector2(0, -3), Vector2(12, -10), Vector2(9, -4),
 				Vector2(29, 0), Vector2(11, 3), Vector2(15, 9), Vector2(0, 3)])
-			_shape(frame, bloom, Color("ff922b"))
-			_shape(frame.scaled_local(Vector2(0.7, 0.55)), bloom, WHITE)
+			# Triangulate at full size. Near expiry the subpixel points
+			# collapse together if translated to world coordinates first.
+			draw_set_transform_matrix(frame)
+			draw_colored_polygon(bloom, Color("ff922b"))
+			draw_set_transform_matrix(frame.scaled_local(Vector2(0.7, 0.55)))
+			draw_colored_polygon(bloom, WHITE)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
 			draw_circle(point, 10.0 * intensity, Color(spec.light, 0.38 * intensity), true, -1, true)
 			return
 		if burst.kind == &"pistol":
@@ -329,10 +334,3 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 		streaks.append(tip)
 		streaks.append(tip - ray * (3.0 + 4.0 * fade))
 	draw_multiline(streaks, light, 1.8, true)
-
-
-func _shape(frame: Transform2D, points: PackedVector2Array, color: Color) -> void:
-	var painted := PackedVector2Array()
-	for point: Vector2 in points:
-		painted.append(frame * point)
-	draw_colored_polygon(painted, color)

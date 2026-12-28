@@ -74,7 +74,7 @@ func _check_idle_poses() -> void:
 
 
 func _check_combat_free_arm() -> void:
-	for weapon: StringName in [&"falchion", &"pistol"]:
+	for weapon: StringName in [&"falchion", &"pistol", &"smg", &"tesla"]:
 		for free: StringName in SIDES:
 			var near := weapon if free == &"far" else &""
 			var far := weapon if free == &"near" else &""
@@ -114,12 +114,16 @@ func _check_combat_free_arm() -> void:
 					depth_ok = depth_ok and (behind if free == &"far" else \
 						rig.get_part(glove).get_index() > rig.get_part(&"torso").get_index())
 					if rig.is_firearm(armed):
-						ready = ready and rig.pistol_direction(armed).dot(Vector2(facing, 0)) > 0.999
+						var pivot := _part_id(armed, &"upper_arm")
+						var low: Vector2 = guard.hands[armed].grip - guard.joints[pivot]
+						var rest: Vector2 = carry.hands[armed].grip - carry.joints[pivot]
+						ready = ready and low.distance_to(rest) < (TOLERANCE if moving else 2.1) \
+							and absf(angle_difference(guard.hands[armed].angle, carry.hands[armed].angle)) < (0.001 if moving else 0.10)
 					else:
 						var blade := rig.weapon_segment(armed)
 						ready = ready and blade[1].y < blade[0].y
 			_expect(follows and depth_ok and ready,
-				"Combat %s keeps its guard while the free %s arm follows relaxed breathing, walk and run" % [weapon, free],
+				"Combat %s uses its idle carry while the free %s arm follows relaxed breathing, walk and run" % [weapon, free],
 				[follows, depth_ok, ready])
 			motion.reset()
 			motion.advance(0.26, 0, false)

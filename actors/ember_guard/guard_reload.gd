@@ -64,6 +64,9 @@ func sample(base: Dictionary, time: float) -> Dictionary:
 		pose[&"long_gun_support_px"] = GUNS.SUPPORT.lerp(grip.lerp(chamber, rack), reach)
 		return pose
 
+	for hand: StringName in [&"near", &"far"]:
+		if GUNS.ITEMS.has(base[hand + "_item"]):
+			pose[hand + "_wrist_alignment"] = 1.0 - tuck
 	var armed := side_at(time)
 	var spare := &"far" if armed == &"near" else &"near"
 	var other: StringName = base[spare + "_item"]

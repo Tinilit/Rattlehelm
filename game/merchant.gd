@@ -5,7 +5,7 @@ const REACH := Vector2(146, 112)
 
 
 func _ready() -> void:
-	position = Vector2(538, 505)
+	position = Vector2(832, 505)
 	var figure := Idle.new()
 	figure.name = "Havel"
 	figure.scale = Vector2.ONE * (176.0 / Idle.ART_SIZE.y)

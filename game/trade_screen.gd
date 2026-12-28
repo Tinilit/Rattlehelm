@@ -24,7 +24,7 @@ const BAG_PREV := Rect2(1022,119,55,46)
 const BAG_NEXT := Rect2(1158,119,55,46)
 const ORIGIN := Vector2(685,180)
 const DEAL := Rect2(1020,536,202,67)
-const COUNT := 16
+const COUNT := 8
 
 var gold := 0
 var _pack: Pack
@@ -38,6 +38,8 @@ var _pointer := Vector2(-1,-1)
 var _pressed := Vector2.ZERO
 var _holding := false
 var _dragging := false
+var _double_click := false
+var _grab := Vector2i.ZERO
 
 
 func _ready() -> void:
@@ -62,7 +64,43 @@ func _ready() -> void:
 	frame.add_child(portrait)
 
 
-func open(pack: Pack, coins: int) -> void:
+# Sample the catalogue, never the player's duplicates or current stock.
+# The same house keeps its selection after purchases, exits and restarts.
+static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = room_seed
+	var armor: Array[Dictionary] = []
+	var weapons: Array[Dictionary] = []
+	var staves: Array[Dictionary] = []
+	var ammo: Array[Dictionary] = []
+	for index in pack.catalog_size:
+		var item := pack.items[index]
+		match item.slot:
+			&"armor", &"legs", &"helmet":
+				if not Pack.is_base_outfit(item):
+					armor.append(item)
+			&"weapon":
+				if item.shield:
+					armor.append(item)
+				elif item.id in EmberGuard.STAFFS:
+					staves.append(item)
+				else:
+					weapons.append(item)
+			&"ammo":
+				ammo.append(item)
+	var offers: Array[Dictionary] = [
+		armor[rng.randi_range(0, armor.size() - 1)],
+		weapons[rng.randi_range(0, weapons.size() - 1)],
+	]
+	offers.append_array(staves)
+	for i in 2:
+		offers.append(ammo.pop_at(rng.randi_range(0, ammo.size() - 1)))
+	offers.append(pack.entry(Pack.POTION))
+	offers.append(pack.entry(Pack.MANA_POTION))
+	return offers
+
+
+func open(pack: Pack, coins: int, room_seed: int) -> void:
 	_pack = pack
 	_pack.reconcile()
 	gold = coins
@@ -73,16 +111,14 @@ func open(pack: Pack, coins: int) -> void:
 	_pointer = get_local_mouse_position()
 	show()
 	get_tree().paused = true
-	_offers.clear()
-	for item in pack.items:
-		if item.index < pack.catalog_size and not Pack.is_base_outfit(item) and item.slot != &"resource":
-			_offers.append(item)
+	_offers = stock(pack, room_seed)
 	_select(0)
 
 
 func _cancel_drag() -> void:
 	_holding = false
 	_dragging = false
+	_double_click = false
 	queue_redraw()
 
 
@@ -211,7 +247,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _row(i: int) -> Rect2:
-	return Rect2(42+143*(i%4),144+130*(i/4),136,122)
+	return Rect2(42+143*(i%4),139+265*(i/4),136,252)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -229,7 +265,12 @@ func _gui_input(event: InputEvent) -> void:
 	if event.pressed:
 		_press(event.double_click)
 	else:
-		if _dragging and (LEFT if _bag_index >= 0 else RIGHT).has_point(_pointer):
+		if _holding and (_dragging or _pressed.distance_to(_pointer) > 7.0):
+			if (LEFT if _bag_index >= 0 else RIGHT).has_point(_pointer):
+				transact()
+			elif _bag_index >= 0:
+				_reorder(_drop_cell(), true)
+		elif _holding and _double_click:
 			transact()
 		_cancel_drag()
 	queue_redraw()
@@ -265,11 +306,36 @@ func _press(double: bool) -> void:
 		if index < 0:
 			return
 		_select_bag(index)
-	if double:
-		transact()
-	else:
-		_pressed = _pointer
-		_holding = true
+		_grab = Grid.cell_at(_pointer,ORIGIN,_bag_page) - Vector2i(_pack.items[index].cell)
+	# A second press can start a drag. Only trade on release.
+	_double_click = double
+	_pressed = _pointer
+	_holding = true
+
+
+func _drop_cell() -> Vector2i:
+	return Grid.cell_at(_pointer, ORIGIN, _bag_page) - _grab
+
+
+func _reorder(cell: Vector2i, commit: bool) -> bool:
+	if cell.y < _bag_page * Pack.GRID.y:
+		return false
+	if _pack.fits(_bag_index, cell):
+		if commit:
+			_pack.move(_bag_index, cell)
+		return true
+	# On a full page, two identical footprints can safely exchange places.
+	var other := _pack.item_at(cell)
+	if other < 0 or other == _bag_index:
+		return false
+	var target := _pack.items[other]
+	var item := _pack.items[_bag_index]
+	if target.cell != cell or target.size != item.size:
+		return false
+	if commit:
+		target.cell = item.cell
+		item.cell = cell
+	return true
 
 
 func _text(value: String, x: float, y: float, height: int, color := BONE, width := -1, font: Font = SANS) -> void:
@@ -331,14 +397,30 @@ func _shop() -> void:
 		var focus := index == _selected or rect.has_point(_pointer)
 		draw_rect(rect,Color("493323") if focus else Color("30282a"))
 		draw_rect(rect,GOLD if focus else Color("634c3e"),false,2)
-		Grid.icon(self,item,Rect2(p+Vector2(5,2),Vector2(126,66)))
+		var category := String(item.slot).capitalize()
+		if item.get(&"shield", false):
+			category = "Shield"
+		elif item.id in EmberGuard.STAFFS:
+			category = "Staff"
+		elif item.slot == &"consumable":
+			category = "Potion"
+		_text(category, p.x, p.y+29, 16, MUTED, 136)
+		# Long handles fill a square card better on the diagonal.
+		var art: Texture2D = item.icon
+		if item.slot == &"weapon" and art.get_width() >= 3 * art.get_height():
+			draw_set_transform(p+Vector2(68,99), -PI/4)
+			Grid.icon(self,item,Rect2(-76,-60,152,120))
+			draw_set_transform(Vector2.ZERO)
+		else:
+			Grid.icon(self,item,Rect2(p+Vector2(5,36),Vector2(126,125)))
 		var title: String = item.label
 		if item.slot == &"ammo":
 			title += " ×%d" % item.count
 		var h := mini(17,int(127.0 * 17 / SANS.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))
-		_text(title,p.x,p.y+84,h,BONE,136)
+		_text(title,p.x,p.y+182,h,BONE,136)
 		var amount := price(item,false)
-		_text("%d gold" % amount,p.x,p.y+109,17,GOLD if amount <= gold else Color("ef9d82"),136)
+		draw_line(p+Vector2(14,196),p+Vector2(122,196),BRASS)
+		_text("%d gold" % amount,p.x,p.y+229,19,GOLD if amount <= gold else Color("ef9d82"),136)
 
 
 func _backpack() -> void:
@@ -367,7 +449,7 @@ func _backpack() -> void:
 	else:
 		_text("Select an item to trade.",685,576,22,GOLD,-1,SERIF)
 	draw_line(Vector2(684,621),Vector2(1225,621),BRASS)
-	var tip := "Double-click an item or drag it to the other side."
+	var tip := "Drag to sort. Double-click or drag across to trade."
 	_text(_notice if _notice else tip,666,660,18,GOLD if _notice else MUTED,578)
 
 
@@ -378,6 +460,16 @@ func _draw() -> void:
 	_shop()
 	_backpack()
 	if _dragging:
+		if _bag_index >= 0 and Grid.cell_at(_pointer, ORIGIN, _bag_page).x >= 0:
+			var cell := _drop_cell()
+			var local := Vector2(cell.x, cell.y - _bag_page * Pack.GRID.y)
+			var box := Rect2(ORIGIN + local * Grid.CELL, Vector2(_current().size) * Grid.CELL)
+			var valid := _reorder(cell, false)
+			box = box.intersection(Rect2(ORIGIN, Vector2(Pack.GRID) * Grid.CELL)).grow(-2)
+			draw_rect(box, ACTIVE if valid else Color("732f29"))
+			draw_rect(box, GOLD if valid else Color("ff9d84"), false, 2)
+			Grid.icon(self, _current(), box)
+			return
 		var dest := LEFT if _bag_index >= 0 else RIGHT
 		draw_rect(dest,GOLD if dest.has_point(_pointer) else BRASS,false,5)
 		var ghost := Rect2(_pointer-Vector2(54,37),Vector2(108,74))

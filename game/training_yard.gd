@@ -316,6 +316,7 @@ func _ready() -> void:
 		box.open(box != chest and not knows_lightning))
 	motion.loot_taken.connect(_take_chest_loot)
 	motion.search_taken.connect(_take_search_loot)
+	motion.display_taken.connect(_take_display_loot)
 	motion.potion_drunk.connect(_on_potion_drunk)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
@@ -1344,6 +1345,20 @@ func _take_chest_loot() -> void:
 		_collect_ammo(kind, true)
 
 
+func _near_display() -> bool:
+	return _in_crypt and _stage.display.in_reach(guard.position)
+
+
+func _take_display_loot() -> void:
+	if not _near_display():
+		return
+	# Leave both hands as chosen by the player, including on autoplay.
+	for id in _stage.display.take():
+		inventory.pack.collect(id)
+		_item_popup(guard.held_item_info(id))
+	_play_pickup()
+
+
 func _take_search_loot() -> void:
 	# The search site remains available until the hand closes on the item.
 	var found := _props.search.take(guard.position)
@@ -1391,6 +1406,9 @@ func request_interaction() -> bool:
 		return true
 	if not _can_equip():
 		return false
+	if _near_display():
+		var facing := 1 if guard.position.x < _stage.display.position.x else -1
+		return motion.request_display(_stage.display.approach(facing), facing)
 	if _autoplay == null and request_passage():
 		return true
 	if _autoplay == null:
@@ -1401,7 +1419,7 @@ func request_interaction() -> bool:
 		return false
 	_release_inputs(false)
 	$Overlay/Controls.hide()
-	trade.open(inventory.pack, _gold)
+	trade.open(inventory.pack, _gold, _stage.plan.room_seed)
 	_update_pointer()
 	return true
 
@@ -1435,7 +1453,7 @@ func _near_house() -> bool:
 	if _in_crypt:
 		if _stage.plan.house.is_zero_approx() or not _encounter.cleared():
 			return false
-		if _stage.plan.house_cleared and not _stage.plan.merchant_house:
+		if _stage.plan.house_cleared and not (_stage.plan.merchant_house or _stage.plan.special_house):
 			return false
 	elif _yard_house_done:
 		return false
@@ -1458,9 +1476,11 @@ func _enter_house() -> void:
 	_stage.configure(false)
 	var seed_id := _stage.run_seed if _from_yard else _stage.plan.room_seed
 	var scenery := -1 if _from_yard else _stage.plan.scenery
-	var shop := not _from_yard and _stage.plan.merchant_house
+	var street := _stage.plan
 	_stage = _home_stage
-	if shop:
+	if not _from_yard and street.special_house:
+		_stage.plan = street.special_plan()
+	elif not _from_yard and street.merchant_house:
 		if _shop_plan == null:
 			_shop_plan = Stage.Plan.new(0, seed_id, scenery, true)
 		_stage.plan = _shop_plan
@@ -1627,22 +1647,29 @@ func _refresh_passage() -> void:
 		_quick_slot.refresh(inventory.pack,25.0 if _inventory_button == null else _inventory_button.offset_right+16)
 	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
 	var passage := _near_passage() and _autoplay == null
-	var search := not passage and _autoplay == null and _props.search.nearby(guard.position)
+	var display := _near_display() and _autoplay == null
+	var search := not passage and not display and _autoplay == null and _props.search.nearby(guard.position)
 	var trading := _can_trade() and not search and not passage
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
-		and _health.player > 0 and _can_equip() and (passage or search or trading) \
+		and _health.player > 0 and _can_equip() and (passage or search or display or trading) \
 		and not (_active_chest().has_loot() and _active_chest().in_reach(guard.global_position) and _chest_unlocked())
 	var key := "RT" if _last_input_was_gamepad else "F"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	var label := "Return to Market Square" if _in_crypt else "Enter Lantern Row"
 	if trading:
 		label = "Trade"
+	elif display:
+		label = "Take weapons" if _stage.plan.watchman else "Take " + guard.held_item_info(_stage.plan.stand_items[0]).label
 	elif search:
 		label = "Search"
 	elif _near_well():
 		label = "Drink · Restore mana" if mana < MAX_MANA else "Mana full"
 	elif _near_house():
-		label = "Visit trader" if _in_crypt and _stage.plan.merchant_house else "Enter house"
+		label = "Enter house"
+		if _in_crypt and _stage.plan.merchant_house:
+			label = "Visit trader"
+		elif _in_crypt and _stage.plan.special_house:
+			label = "Enter " + _stage.plan.special_plan().location_name()
 	elif _stage.plan.indoors:
 		label = "Return outside"
 	elif _near_exit():
@@ -1689,7 +1716,7 @@ func _refresh_passage() -> void:
 				title = "Victory · Chest incoming"
 			elif boss_chest.has_loot():
 				title = "Victory · Claim your loot"
-	if _stage.plan.merchant:
+	if _stage.plan.merchant or _stage.display.visible:
 		title = _stage.plan.location_name() + "   ·   Safe"
 	elif _stage.plan.indoors and _health.player > 0:
 		title = _stage.plan.location_name() + "   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % _encounter.living_count())
@@ -1701,6 +1728,10 @@ func _refresh_passage() -> void:
 		var destination := "Return outside" if _stage.plan.indoors else "East passage"
 		if _stage.marker.visible:
 			destination = "Trader available" if _stage.plan.merchant_house else "House available"
+			if _stage.plan.special_house:
+				destination = _stage.plan.special_plan().location_name()
+		elif not _stage.plan.stand_items.is_empty():
+			destination = "← Weapon rack" if _stage.plan.watchman else "Altar →"
 		_room_detail.text = "%d gold   ·   %s" % [_gold, destination]
 	else:
 		_room_detail.text = "%d gold" % _gold if _auto_button != null else "%d gold   ·   %s Restart" % [_gold, restart]

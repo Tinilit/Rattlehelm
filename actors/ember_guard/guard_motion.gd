@@ -11,6 +11,7 @@ signal finisher_impact
 signal loot_opened
 signal loot_taken
 signal search_taken
+signal display_taken
 signal potion_drunk
 signal breath_pulsed
 signal breath_stopped
@@ -166,6 +167,7 @@ var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
 var _loot_facing := 1
 var _loot_reward: StringName
+var _loot_display := false
 var _spell := &""
 var _cast_time := 0.0
 var _breath_pulses := 0
@@ -182,6 +184,8 @@ var _dry_triggers: Dictionary[StringName, StringName] = {}
 var _shot_cooldown: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _recoil: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _gun_lift := 0.0
+# Each side returns to carry independently, without waiting for the combat stance timer.
+var _handgun_lift: Dictionary[StringName, float] = {&"near": 0.0, &"far": 0.0}
 var _firing_side := &"near"
 var _ammo: AMMO
 var _reload: RELOAD
@@ -743,9 +747,14 @@ func request_search(facing_direction: int) -> bool:
 	return _begin_loot(_rig.position, facing_direction, &"")
 
 
-func _begin_loot(spot: Vector2, facing_direction: int, reward: StringName) -> bool:
+func request_display(spot: Vector2, facing_direction: int) -> bool:
+	return _begin_loot(spot, facing_direction, &"", true)
+
+
+func _begin_loot(spot: Vector2, facing_direction: int, reward: StringName, display := false) -> bool:
 	if not can_switch_stance():
 		return false
+	_loot_display = display
 	_loot_reward = reward
 	_loot_spot = spot
 	_loot_facing = facing_direction
@@ -1080,6 +1089,7 @@ func _lower_firearms() -> void:
 	_gun_lift = 0.0
 	for side: StringName in SIDES:
 		_recoil[side] = 0.0
+		_handgun_lift[side] = 0.0
 
 
 func _advance_triggers(step: float) -> void:
@@ -1087,12 +1097,18 @@ func _advance_triggers(step: float) -> void:
 	for side: StringName in SIDES:
 		_recoil[side] = maxf(0.0, _recoil[side] - step)
 		_shot_cooldown[side] = maxf(0.0, _shot_cooldown[side] - step)
-		if not _held_triggers.has(side):
-			continue
-		if _held_triggers[side] != _rig.held_item(side):
-			_held_triggers.erase(side)
-		elif not is_reloading() and _shot_ready(side):
-			request_shot(side)
+		if _held_triggers.has(side):
+			if _held_triggers[side] != _rig.held_item(side):
+				_held_triggers.erase(side)
+			elif not is_reloading() and _shot_ready(side):
+				request_shot(side)
+		# Keep the initial kick of a single shot. Automatic fire only holds
+		# its arm up while the trigger is live, including between rounds.
+		var kick := _recoil[side] > PISTOL.RECOVERY - 0.06 and _rig.held_item(side) == PISTOL.ID
+		if side in _pending_shots or _held_triggers.has(side) or kick:
+			_handgun_lift[side] = 1.0
+		else:
+			_handgun_lift[side] = maxf(0.0, _handgun_lift[side] - step / PISTOL.RAISE)
 
 
 func _release_shots(frame_remaining: float) -> void:
@@ -1553,11 +1569,13 @@ func _step_loot(step: float) -> void:
 	_state_time += step
 	var searching := _loot_reward.is_empty()
 	var side := &"" if searching else LOOT.pickup_hand(_loot_reward, _rig.held_item(&"near"))
-	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward, side)
+	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward, side, _loot_display)
 	if not searching and before < LOOT.OPEN and _state_time >= LOOT.OPEN:
 		loot_opened.emit()
 	if before < LOOT.TAKE and _state_time >= LOOT.TAKE:
-		if searching:
+		if _loot_display:
+			display_taken.emit()
+		elif searching:
 			search_taken.emit()
 		else:
 			loot_taken.emit()
@@ -2239,7 +2257,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		area: WALKABLE_AREA, action: Dictionary = {}) -> void:
 	var base := _rig.motion_base_pose()
 	var acting := not action.is_empty()
-	if not acting and not _looting() and (_stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(base)):
+	if not acting and not _looting() and (_stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(base) \
+			or (_rig.has_firearm() and _rig.two_handed_item().is_empty())):
 		_relaxed_clock += step
 	var aims := has_aim() or _loot_spot.is_finite() or acting
 	if _loot_spot.is_finite():
@@ -2305,6 +2324,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
 	elif not acting and not _looting() and RELAXED_POSES.has_free_arm(gait):
 		RELAXED_POSES.carry_free_arm(gait, _phase, true, running)
+	if not acting and _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
+		RELAXED_POSES.carry_handguns(gait, _phase, true, running)
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	if acting:
@@ -2457,6 +2478,8 @@ func _standing_pose(base: Dictionary) -> Dictionary:
 	# Cast and interaction clips still use their authored idle base.
 	if _stance == COMBAT_STANCE and not _looting() and RELAXED_POSES.has_free_arm(base):
 		RELAXED_POSES.carry_free_arm(base, _relaxed_clock)
+	if _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
+		RELAXED_POSES.carry_handguns(base, _relaxed_clock, false, false)
 	return _idle_pose(base)
 
 
@@ -2534,9 +2557,16 @@ func _set_pose(pose: Dictionary) -> void:
 			pose[&"cast_weight"] = CAST.reach(_cast_time)
 	_pose = pose
 	var painted := pose
-	var aiming := _gun_lift > 0.0 and _rig.has_firearm() and _damage == null and not _looting()
-	if aiming or not _spell.is_empty():
+	var armed := _rig.has_firearm() and _damage == null and not _looting()
+	var aiming := armed and _gun_lift > 0.0
+	var carry := armed and _rig.two_handed_item().is_empty() and _stance == COMBAT_STANCE \
+		and (_state in [&"attack", &"cast", &"finisher"] or is_jumping())
+	if aiming or carry or not _spell.is_empty():
 		painted = pose.duplicate()
+		if carry:
+			var moving := _state == &"walk" or _state == &"run" or _moving_action
+			var running := _state == &"run" or (_moving_action and _action_running)
+			RELAXED_POSES.carry_handguns(painted, _phase if moving else _relaxed_clock, moving, running)
 		painted[&"aim_direction"] = _aim_direction if has_aim() and not _aim_direction.is_zero_approx() else Vector2.RIGHT
 		if _state == &"finisher":
 			painted[&"aim_direction"] = Vector2.from_angle(0.16)
@@ -2572,6 +2602,9 @@ func _set_pose(pose: Dictionary) -> void:
 			painted[&"torso_deg"] -= 3.0 * painted.near_recoil
 		else:
 			painted[&"pistol_weight"] = weight
+			for side: StringName in SIDES:
+				var lift := 1.0 if _state == &"finisher" and side == _finisher_hand else _handgun_lift[side]
+				painted[_side_key(side, "pistol_weight")] = weight * smoothstep(0.0, 1.0, lift)
 			painted[&"torso_deg"] -= 2.0 * maxf(painted.near_recoil, painted.far_recoil)
 	_painted_lift = _shield_lift
 	if _shield_lift > 0.0:

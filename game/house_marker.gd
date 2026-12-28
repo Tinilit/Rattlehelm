@@ -5,6 +5,8 @@ const THRESHOLD := Backdrop.CURB - Backdrop.DOOR_CROWN
 const DARK := Color("211720")
 const LIGHT := Color("ffdc91")
 var _shop := false
+var _watchman := false
+var _herbalist := false
 var unlocked := true:
 	set(value):
 		if unlocked != value:
@@ -12,7 +14,9 @@ var unlocked := true:
 			queue_redraw()
 
 
-func place(door: Vector2, shop := false) -> void:
+func place(door: Vector2, shop := false, watchman := false, herbalist := false) -> void:
+	_watchman = watchman
+	_herbalist = herbalist
 	_shop = shop
 	queue_redraw()
 	position = Vector2(door.x, Backdrop.DOOR_CROWN)
@@ -35,6 +39,18 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 23, Color("9f5c27"), true, -1, true)
 	draw_circle(Vector2.ZERO, 22, tint, false, 2, true)
 	draw_circle(Vector2.ZERO, 19, Color("3d2722"), true, -1, true)
+	if _watchman:
+		draw_colored_polygon(PackedVector2Array([Vector2(-11,-10),Vector2(11,-10),Vector2(10,3),
+			Vector2(6,9),Vector2(0,14),Vector2(-6,9),Vector2(-10,3)]), tint)
+		draw_line(Vector2(0,-7), Vector2(0,9), DARK, 3, true)
+		draw_line(Vector2(-7,-3), Vector2(7,-3), DARK, 3, true)
+		return
+	if _herbalist:
+		draw_circle(Vector2(-2,0), 13, tint, true, -1, true)
+		draw_circle(Vector2(4,-4), 11, Color("3d2722"), true, -1, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(7,-11), Vector2(9,-5), Vector2(14,-3), Vector2(9,-1),
+			Vector2(7,5), Vector2(5,-1), Vector2(0,-3), Vector2(5,-5)]), tint)
+		return
 	if _shop:
 		draw_circle(Vector2.ZERO, 13, tint, true, -1, true)
 		draw_circle(Vector2.ZERO, 10, Color("985224"), true, -1, true)

@@ -56,7 +56,8 @@ func _scenery_cycle() -> void:
 		var street := Plan.new(depth, 29)
 		var id := (depth - 1) % 11 - 1
 		_check(street.scenery == id, "Scenery sequence at street %d" % depth)
-		if not street.house.is_zero_approx():
+		# The hut and herbalist are additional visits outside the regular cycle.
+		if not street.house.is_zero_approx() and not street.special_house:
 			_check(depth % 2 == 0 and not doors.has(id), "One entrance per pair of visits at %d" % depth)
 			doors[id] = true
 		var home := Plan.new(0, street.room_seed, street.scenery)
@@ -110,11 +111,13 @@ func _check_arrival() -> void:
 
 func _return_through_door(spawn: Vector2) -> void:
 	var inside: Plan = yard._stage.plan
-	for side in [Plan.ENTRY, Vector2(inside.width - Plan.BAY * 0.5, inside.exit.y)]:
-		yard.guard.position = side
-		# Pan far enough to reveal a second door if it was just off screen.
+	for x in [inside.bounds.position.x + 16, inside.bounds.end.x - 16]:
+		yard.guard.position = Vector2(x, 600)
 		_step(20)
 		_check_single_door()
+		_check(is_equal_approx(yard._camera.position.x, inside.exit.x)
+			and yard._camera.limit_left == -124 and yard._camera.limit_right == 1156,
+			"The whole interior stays fixed in view at either wall of %s" % inside.location_name())
 		_check(not yard.request_passage(), "No hidden exit at an old side doorway")
 	yard.guard.position = spawn
 	_step(1)
@@ -122,6 +125,20 @@ func _return_through_door(spawn: Vector2) -> void:
 		"F offers a return at the original spawn point")
 	_interact()
 	_check(not yard._stage.plan.indoors, "F leaves through the centered door")
+	if yard._in_crypt:
+		_check(yard._camera.limit_left == 0 and yard._camera.limit_right == yard._stage.plan.width,
+			"The street camera regains its full travel range")
+
+
+func _special_house() -> void:
+	var street: Plan = yard._stage.plan
+	_clear()
+	yard.guard.position = street.house
+	_check(yard.request_passage() and yard._stage.plan == street.special_plan(),
+		"The special house keeps its own equipment display")
+	_step(1)
+	_check_arrival()
+	_return_through_door(yard.guard.position)
 
 
 func _house() -> void:
@@ -201,6 +218,7 @@ func _run() -> void:
 	_check(yard.request_passage() and yard.request_passage(), "Revisit the first street")
 	yard.guard.position = well.position + Vector2(0, 60)
 	_check(not yard.request_passage() and well.spent and yard.mana == 5, "No duplicate drinks by re-entry")
+	_special_house()
 	yard._next_room()
 	var street: Plan = yard._stage.plan
 	_check(streets[0] == [_art_path(yard._stage._background), street.location_name()]
@@ -227,6 +245,7 @@ func _run() -> void:
 	_check(yard.request_passage() and yard._stage.plan.number == 3 and not yard.snapshot().exit_open
 		and streets[1] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
 		"The prepared next street changes the painting and relocks the gate")
+	_special_house()
 	# Reuse the home stage for a second themed house, including a restart.
 	yard._next_room()
 	_check(yard.restart_encounter() and yard._stage.plan.scenery == 2

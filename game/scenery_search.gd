@@ -2,6 +2,7 @@ extends Node2D
 ## Search sites belong to the painting. Interact at the curb directly
 ## below a glint. The player's feet never need to leave the walkable floor.
 
+const Backdrop := preload("res://game/depth_backdrop.gd")
 const Plan := preload("res://game/depth_room.gd")
 const REACH := Vector2(82, 60)
 const RESOURCES := [&"ingot", &"powder", &"casings", &"sage", &"mint", &"yarrow"]
@@ -38,11 +39,18 @@ func configure(plan: Plan) -> void:
 	if plan == null:
 		_sites = PackedVector2Array([Vector2(550, 439), Vector2(742, 364)])
 	elif plan.scenery >= 0:
-		var sites: Array = SITES[Plan.DISTRICTS[plan.scenery].id]
+		var id: String = Plan.DISTRICTS[plan.scenery].id
+		var sites: Array = SITES[id]
 		var start := 2 if plan.indoors else 0
 		_sites = PackedVector2Array([sites[start], sites[start + 1]])
+		if plan.indoors:
+			# The original measurements are on a 2172-wide painting offset by -54.
+			# Both searchable objects in the herbalist painting share the left wall.
+			for i in 2:
+				var panel := 0 if id == "herbs" else i
+				_sites[i].x += 54 + panel * plan.width * 0.5 - Backdrop.HOME_CUTS[id][panel]
 	elif plan.indoors:
-		_sites = PackedVector2Array([Vector2(240, 438), Vector2(1483, 424)])
+		_sites = PackedVector2Array([Vector2(110, 438), Vector2(792, 424)])
 	elif plan.theme % 2 != 0:
 		var shift := plan.house.x - Plan.YARD_HOUSE.x
 		_sites = PackedVector2Array([Vector2(550 + shift, 439), Vector2(742 + shift, 364)])

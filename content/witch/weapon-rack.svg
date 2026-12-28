@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="320" viewBox="0 0 256 160">
+ <defs>
+  <radialGradient id="floor">
+   <stop stop-color="#180d10" stop-opacity=".97"/><stop offset=".76" stop-color="#120910" stop-opacity=".66"/><stop offset="1" stop-color="#120910" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="oak" x1="0" x2="1">
+   <stop stop-color="#662812"/><stop offset=".14" stop-color="#df8435"/><stop offset=".43" stop-color="#bc652a"/><stop offset="1" stop-color="#642313"/>
+  </linearGradient>
+  <linearGradient id="beam" x1="0" x2="0" y1="0" y2="1">
+   <stop stop-color="#ffbe57"/><stop offset=".15" stop-color="#c9712e"/><stop offset=".84" stop-color="#80391b"/><stop offset="1" stop-color="#4a2114"/>
+  </linearGradient>
+  <radialGradient id="hide">
+   <stop stop-color="#8c3524"/><stop offset=".73" stop-color="#79261d"/><stop offset="1" stop-color="#461716"/>
+  </radialGradient>
+  <linearGradient id="iron" x1="0" x2=".16" y1="0" y2="1">
+   <stop stop-color="#dac8a0"/><stop offset=".24" stop-color="#8c8582"/><stop offset=".53" stop-color="#47434b"/><stop offset=".8" stop-color="#726064"/><stop offset="1" stop-color="#382d34"/>
+  </linearGradient>
+  <linearGradient id="brass" x1=".25" x2=".72" y1="0" y2="1">
+   <stop stop-color="#ffe27f"/><stop offset=".39" stop-color="#d89539"/><stop offset=".62" stop-color="#f2bc56"/><stop offset="1" stop-color="#814020"/>
+  </linearGradient>
+  <g id="rivet">
+   <circle cy=".46" r="3" fill="#140c11"/>
+   <circle r="2" fill="#ad5d1d"/>
+   <path d="M-2 0Q-1-3 1.7-1L0 0L-1 1Z" fill="#ffe69d"/>
+  </g>
+  <g id="column" stroke="#211115" stroke-width="1.7" stroke-linejoin="round">
+   <path fill="#36181a" d="M11 29L18 19L35 23V124L45 139L34 145H10Z"/>
+   <path fill="url(#oak)" d="M13 34H31L30 70L29 73L31 74L30 139L12 142L13 84L15 82L13 77Z"/>
+   <path fill="#6c331e" stroke="none" d="M19 36L21 58L17 86L19 112L21 91L23 104L20 81L24 45L23 57L22 39ZM27 71L28 107L26 119L25 102Z"/>
+   <path fill="#f7aa46" stroke="none" d="M14 40L18 34L16 64L15 48L15 76L14 67ZM14 88L16 84L17 103L16 98L15 126Z"/>
+   <path fill="#391812" stroke="none" d="M23 45L25 63L21 81L19 106L22 73ZM28 77L29 74L27 89ZM23 99L23 107L25 114L22 117Z"/>
+   <path fill="url(#iron)" d="M10 42H32L33 48L25 54L22 62L19 54L10 49ZM11 122L18 117L22 107L25 117L32 121V128L11 129Z"/>
+   <path fill="#feedc6" stroke="none" d="M11 43H25L12 45ZM13 123L18 119L21 116L18 121Z"/>
+   <path fill="url(#beam)" d="M10 127L32 126L36 131L33 135H10L7 132ZM11 135H34L41 144L41 148H4V144Z"/>
+   <path fill="#f5a540" stroke="none" d="M7 143L12 136H29L24 138H14L11 141L14 142ZM10 129L30 128L13 130Z"/>
+   <path fill="url(#iron)" d="M5 141H12V148H4ZM29 142L38 140L42 144V148H29Z"/>
+   <path fill="none" stroke="#4d1f12" stroke-width=".9" d="M14 133L29 132M19 140L28 140M12 145L20 144M18 103L20 117M26 44L26 64"/>
+   <g stroke="none"><use xlink:href="#rivet" x="22" y="48"/><use xlink:href="#rivet" x="22" y="122"/><use xlink:href="#rivet" x="35" y="145"/></g>
+  </g>
+  <g id="strap">
+   <path fill="url(#iron)" stroke="#190e13" stroke-width="1.7" d="M7 21L30 17L31 21H43L49 24L50 29L42 31L32 31L28 38H11L11 33L7 31Z"/>
+   <path fill="#fce1a5" d="M9 22L29 18L25 21L11 23L9 27ZM31 22L42 22L47 24L37 23Z"/>
+   <path fill="#332324" d="M26 31L32 24L28 32L13 36L17 33Z"/>
+   <use xlink:href="#rivet" x="17" y="28"/><use xlink:href="#rivet" x="38" y="26"/>
+  </g>
+  <g id="hook">
+   <path fill="#211015" fill-opacity=".75" d="M-6-7L0-13L7-8L8 4Q4 12-5 9L-7 3Z"/>
+   <path fill="url(#iron)" stroke="#1e1012" stroke-width="1.5" d="M-4-10L0-14L4-10V1L0 6L-4 1Z"/>
+   <use xlink:href="#rivet" y="-8"/>
+   <path fill="url(#brass)" stroke="#1f1014" stroke-width="1.5" d="M-5-2L-2-1V2L3 1L5-3L7-2L5 4L1 6L-5 5L-7 1Z"/>
+   <path fill="#fff3a0" d="M-4 3L2 3L4 2L2 4L-3 4Z"/>
+  </g>
+  <g id="padded">
+   <path fill="url(#hide)" stroke="#211015" stroke-width="2" d="M115 36L221 35V78L118 79L115 76Z"/>
+   <path fill="none" stroke="#42151a" stroke-width="1" d="M116 42L152 78M132 36L174 78M154 36L196 78M176 36L218 78M198 36L221 59M116 64L130 78M141 35L116 60M163 35L121 77M185 35L143 77M207 35L165 77M221 43L187 77M221 65L209 77"/>
+   <path fill="none" stroke="#b15834" stroke-width=".8" d="M120 48L129 57L137 49M141 47L149 55M119 67L125 73L134 64M161 67L169 75L176 68M194 53L202 45L211 54M203 68L211 75L218 68M136 41L141 46L149 38M166 38L174 46L180 40"/>
+   <path fill="none" stroke="#e2973b" stroke-width=".75" d="M120 40H216V74H120Z"/>
+   <path fill="#321216" d="M116 37H220L213 43L157 40L130 41L119 44L118 74L116 76Z"/>
+  </g>
+ </defs>
+ <!-- Recessed hide behind the weapon cradles. -->
+ <ellipse cx="128" cy="145" rx="128" ry="14" fill="url(#floor)"/>
+ <g stroke="#211013" stroke-linejoin="round">
+  <path fill="#351716" stroke-width="2.3" d="M14 27H241V137H14Z"/>
+  <path fill="url(#hide)" stroke-width="2" d="M33 36H109V126H32Z"/>
+  <path fill="none" stroke="#bd7336" stroke-width="1" d="M39 41H104V120H39Z"/>
+  <path fill="none" stroke="#360f14" stroke-width="1.1" d="M44 42L44 117M100 42V120M68 37L68 121M58 38L58 119M90 38V120"/>
+  <circle fill="#38151a" cx="72" cy="81" r="34" stroke-width="2"/>
+  <circle fill="#542225" cx="72" cy="81" r="30" stroke="#a55c2b" stroke-width="1"/>
+  <path fill="#331418" d="M72 54L77 72L89 65L83 76L99 81L83 86L90 97L77 91L72 108L67 91L55 97L61 86L45 81L61 76L55 65L67 72Z"/>
+  <path fill="url(#oak)" stroke-width="1.8" d="M107 29H118L116 71L118 76L117 128H107Z"/>
+  <path fill="none" stroke="#712913" d="M112 43L111 70L114 78L113 116M110 82L112 103"/>
+ </g>
+ <use xlink:href="#padded"/>
+ <use xlink:href="#padded" transform="translate(0 47)"/>
+ <path fill="url(#beam)" stroke="#211114" stroke-width="1.5" d="M114 78H225V86H114Z"/>
+ <path fill="#66291a" d="M141 81H192L183 83L165 82L172 84L150 83ZM198 84L203 80L217 83L205 82Z"/>
+ <use xlink:href="#rivet" x="127" y="82"/><use xlink:href="#rivet" x="210" y="82"/>
+ <use xlink:href="#hook" transform="translate(72 69) scale(1.2)"/>
+ <use xlink:href="#hook" x="131" y="67"/><use xlink:href="#hook" x="193" y="60"/>
+ <use xlink:href="#hook" x="152" y="112"/><use xlink:href="#hook" x="189" y="107"/>
+ <path fill="url(#beam)" stroke="#211114" stroke-width="2" d="M18 127L62 126L69 128L72 126H234V137L95 136L83 138L18 136Z"/>
+ <path fill="#4e1c0e" d="M48 130L66 131L58 132L64 133L40 132ZM79 134L92 131L139 131L102 132L114 133L90 132ZM177 131L212 130L190 133L181 132L153 132Z"/>
+ <path fill="#ffb053" d="M46 128L67 129L47 130ZM84 127L147 127L158 128L114 129ZM169 128L188 127L181 129L191 129L162 130Z"/>
+ <use xlink:href="#column"/>
+ <use xlink:href="#column" transform="translate(256 0) scale(-1 1)"/>
+ <use xlink:href="#rivet" x="112" y="43"/><use xlink:href="#rivet" x="112" y="118"/>
+ <!-- Carved crown, iron corner straps and watchman's crest. -->
+ <path fill="url(#beam)" stroke="#1c0f12" stroke-width="2" stroke-linejoin="round" d="M7 19L15 15L71 16L74 18L77 15L96 15L113 8L142 7L162 16L204 16L210 18L213 16L239 15L249 19V33L217 34L210 36L156 35L150 33L105 33L99 35H48L46 33H7Z"/>
+ <path fill="#ef9941" d="M16 16L70 17L76 20L77 17L99 16L113 9L139 8L113 12L102 19L44 19L36 20L12 19ZM153 15L166 18L198 18L170 21L161 20L163 22Z"/>
+ <path fill="none" stroke="#522316" stroke-width="1" d="M45 22L69 23L84 21L103 22M59 25H91L100 23M34 31L81 30L89 32L120 29M139 24L173 26L188 24L217 24M149 29L172 31L190 29L198 31L224 30"/>
+ <path fill="#ffb75a" d="M48 24L69 25L59 26L68 27L52 27ZM88 26L110 23L91 27L76 28ZM151 22L181 22L170 23L175 24ZM177 28L202 25L195 28Z"/>
+ <path fill="#33130b" d="M69 17L75 20L86 18L74 22ZM101 33L98 29L85 28L100 28L107 33ZM210 17L202 20L183 21L201 22L205 20L209 20Z"/>
+ <use xlink:href="#strap"/>
+ <use xlink:href="#strap" transform="translate(256 0) scale(-1 1)"/>
+ <g stroke="#1a0f11" stroke-linejoin="round">
+  <path fill="url(#iron)" stroke-width="1.9" d="M97 22L112 18L111 12L117 6H140L146 12L145 18L160 22L156 29H146L141 35H116L109 29H101Z"/>
+  <path fill="url(#brass)" stroke-width="1.7" d="M110 10L128 3L146 10L143 27Q140 35 128 41Q116 36 113 27Z"/>
+  <path fill="#611f1b" stroke-width="1.3" d="M115 13L128 8L141 13L139 26Q136 32 128 36Q118 31 117 26Z"/>
+  <path fill="url(#iron)" stroke-width="1.1" d="M120 21Q121 11 129 12Q137 13 137 21L133 29L130 30L132 21L128 23L124 21L126 30L123 29Z"/>
+  <path fill="url(#brass)" stroke-width=".8" d="M119 18L126 17L128 10L130 17L138 18L137 21L130 20L128 30L126 20L119 21Z"/>
+ </g>
+ <use xlink:href="#rivet" x="104" y="24"/><use xlink:href="#rivet" x="152" y="24"/>
+ <use xlink:href="#rivet" x="112" y="132"/><use xlink:href="#rivet" x="221" y="132"/><use xlink:href="#rivet" x="38" y="132"/>
+</svg>

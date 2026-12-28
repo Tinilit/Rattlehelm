@@ -47,48 +47,90 @@ var house := Vector2.ZERO
 var house_cleared := false
 var searches_taken := 0
 var merchant := false
+var herbalist := false
+var watchman := false
+var stand_items: Array[StringName] = []
+var _special_plan: RefCounted
 var has_portal: bool:
 	get: return number == PORTAL_STREET
 var merchant_house: bool:
 	get: return number % 4 == 2
+var watchman_house: bool:
+	get: return number % 8 == 1
+var herbalist_house: bool:
+	get: return number % 8 == 3
+var special_house: bool:
+	# Extra doors on odd streets preserve the trader and patrol visits.
+	get: return watchman_house or herbalist_house
 var indoors: bool:
 	get: return number == 0
+
+
+func special_plan() -> RefCounted:
+	# The street owns the display and search history across visits.
+	assert(special_house)
+	if _special_plan == null:
+		var kind := &"watchman" if watchman_house else &"herbalist"
+		_special_plan = get_script().new(0, room_seed, 9 if watchman_house else 0, false, kind)
+	return _special_plan
 
 
 func location_name() -> String:
 	if merchant:
 		return "Trader's House"
+	if herbalist:
+		return "Wise Woman's House"
+	if watchman:
+		return "Watchman's Hut"
 	if scenery < 0:
 		return "Hearth Hall" if indoors else NAMES[theme]
 	var district: Dictionary = DISTRICTS[scenery]
 	return district.home if indoors else district.street
 
 
-func _init(index: int, run_seed: int, home_scenery := -1, shop := false) -> void:
+func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: StringName = &"") -> void:
 	number = index
 	merchant = indoors and shop
+	herbalist = indoors and not shop and kind == &"herbalist"
+	watchman = indoors and not shop and kind == &"watchman"
 	# The original street plus ten lanes is an odd cycle. Every second
 	# visit to the same lane lands on a depth with an accessible house.
 	scenery = home_scenery if indoors else (number - 1) % (DISTRICTS.size() + 1) - 1
 	room_seed = hash(Vector2i(run_seed, index))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room_seed
-	if number > 1 and not has_portal:
+	if indoors:
+		bays = 3
+	elif number == 1:
+		# The original Lantern Row painting has its door farther left.
+		house = Vector2(1008, 530)
+	elif number > 1 and not has_portal:
 		bays = rng.randi_range(7, 9) + mini(2, (index - 2) / 3)
 		theme = ((number - 1) % 2) + 2 * rng.randi_range(0, 1)
-		if number % 2 == 0:
+		if number % 2 == 0 or special_house:
 			house = Vector2(HOUSE_X, 530)
+			if scenery < 0:
+				# Only the forge backdrop has an entrance at HOUSE_X.
+				theme |= 1
 	width = BAY * bays
-	bounds = Rect2(94, 472, width - 188, 178)
+	var margin := 47 if indoors else 94
+	bounds = Rect2(margin, 472, width - 2 * margin, 178)
 	exit = Vector2(width * 0.5 if indoors else width - BAY / 2.0, 530)
 	if indoors:
 		if merchant:
 			return
-		# Leave the threshold clear. The summoner (second slot) stands
-		# behind the guard to the left, with two more enemies to the right.
-		for x in [570, 315, 1420, 1810]:
+		if herbalist:
+			var staves := EmberGuard.STAFFS.keys()
+			stand_items.append(staves[rng.randi_range(0, staves.size() - 1)])
+			return
+		if watchman:
+			stand_items.assign([&"oak_buckler", &"falchion", &"pistol"])
+			return
+		# The summoner (second slot) stands behind the guard on the left.
+		# The other pair flank the chest outside its pickup area.
+		for x in [285, 145, 670, 940]:
 			enemies.append(Vector2(x, rng.randf_range(500, 617)))
-		chest_position = Vector2(1620, 558)
+		chest_position = Vector2(805, 558)
 		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]
 		return
 	# One well every three streets.
@@ -128,6 +170,12 @@ func _place_chest(rng: RandomNumberGenerator) -> void:
 			var site := Vector2(x, lane + rng.randf_range(-5.0, 5.0))
 			if _chest_site_clear(site):
 				sites.append(site)
+	if number == 1 and sites.is_empty():
+		# A narrow front-lane gap between the watchman's door and the
+		# well remains clear even when patrols block every random site.
+		var fallback := Vector2(1220, 603)
+		if _chest_site_clear(fallback):
+			sites.append(fallback)
 	if not sites.is_empty():
 		chest_position = sites[rng.randi_range(0, sites.size() - 1)]
 		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]

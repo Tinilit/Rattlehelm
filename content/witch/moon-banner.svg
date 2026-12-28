@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="360" height="412" viewBox="0 0 180 206">
+ <defs>
+  <linearGradient id="plum" x1="0" x2="1">
+   <stop stop-color="#431632"/><stop offset=".11" stop-color="#a7435e"/><stop offset=".20" stop-color="#5e1f40"/><stop offset=".43" stop-color="#903650"/><stop offset=".69" stop-color="#7d2848"/><stop offset=".8" stop-color="#541937"/><stop offset=".94" stop-color="#9b3956"/><stop offset="1" stop-color="#46162e"/>
+  </linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2=".3" y2="1">
+   <stop stop-color="#fff29c"/><stop offset=".5" stop-color="#ffbf55"/><stop offset="1" stop-color="#bc5b28"/>
+  </linearGradient>
+  <linearGradient id="oak" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#ed914b"/><stop offset=".47" stop-color="#a14d26"/><stop offset="1" stop-color="#542218"/>
+  </linearGradient>
+  <g id="drop" stroke-linejoin="round">
+   <path fill="none" stroke="#26131a" stroke-width="2.5" d="M0-4V6"/>
+   <path fill="#c6712b" stroke="#25131a" stroke-width="1.25" d="M0 3L5 11L0 17L-5 11Z"/>
+   <path fill="#ffd16b" d="M0 5L3 10L0 14L-3 10Z"/>
+   <path fill="#fff4ab" d="M0 5V11L-3 10Z"/>
+   <circle r="2.4" fill="url(#gold)" stroke="#31130f" stroke-width="1"/>
+  </g>
+  <g id="tab" stroke-linejoin="round">
+   <path fill="#843053" stroke="#210f18" stroke-width="1.7" d="M-7 18Q-7 15-4 15L5 15L7 19L6 36L1 42L-6 38Z"/>
+   <path fill="#c85e70" d="M-6 20L-5 16L4 16L6 19L-3 18L-5 29Z"/>
+   <path fill="#511635" d="M5 19L5 35L2 38L2 31Z"/>
+   <circle cy="35" r="2.8" fill="url(#gold)" stroke="#37101c" stroke-width="1.4"/>
+  </g>
+  <g id="star">
+   <path fill="url(#gold)" stroke="#441522" d="M0-12L3-3L10 0L3 3L0 12L-3 3L-10 0L-3-3Z"/>
+   <path fill="#fff7b8" d="M0-8L1-1L7 0L1 1L0 7L-1 1L-7 0L-1-1Z"/>
+  </g>
+  <g id="sprig" fill="#d6873f" stroke="#472030" stroke-width=".75">
+   <path fill="none" stroke="#da9545" stroke-width="1.6" d="M90 152Q49 130 46 88"/>
+   <path d="M82 147Q71 147 63 135Q76 137 82 147ZM70 137Q67 130 69 124Q76 131 70 137ZM61 128Q51 128 46 117Q56 118 61 128ZM58 121Q54 114 56 108Q62 114 58 121ZM51 111Q44 108 44 100Q50 103 51 111ZM46 96Q42 91 47 82Q51 88 46 96Z"/>
+   <path stroke="none" fill="#ffca61" d="M65 136L76 143L70 141ZM46 118L57 125L52 121ZM44 100L48 106L46 105ZM69 125L70 133L72 131ZM47 83V92L45 89Z"/>
+   <circle cx="60" cy="134" r="2.2" fill="#fbc057"/><circle cx="48" cy="114" r="1.6"/><circle cx="52" cy="99" r="1.3"/>
+  </g>
+  <g id="lavender" stroke="#1d1113" stroke-width="1.3" stroke-linejoin="round">
+   <path fill="#7c8b38" d="M-1 0Q-9 5-13 16L-7 13L-11 24L-5 21L-8 31L0 24L3 34L6 23L12 27L9 17L14 19Q9 5 2 0Z"/>
+   <path fill="#44532b" d="M1 1L-5 12L-4 16L-8 24L0 18L4 26L6 17L9 19Z"/>
+   <path stroke="none" fill="#c9b952" d="M-2 3L-10 13L-6 11ZM2 4L9 15L8 10ZM-5 17L-10 23L-7 21ZM-1 7L-2 18L1 14Z"/>
+   <path fill="#98619b" d="M-7 17L-5 22L-8 23L-6 27L-8 29L-8 33L-12 37L-13 30L-11 29L-12 25L-9 23L-10 20ZM2 22L5 27L3 30L4 34L2 36L0 41L-2 36L-1 31L-3 28L0 27ZM8 19L11 23L10 25L13 30L12 35L8 32L8 28L6 26Z"/>
+   <path stroke="none" fill="#ffacaf" d="M-7 18L-8 22L-9 20ZM-10 25L-8 24L-9 28ZM1 23L2 26L0 28ZM-1 31L2 30L0 34ZM8 22L10 25L8 25ZM9 28L12 31L9 31Z"/>
+   <path fill="url(#oak)" d="M-4-3L4-2L5 2L-4 4Z"/>
+   <path stroke="#ffd079" stroke-width=".9" d="M-3 2L4 0"/>
+  </g>
+ </defs>
+ <!-- Peg, hemp suspension, and the chipped ash rail -->
+ <path d="M14 25L89 4L165 25" stroke="#1e1012" stroke-width="4.5" fill="none"/>
+ <path d="M14 24L89 3L165 24" stroke="#d89448" stroke-width="1.5" fill="none"/>
+ <circle cx="89" cy="5" r="4" fill="url(#oak)" stroke="#1d1012" stroke-width="1.8"/>
+ <path fill="url(#oak)" stroke="#170d10" stroke-width="2" stroke-linejoin="round" d="M3 20L33 19L91 20L108 19L113 21L115 19L176 20L178 24L176 29L136 28L116 29L18 28L4 30L2 26Z"/>
+ <path fill="#ffb458" d="M4 21L40 20L11 23L7 22L3 25ZM51 21L84 22L68 23ZM114 21L174 21L156 23L150 22L131 24Z"/>
+ <path fill="#481d14" d="M9 25L48 23L32 26ZM48 27L66 24L74 27L64 26ZM97 24L128 26L117 27ZM146 27L170 24L161 27Z"/>
+ <g fill="url(#gold)" stroke="#241116" stroke-width="1.5">
+  <path d="M9 18L14 18L15 30L10 31ZM166 18L171 18L170 31L165 30Z"/>
+ </g>
+ <!-- Cloth weight, turned edges, and worn folds -->
+ <path fill="#150a14" opacity=".65" d="M33 28L153 29L151 154L136 161L131 157L131 166L97 194L81 184L72 185L63 173L34 160Z"/>
+ <path fill="url(#plum)" stroke="#1d0e17" stroke-width="2.3" stroke-linejoin="round" d="M31 28L59 29Q79 33 90 28Q111 32 131 28L149 29L147 85L149 99L146 104L148 105L148 151L140 150L134 157L131 153L128 160L114 168L112 166L111 172L94 185L87 188L76 178L72 180L68 174L64 175L61 168L49 163L46 158L42 160L31 154L34 116L32 119L33 90Z"/>
+ <path fill="#441431" d="M33 29L47 31L45 76L41 63L38 98ZM51 31L73 34L60 52L55 87L56 51ZM98 31L123 32L116 46ZM132 31L147 30L141 90L137 70L138 41ZM148 111L148 149L133 154L143 127ZM117 129L111 171L105 176L103 165ZM78 168L65 153L72 176ZM37 107L43 133L36 149Z"/>
+ <path fill="#ba4d64" d="M49 37L53 33L48 62ZM64 40L68 36L83 36ZM92 34L108 35L113 46ZM130 43L135 34L132 87ZM74 150L86 160L83 172ZM120 151L127 124L126 146Z"/>
+ <path fill="#541936" d="M30 28L149 29L149 34L118 33L111 37L74 36L67 34L31 35Z"/>
+ <use xlink:href="#tab" x="40"/><use xlink:href="#tab" x="62"/><use xlink:href="#tab" x="116"/><use xlink:href="#tab" x="139"/>
+ <g fill="none" stroke-linejoin="round">
+  <path stroke="#d1823f" stroke-width="1.6" d="M38 43L60 44Q90 49 116 44L142 43L141 144L120 154L90 178L55 154L38 147Z"/>
+  <path stroke="#f4b959" stroke-width=".95" d="M41 46L60 47Q89 53 118 47L139 46L138 141L115 153L90 173L55 151L41 144Z"/>
+ </g>
+ <!-- Waxing moon and wandering star -->
+ <path fill="url(#gold)" stroke="#421321" stroke-width="1.8" stroke-linejoin="round" d="M102 56C68 45 42 81 60 111C78 137 119 127 126 95C113 111 90 108 81 92C73 75 85 60 102 56Z"/>
+ <path fill="#fff3a5" d="M95 56Q61 52 55 88Q64 60 95 56ZM59 103Q72 124 91 120L76 118Z"/>
+ <path fill="#a65732" d="M89 61Q69 82 87 102Q67 89 78 70ZM74 119Q104 128 123 100Q110 134 74 119Z"/>
+ <path fill="#e39739" d="M64 84L68 76L71 83L69 91ZM76 108L81 107L88 114L81 113ZM59 95L63 93L65 100Z"/>
+ <use xlink:href="#star" transform="translate(104 81) scale(1.64)"/>
+ <use xlink:href="#star" transform="translate(122 59) scale(.7)"/>
+ <use xlink:href="#star" transform="translate(57 58) scale(.5)"/>
+ <use xlink:href="#star" transform="translate(90 139) scale(.8)"/>
+ <path fill="#ffd477" d="M132 72L134 77L132 80L130 77ZM88 73L90 76L88 81L86 77ZM116 94L118 97L116 100L114 97ZM68 51L70 54L68 57L66 54ZM89 155L93 159L90 166L86 159Z"/>
+ <use xlink:href="#sprig"/><use xlink:href="#sprig" transform="translate(180) scale(-1 1)"/>
+ <use xlink:href="#drop" transform="translate(89 186)"/>
+ <use xlink:href="#drop" transform="translate(40 155) scale(.8)"/>
+ <use xlink:href="#drop" transform="translate(140 150) scale(.8)"/>
+ <!-- Bundles hung from the ends of the rail -->
+ <path fill="none" stroke="#2c1516" stroke-width="3.2" d="M19 28L16 55M160 27L164 62M22 25L26 68M157 22L153 75"/>
+ <path fill="none" stroke="#d5994d" stroke-width="1.1" d="M18 28L15 55M159 27L163 62M21 25L25 68M156 22L152 75"/>
+ <g fill="url(#gold)" stroke="#211014" stroke-width="1.4"><path d="M17 18L21 18L24 30L17 29ZM158 18L163 18L163 30L156 30Z"/></g>
+ <use xlink:href="#drop" transform="translate(26 68)"/>
+ <use xlink:href="#drop" transform="translate(153 75)"/>
+ <use xlink:href="#lavender" transform="translate(16 54) rotate(3)"/>
+ <use xlink:href="#lavender" transform="translate(164 59) scale(-1 .88)"/>
+</svg>

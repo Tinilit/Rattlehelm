@@ -6,12 +6,22 @@ const Plan := preload("res://game/depth_room.gd")
 const STREET := preload("res://content/rooms/town/lantern-row.png")
 const FORGE := preload("res://content/rooms/town/smithy.png")
 const HOME := preload("res://content/rooms/town/hearth.png")
+const BANNER := preload("res://content/witch/moon-banner.svg")
 const GRADES := [Color("c6c3d5"), Color("c4b7b5"), Color("98b4ca"), Color("e2c2a7")]
 const CURB := 461.0
 # In the hall painting, the table is 55 px tall and seats are 30–34 px.
 # Match the guard's belt (~67 px above the floor) and knees (~38 px).
 const HALL_SCALE := 1.22
-const HALL_ORIGIN := Vector2(150, 490)
+const HALL_ORIGIN := Vector2(762, 490)
+# Source columns for the two halves of a cottage, joined under the door.
+# Preserve the original furniture scale and the landmarks on each side.
+const HOME_CUTS := {
+	"herbs": Vector2(530, 1225), "nets": Vector2(486, 1030),
+	"coal": Vector2(505, 1320), "linen": Vector2(266, 1120),
+	"ink": Vector2(182, 975), "hops": Vector2(522, 1115),
+	"roots": Vector2(200, 1000), "staves": Vector2(458, 1010),
+	"fiddle": Vector2(504, 1052), "thicket": Vector2(420, 1200),
+}
 const FORGE_FLOOR := 530.0
 const FORGE_DOOR := 1098.0
 const FORGE_SCALE := 0.80
@@ -56,8 +66,7 @@ func _draw() -> void:
 	if _art != null:
 		var painting: Dictionary = PAINTINGS[Plan.DISTRICTS[_plan.scenery].id]
 		if _plan.indoors:
-			var start := roundf((_plan.width - _art.get_width()) * 0.5)
-			_front(_art, start, _art.get_width(), _art.get_width(), painting.floor, Color("c8bdbd"))
+			_cottage(painting.floor)
 		else:
 			_lane(painting.sill, painting.shed)
 		return
@@ -67,6 +76,7 @@ func _draw() -> void:
 		# Keep the dining areas on either side of the central threshold.
 		var corner := Vector2(0, CURB) - HALL_ORIGIN * HALL_SCALE
 		draw_texture_rect(HOME, Rect2(corner, HOME.get_size() * HALL_SCALE), false, Color("c8bdbd"))
+		_frame_room()
 	elif _plan.theme % 2 != 0:
 		_smithy(_plan.house.x, _plan.width, GRADES[_plan.theme])
 	else:
@@ -75,6 +85,45 @@ func _draw() -> void:
 		if _plan.width > 2152:
 			_front(STREET, 2151, -2152, 2152, 524, GRADES[_plan.theme])
 	Details.decorate(self, _plan)
+
+
+func _cottage(floor_y: int) -> void:
+	var id: String = Plan.DISTRICTS[_plan.scenery].id
+	var cuts: Vector2 = HOME_CUTS[id]
+	var tint := Color("b4abcd") if _plan.herbalist else Color("c8bdbd")
+	var half := _plan.width * 0.5
+	for side in 2:
+		draw_texture_rect_region(_art, Rect2(side * half, CURB - floor_y, half, floor_y),
+			Rect2(cuts[side], 0, half, floor_y), tint)
+	# Keep a continuous run of floorboards across the entire room.
+	draw_texture_rect_region(_art, Rect2(-140, CURB, _plan.width + 280, 274),
+		Rect2(430, floor_y, _plan.width + 280, _art.get_height() - floor_y), tint)
+	if _plan.herbalist:
+		draw_texture_rect(BANNER, Rect2(705, 138, 180, 206), false, Color("160d1799"))
+		draw_texture_rect(BANNER, Rect2(702, 134, 180, 206), false)
+	draw_texture_rect_region(HOME, Rect2(half - 18, -5, 36, 250),
+		Rect2(515, 111, 26, 230), Color("957b78"))
+	_frame_room()
+
+
+func _frame_room() -> void:
+	# A pair of dark return walls closes off the ends of the timber frame.
+	for side: int in [1, -1]:
+		draw_set_transform(Vector2(0 if side == 1 else _plan.width, 0), 0, Vector2(side, 1))
+		draw_rect(Rect2(-155, -16, 158, CURB + 16), Color("140e14"))
+		var panel := PackedVector2Array([Vector2(-145, -208), Vector2(6, -12), Vector2(6, CURB + 5), Vector2(-145, 776)])
+		var uv := PackedVector2Array([Vector2(0.817, 0.34), Vector2(0.968, 0.34),
+			Vector2(0.968, 0.673), Vector2(0.817, 0.673)])
+		draw_polygon(panel, PackedColorArray([Color("433042"), Color("876061"), Color("674453"), Color("241929")]), uv, HOME)
+		for i in 18:
+			draw_rect(Rect2(-150, -12, 266 - i * 11, 760), Color(0.08, 0.03, 0.07, 0.072))
+		draw_texture_rect_region(HOME, Rect2(-13, -10, 40, 487),
+			Rect2(514, 110, 30, 381), Color("907678"))
+		var skirting := PackedVector2Array([Vector2(-144, 728), Vector2(-12, 446), Vector2(27, 468), Vector2(-83, 735)])
+		var grain := PackedVector2Array([Vector2(0.08,0.68), Vector2(0.23,0.68),
+			Vector2(0.23,0.714), Vector2(0.08,0.714)])
+		draw_polygon(skirting, PackedColorArray([Color("493343")]), grain, HOME)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _lane(sill: Vector2, shed: String) -> void:

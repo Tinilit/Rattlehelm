@@ -46,17 +46,23 @@ func _run() -> void:
 			Vector2(3, -230), Vector2(-3, 85), Vector2(60, -83)]:
 		var target := rig.global_position + offset
 		_yard.motion.aim_at(target)
-		_yard.tick(0.17, Vector2.ZERO, false)
+		_yard.tick(0.37, Vector2.ZERO, false)
+		_check(_lowered(rig, &"near") and _yard.request_pistol(), "Aiming alone leaves the pistol lowered at %s" % offset)
+		_yard.tick(STEP, Vector2.ZERO, false)
 		var origin := rig.to_global(PISTOL.AIM_ORIGIN)
 		var expected := Vector2(origin.x, target.y) if offset.x * _yard.motion.facing() < 0.0 else target
-		_check(_follows_aim(rig.pistol_direction(), origin, expected),
+		_check(not _released.is_empty() and _follows_aim(_released.back().direction, origin, expected),
 			"The muzzle follows the aim direction at %s" % offset)
 		_check(_registered_grip(rig), "The pistol handle stays on the one-handed grip axis at %s" % offset)
 		_check(_pistol_offhand_behind_torso(rig), "The pistol offhand stays behind the torso at %s" % offset)
 	_check(_yard.motion.facing() == 1, "The aim turns the actor only when the cursor clears the margin")
+	_reset()
+	# A held Tesla trigger has no ballistic recoil to mask a shift in the arm.
+	_yard.set_loadout(&"tesla")
 	var aim_origin := rig.to_global(PISTOL.AIM_ORIGIN)
 	var direction := Vector2(1.0, -0.2).normalized()
 	_yard.motion.aim_at(aim_origin + direction * 180.0)
+	_yard.motion.set_trigger(&"near", true)
 	_yard.tick(0.17, Vector2.ZERO, false)
 	var wrist: Vector2 = rig.diagnostics().joints.near_hand
 	for distance: float in [100.0, 75.0, 50.0, 22.0, 8.0, 0.0, 1.0, 18.0]:
@@ -98,16 +104,17 @@ func _run() -> void:
 	var ready: bool = _yard.request_pistol()
 	_yard.tick(STEP, Vector2.LEFT, false)
 	var duplicate_blocked: bool = not _yard.request_pistol()
-	for frame in 9:
+	for frame in 4:
 		_yard.tick(STEP, Vector2.LEFT, false)
 	var during: Dictionary = _yard.motion.snapshot()
 	var muzzle_rises: bool = not _released.is_empty() and rig.pistol_direction().y < _released[0].direction.y
 	_check(_pistol_offhand_behind_torso(rig), "The pistol offhand stays behind the torso during recoil")
+	_yard.tick(5.0 * STEP, Vector2.LEFT, false)
 	_check(_yard.request_spell() and not _yard.request_spell(), "A separate hand can cast once during pistol recoil")
 	_yard.tick(0.25, Vector2.LEFT, false)
 	_check(ready and duplicate_blocked and muzzle_rises and during.pistol_recoil > 0.0 and during.facing == 1
-		and rig.position.x < before.x - 12.0 and _follows_aim(rig.pistol_direction(), rig.to_global(PISTOL.AIM_ORIGIN), backward_target),
-		"The player backpedals, fires once, recoils and returns to the moving aim")
+		and rig.position.x < before.x - 12.0 and _lowered(rig, &"near"),
+		"The player backpedals, fires once, recoils and lowers the gun during a spell")
 
 	for loadout: StringName in [&"near", &"greatsword"]:
 		for side: float in [1.0, -1.0]:
@@ -235,6 +242,16 @@ func _run() -> void:
 	_yard.tick(0.33, Vector2.ZERO, false)
 	_check(_released.is_empty(), "A click in Training Tools does not shoot")
 	_yard.free()
+	# Render the last subpixel frame of two muzzle flashes. At this age
+	# triangulating the scaled vertices in world space produced engine errors.
+	var effects := preload("res://game/spell_effects.gd").new()
+	root.add_child(effects)
+	for y in [441, 442]:
+		effects.muzzle_flash(BOOK.GUNS.SMG, Vector2(730, y), Vector2.from_angle(0.22))
+	effects.advance(0.071)
+	await process_frame
+	await process_frame
+	effects.free()
 	print("Ranged combat verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -245,26 +262,32 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_yard.set_loadout(&"dual_pistols")
 		_yard.motion.aim_at(rig.to_global(PISTOL.AIM_ORIGIN) + Vector2(250 * facing, 0))
 		_yard.tick(0.2, Vector2.ZERO, false)
+		_check(_lowered(rig, &"near") and _lowered(rig, &"far"), "Dual pistols rest even in combat")
+		_yard.request_pistol(&"near")
+		_yard.request_pistol(&"far")
+		_yard.tick(STEP, Vector2.ZERO, false)
 		_check(absf(rig.pistol_origin(&"far").y - rig.pistol_origin().y) > 9.0
 			and rig.pistol_direction(&"far").dot(rig.pistol_direction()) > 0.9999,
 			"Level aim separates both barrels while keeping their shots parallel")
 		var target := rig.global_position + Vector2(200 * facing, -136)
 		_yard.motion.aim_at(target)
-		_yard.tick(0.2, Vector2.ZERO, false)
-		var direction := rig.pistol_direction()
+		_yard.tick(0.4, Vector2.ZERO, false)
+		_released.clear()
+		var direction := rig.to_global(PISTOL.AIM_ORIGIN).direction_to(target)
 		var steady := true
 		for offset: Vector2 in [Vector2(30, -158), Vector2(-21, -60), Vector2(37, -2), Vector2(-37, -2), Vector2(0, -104), Vector2(-19, -106)]:
 			_yard.motion.aim_at(rig.global_position + offset)
 			_yard.tick(STEP, Vector2.ZERO, false)
 			for side: StringName in EmberGuard.SIDES:
-				steady = steady and _extended(rig, side) and rig.pistol_direction(side).dot(direction) > 0.9999
-		_check(steady and _yard.motion.facing() == facing, "Both arms keep full extension and heading over the body facing %d" % facing)
+				steady = steady and _lowered(rig, side)
+		_check(steady and _yard.motion.facing() == facing, "Moving the pointer across the body leaves both arms down facing %d" % facing)
 		var mouse := _yard.get_canvas_transform() * target
 		_click(mouse, MOUSE_BUTTON_RIGHT)
 		_click(mouse, MOUSE_BUTTON_LEFT)
 		_yard.tick(STEP, Vector2.ZERO, false)
-		_check(_released.size() == 2 and _released[0].from.distance_to(rig.pistol_origin(&"far")) < 0.04
-			and _released[1].from.distance_to(rig.pistol_origin(&"near")) < 0.04
+		_check(_released.size() == 2 and _released[0].direction.dot(direction) > 0.9999
+			and _released[1].direction.dot(direction) > 0.9999 and _released[0].from.distance_to(_released[0].far_muzzle) < 0.04
+			and _released[1].from.distance_to(_released[1].near_muzzle) < 0.04
 			and not _yard.request_pistol(&"near") and not _yard.request_pistol(&"far"),
 			"RMB and LMB fire independently from the two actual muzzles facing %d" % facing)
 		_yard.tick(0.04, Vector2.ZERO, false)
@@ -280,7 +303,7 @@ func _check_both_hands(rig: EmberGuard) -> void:
 			"Moving the cursor to the front boot keeps the casting arm steady")
 		_yard.motion.aim_at(rig.global_position + Vector2(-17 * facing, -91))
 		_yard.tick(0.04, Vector2.ZERO, false)
-		_check(_extended(rig, &"far") and _extended(rig, &"near")
+		_check(_extended(rig, &"far") and _lowered(rig, &"near")
 			and _released.size() == 3 and _released[2].kind == &"lightning"
 			and rig.spell_direction().dot(direction) > 0.9999 and cast_heading.dot(direction) > 0.99,
 			"Casting from dual pistols holds a steady open hand over a close cursor")
@@ -297,8 +320,13 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_click(Vector2(846, 450), MOUSE_BUTTON_RIGHT if main else MOUSE_BUTTON_LEFT)
 		_yard.tick(0.09, Vector2.ZERO, false)
 		_check(_released.size() == 1 and _yard.motion.snapshot().attack_side == blade
-			and rig.weapon_segment(side).is_empty() and _extended(rig, side),
-			"Mixed loadout fires the %s pistol and swings the %s falchion" % [side, blade])
+			and rig.weapon_segment(side).is_empty() and _lowered(rig, side),
+			"Mixed loadout lowers the %s pistol while swinging the %s falchion" % [side, blade])
+
+
+func _lowered(rig: EmberGuard, side: StringName) -> bool:
+	var joints: Dictionary = rig.diagnostics().joints
+	return joints[str(side) + "_hand"].y > joints[str(side) + "_upper_arm"].y + 24.0
 
 
 func _extended(rig: EmberGuard, side: StringName) -> bool:
@@ -461,8 +489,8 @@ func _check_automatics(rig: EmberGuard) -> void:
 	_mouse_button(pointer, MOUSE_BUTTON_LEFT, false)
 	_yard.tick(0.3, Vector2.ZERO, false)
 	_check(_released.size() == 13 and _released.back().kind == &"smg" and rig.diagnostics().expression == &"effort"
-		and _extended(rig, &"near") and _extended(rig, &"far"),
-		"Two SMGs repeat independently at low FPS with fully extended arms")
+		and _lowered(rig, &"near") and _extended(rig, &"far"),
+		"Releasing one SMG lowers just that arm, with the other still firing at full extension")
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_yard.tick(0.28, Vector2.ZERO, false)
 	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, false)
@@ -516,12 +544,13 @@ func _check_tesla(rig: EmberGuard) -> void:
 			var handle := body.to_global(body.offset + Vector2(356, 595))
 			_check(order and handle.distance_to(rig.get_grip_point(side).global_position) < 0.05,
 				"Tesla grip wraps the wood from the %s side facing %d" % [side, facing])
-			var muzzle := rig.pistol_origin(side)
+			_check(_lowered(rig, side), "The Tesla emitter rests until fired")
 			var button := MOUSE_BUTTON_LEFT if side == &"near" else MOUSE_BUTTON_RIGHT
 			var cursor: Vector2 = _yard.get_canvas_transform() * aim
 			_mouse_button(cursor, button, true)
 			_yard.tick(STEP, Vector2.ZERO, false)
 			var beam: Dictionary = _yard._magic.arc(side)
+			var muzzle := rig.pistol_origin(side)
 			_check(_released.size() == 1 and _released[0].kind == &"tesla" and not beam.is_empty()
 				and _yard._magic._shots.is_empty() and beam.start.distance_to(muzzle) < 0.05
 				and _impacts.size() == 1 and _impacts[0].is_equal_approx(beam.end)
@@ -537,7 +566,9 @@ func _check_tesla(rig: EmberGuard) -> void:
 				"One live arc tracks the moving emitter between damage ticks")
 			_mouse_button(cursor, button, false)
 			_check(not _yard._magic.channel_active(side), "Trigger release immediately ends the Tesla arc")
-			_yard.tick(0.5, Vector2.ZERO, false)
+			_yard.tick(0.12, Vector2.ZERO, false)
+			_check(_lowered(rig, side), "The released Tesla arm drops immediately in combat")
+			_yard.tick(0.38, Vector2.ZERO, false)
 			_check(_released.size() == 5 and _yard.request_spell()
 				and _yard.motion.snapshot().spell == &"lightning", "Tesla ticks stop on release and preserve the learned palm spell")
 	_reset()
@@ -687,6 +718,7 @@ func _reset() -> void:
 
 func _record(kind: StringName, from: Vector2, facing: int, _remaining: float) -> void:
 	_released.append({&"kind": kind, &"from": from, &"facing": facing, &"direction": _yard.motion.ranged_direction(kind),
+		&"near_muzzle": _yard.guard.pistol_origin(&"near"), &"far_muzzle": _yard.guard.pistol_origin(&"far"),
 		&"aim_origin": _yard.guard.to_global(PISTOL.AIM_ORIGIN)})
 
 

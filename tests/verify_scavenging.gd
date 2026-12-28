@@ -21,6 +21,7 @@ func _check(ok: bool, detail: String) -> void:
 
 func _run() -> void:
 	_sites()
+	_displays()
 	_search()
 	_visit()
 	_caster()
@@ -211,3 +212,86 @@ func _caster() -> void:
 	_check(released == [&"lightning", &"pistol"] and yard._gold == 20 and yard.mana == 0,
 		"Use staff magic and fall back to the pistol after selling the blade")
 	yard.free()
+
+
+func _displays() -> void:
+	for depth in [1, 3]:
+		var yard = MAIN.instantiate()
+		root.add_child(yard)
+		yard.set_physics_process(false)
+		yard.set_combat_effects(false)
+		var plan := Plan.new(depth, 29)
+		plan.enemies.clear()
+		plan.props.clear()
+		plan.chest_reward = &""
+		yard._stage.plan = plan
+		yard.guard.position = yard.YARD_DOOR
+		_check(yard.request_passage(), "Enter the loot street")
+		yard.guard.position = plan.house
+		yard.tick(STEP, Vector2.ZERO, false)
+		var home: Plan = plan.special_plan()
+		_check(home.location_name() in yard._passage.text, "Identify the house before entering")
+		_press_f()
+		var stand = yard._stage.display
+		var pack = yard.inventory.pack
+		var goods := home.stand_items.duplicate()
+		_check(yard._stage.plan == home and yard._encounter.cleared() and stand.visible
+			and not yard._near_display(), "Enter a safe house away from the goods")
+		var sounds: Array[StringName] = []
+		yard.sound_event.connect(func(id, _where): sounds.append(id))
+		var facing := -1 if depth == 1 else 1
+		yard.guard.position = stand.approach(facing)
+		yard.tick(STEP, Vector2.ZERO, false)
+		_check("Take" in yard._passage.text and yard._passage.visible, "F prompt at the stand")
+		_press_f()
+		yard.tick(Loot.TAKE - 0.01, Vector2.ZERO, false)
+		_check(yard.motion.combat_state() == &"loot" and yard.motion.facing() == facing
+			and home.stand_items == goods and not sounds.has(&"loot_pickup"), "No grant before hand contact")
+		yard.restart_encounter()
+		_check(home.stand_items == goods, "Restarting mid pickup keeps the original items")
+		yard.guard.position = stand.approach(facing) + Vector2(0, 36)
+		_press_f()
+		for frame in 140:
+			yard.tick(STEP, Vector2.ZERO, false)
+			if home.stand_items.is_empty():
+				break
+		_check(home.stand_items.is_empty() and yard._loot_popups.active_count() == goods.size()
+			and sounds.count(&"loot_pickup") == 1, "One sound and a popup per item at pickup")
+		yard.tick(Loot.DURATION, Vector2.ZERO, false)
+		_check(not yard._near_display() and not yard.request_interaction()
+			and yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far").is_empty(),
+			"Pack the items without replacing current hands or allowing a duplicate pickup")
+		yard.guard.position = home.exit
+		_check(yard.request_passage() and yard._stage.plan == plan and yard.request_passage()
+			and yard._stage.plan == home and home.stand_items.is_empty(), "Return through the same door without restocking")
+		yard.restart_encounter()
+		for id in goods:
+			_check(pack.owned_count(id) == (2 if id == &"falchion" else 1),
+				"Exactly one extra copy of " + id)
+		_check(home.stand_items.is_empty(), "Restarting cannot duplicate the display")
+		yard.free()
+
+		# Enter from a cleared street and allow the mobile driver to loot and leave.
+		yard = MAIN.instantiate()
+		root.add_child(yard)
+		yard.set_physics_process(false)
+		yard.set_combat_effects(false)
+		plan = Plan.new(depth, 29)
+		plan.enemies.clear()
+		plan.props.clear()
+		plan.chest_reward = &""
+		yard._stage.plan = plan
+		yard.guard.position = yard.YARD_DOOR
+		yard.request_passage()
+		yard.guard.position = plan.house
+		yard.set_autoplay(true)
+		for frame in 60 * 12:
+			yard.tick(STEP, Vector2.ZERO, false)
+			if plan.house_cleared:
+				break
+		_check(plan.house_cleared and plan.special_plan().stand_items.is_empty()
+			and yard._stage.plan == plan, "Autoplay visits the stand and returns outside")
+		for id in goods:
+			_check(yard.inventory.pack.owned_count(id) == (2 if id == &"falchion" else 1),
+				"Autoplay collects " + id)
+		yard.free()

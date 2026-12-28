@@ -47,7 +47,9 @@ func _layouts() -> void:
 		valid = valid and plan.theme == same.theme and plan.pits.is_empty() and plan.spikes.is_empty()
 		valid = valid and (plan.enemies.is_empty() if index == 5 else plan.enemies.size() >= 5) and plan.bounds.has_point(Plan.ENTRY)
 		valid = valid and plan.bounds.has_point(plan.exit) and plan.well == same.well and plan.house == same.house
-		valid = valid and (plan.house != Vector2.ZERO) == (index % 2 == 0)
+		valid = valid and plan.herbalist_house == (index % 8 == 3)
+		valid = valid and plan.watchman_house == (index % 8 == 1)
+		valid = valid and (plan.house != Vector2.ZERO) == (index % 2 == 0 or plan.special_house)
 		valid = valid and (plan.well != Vector2.ZERO) == ((index - 1) % 3 == 0)
 		for prop in plan.props:
 			valid = valid and plan.bounds.has_point(prop)
@@ -69,6 +71,63 @@ func _layouts() -> void:
 		"100 seeded streets vary, keep landmark approaches clear and spawn patrols without traps or pits")
 	_check(square.chest_reward.is_empty() and chest_count in range(20, 56)
 		and rewards.size() == Chest.REWARDS.size(), "Optional seeded chests appear only past the boss with varied equipment")
+
+
+func _interiors() -> void:
+	var safe := true
+	for run_seed in 32:
+		var room := Plan.new(0, run_seed)
+		var plans: Array[Plan] = [room, Plan.new(0, run_seed, 0, true),
+			Plan.new(1, run_seed).special_plan(), Plan.new(3, run_seed).special_plan()]
+		for inside in plans:
+			safe = safe and inside.width == 1032 and inside.bounds == Rect2(47, 472, 938, 178) \
+				and inside.entry == Vector2(516, 530) and inside.entry == inside.exit
+		var approach := Rect2(room.chest_position - Plan.CHEST_CLEARANCE, Plan.CHEST_CLEARANCE * 2)
+		safe = safe and room.bounds.encloses(approach) and room.chest_reward in Chest.REWARDS \
+			and not approach.has_point(room.entry) and room.enemies.size() == 4
+		for enemy in room.enemies:
+			var body := Rect2(enemy - Encounter.HALF_EXTENT, Encounter.HALF_EXTENT * 2)
+			safe = safe and room.bounds.encloses(body) and absf(enemy.x - room.entry.x) >= 150 \
+				and not approach.intersects(body)
+	_check(safe, "Half-width houses keep the central entrance and chest approach clear of the patrol")
+
+
+func _special_houses() -> void:
+	var staves := {}
+	var street := Plan.new(3, 191)
+	var room: Plan = street.special_plan()
+	_check(street.herbalist_house and not street.merchant_house and not street.herbalist
+		and room.indoors and room.herbalist and not room.merchant and not room.has_portal
+		and room.enemies.is_empty() and room.props.is_empty() and room.chest_reward.is_empty()
+		and room.entry == room.exit and room.scenery == 0 and room.stand_items.size() == 1
+		and room.location_name() == "Wise Woman's House",
+		"The third street opens a safe herb-filled house with one doorway and an altar")
+	room.stand_items.clear()
+	_check(street.special_plan() == room and street.special_plan().stand_items.is_empty(),
+		"The altar stays empty after a return visit")
+	var opening := Plan.new(1, 191)
+	var hut: Plan = opening.special_plan()
+	_check(opening.watchman_house and opening.house == Vector2(1008, 530) and opening.theme == 0
+		and hut.indoors and hut.watchman and not hut.herbalist and not hut.merchant
+		and hut.enemies.is_empty() and hut.chest_reward.is_empty() and hut.entry == hut.exit
+		and hut.scenery == 9 and hut.location_name() == "Watchman's Hut"
+		and hut.stand_items == [&"oak_buckler", &"falchion", &"pistol"],
+		"Lantern Row's original door leads to a safe hut with three weapons")
+	hut.stand_items.clear()
+	_check(opening.special_plan() == hut and opening.special_plan().stand_items.is_empty(),
+		"Re-entering the hut never restocks the rack")
+	var stable := true
+	var opening_clear := true
+	for run_seed in 32:
+		var next: Plan = Plan.new(3, run_seed).special_plan()
+		var same: Plan = Plan.new(3, run_seed).special_plan()
+		staves[next.stand_items.front()] = true
+		stable = stable and next.stand_items.size() == 1 and next.stand_items.front() in EmberGuard.STAFFS \
+			and next.stand_items == same.stand_items
+		opening_clear = opening_clear and _chest_has_clear_ground(Plan.new(1, run_seed))
+	_check(opening_clear, "Lantern Row keeps its guaranteed chest clear of the hut and well")
+	_check(stable and staves.size() == EmberGuard.STAFFS.size(),
+		"A seeded altar rolls one player staff, with both spells available across runs")
 
 
 func _clear_of_landmarks(plan: Plan, point: Vector2) -> bool:
@@ -95,6 +154,8 @@ func _chest_has_clear_ground(plan: Plan) -> bool:
 
 func _run() -> void:
 	_layouts()
+	_interiors()
+	_special_houses()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
