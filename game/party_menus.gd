@@ -112,7 +112,7 @@ func open_shop(hero: Dictionary) -> bool:
 	yard.get_node("Overlay").add_child(trade)
 	trade.balance_changed.connect(_balance_changed)
 	trade.closed.connect(_closed)
-	trade.open(hero.pack, hero.gold, yard._stage.plan.room_seed)
+	trade.open(hero.pack, hero.gold, yard._stage.plan)
 	return true
 
 

@@ -50,6 +50,7 @@ var house := Vector2.ZERO
 var house_cleared := false
 var searches_taken := 0
 var merchant := false
+var amulet_sold := false
 var herbalist := false
 var watchman := false
 var smithy := false

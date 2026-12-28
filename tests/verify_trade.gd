@@ -198,7 +198,6 @@ func _check_selection(advanced: bool) -> Dictionary:
 	pack.advanced_gear = advanced
 	var seen := {}
 	var amulet_seeds := {}
-	var with_amulet := 0
 	var weapon_ids := {}
 	for room_seed in 128:
 		var offers := Trade.stock(pack, room_seed)
@@ -223,13 +222,12 @@ func _check_selection(advanced: bool) -> Dictionary:
 			elif item.slot == &"amulet":
 				amulets += 1
 				amulet_seeds[item.id] = room_seed
-		_check(amulets <= 1 and offers.size() == 6 + amulets and armor == 1 and weapons == 1
+		_check(amulets == 1 and offers.size() == 7 and armor == 1 and weapons == 1
 			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
 			and not ids.has(EmberGuard.RUBY_STAFF) and not ids.has(EmberGuard.CRYSTAL_STAFF)
 			and not ids.has(EmberGuard.EMERALD_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
-		with_amulet += amulets
-	_check(amulet_seeds.has_all([EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION])
-		and with_amulet >= 16 and with_amulet <= 48, "Both amulets appear occasionally as extra offers")
+	_check(amulet_seeds.has_all([EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]),
+		"Both amulets appear across different trading houses")
 	if advanced:
 		_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
 			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
@@ -240,21 +238,43 @@ func _check_selection(advanced: bool) -> Dictionary:
 	return amulet_seeds
 
 
+func _shop_plan(room_seed: int) -> Plan:
+	var house := Plan.new(0, 17, -1, true)
+	house.room_seed = room_seed
+	return house
+
+
 func _check_amulet_trade(seeds: Dictionary) -> void:
 	for id: StringName in seeds:
 		var item := pack.entry(id)
-		shop.open(pack, Trade.price(item, false), seeds[id])
-		_check(_offer(id, &"amulet") >= 0 and shop.transact() and shop.gold == 0 and item.available == 1,
-			"Buy one %s with the exact price" % id)
+		var price := Trade.price(item, false)
+		var house := _shop_plan(seeds[id])
+		shop.open(pack, price - 1, house)
+		_check(_offer(id, &"amulet") >= 0 and not shop.transact() and not house.amulet_sold
+			and item.stock == 0 and shop.gold == price - 1, "A failed purchase leaves the amulet for sale")
+		shop.close()
+		shop.open(pack, price * 2, house)
+		_check(_offer(id, &"amulet") >= 0 and shop.transact() and house.amulet_sold and item.available == 1,
+			"Buy the house's only %s" % id)
+		_check(not shop.transact() and shop.gold == price and item.stock == 1
+			and _offer(id, &"amulet") < 0 and shop._goods.items.size() == 6,
+			"A second purchase is impossible even with enough gold")
 		shop.close()
 		_check(pack.equip(item.index, &"amulet") and yard.guard.amulet_id() == id and not pack.sell(item.index),
 			"A purchased amulet works in its slot and cannot be sold while worn")
 		_check(pack.remove(&"amulet"), "Stow the purchased amulet")
-		shop.open(pack, 0, seeds[id])
-		_check(_offer(id, &"amulet") >= 0, "Reopening the same shop preserves the amulet roll")
+		shop.open(pack, price, house)
+		_check(shop._offers.size() == 6 and _offer(id, &"amulet") < 0, "Reopening cannot restock the amulet")
 		shop._select_bag(item.index)
-		_check(shop.transact() and item.stock == 0 and shop.gold == Trade.price(item, true),
+		_check(shop.transact() and item.stock == 0 and shop.gold == price + Trade.price(item, true),
 			"Sell the spare %s at its normal resale value" % id)
+		shop._select(shop._goods.items.size() - 1)
+		_check(shop.transact() and not shop.transact() and shop.gold == price and item.stock == 1
+			and house.amulet_sold and shop._goods.items.size() == 6, "Buyback returns only the sold copy")
+		shop.close()
+		shop.open(pack, price, _shop_plan(house.room_seed + 1))
+		_check(shop._offers.size() == 7 and shop._offers.back().slot == &"amulet",
+			"The next trading house has its own amulet")
 		shop.close()
 
 
@@ -329,7 +349,7 @@ func _run() -> void:
 	_check(_offer(&"ember_guard", &"armor") < 0 and _offer(&"ember_guard", &"legs") < 0,
 		"The built-in outfit is never for sale")
 	var selection := shop._offers.map(func(item): return item.index)
-	_check(selection.size() in [6, 7] and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
+	_check(selection.size() == 7 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
 		and _offer(&"grenade", &"ammo") >= 0, "The house seed selects the displayed stock")
 	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
 		_check(_count(id) == 0, "No free shield at spawn")
@@ -471,7 +491,7 @@ func _run() -> void:
 		if first.slot == &"armor" and first.id == &"plate":
 			plate_seed = room_seed
 			break
-	shop.open(pack, 100, plate_seed)
+	shop.open(pack, 100, _shop_plan(plate_seed))
 	var plate := shop._offers[0]
 	_check(plate_seed >= 0 and shop.transact() and yard.guard.armor_id() == &"plate"
 		and pack.worn.armor == plate.index and plate.available == 0 and not pack.sell(plate.index),

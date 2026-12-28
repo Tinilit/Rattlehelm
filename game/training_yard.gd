@@ -1842,7 +1842,7 @@ func request_interaction(guest := {}) -> bool:
 		return party.menus.open_shop(guest)
 	_release_inputs(false)
 	$Overlay/Controls.hide()
-	trade.open(inventory.pack, _gold, _stage.plan.room_seed)
+	trade.open(inventory.pack, _gold, _stage.plan)
 	_update_pointer()
 	return true
 

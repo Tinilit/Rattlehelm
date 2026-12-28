@@ -5,6 +5,7 @@ signal closed
 signal balance_changed(gold: int)
 
 const Pack := preload("res://game/guard_backpack.gd")
+const Plan := preload("res://game/depth_room.gd")
 const Merchant := preload("res://game/merchant.gd")
 const SERIF := preload("res://ui/fonts/DisplaySerif.ttf")
 const SANS := preload("res://ui/fonts/InterfaceSans.ttf")
@@ -29,10 +30,10 @@ const BUY := Rect2(389,536,202,67)
 const DEAL := Rect2(1020,536,202,67)
 const BUYBACK := Color("79d8c1")
 const WEAPON_PRICE := {Pack.Grade.COMMON: 12, Pack.Grade.FINE: 16, Pack.Grade.RARE: 32, Pack.Grade.EPIC: 36}
-const AMULET_CHANCE := 0.25
 
 var gold := 0
 var _pack: Pack
+var _house: Plan
 var _offers: Array[Dictionary] = []
 var _goods := Pack.new()
 var _page := 0
@@ -73,7 +74,7 @@ func _ready() -> void:
 
 # Sample the catalogue, never the player's duplicates or current stock.
 # The same house keeps its selection after purchases, exits and restarts.
-static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
+static func stock(pack: Pack, room_seed: int, amulet_sold := false) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room_seed
 	var armor: Array[Dictionary] = []
@@ -103,14 +104,15 @@ static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
 	offers.append(pack.entry(Pack.POTION))
 	offers.append(pack.entry(Pack.MANA_POTION))
 	# Roll after the regular six lots so their seeded selection stays intact.
-	if rng.randf() < AMULET_CHANCE:
+	if not amulet_sold:
 		var id := EmberGuard.MANA_AMULET if rng.randi_range(0, 1) == 0 else EmberGuard.CRIT_MEDALLION
 		offers.append(pack.entry(id))
 	return offers
 
 
-func open(pack: Pack, coins: int, room_seed: int) -> void:
+func open(pack: Pack, coins: int, house: Plan) -> void:
 	_pack = pack
+	_house = house
 	_pack.reconcile()
 	gold = coins
 	_notice = ""
@@ -120,7 +122,7 @@ func open(pack: Pack, coins: int, room_seed: int) -> void:
 	_pointer = get_local_mouse_position()
 	show()
 	get_tree().paused = true
-	_offers = stock(pack, room_seed)
+	_offers = stock(pack, house.room_seed, house.amulet_sold)
 	_goods.items.clear()
 	_goods.quick_item = &""
 	for offer in _offers:
@@ -199,7 +201,13 @@ func _buy(item: Dictionary, destination: Vector2i) -> void:
 			_pack.move(copy.index, destination)
 			_bag_page = copy.cell.y / Pack.GRID.y
 			break
-	if item.has("buyback"):
+	# The first rows mirror _offers. Player sales follow them and never
+	# consume or replenish the trading house's single shared amulet.
+	var limited: bool = item.slot == &"amulet" and not item.has("buyback")
+	if limited:
+		_house.amulet_sold = true
+		_offers.remove_at(_selected)
+	if limited or item.has("buyback"):
 		_goods.items.remove_at(_selected)
 		for i in range(_selected, _goods.items.size()):
 			_goods.items[i].index = i

@@ -157,8 +157,23 @@ func _shop() -> void:
 		_click(menus.trade._row(4).get_center(), MOUSE_BUTTON_LEFT, true)
 		_check(guest.gold < 90 and guest.pack.item_count(&"healing_potion") == initial + 1 and yard._gold == host_gold,
 			"Double click buys directly into the guest's backpack")
+		var amulet: Dictionary = menus.trade._offers.back()
+		var before: int = guest.gold
+		_click(menus.trade._row(menus.trade._offers.size() - 1).get_center(), MOUSE_BUTTON_LEFT, true)
+		_check(amulet.slot == &"amulet" and guest.pack.item_count(amulet.id) == 1
+			and guest.gold == before - Trade.price(amulet, false) and yard._gold == host_gold,
+			"P2 buys the only amulet with their own gold")
+		_check(menus.trade._goods.items[menus.trade._offers.size()].id == &"ruby",
+			"The guest's buyback lot still follows the remaining offers")
 		_click(Trade.EXIT.get_center())
 		_check(not paused and menus.owner == 0, "Merchant close resumes play")
+		yard._leave_house()
+		yard._enter_house()
+		yard.guard.position = yard._stage.merchant.position + Vector2(-80, 20)
+		_check(yard.request_interaction() and yard.trade.visible and yard.trade._offers.size() == 6
+			and yard.trade._offers.all(func(item): return item.slot != &"amulet"),
+			"P1 cannot buy a second copy after leaving and returning to the house")
+		yard.trade.close()
 
 
 func _disconnect() -> void:
