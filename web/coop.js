@@ -11,6 +11,8 @@
     const REFRESH_MS = 100;
     const MOTION_ID = 42;
     const TIMEOUT = 20000;
+    const RETURN_AFTER = 2500;
+    const PLAY_TIMEOUT = 30000;
     const MEDIA_SDP = "media:";
     const MAX_SDP = 32768;
     let current = null;
@@ -324,13 +326,12 @@
         end(s, "error", reason);
     }
 
-    // One fresh connection, with the original PeerJS media call if the
-    // first route opened but failed to deliver video. Never auto-rejoin a
-    // running game: that would silently replace the player's inventory.
+    // A network retry must not consume the separate video fallback. Never
+    // silently replace a player who has already entered the simulation.
     function retryJoin(s, reason) {
         if (s !== current) return;
-        if (s.online || s.attempt) return fail(s, reason);
-        start(null, s.room, true, !!s.data?.open || s.media);
+        if (s.online || s.confirming || s.compatibility || (s.attempt && !s.media)) return fail(s, reason);
+        start(null, s.room, true, !!s.media);
     }
 
     function joining(s, text, timeout, failure) {
@@ -344,15 +345,70 @@
         connection.on("error", lost);
     }
 
-    function accept(s, data) {
-        const match = /^rh-guest-([0-9a-f]{32})$/.exec(data.peer);
-        if (s !== current || !s.host || !match || data.label !== PROTOCOL ||
-                data.serialization !== "raw" || !data.reliable) {
-            data.close();
-            return;
+    // PeerJS forwards trickled candidates immediately, even when the
+    // browser has not finished setting the remote description. In that
+    // interval addIceCandidate rejects them with InvalidStateError.
+    function waitForDescription(data) {
+        const pc = data.peerConnection;
+        if (!pc?.addEventListener || pc.remoteDescription || !data.handleMessage) return;
+        const handle = data.handleMessage;
+        const early = [];
+        data.handleMessage = function (message) {
+            if (message.type !== "CANDIDATE" || pc.remoteDescription) return handle.call(data, message);
+            if (early.length < 64) early.push(message);
+        };
+        function flush() {
+            if (!pc.remoteDescription && pc.signalingState !== "closed") return;
+            pc.removeEventListener("signalingstatechange", flush);
+            data.handleMessage = handle;
+            if (pc.signalingState !== "closed") {
+                for (const message of early) handle.call(data, message);
+            }
+            early.length = 0;
         }
+        pc.addEventListener("signalingstatechange", flush);
+    }
+
+    function full(s) {
+        let players = 0;
+        for (const guest of s.guests.values()) if (guest.ready) players++;
+        return players >= MAX_GUESTS;
+    }
+
+    function incoming(s, data) {
+        if (s !== current || data.label !== PROTOCOL || data.serialization !== "raw" ||
+                !data.reliable) return data.close();
+        if (!s.host) {
+            // Only the invited host can answer our current connection request.
+            if (s.media || s.back || !s.data || data.peer !== s.target ||
+                    data.metadata?.replyTo !== s.data.connectionId) return data.close();
+            s.back = data;
+            net.onStatus("connecting", "Host replied. Trying a second connection…");
+            return guestChannel(s, data);
+        }
+        const match = /^rh-guest-([0-9a-f]{32})$/.exec(data.peer);
+        if (!match) return data.close();
         const id = match[1];
+        hostChannel(s, data, id);
+        if (!data.metadata?.returnPath) return;
+        // Signaling reached us, but the guest's ICE negotiation can stall.
+        // Try a fresh candidate pair in the opposite direction without
+        // dropping the first connection or competing for two player slots.
+        const back = setTimeout(() => {
+            if (current !== s || s.guests.has(id) || !s.peer.open) return;
+            const outgoing = s.peer.connect(data.peer, {
+                label: PROTOCOL, reliable: true, serialization: "raw",
+                metadata: { sharedMedia: data.metadata.sharedMedia, replyTo: data.connectionId }
+            });
+            if (outgoing) hostChannel(s, outgoing, id);
+        }, RETURN_AFTER);
+        data.on("open", () => clearTimeout(back));
+    }
+
+    function hostChannel(s, data, id) {
+        waitForDescription(data);
         const guest = { id, data, inputs: 0, since: performance.now() };
+        const select = data.metadata?.returnPath || data.metadata?.replyTo;
         const shared = data.metadata?.sharedMedia && !!data.peerConnection?.addTransceiver;
         function drop() {
             if (current !== s || s.guests.get(id) !== guest) return;
@@ -367,15 +423,28 @@
         const pending = setTimeout(() => data.close(), TIMEOUT);
         data.on("close", () => clearTimeout(pending));
         data.on("open", () => {
+            // A peer can choose only one of two open routes. Legacy guests
+            // have a single route and expect media immediately.
+            if (select) data.once("data", packet => packet === "join" ? attach() : data.close());
+            else attach();
+        });
+        function decline(reason) {
+            data.send(reason);
+            setTimeout(() => {
+                guest.call?.close();
+                data.close();
+            }, 300);
+        }
+        function attach() {
             clearTimeout(pending);
             if (current !== s || s.guests.has(id)) return data.close();
-            if (s.guests.size >= MAX_GUESTS) {
-                data.send("full");
-                setTimeout(() => data.close(), 300);
-                return;
-            }
+            if (full(s)) return decline("full");
+            // Allow a spare handshake while another browser waits for video.
+            // Only a decoded frame can claim a real seat.
+            if (s.guests.size >= MAX_GUESTS + 1) return decline("busy");
             s.guests.set(id, guest);
-            guest.timer = setTimeout(drop, TIMEOUT);
+            guest.timer = setTimeout(drop, TIMEOUT + PLAY_TIMEOUT);
+            if (select) data.send("pending");
             data.on("data", packet => {
                 if (s !== current || s.guests.get(id) !== guest) return;
                 if (guest.ready) {
@@ -391,7 +460,12 @@
                 }
                 if (packet !== "ready" || (shared && !guest.answer)) return;
                 clearTimeout(guest.timer);
+                if (full(s)) {
+                    s.guests.delete(id);
+                    return decline("full");
+                }
                 guest.ready = true;
+                if (select) data.send("admitted");
                 const motion = motionChannel(data);
                 if (motion) {
                     motion.onmessage = e => receiveMotion(s, guest, e.data);
@@ -411,28 +485,48 @@
             } catch {
                 drop();
             }
-        });
+        }
     }
 
     function connect(s) {
         s.sequence = 0;
-        joining(s, "Connecting to the host…", s.attempt ? TIMEOUT : 11000,
-            "Could not connect to the host. Check that their game is open or try another network.");
+        joining(s, "Connecting to the host…", s.attempt ? TIMEOUT : 12000,
+            "No direct connection to the host. Try switching Wi-Fi or mobile data on either device.");
         const data = s.data = s.peer.connect(s.target, {
             label: PROTOCOL, reliable: true, serialization: "raw",
-            metadata: { sharedMedia: !s.compatibility }
+            metadata: { sharedMedia: !s.compatibility, returnPath: true }
         });
-        watch(data, () => retryJoin(s, "Lost connection to the host."));
+        if (!data) return retryJoin(s, "Cannot reach the co-op service.");
+        guestChannel(s, data);
+    }
+
+    function guestChannel(s, data) {
+        waitForDescription(data);
+        watch(data, () => {
+            // The returning route may still be opening even if the first
+            // failed. Keep the peer alive until the connection deadline.
+            if (s.data === data && s.media) retryJoin(s, "Lost connection to the host.");
+        });
         data.on("open", () => {
-            if (current !== s || s.online) return;
+            if (current !== s || s.media) return data.close();
             s.media = true;
+            const other = data === s.data ? s.back : s.data;
+            s.data = data;
+            other?.close();
             joining(s, s.compatibility ? "Starting video in compatibility mode…" :
                 "Waiting for video. Keep the host’s game tab visible.",
                 s.attempt ? 16000 : 8000, "No game video. Ask the host to bring the game tab to the front.");
+            data.send("join");
         });
         data.on("data", packet => {
-            if (s !== current) return;
+            if (s !== current || data !== s.data) return;
             if (packet === "full") return fail(s, "Room full. Four players are already connected.");
+            if (packet === "busy") return fail(s, "Several players are connecting. Try joining again in a moment.");
+            if (packet === "pending") {
+                s.needsAck = true;
+                return;
+            }
+            if (packet === "admitted" && s.confirming) return joined(s);
             if (!s.compatibility && !s.call && !s.shared && !s.online && mediaPacket(packet)) {
                 s.shared = true;
                 answerMedia(s, packet).catch(() => retryJoin(s, "Could not start game video."));
@@ -445,6 +539,13 @@
             }
             if (s.online) receive("host", packet);
         });
+    }
+
+    function joined(s) {
+        clearTimeout(s.timer);
+        s.confirming = false;
+        s.online = true;
+        net.onStatus("joined", s.id);
     }
 
     function receiveStream(s, connection, stream) {
@@ -461,15 +562,20 @@
             if (current !== s || s.online) return;
             clearTimeout(s.timer);
             tunePlayback(connection);
-            s.online = true;
+            s.confirming = true;
+            if (s.needsAck) s.timer = setTimeout(() => fail(s, "Host did not confirm your slot."), 8000);
             s.data.send("ready");
-            if (current === s) net.onStatus("joined", s.id);
+            if (current === s && !s.needsAck) joined(s);
         }
         function play() {
             if (current !== s) return;
             // A remote track can be unmuted at SDP time. Only spawn the
             // player once the browser has actually decoded a frame.
-            const frame = net.onStream(s.stream);
+            const frame = net.onStream(s.stream, () => {
+                if (current !== s || s.online) return;
+                clearTimeout(s.timer);
+                s.timer = setTimeout(() => fail(s, "Playback timed out. Join again and choose Play game."), PLAY_TIMEOUT);
+            });
             if (frame?.then) frame.then(ready, () => retryJoin(s, "Could not play game video."));
             else ready();
         }
@@ -497,15 +603,12 @@
         // Local browser tests use private signaling and relay services.
         if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
                 window.RattlePeerOptions) return window.RattlePeerOptions;
-        // Also offer TCP on the same PeerJS relays for networks without UDP.
-        const config = window.peerjs.util.defaultConfig;
-        const iceServers = config.iceServers.map(server => {
-            const urls = [server.urls].flat();
-            const tcp = urls.filter(url => url.startsWith("turn:") && !url.includes("?"))
-                .map(url => url + "?transport=tcp");
-            return { ...server, urls: urls.concat(tcp) };
-        });
-        return { config: { ...config, iceServers, bundlePolicy: "max-bundle" } };
+        // PeerJS's bundled TURN service has been retired. Gather direct
+        // candidates using independent STUN networks on different ports.
+        return { config: { bundlePolicy: "max-bundle", iceServers: [
+            { urls: "stun:stun.cloudflare.com:3478" },
+            { urls: "stun:stun.l.google.com:19302" }
+        ] } };
     }
 
     function start(canvas, room, attempt = false, compatibility = false) {
@@ -540,7 +643,7 @@
             clearTimeout(s.timer);
             net.onStatus("hosting", s.id);
         });
-        peer.on("connection", data => accept(s, data));
+        peer.on("connection", data => incoming(s, data));
         peer.on("call", call => answer(s, call));
         peer.on("close", () => fail(s, "Room closed."));
         peer.on("error", error => {
@@ -549,7 +652,11 @@
             // Keep the room and other players alive. Link errors/timeouts
             // are handled by watch() and the per-guest handshake deadline.
             if (s.opened && error.type === "webrtc") return;
-            if (s.host && s.opened && error.type === "peer-unavailable") return;
+            if (s.opened && error.type === "peer-unavailable") {
+                if (s.host || s.media) return;
+                // The host may be reconnecting its signaling socket.
+                return joining(s, "Checking the room again…", 3000, "Room not found. Check the invite with the host.");
+            }
             if (error.type === "network" || error.type === "socket-error" || error.type === "socket-closed") {
                 if (s.opened) return;
                 if (!s.host) return retryJoin(s, "Co-op service unreachable. Please try again.");

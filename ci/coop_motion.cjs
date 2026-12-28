@@ -9,7 +9,7 @@ const source = readFileSync(join(__dirname, '../web/coop.js'), 'utf8');
 
 // Run the real host and guest handshakes in two isolated windows. Ordered
 // traffic arrives immediately. A test can drop or reorder the motion packets.
-function room(unsupported, tracks, shared = false) {
+function room(unsupported, tracks, shared = false, stalled = false) {
   let now = 0;
   const received = [], samples = [];
   const call = new EventEmitter();
@@ -21,12 +21,13 @@ function room(unsupported, tracks, shared = false) {
   }
   const canvas = new MediaStream(['video', 'audio'].map(kind => ({kind, stop() {}, muted: false})));
   function browser(role) {
-    const side = {};
+    const side = {signals: []};
     const data = side.data = Object.assign(new EventEmitter(), {
       open: true, connectionId: 'controls', dataChannel: { id: 0, bufferedAmount: 0 },
+      handleMessage(message) { side.signals.push(message); },
       close() { this.open = false; },
       send(packet) { (role === 'host' ? guest : host).data.emit('data', packet); },
-      peerConnection: {
+      peerConnection: Object.assign(new EventTarget(), {
         createDataChannel(name, options) {
           if (role === unsupported) throw new Error('No negotiated channels');
           side.motion = {
@@ -35,7 +36,7 @@ function room(unsupported, tracks, shared = false) {
           };
           return side.motion;
         },
-      },
+      }),
     });
     if (shared) Object.assign(data.peerConnection, {
       addTransceiver(track, options) { sent.push({track, ...options}); },
@@ -46,7 +47,7 @@ function room(unsupported, tracks, shared = false) {
       getReceivers: () => sent.map(({track}) => ({track})),
     });
     class Peer extends EventEmitter {
-      constructor(id) { super(); this.id = id; side.peer = this; }
+      constructor(id) { super(); this.id = id; this.open = true; side.peer = this; }
       destroy() { this.destroyed = true; }
       connect(target, options) {
         side.options = options;
@@ -94,8 +95,10 @@ function room(unsupported, tracks, shared = false) {
   guest.net.join(host.peer.id.slice('rh-host-'.length));
   guest.peer.emit('open');
   host.peer.emit('connection', host.data);
-  host.data.emit('open');
-  guest.data.emit('open');
+  if (!stalled) {
+    host.data.emit('open');
+    guest.data.emit('open');
+  }
   if (!shared) guest.peer.emit('call', call);
   return {
     host, guest, samples, received, playback, call, sent, joined, status,
@@ -115,6 +118,97 @@ test('audio and video arrive independently and attach to one guest player in eit
 });
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('early ICE candidates wait for the remote description on both ends', () => {
+  const r = room(null, null, true, true);
+  for (const {data, signals} of [r.host, r.guest]) {
+    const pc = data.peerConnection;
+    data.handleMessage({type: 'CANDIDATE', id: 1});
+    data.handleMessage({type: 'ANSWER'});
+    data.handleMessage({type: 'CANDIDATE', id: 2});
+    assert.deepEqual(signals, [{type: 'ANSWER'}]);
+    pc.remoteDescription = {type: 'answer'};
+    pc.dispatchEvent(new Event('signalingstatechange'));
+    data.handleMessage({type: 'CANDIDATE', id: 3});
+    pc.dispatchEvent(new Event('signalingstatechange'));
+    assert.deepEqual(signals.slice(1).map(s => s.id), [1, 2, 3]);
+  }
+});
+
+test('a stalled initial route can be replaced only by a matching return from the host', async () => {
+  const r = room(null, null, true, true);
+  const {host, guest} = r;
+  const old = guest.data;
+  const route = (side, peer, options) => Object.assign(new EventEmitter(), options, {
+    peer, connectionId: 'return', open: true, peerConnection: side.data.peerConnection,
+    dataChannel: side.data.dataChannel, close: old.close, send: side.data.send,
+  });
+  for (const [peer, replyTo] of [['other-room', old.connectionId], [host.peer.id, 'stale']]) {
+    const invalid = route(guest, peer, {...guest.options, metadata: {replyTo}});
+    guest.peer.emit('connection', invalid);
+    assert.equal(invalid.open, false);
+  }
+  host.peer.connect = (target, opts) => {
+    assert.equal(target, guest.peer.id);
+    assert.equal(opts.metadata.replyTo, old.connectionId);
+    guest.data = route(guest, host.peer.id, opts);
+    guest.peer.emit('connection', guest.data);
+    host.data = route(host, target, opts);
+    return host.data;
+  };
+  host.deadline();
+  host.data.emit('open');
+  guest.data.emit('open');
+  assert.equal(old.open, false);
+  old.emit('close');
+  await tick();
+  r.guest.firstFrame();
+  await tick();
+  assert.equal(r.joined.length, 1);
+  assert.equal(r.status.at(-1)[0], 'joined');
+  r.aim(.3);
+  assert.equal(r.received[0].input[2], .3);
+});
+
+test('unreachable hosts get one network retry and a useful error even without a video stream', () => {
+  const r = room(null, null, true, true);
+  const original = r.guest.peer;
+  r.guest.deadline();
+  assert.ok(original.destroyed);
+  const retry = r.guest.peer;
+  retry.emit('open');
+  assert.equal(r.guest.options.metadata.sharedMedia, true);
+  assert.match(r.status.at(-1)[1], /Retrying/);
+  r.guest.deadline();
+  assert.ok(retry.destroyed);
+  assert.equal(r.guest.peer, retry);
+  assert.equal(r.status.at(-1)[0], 'error');
+  assert.match(r.status.at(-1)[1], /Wi-Fi or mobile data/);
+  assert.equal(r.joined.length, 0);
+});
+
+test('a pending video does not reserve a slot and a late ready cannot overfill the party', async () => {
+  const r = room(null, null, true);
+  await tick();
+  for (const prefix of ['b', 'c', 'd']) {
+    const data = Object.assign(new EventEmitter(), r.guest.options, {
+      peer: 'rh-guest-' + prefix.repeat(32), open: true,
+      peerConnection: r.host.data.peerConnection, send() {}, close() {},
+    });
+    r.host.peer.emit('connection', data);
+    data.emit('open');
+    data.emit('data', 'join');
+    await tick();
+    data.emit('data', 'media:answer');
+    data.emit('data', 'ready');
+  }
+  assert.equal(r.joined.length, 3);
+  r.guest.firstFrame();
+  await tick();
+  assert.equal(r.status.at(-1)[0], 'error');
+  assert.match(r.status.at(-1)[1], /Room full/);
+  assert.equal(r.joined.length, 3);
+});
 
 test('one connection carries video, audio and controls without editing either browser description', async () => {
   const r = room(null, null, true);
@@ -151,6 +245,7 @@ test('stalled video retries once using plain PeerJS and ignores the expired atte
   const fallback = r.guest.peer;
   fallback.emit('open');
   assert.equal(r.guest.options.metadata.sharedMedia, false);
+  assert.equal(r.guest.options.metadata.returnPath, true);
   assert.match(r.status.at(-1)[1], /Retrying/);
   r.guest.deadline();
   assert.ok(fallback.destroyed);

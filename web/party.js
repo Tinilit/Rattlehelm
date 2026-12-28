@@ -224,7 +224,7 @@
     };
     let finishFrame;
     function discardStream() {
-        finishFrame?.();
+        finishFrame?.(new Error("Game stream cancelled."));
         video.srcObject = null;
         video.hidden = true;
     }
@@ -406,24 +406,50 @@
             $("help").hidden = $("copy").hidden = true;
         }
     };
-    // A track can unmute before the browser has decoded any video. Keep
-    // the loading screen until the player has an actual frame to display.
-    net.onStream = stream => new Promise((resolve, reject) => {
+    // A paused stream can already have a decoded frame. Wait for both the
+    // browser's permission to play and actual video before joining the game.
+    net.onStream = (stream, onBlocked) => new Promise((resolve, reject) => {
         discardStream();
-        finishFrame = error => {
+        const play = $("play");
+        const notice = $("notice").textContent;
+        let started = false;
+        const finish = finishFrame = error => {
+            if (finishFrame !== finish) return;
+            play.hidden = true;
+            play.onclick = null;
             video.onloadeddata = video.onplaying = video.onerror = finishFrame = null;
             if (error) reject(error);
             else resolve();
         };
-        video.onloadeddata = video.onplaying = () => {
-            if (video.readyState >= 2 && video.videoWidth) finishFrame();
-        };
-        video.onerror = () => finishFrame(new Error("Could not decode the game stream."));
+        function checkFrame() {
+            if (started && !video.paused && video.readyState >= 2 && video.videoWidth) finish();
+        }
+        async function playMuted() {
+            if (finishFrame !== finish) return;
+            play.hidden = true;
+            $("notice").textContent = notice;
+            video.muted = true;
+            try {
+                await video.play();
+            } catch (error) {
+                if (finishFrame !== finish) return;
+                if (error.name !== "NotAllowedError") return finish(error);
+                // The party bar (including sound controls) is still hidden.
+                $("notice").textContent = "Your browser paused the game stream. Choose Play game to join.";
+                play.hidden = false;
+                onBlocked?.();
+                onBlocked = null;
+                return;
+            }
+            started = true;
+            checkFrame();
+        }
+        play.onclick = playMuted;
+        video.onloadeddata = video.onplaying = checkFrame;
+        video.onerror = () => finish(new Error("Could not decode the game stream."));
         video.hidden = false;
         video.srcObject = stream;
-        video.play().catch(() => {
-            if (video.srcObject === stream) $("sound").textContent = "Play";
-        });
+        playMuted();
     });
     $("solo").onclick = start;
     $("host").onclick = () => net.host(canvas);

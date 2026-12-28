@@ -258,20 +258,65 @@ test('same-tab invites replace pending joins without interrupting an active game
   assert.deepEqual(host.attempts, []);
 });
 
-test('join waits for decoded video, independent of playback permission, and discards stale streams', async () => {
+test('a blocked guest can start muted video from the loading panel before the party bar is visible', async () => {
+  const {net, nodes} = lobby('#join=' + 'a'.repeat(32));
+  net.onStatus('connecting', 'Waiting for video…');
+  const video = nodes.game;
+  const calls = [];
+  let blocked = 0, ready = false;
+  video.play = async () => {
+    calls.push(video.muted);
+    if (calls.length < 3) throw Object.assign(new Error('Autoplay denied'), {name: 'NotAllowedError'});
+  };
+  const waiting = net.onStream({}, () => ++blocked).then(() => { ready = true; });
+  video.readyState = 2;
+  video.videoWidth = 1280;
+  video.onloadeddata();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ready, false, 'decoding a frame is insufficient if the browser paused playback');
+  assert.equal(nodes.loading.hidden, false);
+  assert.equal(nodes.play.hidden, false);
+  assert.match(nodes.notice.textContent, /Play game/);
+  await nodes.play.onclick();
+  assert.equal(nodes.play.hidden, false);
+  assert.equal(blocked, 1, 'further denied clicks cannot restart the connection deadline');
+  const click = nodes.play.onclick();
+  assert.deepEqual(calls, [true, true, true], 'play runs inside the user gesture with sound off');
+  await click;
+  await waiting;
+  assert.equal(nodes.play.hidden, true);
+  assert.equal(nodes.play.onclick, null);
+  assert.equal(ready, true);
+});
+
+test('cancellation, retry and failure release the blocked video and ignore stale play callbacks', async () => {
   const {net, nodes} = lobby('#join=' + 'a'.repeat(32));
   const video = nodes.game;
-  video.play = async () => { throw new Error('Autoplay disabled'); };
+  video.play = async () => { throw Object.assign(new Error(), {name: 'NotAllowedError'}); };
   for (const reason of ['retry', 'cancel', 'failure']) {
     const waiting = net.onStream({});
+    await Promise.resolve();
+    const click = nodes.play.onclick;
     if (reason === 'retry') net.onStatus('connecting', 'Retrying…');
     if (reason === 'cancel') nodes.cancel.onclick();
     if (reason === 'failure') net.onStatus('error', 'No video');
-    await waiting;
+    await assert.rejects(waiting, /cancelled/);
+    await click();
+    assert.equal(nodes.play.hidden, true);
+    assert.equal(nodes.play.onclick, null);
     assert.equal(video.srcObject, null);
     assert.equal(video.hidden, true);
     assert.equal(video.onloadeddata, null);
   }
+});
+
+test('join needs a decoded frame after playback starts and propagates media failures', async () => {
+  const {net, nodes} = lobby('#join=' + 'a'.repeat(32));
+  const video = nodes.game;
+  video.play = async () => { throw new Error('Unsupported media'); };
+  await assert.rejects(net.onStream({}), /Unsupported media/);
+  assert.equal(nodes.play.hidden, true);
+  video.play = async () => {};
   const broken = net.onStream({});
   video.onerror();
   await assert.rejects(broken, /decode/);
@@ -287,7 +332,7 @@ test('join waits for decoded video, independent of playback permission, and disc
   video.onloadeddata();
   await playing;
   assert.equal(video.srcObject, active);
-  assert.equal(nodes.sound.textContent, 'Play');
+  assert.equal(nodes.play.hidden, true);
   assert.equal(video.hidden, false);
 });
 

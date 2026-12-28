@@ -22,6 +22,8 @@ Choose **Co-op** to host a room and use **Copy invite** to send a private link t
 - **Controller** — On a standard browser gamepad, move with the left stick or D-pad and aim with the right stick. Use the combat buttons in the table below. In a shared menu, move with the D-pad, confirm with **A** and close with **B** or **LB**.
 - **Auto** — Follow P1 through doors, fight, reload, heal and collect nearby loot. Move or attack to take over.
 
+Keep the host's game tab visible while friends join. Guests can tap **Play game** if the browser blocks playback. If a direct connection fails in both directions, switch either device to a different network and reopen the invite.
+
 Use **Enable sound** to hear the game as a guest. The host streams the shared view over WebRTC at up to 60 fps, using a 720p to 1080p canvas fitted to the host’s display. A busy desktop host can step down to 720p to keep movement smooth. Mobile hosts use 720p. Actual quality depends on the devices and available bandwidth. [Networking and service requirements](web/README.md)
 
 ### Trading with a teammate
