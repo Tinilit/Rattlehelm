@@ -896,7 +896,7 @@ func _check_execution_deaths() -> void:
 	for frame in 90:
 		arena.tick(STEP)
 	var drop = mage.execution._weapon if mage.execution != null else null
-	_expect(casting and not arena._circle.visible and arena.progress().spawned == 2 and drop != null
+	_expect(casting and not mage.magic.circle.visible and arena.progress().spawned == 2 and drop != null
 		and absf(drop.paint.get_child(0).global_transform.y.normalized().y) < 0.02,
 		"A critical interrupts summoning and drops the offhand staff flat on the floor")
 	_yard.free()

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const MAX_MANA := 90
+const ARC_DAMAGE := 8
 const RENEWAL_COST := MAX_MANA / 6
 const RENEWAL_RADIUS := 600.0
 const RENEWAL_STUN := 1.0

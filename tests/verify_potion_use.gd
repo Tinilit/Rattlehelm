@@ -32,7 +32,7 @@ func _advance(frames: int) -> void:
 
 
 func _run() -> void:
-	for scenario in [_manual, _mana, _amulet, _autoplay, _auto_mana]:
+	for scenario in [_manual, _mana, _amulet, _autoplay, _auto_mana, _guest]:
 		_yard = MAIN.instantiate()
 		root.add_child(_yard)
 		_yard.set_physics_process(false)
@@ -82,8 +82,10 @@ func _manual() -> void:
 	_press(KEY_Q)
 	_advance(42)
 	_check(_yard.motion.combat_state() == &"drink" and pack.quick_count() == 1
-		and _yard.snapshot().player_health == 80, "Sip applies 40 HP before the animation ends")
+		and _yard.snapshot().player_health == 100, "Sip fills the health bar before the animation ends")
 	_advance(45)
+	_check(not _yard.request_consumable() and pack.quick_count() == 1, "Full health saves the second potion")
+	_yard.set_training_health(&"player", 1)
 	_check(_yard.request_consumable(), "The next potion is available after recovery")
 	_advance(90)
 	_check(_yard.snapshot().player_health == 100 and pack.quick_count() == 0, "Cap the last sip at maximum HP")
@@ -96,16 +98,19 @@ func _autoplay() -> void:
 	_yard.set_training_health(&"player", 61)
 	_yard.set_autoplay(true)
 	_advance(10)
-	_check(_yard.motion.combat_state() != &"drink", "Wait until the whole potion is useful")
+	_check(_yard.motion.combat_state() != &"drink", "Autoplay saves the bottle above 60% health")
 	_yard.set_autoplay(false)
 	_yard.guard.position = _yard.YARD_DOOR
 	_check(_yard.request_passage(), "Enter a street")
 	var origin := Vector2(800, 550)
 	_yard.guard.position = origin
 	_yard._encounter.start_room(_yard._stage.plan.bounds, PackedVector2Array([origin + Vector2(660, 0)]))
-	_yard.set_training_health(&"player", 60)
+	_yard.set_training_health(&"player", 15)
 	_yard.set_autoplay(true)
-	_advance(42)
+	_advance(12)
+	_check(_yard.guard.position.x > origin.x and _yard.motion.combat_state() == &"drink",
+		"Autoplay keeps moving toward the patrol while raising the potion")
+	_advance(30)
 	_check(_yard.snapshot().player_health == 100 and _yard._encounter._player_health == 100
 		and pack.quick_count() == 1, "A safe opening heals the hero and the encounter together")
 	_advance(45)
@@ -146,7 +151,7 @@ func _mana() -> void:
 	pack.select_consumable(pack.entry(pack.MANA_POTION).index)
 	_press(KEY_Q)
 	_advance(42)
-	_check(_yard.mana == 44 and _yard._mana_meter._amount == 44 and _yard._health_meter._amount == 52
+	_check(_yard.mana == 90 and _yard._mana_meter._amount == 90 and _yard._health_meter._amount == 52
 		and pack.quick_count() == 1 and pack.item_count(pack.POTION) == 2, "Mana and HP update independently")
 	_advance(40)
 	_yard.mana = 87
@@ -167,8 +172,8 @@ func _amulet() -> void:
 		"A Mana Amulet doubles capacity and held mana without teaching lightning")
 	_press(KEY_Q)
 	_advance(75)
-	_check(_yard.mana == 110 and pack.quick_count() == 2 and _yard._quick_slot.tooltip_text.contains("60 mana"),
-		"The quick slot shows and restores 60 mana with the amulet")
+	_check(_yard.mana == 180 and pack.quick_count() == 2 and _yard._quick_slot.tooltip_text.contains("all mana"),
+		"One potion fills both halves of the amulet's expanded mana pool")
 	_yard.mana = 155
 	_press(KEY_Q)
 	_advance(75)
@@ -180,7 +185,7 @@ func _amulet() -> void:
 		"Repeated swaps never generate mana")
 	_press(KEY_Q)
 	_advance(75)
-	_check(_yard.mana == 59 and pack.quick_count() == 0, "Unequipping restores the normal 30 mana dose")
+	_check(_yard.mana == 90 and pack.quick_count() == 0, "Unequipping restores the normal mana capacity")
 	pack.equip(amulet.index, &"amulet")
 	_yard.refill_mana()
 	_check(_yard.set_loadout(&"crystal_staff") and _yard.request_spell(), "Cast with staff plus amulet")
@@ -194,8 +199,45 @@ func _auto_mana() -> void:
 	_yard.mana = 61
 	_yard.set_autoplay(true)
 	_advance(10)
-	_check(_yard.motion.combat_state() != &"drink", "Autoplay holds the flask until a full dose fits")
-	_yard.mana = 60
+	_check(_yard.motion.combat_state() != &"drink", "Autoplay saves the flask above two thirds mana")
+	_yard.mana = 0
 	_advance(46)
 	_check(_yard.mana == 90 and _yard.inventory.pack.quick_count() == 0 and _yard.snapshot().player_health == 100,
 		"Autoplay drinks the selected mana potion safely at full HP")
+
+
+func _guest() -> void:
+	_yard.start_coop()
+	var party = _yard.party
+	party.join(2)
+	var guest: Dictionary = party.guests[2]
+	var pack = guest.pack
+	pack.collect(pack.MANA_POTION, &"consumable", 2)
+	pack.select_consumable(pack.entry(pack.MANA_POTION).index)
+	guest.rig.equip_amulet(pack.MANA_AMULET)
+	guest.mana = 0
+	_yard.mana = 7
+	var start: Vector2 = guest.rig.position
+	party.command([2, "input", 1, 0, 0.8, 0.55, 0])
+	_check(party.use_potion(guest), "P2 drinks at zero mana")
+	_advance(15)
+	_check(guest.rig.position.x > start.x and guest.motion.combat_state() == &"drink",
+		"P2 keeps moving during the sip")
+	_advance(60)
+	_check(guest.mana == 180 and _yard.mana == 7 and not party.use_potion(guest) and pack.quick_count() == 1,
+		"P2 fills the amulet in one sip, leaves P1 alone and keeps the spare bottle")
+	guest.mana = 50
+	_check(party.use_potion(guest), "P2 can drink again after spending mana")
+	_advance(10)
+	guest.mana = guest.max_mana
+	_advance(65)
+	_check(pack.quick_count() == 1, "Topping up the guest before the sip saves the potion")
+	_yard.learn_lightning()
+	guest.mana = 1
+	start = guest.rig.position
+	party.toggle_auto(guest)
+	_advance(10)
+	_check(guest.rig.position.x < start.x and guest.motion.combat_state() == &"drink",
+		"P2 can drink and follow the host on autoplay")
+	_advance(65)
+	_check(guest.mana == 180 and pack.quick_count() == 0, "Guest autoplay refills the entire expanded mana bar")

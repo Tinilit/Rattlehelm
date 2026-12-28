@@ -143,10 +143,11 @@ func _run() -> void:
 		"Reload, then fall back to the acquired greatsword when rounds run out")
 	yard._health.player = 0
 	yard._refresh_passage()
-	_check(yard._autoplay == null and not toggle.visible and not yard._inventory_button.visible
-		and yard._restart.visible, "Death returns control to Restart")
-	yard._restart.pressed.emit()
-	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0, "Restart waits for a new tap")
+	_check(yard._autoplay == null and not toggle.visible and not yard._inventory_button.visible,
+		"Death releases autoplay controls")
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0 and not yard._in_crypt,
+		"Automatic return to Market Square waits for a new autoplay tap")
 	yard.free()
 	_crafted_staff(&"crystal", &"crystal_staff", &"falchion_crystal_staff", &"lightning")
 	_crafted_staff(&"ruby", &"ruby_staff", &"falchion_staff", &"fire_breath")
@@ -167,6 +168,7 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 	pack.collect(&"falchion")
 	pack.add_resource(&"ingot", 2)
 	pack.add_resource(stone, 1)
+	yard._unlock_advanced_gear()
 	_check(pack.craft(staff) and yard.set_loadout(kit),
 		"Equip a crafted staff alongside a collected sword")
 	# A lethal critical can refill the entire cost on the release frame.

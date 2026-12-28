@@ -211,7 +211,7 @@ func _house_and_shop() -> void:
 	var blades: int = hero.pack.owned_count(&"falchion")
 	_check(yard.guest_interact(hero), "Approach the weapon rack")
 	_step(88)
-	_check(hero.pack.owned_count(&"falchion") == blades + 1 and hero.pack.owned_count(&"oak_buckler") == 1
+	_check(hero.pack.owned_count(&"falchion") == blades + 1 and hero.pack.owned_count(&"oak_buckler") == 0
 		and not yard.guest_interact(hero), "The rack grants its contents to P2 once")
 	hero.rig.position = yard._stage.plan.exit
 	yard.guard.position = hero.rig.position
@@ -232,7 +232,17 @@ func _house_and_shop() -> void:
 	_check(yard.interaction_hint(hero) == "Trade" and yard.guest_interact(hero)
 		and yard.party.menus.owner == 2 and yard.party.menus.trade._pack == hero.pack
 		and yard.party.menus.trade.gold == hero.gold, "P2 opens the shop with their own items and money")
+	_check(yard.party.menus.trade._offers.all(func(item): return item.slot != &"weapon" or item.id in Loot.BASIC_REWARDS),
+		"The guest's merchant also respects the early weapon pool")
 	yard.party.menus.request(2, "close")
+	hero.pack.add_resource(&"ingot", 2)
+	hero.pack.add_resource(&"ruby", 1)
+	_check(not hero.pack.craft(&"ruby_staff"), "P2 cannot craft a staff before portal victory")
+	yard._unlock_advanced_gear()
+	yard.party.join(3)
+	_check(hero.pack.craft(&"ruby_staff") and yard.party.guests[3].pack.advanced_gear,
+		"Portal victory unlocks gear for current guests and late arrivals")
+	yard.party.leave(3)
 
 
 func _controls() -> void:
@@ -246,8 +256,8 @@ func _controls() -> void:
 	_check(hero.motion.combat_state() == &"drink" and hero.pack.quick_count() == count,
 		"P2 raises the bottle before using it")
 	_step(85)
-	_check(hero.health > 40 and hero.pack.quick_count() == count - 1 and yard.inventory.pack.quick_count() == host,
-		"Only the drinker's slot and health change")
+	_check(hero.health == yard.MAX_HEALTH and hero.pack.quick_count() == count - 1 and yard.inventory.pack.quick_count() == host,
+		"P2 fully heals from one personal potion")
 	group.command([2, "action", "pace"])
 	_check(not hero.running and yard._run_locked, "Pace switches independently")
 	group.command([2, "action", "pace"])

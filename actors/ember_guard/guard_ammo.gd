@@ -20,7 +20,9 @@ func _init(rig: EmberGuard) -> void:
 	_rig = rig
 
 
-func reset() -> void:
+func reset(new_run := false) -> void:
+	if new_run:
+		_starter.clear()
 	_magazines.clear()
 	_hands.clear()
 	_reserves = _starter.duplicate()

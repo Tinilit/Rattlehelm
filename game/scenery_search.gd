@@ -6,6 +6,11 @@ const Backdrop := preload("res://game/depth_backdrop.gd")
 const Plan := preload("res://game/depth_room.gd")
 const REACH := Vector2(82, 60)
 const RESOURCES := [&"ingot", &"powder", &"casings", &"sage", &"mint", &"yarrow"]
+# Enough for one of each staff if the party searches all four streets.
+# The room seed swaps the two sites. Empty entries use the ordinary roll.
+const EARLY_SUPPLIES := [
+	[&"ingot", &""], [&"sage", &""], [&"ingot", &"ruby"], [&"ingot", &"crystal"],
+]
 # Painted world coordinates in each district. Two outdoor sites, then two
 # indoor ones. Use the curb projection for the prompt, the art for the glint.
 const SITES := {
@@ -28,9 +33,14 @@ const GLINT := [
 var _plan: Plan
 var _sites := PackedVector2Array()
 var _square_taken := 0
-var _square_seed := RandomNumberGenerator.new().randi()
+var _square_seed := randi()
 var _clock := 0.0
 var _highlight := -1
+
+
+func start_run() -> void:
+	_square_seed = randi()
+	_square_taken = 0
 
 
 func configure(plan: Plan) -> void:
@@ -43,6 +53,10 @@ func configure(plan: Plan) -> void:
 		var sites: Array = SITES[id]
 		var start := 2 if plan.indoors else 0
 		_sites = PackedVector2Array([sites[start], sites[start + 1]])
+		if plan.has_portal:
+			# The painting moves with the doorway to clear the boss chest.
+			for i in 2:
+				_sites[i].x += plan.house.x - Plan.HOUSE_X
 		if plan.indoors:
 			# The original measurements are on a 2172-wide painting offset by -54.
 			# Both searchable objects in the herbalist painting share the left wall.
@@ -100,6 +114,11 @@ func take(feet: Vector2) -> Dictionary:
 	else:
 		_plan.searches_taken |= 1 << i
 	queue_redraw()
+	if _plan != null and _plan.number in range(1, EARLY_SUPPLIES.size() + 1):
+		var slot := i ^ (_plan.room_seed & 1)
+		var supply: StringName = EARLY_SUPPLIES[_plan.number - 1][slot]
+		if not supply.is_empty():
+			return {"id": supply, "amount": 2 if supply == &"ingot" else 1}
 	# Local rolls keep room generation and combat crits independent of visits.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(_square_seed if _plan == null else _plan.room_seed, i))

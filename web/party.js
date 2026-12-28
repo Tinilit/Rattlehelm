@@ -261,7 +261,7 @@
         }
         const command = packet.command;
         if (command && events.length < 64 && slots.has(id) && Array.isArray(command) &&
-            command.length === 5 && ["open","invite","accept","change","confirm","cancel"].includes(command[0])
+            command.length === 5 && ["open","invite","accept","change","request","confirm","cancel"].includes(command[0])
             && command.slice(1).every(n => Number.isInteger(n) && Math.abs(n) <= 2147483647)) {
             events.push([slots.get(id), "exchange", ...command]);
             return;

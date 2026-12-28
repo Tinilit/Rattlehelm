@@ -84,13 +84,13 @@ func action(slot: int, event: Array) -> void:
 	if yard.get_tree().paused or yard.equipment_stand.is_open() or yard._menu_navigation:
 		return
 	var hero: Dictionary = party.guests[slot]
+	if hero.health <= 0:
+		return
 	if op == "restart":
 		if yard._in_crypt:
 			yard.restart_encounter()
 		else:
 			yard.reset_training()
-		return
-	if hero.health <= 0:
 		return
 	var motion = hero.motion
 	match op:
@@ -150,7 +150,11 @@ func _cycle(hero: Dictionary, step: int) -> void:
 func _training(hero: Dictionary, event: Array) -> void:
 	if event[2] == "tools":
 		if party.bridge:
-			party.bridge.tools(hero.slot, JSON.stringify([yard.LOADOUT_LABELS.values(),
+			var kits: Array = yard.LOADOUT_LABELS.values()
+			for i in kits.size():
+				if not yard.training_kit_available(i, hero.pack, hero.motion.cheats_enabled):
+					kits[i] = ""
+			party.bridge.tools(hero.slot, JSON.stringify([kits,
 				yard.ATTACK_LABELS.values(), yard.REACTIONS.values()]))
 		return
 	if event.size() != 5:
@@ -158,7 +162,7 @@ func _training(hero: Dictionary, event: Array) -> void:
 	var i := int(event[4])
 	match event[3]:
 		"loadout":
-			if i >= 0 and i < yard.LOADOUTS.size():
+			if yard.training_kit_available(i, hero.pack, hero.motion.cheats_enabled):
 				party.equip(hero, yard.LOADOUTS.keys()[i], true)
 		"attack":
 			if i >= 0 and i < yard.ATTACK_LABELS.size():

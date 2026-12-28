@@ -659,6 +659,13 @@ func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
 
 func _check_chest(rig: EmberGuard) -> void:
 	var chest: Node2D = _yard.chest
+	var early: Array[StringName] = []
+	for i in chest.LOOT.BASIC_REWARDS.size():
+		early.append(chest.reward())
+		chest._refill()
+	_check(chest.LOOT.BASIC_REWARDS.all(func(id): return early.count(id) == 1),
+		"The first practice chest cycle only contains swords and light firearms")
+	_yard._unlock_advanced_gear()
 	var claimed: Array[StringName] = []
 	for trial in chest.REWARDS.size():
 		var facing := 1 if trial % 2 == 0 else -1

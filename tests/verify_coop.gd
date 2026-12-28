@@ -128,11 +128,7 @@ func _run() -> void:
 	_step(5)
 	_expect(p.rig.position.distance_to(yard.guard.position) < 180 and yard._encounter._party.size() == 2,
 		"Guests share encounter and scene changes")
-	p.health = 0
-	yard.release_renewal(yard.guard.position)
-	_expect(p.health == 0, "Healing cannot revive defeated allies")
-	yard.restart_encounter()
-	_expect(p.health == 100 and p.mana == 90, "Room restart restores guest resources")
+	_check_revival(p)
 	group.command([2, "leave"])
 	_step(3)
 	_expect(group.guests.is_empty() and yard._encounter._party.size() == 1, "Disconnect removes combat target")
@@ -141,11 +137,7 @@ func _run() -> void:
 	_expect(yard._encounter._party.size() == 2, "Rejoin creates a working replacement")
 	var replacement: Dictionary = group.guests[2]
 	_check_starter(2, replacement.rig, replacement.motion, replacement.pack)
-	yard._health.player = 0
-	yard._encounter.update_player_health(0)
-	group._recover_leader(group.RESPAWN)
-	_expect(yard._health.player == 100 and yard._encounter._player_health == 100,
-		"A surviving teammate brings the leader back into the same fight")
+	_check_wipe(replacement)
 	await _check_breath_audio()
 	# Allow the dummy mixer to release the just-stopped WAV.
 	await create_timer(0.18).timeout
@@ -153,6 +145,84 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit(int(failures > 0))
+
+
+func _check_revival(p: Dictionary) -> void:
+	var arena = yard._encounter
+	var floor_rect: Rect2 = yard._floor.world_rect()
+	arena.start_room(floor_rect, PackedVector2Array([Vector2(1750, 560)]))
+	p.rig.equip_amulet(EmberGuard.MANA_AMULET)
+	p.mana = 4
+	var magazine: Dictionary = p.motion.ammo(&"near")
+	yard.set_reaction_preset(&"death")
+	group.training_hit(p)
+	yard.release_renewal(yard.guard.position)
+	group.command([2, "action", "restart"])
+	_expect(p.health == 0 and not yard.restart_encounter(), "No spell or restart bypasses a live fight")
+	_step(324)
+	_expect(p.health == 0 and p.mana == 4, "A fallen guest waits past five seconds while a demon lives")
+	arena.trap_hit(0, 1000)
+	_step(1)
+	_expect(p.health == 100 and p.mana == 180 and p.motion.ammo(&"near") == magazine,
+		"Room clear restores the fallen guest to amulet capacity without minting rounds")
+	arena.wave_min = 1
+	arena.wave_max = 1
+	arena.start_portal_room(floor_rect)
+	group.join(3)
+	var other: Dictionary = group.guests[3]
+	other.mana = 3
+	group.training_hit(other)
+	yard.guard.equip_amulet(EmberGuard.MANA_AMULET)
+	yard.mana = 1
+	p.mana = 29
+	arena.trap_hit(-1, 1000)
+	arena.trap_hit(0, 1000)
+	_step(10)
+	_expect(yard._health.player == 0 and other.health == 0 and arena.living_count() == 0 and not arena.cleared(),
+		"Portal intermissions do not revive P1 or P3")
+	_step(40)
+	arena.trap_hit(arena.progress().boss_index, 1000)
+	_step(1)
+	_expect(yard._health.player == 100 and arena._player_health == 100 and yard.mana == 180
+		and other.health == 100 and other.mana == 90 and p.mana == 29 and yard.motion.can_switch_stance(),
+		"The surviving guest revives P1 and P3 on boss defeat and keeps their own mana")
+	group.leave(3)
+
+
+func _check_wipe(p: Dictionary) -> void:
+	yard._enter_house()
+	var look: StringName = p.rig.equipped_hairstyle()
+	var run_seed: int = yard._street_stage.run_seed
+	yard._unlock_advanced_gear()
+	p.pack.collect(&"plate", &"armor")
+	p.pack.collect(&"rifle")
+	p.pack.collect(&"dagger")
+	p.pack.collect(&"healing_potion", &"consumable", 3)
+	p.gold = 42
+	group.equip(p, &"rifle")
+	yard.learn_lightning()
+	yard._gold = 13
+	yard._encounter.trap_hit(-1, 1000)
+	group.training_hit(p)
+	_step(1)
+	_expect(yard._in_crypt and p.health == 0 and yard._health.player == 0,
+		"A wipe allows the falling poses to finish")
+	_step(150)
+	_expect(not yard._in_crypt and yard._stage.plan.number == 1 and yard._stage.run_seed != run_seed
+		and yard.guard.position == yard._spawn.player and not yard.knows_lightning and not yard._gold,
+		"A wipe inside a house discards both the house and the parked street")
+	_expect(group.guests[2].rig == p.rig and p.rig.equipped_hairstyle() == look
+		and p.health == 100 and p.gold == 0 and p.mana == 90 and yard.mana == 90
+		and not p.pack.advanced_gear and not yard.inventory.pack.advanced_gear,
+		"The Web session, guest and look survive the new run")
+	_check_starter(1, yard.guard, yard.motion, yard.inventory.pack)
+	_check_starter(2, p.rig, p.motion, p.pack)
+	yard.guard.position = yard.YARD_DOOR
+	p.rig.position = yard.YARD_DOOR
+	_expect(group.doors.ready.is_empty() and yard.request_passage() and not yard._in_crypt
+		and yard.request_passage(p) and yard._in_crypt and yard._encounter._party.size() == 2
+		and yard._floor.world_rect() == yard._stage.plan.bounds and yard._encounter.living_count() > 0,
+		"The same guests can vote and start the fresh first street on its full-sized floor")
 
 
 func _check_breath_audio() -> void:

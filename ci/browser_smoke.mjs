@@ -255,6 +255,9 @@ async function exerciseYard(page, output) {
   await page.mouse.move(1050, 400);
   await hold(page, ['KeyA'], 320);
   await page.waitForTimeout(450);
+  // Explicitly unlock late-game training kits for this shortcut check.
+  // Otherwise the picker skips locked entries when moving with the arrows.
+  await page.keyboard.press('KeyL', { delay: 90 });
   const beforePanel = await page.screenshot();
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.waitForTimeout(120);
@@ -268,6 +271,7 @@ async function exerciseYard(page, output) {
   await changeEquipment(page, loadoutRow, 8, 'shotgun loadout', loadoutLabel);
   await changeEquipment(page, loadoutRow, 14, 'rifle loadout', loadoutLabel);
   await page.keyboard.press('KeyV', { delay: 90 });
+  await page.keyboard.press('KeyL', { delay: 90 });
   await page.keyboard.press('Backspace', { delay: 90 });
   await hold(page, ['KeyW'], 590);
   await page.keyboard.press('CapsLock', { delay: 70 });

@@ -130,7 +130,8 @@ func _lane(sill: Vector2, shed: String) -> void:
 	# Keep the main entrance under the house marker on every visit. Extend
 	# either edge past the gates without scaling houses to the room length.
 	const SPAN := 1940
-	var start := roundf(Plan.HOUSE_X - sill.x * SPAN / _art.get_width())
+	var door_x := _plan.house.x if not _plan.house.is_zero_approx() else float(Plan.HOUSE_X)
+	var start := roundf(door_x - sill.x * SPAN / _art.get_width())
 	var tint: Color = GRADES[_plan.theme]
 	_front(_art, start - SPAN + 1, -SPAN, _art.get_width(), sill.y, tint)
 	_front(_art, start, SPAN, _art.get_width(), sill.y, tint)

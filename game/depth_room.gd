@@ -2,6 +2,9 @@ extends RefCounted
 ## One seeded street. Depth zero is a side trip into a house, never a new street.
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const PORTAL_STREET := 5
+# Keep the live patrol within the original portal's rig budget. Late streets
+# refill vacant posts as the party fights its way through the entire roster.
+const PATROL_LIMIT := 15
 const BAY := 344
 const ENTRY := Vector2(150, 548)
 const NAMES := ["Lantern Row", "Forge Street", "Vesper Lane", "Baker's Row"]
@@ -55,12 +58,23 @@ var has_portal: bool:
 	get: return number == PORTAL_STREET
 var allows_elite_patrol: bool:
 	get: return number >= 3
+var boss_count: int:
+	get: return maxi(0, number / 5 - 1)
+var brute_count: int:
+	get: return (number + 2) / 5 if allows_elite_patrol and not has_portal else 0
+var summoner_count: int:
+	get: return (number + 1) / 5 if number > PORTAL_STREET else int(allows_elite_patrol and not has_portal)
+var patrol_size: int:
+	get:
+		if number <= PORTAL_STREET:
+			return enemies.size()
+		return boss_count + brute_count + summoner_count + 4 + mini(2, number % 5)
 var merchant_house: bool:
 	get: return number % 4 == 2
 var watchman_house: bool:
 	get: return number % 8 == 1
 var herbalist_house: bool:
-	get: return number % 8 == 3
+	get: return has_portal
 var special_house: bool:
 	# Extra doors on odd streets preserve the trader and patrol visits.
 	get: return watchman_house or herbalist_house
@@ -73,7 +87,7 @@ func special_plan() -> RefCounted:
 	assert(special_house)
 	if _special_plan == null:
 		var kind := &"watchman" if watchman_house else &"herbalist"
-		_special_plan = get_script().new(0, room_seed, 9 if watchman_house else 0, false, kind)
+		_special_plan = get_script().new(0, room_seed, 9 if watchman_house else 0, false, kind, number > PORTAL_STREET)
 	return _special_plan
 
 
@@ -90,7 +104,8 @@ func location_name() -> String:
 	return district.home if indoors else district.street
 
 
-func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: StringName = &"") -> void:
+func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: StringName = &"",
+		advanced_gear := false) -> void:
 	number = index
 	merchant = indoors and shop
 	herbalist = indoors and not shop and kind == &"herbalist"
@@ -103,11 +118,16 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	rng.seed = room_seed
 	if indoors:
 		bays = 3
+	elif has_portal:
+		# Separate the threshold from the boss chest landing in the centre.
+		house = Vector2(1410, 530)
 	elif number == 1:
 		# The original Lantern Row painting has its door farther left.
 		house = Vector2(1008, 530)
 	elif number > 1 and not has_portal:
 		bays = rng.randi_range(7, 9) + mini(2, (index - 2) / 3)
+		if number > PORTAL_STREET:
+			bays = maxi(bays, 2 + ceili(mini(PATROL_LIMIT, patrol_size) * 0.5))
 		theme = ((number - 1) % 2) + 2 * rng.randi_range(0, 1)
 		if number % 2 == 0 or special_house:
 			house = Vector2(HOUSE_X, 530)
@@ -126,14 +146,16 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 			stand_items.append(staves[rng.randi_range(0, staves.size() - 1)])
 			return
 		if watchman:
-			stand_items.assign([&"oak_buckler", &"falchion", &"pistol"])
+			stand_items.assign([&"falchion", &"pistol"])
+			if advanced_gear:
+				stand_items.push_front(&"oak_buckler")
 			return
 		# The second sentry (a summoner on later streets) stands behind the guard on the left.
 		# The other pair flank the chest outside its pickup area.
 		for x in [285, 145, 670, 940]:
 			enemies.append(Vector2(x, rng.randf_range(500, 617)))
 		chest_position = Vector2(805, 558)
-		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]
+		chest_reward = Loot.reward(rng, advanced_gear)
 		return
 	# One well every three streets.
 	if (number - 1) % 3 == 0:
@@ -145,6 +167,8 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	# between the front and back edges rather than blocking a whole lane.
 	props.append(Vector2(325, rng.randi_range(485, 505)))
 	props.append(Vector2(456, rng.randi_range(608, 630)))
+	var posts := mini(PATROL_LIMIT, patrol_size)
+	var pairs := maxi(0, posts - (bays - 2))
 	for bay in range(1, bays - 1):
 		var x := float(bay * BAY)
 		if bay > 1 and rng.randf() < 0.42:
@@ -153,6 +177,13 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 				props.append(site)
 		var patrol := 574.0 if bay == 1 else x + rng.randf_range(-12, 12)
 		var lane := rng.randf_range(497, 616)
+		if number > PORTAL_STREET:
+			# Spread pairs across the street, on opposite depth lanes.
+			if enemies.size() < posts:
+				enemies.append(Vector2(patrol, lane))
+				if bay * pairs / (bays - 2) > (bay - 1) * pairs / (bays - 2):
+					enemies.append(Vector2(patrol + 26, 612 if lane < 553 else 498))
+			continue
 		enemies.append(Vector2(patrol, lane))
 		if bay > 1 and enemies.size() < 9 and rng.randf() < minf(0.25 + number * 0.04, 0.64):
 			enemies.append(Vector2(patrol + 26, 612 if lane < 553 else 498))
@@ -180,7 +211,7 @@ func _place_chest(rng: RandomNumberGenerator) -> void:
 			sites.append(fallback)
 	if not sites.is_empty():
 		chest_position = sites[rng.randi_range(0, sites.size() - 1)]
-		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]
+		chest_reward = Loot.reward(rng, number > PORTAL_STREET)
 
 
 func _chest_site_clear(site: Vector2) -> bool:

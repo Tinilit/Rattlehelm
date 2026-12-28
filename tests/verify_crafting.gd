@@ -107,7 +107,7 @@ func _run() -> void:
 	yard.set_training_health(&"player",50)
 	yard._quick_slot.pressed.emit()
 	_advance(64)
-	_check(pack.quick_count() == 2 and yard._health.player == 90, "The HUD button drinks the assigned potion")
+	_check(pack.quick_count() == 2 and yard._health.player == yard.MAX_HEALTH, "The HUD button drinks the assigned potion")
 	yard.set_autoplay(true)
 	yard.inventory.touch_mode = true
 	yard._open_inventory()
@@ -159,6 +159,7 @@ func _run() -> void:
 	_key(KEY_J)
 	_check(not paused, "Direct J shortcut toggles the window")
 	_advance(120)
+	yard._unlock_advanced_gear()
 	_check_staff_recipe(yard.inventory, &"ruby_staff", &"ruby", false)
 	_check_staff_recipe(yard.inventory, &"emerald_staff", &"sage", false)
 	_check_staff_recipe(yard.inventory, &"crystal_staff", &"crystal", true)

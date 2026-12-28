@@ -109,10 +109,10 @@ func _check_attacks() -> void:
 
 func _check_specials() -> void:
 	_arena.start_room(FLOOR, PackedVector2Array([Vector2(1450, 600), Vector2(660, 512)]), [], true)
-	_arena._pillar_next = true
+	_arena._enemies[1].magic.pillar_next = true
 	_arena.update_player_health(0)
 	_arena.tick(STEP)
-	_check(_arena._magic.pillar_base == _guest.rig.position, "Pillar warning targets the nearest living guest")
+	_check(_arena._enemies[1].magic.pillar_base == _guest.rig.position, "Pillar warning targets the nearest living guest")
 	for i in 90:
 		_arena.tick(STEP)
 		if _guest.health < 100:
@@ -162,13 +162,13 @@ func _check_repel() -> void:
 	_check(fighter.intent != &"stunned" and _arena._enemies[boss].intent != &"stunned", "Normal AI resumes after one second")
 
 	_arena.start_room(FLOOR, PackedVector2Array([Vector2(1450, 600), Vector2(660, 512)]), [], true)
-	_arena._pillar_next = true
+	_arena._enemies[1].magic.pillar_next = true
 	_arena.tick(STEP)
-	_check(_arena._cast == &"pillar", "A summoner begins a pillar spell")
-	_arena.repel_enemies(_arena._mage.rig.position, 120)
+	_check(_arena._enemies[1].magic.cast == &"pillar", "A summoner begins a pillar spell")
+	_arena.repel_enemies(_arena._enemies[1].rig.position, 120)
 	for i in 59:
 		_arena.tick(STEP)
-	_check(_arena._cast.is_empty() and _arena._mage.intent == &"stunned" and not _arena._ward_blocks(_arena._mage, _host.rig),
+	_check(_arena._enemies[1].magic.cast.is_empty() and _arena._enemies[1].intent == &"stunned" and not _arena._ward_blocks(_arena._enemies[1], _host.rig),
 		"Renewal cancels the pillar and prevents further spells or wards while stunned")
 
 

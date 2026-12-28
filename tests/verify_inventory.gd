@@ -30,6 +30,7 @@ func _run() -> void:
 	_inventory = _yard.inventory
 	_pack = _inventory.pack
 	_guard = _yard.guard
+	_check_grades()
 	_check_modal()
 	_check_shields()
 	_check_weapon_shortcuts()
@@ -57,6 +58,34 @@ func _run() -> void:
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _check_grades() -> void:
+	for item in _pack.items:
+		var gear: bool = item.slot in PACK.OUTFIT or item.slot in [&"weapon", &"amulet"]
+		_expect((item.grade > 0) == gear, "Grade only equipment · %s" % item.label)
+		if gear:
+			var hint := _inventory._description(item)
+			_expect(not hint.is_empty() and hint == _yard.trade._hint(item)
+				and INVENTORY.SANS.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= 238
+				and INVENTORY.SANS.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x <= 344,
+				"Matching equipment stats fit the shop and touch bag · %s" % item.label)
+	for slot in PACK.OUTFIT:
+		for high in _pack.items:
+			if high.slot != slot:
+				continue
+			for low in _pack.items:
+				if low.slot == slot and PACK.armor_bonus(low) < PACK.armor_bonus(high):
+					_expect(low.grade < high.grade, "Higher %s protection has a higher grade" % slot)
+	var previous := 0
+	for id in [&"dagger", &"falchion", &"greatsword", &"battle_axe"]:
+		var item := _item(&"weapon", id)
+		_expect(item.grade > previous, "Rising melee grade for %s" % id)
+		previous = item.grade
+	_expect(_inventory._description(_item(&"weapon", &"shotgun")).contains("7×7")
+		and _inventory._description(_item(&"weapon", &"greatsword")).contains("48 dmg")
+		and _inventory._description(_item(&"weapon", &"battle_axe")).contains("56 dmg"),
+		"Show pellet count and the actual opening heavy strikes")
 
 
 func _starter_bag(with_shields := false) -> bool:

@@ -7,6 +7,24 @@ const CELL := 54
 const INK := Color("0f0d10")
 const GOLD := Color("ecbc74")
 const STAFF_GREEN := Color("72e68b")
+const GRADE_NUMERALS := ["", "I", "II", "III", "IV"]
+const GRADE_NAMES := ["", "Common", "Fine", "Rare", "Epic"]
+const GRADE_COLORS := [INK, Color("d7cbc3"), Color("92dfab"), Color("81c6ff"), Color("dfacff")]
+
+
+static func grade_label(item: Dictionary) -> String:
+	return GRADE_NUMERALS[item.grade] + "  " + GRADE_NAMES[item.grade]
+
+
+static func grade_marker(canvas: CanvasItem, item: Dictionary, rect: Rect2, extent := 16) -> void:
+	if not item.grade:
+		return
+	var badge := Rect2(rect.position + Vector2.ONE, Vector2(extent * 1.25, extent))
+	var tint: Color = GRADE_COLORS[item.grade]
+	canvas.draw_rect(badge, INK)
+	canvas.draw_line(badge.position, badge.position + Vector2.RIGHT * badge.size.x, tint, 2)
+	canvas.draw_string(SANS, badge.position + Vector2(0, extent * .82), GRADE_NUMERALS[item.grade],
+		HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, int(extent * .78), tint)
 
 
 static func name_color(id: StringName, fallback: Color, parchment := false) -> Color:
@@ -68,6 +86,7 @@ static func draw(canvas: CanvasItem, pack: Pack, origin: Vector2, page: int,
 		canvas.draw_rect(box, fill.lightened(0.11) if focus else fill)
 		canvas.draw_rect(box, GOLD if focus else Color("635143"), false, 2 if focus else 1)
 		icon(canvas,item,box)
+		grade_marker(canvas,item,box)
 		if item.id == pack.quick_item:
 			quick_marker(canvas,box)
 		if item.available > 1 or item.slot == &"ammo":

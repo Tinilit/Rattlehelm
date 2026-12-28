@@ -93,14 +93,13 @@ func resume() -> void:
 
 
 func _decide() -> void:
-	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"drink", &"finisher", &"dash", &"dying", &"dead"]:
+	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dying", &"dead"]:
 		return
-	# Save the bottle until the full dose is useful. Stay mobile while
-	# engaged or dodging a telegraphed special, even just after the hit.
-	var can_drink: bool = _yard._potion_amount(true) > 0
+	# Drinking occupies both hands, but still plan a route on this tick.
+	var can_drink: bool = _motion.drink_item().is_empty() and _yard._potion_amount(true) > 0
 	if not _yard._in_crypt:
-		if can_drink and _yard.request_consumable():
-			return
+		if can_drink:
+			_yard.request_consumable()
 		if visit_square_house and not _yard._yard_house_done:
 			if _yard._near_house():
 				_passage()
@@ -124,8 +123,8 @@ func _decide() -> void:
 			best = cost
 			nearest = index
 	var engaged := best <= ENGAGE_RANGE * ENGAGE_RANGE
-	if not engaged and can_drink and _yard.request_consumable():
-		return
+	if not engaged and can_drink:
+		_yard.request_consumable()
 	if nearest >= 0:
 		if engaged:
 			_fight(nearest, foes)
@@ -343,8 +342,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var offset := feet - _hero.position
 	var distance := absf(offset.x)
 	var facing := 1.0 if offset.x >= 0 else -1.0
-	var wave := _arena.progress()
-	var boss: bool = index == wave.boss_index
+	var boss := _arena.is_boss(index)
 	var hand := _prepare_weapon()
 	var ranged := _hero.is_firearm(hand)
 	var threat := _arena.special_attack(index)
@@ -429,7 +427,7 @@ static func pair_dagger(hero: EmberGuard, pack) -> StringName:
 
 
 func _prepare_weapon() -> StringName:
-	if _motion.is_reloading():
+	if _motion.is_reloading() or not _motion.drink_item().is_empty():
 		return &""
 	var blade := &""
 	var reserve := false

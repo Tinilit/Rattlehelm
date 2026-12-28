@@ -21,7 +21,7 @@ Ordered, reliable data channels carry input and status. Guests send key and butt
 
 **Tab**, **J**, **I** and **F** at the merchant open the same Godot menus used in Solo. The screen pauses for everyone. The [menu owner](../game/party_menus.gd) alone can interact with the open panel. Guest pointer coordinates travel relative to the visible playfield, including on letterboxed screens. The host maps them to the 1280 × 720 logical viewport and applies actions to the owner’s backpack. Closing the panel or losing its owner releases the pause.
 
-**E** opens a two-player exchange between any living pair. The [host](../game/party_exchange.gd) checks the sender, item availability and offer revision. Each edit invalidates both confirmations. Both parties must confirm the same offer before the host transfers items. Cancellation, timeout or either participant leaving discards the pending offer.
+**E** opens a two-player exchange between any living pair. After acceptance each player sees their own 10 × 6 backpack on the right and the other player’s on the left. Drag between grids in either direction to propose an entire stack, or select a stack to move one unit. Green cells show proposed transfers. Drag one back to undo it. The [host](../game/party_exchange.gd) checks the sender, item availability and offer revision. Each edit invalidates both confirmations. Both parties must confirm the same offer before the host transfers items. Cancellation, timeout or either participant leaving discards the pending offer.
 
 ## Connectivity
 

@@ -47,7 +47,7 @@ func _layouts() -> void:
 		valid = valid and plan.theme == same.theme and plan.pits.is_empty() and plan.spikes.is_empty()
 		valid = valid and (plan.enemies.is_empty() if index == 5 else plan.enemies.size() >= 5) and plan.bounds.has_point(Plan.ENTRY)
 		valid = valid and plan.bounds.has_point(plan.exit) and plan.well == same.well and plan.house == same.house
-		valid = valid and plan.herbalist_house == (index % 8 == 3)
+		valid = valid and plan.herbalist_house == (index == Plan.PORTAL_STREET)
 		valid = valid and plan.watchman_house == (index % 8 == 1)
 		valid = valid and (plan.house != Vector2.ZERO) == (index % 2 == 0 or plan.special_house)
 		valid = valid and (plan.well != Vector2.ZERO) == ((index - 1) % 3 == 0)
@@ -61,6 +61,7 @@ func _layouts() -> void:
 				valid = valid and not footprint.intersects(Rect2(prop - Props.HALF_SIZE, Props.HALF_SIZE * 2))
 		valid = valid and plan.chest_position == same.chest_position and plan.chest_reward == same.chest_reward
 		if not plan.chest_reward.is_empty():
+			valid = valid and (index > Plan.PORTAL_STREET or plan.chest_reward in Chest.LOOT.BASIC_REWARDS)
 			chest_count += 1
 			rewards[plan.chest_reward] = true
 			valid = valid and _chest_has_clear_ground(plan)
@@ -70,38 +71,105 @@ func _layouts() -> void:
 	_check(widths.size() >= 4 and palettes.size() == 4,
 		"100 seeded streets vary, keep landmark approaches clear and spawn patrols without traps or pits")
 	_check(square.chest_reward.is_empty() and chest_count in range(20, 56)
-		and rewards.size() == Chest.REWARDS.size(), "Optional seeded chests appear only past the boss with varied equipment")
+		and rewards.size() > Chest.LOOT.BASIC_REWARDS.size(), "Later street chests also offer advanced equipment")
 
 
 func _interiors() -> void:
 	var safe := true
-	for run_seed in 32:
+	var late_rewards := {}
+	for run_seed in 128:
 		var room := Plan.new(0, run_seed)
+		late_rewards[Plan.new(0, run_seed, -1, false, &"", true).chest_reward] = true
 		var plans: Array[Plan] = [room, Plan.new(0, run_seed, 0, true),
-			Plan.new(1, run_seed).special_plan(), Plan.new(3, run_seed).special_plan()]
+			Plan.new(1, run_seed).special_plan(), Plan.new(Plan.PORTAL_STREET, run_seed).special_plan()]
 		for inside in plans:
 			safe = safe and inside.width == 1032 and inside.bounds == Rect2(47, 472, 938, 178) \
 				and inside.entry == Vector2(516, 530) and inside.entry == inside.exit
 		var approach := Rect2(room.chest_position - Plan.CHEST_CLEARANCE, Plan.CHEST_CLEARANCE * 2)
-		safe = safe and room.bounds.encloses(approach) and room.chest_reward in Chest.REWARDS \
+		safe = safe and room.bounds.encloses(approach) and room.chest_reward in Chest.LOOT.BASIC_REWARDS \
 			and not approach.has_point(room.entry) and room.enemies.size() == 4
 		for enemy in room.enemies:
 			var body := Rect2(enemy - Encounter.HALF_EXTENT, Encounter.HALF_EXTENT * 2)
 			safe = safe and room.bounds.encloses(body) and absf(enemy.x - room.entry.x) >= 150 \
 				and not approach.intersects(body)
 	_check(safe, "Half-width houses keep the central entrance and chest approach clear of the patrol")
+	_check(late_rewards.has_all(Chest.REWARDS), "Post-portal house chests can roll every weapon from the loot pool")
+
+
+func _elite_plans() -> void:
+	for run_seed in 16:
+		for depth in range(6, 51):
+			var plan := Plan.new(depth, run_seed)
+			var tier := floori(depth / 5.0)
+			var valid := not plan.has_portal and plan.boss_count >= tier - 1 \
+				and plan.brute_count >= tier and plan.summoner_count >= tier
+			if depth % 5 == 0:
+				valid = valid and plan.boss_count == tier - 1 \
+					and plan.brute_count == tier and plan.summoner_count == tier
+			if not valid:
+				_check(false, "Unexpected elite counts at street %d, seed %d" % [depth, run_seed])
+				return
+	_check(true, "Every post-portal street keeps its tier's elites across seeds up to street 50")
+
+
+func _living_elites() -> Vector3i:
+	var counts := Vector3i.ZERO
+	for enemy in arena._enemies:
+		if enemy.health > 0:
+			match enemy.kind:
+				Encounter.BOSS: counts.x += 1
+				Encounter.BRUTE: counts.y += 1
+				Encounter.SUMMONER: counts.z += 1
+	return counts
+
+
+func _late_patrols() -> void:
+	for depth in [6, 10, 15, 20]:
+		if depth != 6:
+			yard._stage._upcoming = Plan.new(depth, yard._stage.run_seed)
+			yard._next_room()
+		var plan: Plan = yard._stage.plan
+		var expected := Vector3i(plan.boss_count, plan.brute_count, plan.summoner_count)
+		var total: int = arena.living_count()
+		_check(_living_elites() == expected and total >= expected.x + expected.y + expected.z + 4
+			and not arena.progress().portal_room and not arena._portal.visible,
+			"Street %d deploys its bosses, brutes and summoners alongside regular demons" % depth)
+		if expected.x > 0:
+			var first: int = arena.progress().boss_index
+			_check(first >= 0 and yard._boss_health.visible and arena.spell_hit(first, FINISH, Vector2.RIGHT),
+				"Street %d has a targetable boss on the HUD" % depth)
+			_step(1)
+			var wave: Dictionary = arena.progress()
+			_check(wave.killed == 1 and not wave.portal_broken and not arena.cleared()
+				and not yard._boss_reward_launched and not yard.snapshot().exit_open,
+				"A street boss counts as one kill without opening the gate or breaking a portal")
+			if expected.x > 1:
+				var next: int = wave.boss_index
+				_check(next >= 0 and next != first and arena._enemies[next].kind == Encounter.BOSS
+					and arena._enemies[next].health > 0 and yard._boss_health.visible,
+					"The HUD follows another living boss")
+			_check(yard.restart_encounter() and arena.progress().killed == 0
+				and _living_elites() == expected and arena.living_count() == total,
+				"Restart restores the full street %d patrol" % depth)
+		for index in arena.live_positions():
+			arena.spell_hit(index, FINISH, Vector2.RIGHT)
+		_step(55)
+		var result: Dictionary = arena.progress()
+		_check(result.killed == total and result.total == total and arena.cleared()
+			and yard.snapshot().exit_open and not yard._boss_health.visible and not yard.boss_chest.visible,
+			"Street %d opens after all patrol kills without a portal reward" % depth)
 
 
 func _special_houses() -> void:
 	var staves := {}
-	var street := Plan.new(3, 191)
+	var street := Plan.new(Plan.PORTAL_STREET, 191)
 	var room: Plan = street.special_plan()
 	_check(street.herbalist_house and not street.merchant_house and not street.herbalist
 		and room.indoors and room.herbalist and not room.merchant and not room.has_portal
 		and room.enemies.is_empty() and room.props.is_empty() and room.chest_reward.is_empty()
 		and room.entry == room.exit and room.scenery == 0 and room.stand_items.size() == 1
 		and room.location_name() == "Wise Woman's House",
-		"The third street opens a safe herb-filled house with one doorway and an altar")
+		"The portal street opens a safe herb-filled house with one doorway and an altar")
 	room.stand_items.clear()
 	_check(street.special_plan() == room and street.special_plan().stand_items.is_empty(),
 		"The altar stays empty after a return visit")
@@ -111,16 +179,18 @@ func _special_houses() -> void:
 		and hut.indoors and hut.watchman and not hut.herbalist and not hut.merchant
 		and hut.enemies.is_empty() and hut.chest_reward.is_empty() and hut.entry == hut.exit
 		and hut.scenery == 9 and hut.location_name() == "Watchman's Hut"
-		and hut.stand_items == [&"oak_buckler", &"falchion", &"pistol"],
-		"Lantern Row's original door leads to a safe hut with three weapons")
+		and hut.stand_items == [&"falchion", &"pistol"],
+		"Lantern Row's hut offers a sword and a pistol")
+	_check(Plan.new(9, 191).special_plan().stand_items.has(&"oak_buckler"),
+		"A later watchman's hut also offers a shield")
 	hut.stand_items.clear()
 	_check(opening.special_plan() == hut and opening.special_plan().stand_items.is_empty(),
 		"Re-entering the hut never restocks the rack")
 	var stable := true
 	var opening_clear := true
 	for run_seed in 32:
-		var next: Plan = Plan.new(3, run_seed).special_plan()
-		var same: Plan = Plan.new(3, run_seed).special_plan()
+		var next: Plan = Plan.new(Plan.PORTAL_STREET, run_seed).special_plan()
+		var same: Plan = Plan.new(Plan.PORTAL_STREET, run_seed).special_plan()
 		staves[next.stand_items.front()] = true
 		stable = stable and next.stand_items.size() == 1 and next.stand_items.front() in EmberGuard.STAFFS \
 			and next.stand_items == same.stand_items
@@ -185,6 +255,7 @@ func _check_amulet_chest() -> void:
 
 func _run() -> void:
 	_layouts()
+	_elite_plans()
 	_interiors()
 	_special_houses()
 	_check_amulet_chest()
@@ -192,9 +263,7 @@ func _run() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
-	var restart := yard.get_node(^"%Restart") as Button
-	_check(not restart.is_visible_in_tree(), "Restart is hidden on arrival in the Yard")
-	# Two consecutive street chests, the first containing a rifle and a full bundle of loose rounds.
+	# Two consecutive street chests, the first containing a pistol and a full bundle of loose rounds.
 	yard._stage.run_seed = 303
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the first patrol street")
@@ -259,7 +328,7 @@ func _run() -> void:
 		"A round trip to the workshop retains the current floor")
 	_check(next_chest != null and stage.room_chest == next_chest and next_chest.has_loot(),
 		"Returning from the Yard keeps the same chest")
-	await _restart_button(restart)
+	_restart_street()
 	for depth in [3,4]:
 		_check(stage.plan.number == depth and not arena.progress().portal_room, "No early boss")
 		for id in arena.live_positions():
@@ -272,6 +341,8 @@ func _run() -> void:
 	yard._next_room()
 	_check(stage.plan.number == 6 and not arena._portal.visible and arena.living_count() > 0,
 		"Street patrols resume beyond the portal")
+	_late_patrols()
+	_solo_defeat()
 	yard.free()
 	print("Room failures: ", failures)
 	quit(int(failures > 0))
@@ -300,7 +371,7 @@ func _check_depth_chest() -> void:
 	for item in yard._loot_popups._live:
 		cards[item.icon] = item.count
 	var weapon: Dictionary = yard.guard.held_item_info(chest.reward())
-	var ammo: Dictionary = yard.AmmoDrop.TYPES.rifle_round
+	var ammo: Dictionary = yard.AmmoDrop.TYPES.light
 	_check(cards.size() == 4 and cards.get(Chest.GRIMOIRE) == 1 and cards.get(weapon.icon) == 1
 		and cards.get(ammo.icon) == ammo.count and sounds.count(&"loot_pickup") == 1,
 		"Four distinct rewards use their own art and quantities with one chest sound")
@@ -313,41 +384,50 @@ func _check_depth_chest() -> void:
 	_check(yard.knows_lightning and extras == 1 and yard.guard.armor_rating() > 0
 		and yard.guard.held_item(&"near") == &"dagger" and yard.inventory.pack.owned_count(chest.reward()) == 1,
 		"The seeded chest equips the armor upgrade and packs the new weapon")
-	_check(chest.reward() == &"rifle" and ammo.count == 45 and yard.inventory.pack.item_count(&"rifle_round") == ammo.count
-		and yard.set_loadout(&"rifle") and yard.motion.ammo(&"near").reserve == 120 + ammo.count,
-		"Opening the chest adds loose rounds and equipping its rifle grants the starting reserve once")
+	_check(chest.reward() == &"pistol" and ammo.count == 40 and yard.inventory.pack.item_count(&"light") == ammo.count
+		and yard.set_loadout(&"pistol") and yard.motion.ammo(&"near").reserve == 112 + ammo.count,
+		"Opening the chest adds loose rounds and equipping its pistol grants the starting reserve once")
 	_check(not chest.has_loot() and not yard.request_chest(), "The usual chest interaction claims the reward once")
 	stage._configure_room_chest(true)
 	_check(not chest.has_loot() and chest.landed(), "Reconfiguring the same room never refills its chest")
 
 
-func _restart_button(button: Button) -> void:
+func _restart_street() -> void:
 	var plan = yard._stage.plan
-	_check(not button.is_visible_in_tree(), "Restart stays hidden while the player is alive")
 	yard.set_training_health(&"player", 1)
 	yard.guard.position = plan.enemies[0] - Vector2(60, 0)
-	for frame in 180:
-		_step(1)
-		if button.visible:
-			break
-	await process_frame
-	_check(yard.snapshot().player_health == 0 and button.is_visible_in_tree() and not button.disabled,
-		"Defeat offers a clickable Restart button")
-	var center := button.get_global_transform_with_canvas() * (button.size * 0.5)
 	for pressed in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.position = center
-		event.global_position = center
-		event.button_index = MOUSE_BUTTON_LEFT
+		var event := InputEventKey.new()
+		event.physical_keycode = KEY_BACKSPACE
 		event.pressed = pressed
 		root.push_input(event, true)
 	_step(2)
 	var state: Dictionary = yard.snapshot()
 	_check(state.player_health == yard.MAX_HEALTH and yard._stage.plan == plan
 		and yard.guard.position == Plan.ENTRY and yard.guard.modulate.a == 1.0
-		and arena.living_count() == plan.enemies.size() and not button.is_visible_in_tree(),
-		"Clicking Restart restores the original patrol, entry point and full HP in the same room")
-	_check(not state.attacking and state.buffered_inputs == 0, "The click never triggers a weapon swing")
+		and arena.living_count() == plan.enemies.size(),
+		"Backspace while alive restores the original patrol, entry point and full HP in the same room")
+
+
+func _solo_defeat() -> void:
+	yard.restart_encounter()
+	var previous_seed: int = yard._stage.run_seed
+	yard.mana = 1
+	_check(arena.trap_hit(-1, 1000) and yard.snapshot().player_health == 0,
+		"Solo defeat starts the death animation in the current street")
+	for frame in 240:
+		_step(1)
+		if not yard._in_crypt:
+			break
+	var state: Dictionary = yard.snapshot()
+	_check(state.room == &"training_yard" and state.player_health == yard.MAX_HEALTH
+		and state.mana == yard.MAX_MANA and yard._stage.plan.number == 1
+		and yard._stage.run_seed != previous_seed,
+		"Solo defeat automatically starts a fresh run in Market Square with full HP and mana")
+	_check(not yard.knows_lightning and not yard.inventory.pack.advanced_gear
+		and yard.inventory.pack.owned_count(&"pistol") == 0 and yard.chest.reward() in Chest.LOOT.BASIC_REWARDS
+		and yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty()
+		and yard.guard.armor_rating() == 0, "The new run starts unarmored with one dagger and no learned spell")
 
 
 func _cross_street() -> void:

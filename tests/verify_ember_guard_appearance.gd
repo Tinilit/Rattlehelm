@@ -374,6 +374,13 @@ func _check_live_workshop() -> void:
 	_expect(not stand.is_open() and stand.try_open() and stand.preview_mode() == &"run" and guard.equipped_head() == &"rogue" \
 		and not stand.select_item(&"head", &"unknown") and guard.equipped_head() == &"rogue",
 		"The gamepad can close the Workshop, and reopening preserves choices and rejects an unknown module")
+	_expect(not stand.select_item(&"near", &"rifle") and not stand.select_item(&"far", &"ruby_staff")
+		and &"hand_launcher" not in _picker_items(stand.get_node(^"%MainHand"))
+		and &"tesla" in _picker_items(stand.get_node(^"%OffHand")),
+		"The early Workshop offers only starting weapons, even for direct selections")
+	stand.close()
+	yard._unlock_advanced_gear()
+	_expect(stand.try_open(), "Reopen the Workshop after defeating the portal boss")
 	_check_workshop_weapons(stand, guard, preview_figure)
 	yard.free()
 

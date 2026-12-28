@@ -64,7 +64,7 @@ const MAX_HEALTH := 100
 const MAX_MANA := SpellBook.MAX_MANA
 const EXECUTION_MANA := 30
 const ARC_INTERVAL := 0.25
-const ARC_DAMAGE := 8
+const ARC_DAMAGE := SpellBook.ARC_DAMAGE
 const YARD_DOOR := Vector2(1109, 548)
 const CRYPT_DOOR := Stage.Plan.ENTRY
 const PASSAGE_REACH := Vector2(85, 79)
@@ -228,7 +228,6 @@ const REACTION_KEYS := {
 @onready var _room_detail: Label = %RoomDetail
 @onready var _boss_health: ProgressBar = %BossHealth
 @onready var _passage: Button = %Passage
-@onready var _restart: Button = %Restart
 
 var motion: Motion
 var opponent_motion: Motion
@@ -359,7 +358,6 @@ func _ready() -> void:
 	_connect_arena(_encounter)
 	_setup_square()
 	_passage.pressed.connect(request_interaction)
-	_restart.pressed.connect(reset_training)
 	_diagnostics.setup(guard, opponent, practice_target)
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
@@ -405,7 +403,7 @@ func _ready() -> void:
 			_autoplay.resume()
 		_refresh_stand()
 		_update_pointer())
-	equipment_stand.bind(guard)
+	equipment_stand.bind(guard, inventory.pack)
 	equipment_stand.opened.connect(func() -> void:
 		_inputs.clear()
 		set_debug_panel_visible(false))
@@ -481,7 +479,6 @@ func _enable_touch() -> void:
 	inventory.touch_mode = true
 	_actions.hide()
 	_debug_toggle.text = "Training tools"
-	_restart.custom_minimum_size = Vector2(260, 96)
 	_passage.custom_minimum_size = Vector2(290, 80)
 	_passage.add_theme_font_size_override(&"font_size", 23)
 	_equipment.add_theme_font_size_override(&"normal_font_size", 22)
@@ -494,9 +491,11 @@ func _enable_touch() -> void:
 
 
 func crafting_allowed() -> bool:
+	return _health.player > 0 and not _stage.falling and _room_cleared()
+
+
+func _room_cleared() -> bool:
 	# Portal intermissions can have zero living demons before the next wave.
-	if _health.player <= 0 or _stage.falling:
-		return false
 	if _in_crypt:
 		return _encounter.cleared() and _encounter.living_count() == 0
 	return _training_target != &"opponent" or _health.opponent <= 0
@@ -577,6 +576,8 @@ func _input(event: InputEvent) -> void:
 				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
 				and not inventory.visible and not trade.visible:
 			motion.cheats_enabled = not motion.cheats_enabled
+			if _debug_panel.visible:
+				_refresh_training_kits()
 			refill_mana()
 			set_training_health(&"player", MAX_HEALTH)
 			get_viewport().set_input_as_handled()
@@ -901,6 +902,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if not _stream.visible and _burner.playing:
 		_burner.stop()
 	_update_tesla(delta)
+	if _player_down() and _resolve_defeat():
+		state = motion.snapshot()
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
 	_refresh_stand()
@@ -926,22 +929,9 @@ func request_consumable() -> bool:
 
 func _potion_amount(automatic := false) -> int:
 	var pack := inventory.pack
-	if _health.player <= 0 or pack.quick_count() == 0:
+	if automatic and pack.quick_item == pack.MANA_POTION and selected_spell().is_empty():
 		return 0
-	var missing: int
-	var dose: int
-	match pack.quick_item:
-		pack.POTION:
-			missing = MAX_HEALTH - _health.player
-			dose = pack.entry(pack.POTION).heal
-		pack.MANA_POTION:
-			if automatic and selected_spell().is_empty():
-				return 0
-			missing = max_mana() - mana
-			dose = pack.entry(pack.MANA_POTION).mana
-		_:
-			return 0
-	return 0 if automatic and missing < dose else mini(missing, dose)
+	return pack.potion_amount(_health.player, MAX_HEALTH, mana, max_mana(), automatic)
 
 
 func _on_potion_drunk() -> void:
@@ -1589,9 +1579,20 @@ func request_jump(axis := Vector2.ZERO, running := false) -> bool:
 	return not equipment_stand.is_open() and not _menu_navigation and motion.request_jump(axis, running)
 
 
+func _unlock_advanced_gear() -> void:
+	if inventory.pack.advanced_gear:
+		return
+	inventory.pack.advanced_gear = true
+	chest.set_advanced_gear(true)
+	if party:
+		for hero in party.guests.values():
+			hero.pack.advanced_gear = true
+
+
 func _advance_boss_reward(delta: float) -> void:
 	if not _stage.plan.has_portal or not _encounter.cleared():
 		return
+	_unlock_advanced_gear()
 	if not _boss_reward_launched:
 		if not _encounter.progress().portal_destroyed:
 			return
@@ -1624,6 +1625,7 @@ func _chest_unlocked() -> bool:
 
 
 func bind_guest_interactions(hero: Dictionary) -> void:
+	hero.pack.advanced_gear = inventory.pack.advanced_gear
 	var controller: Motion = hero.motion
 	controller.loot_opened.connect(_open_guest_chest.bind(hero))
 	controller.loot_taken.connect(_take_chest_loot.bind(hero))
@@ -1896,7 +1898,7 @@ func _enter_house() -> void:
 			_shop_plan = Stage.Plan.new(0, seed_id, scenery, true)
 		_stage.plan = _shop_plan
 	else:
-		_stage.plan = Stage.Plan.new(0, seed_id, scenery)
+		_stage.plan = Stage.Plan.new(0, seed_id, scenery, false, &"", inventory.pack.advanced_gear)
 	_encounter = _home_encounter
 	# Market Square can still have a later street parked behind it.
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], not _from_yard and street.allows_elite_patrol)
@@ -1928,10 +1930,12 @@ func _leave_house() -> void:
 
 func _start_street() -> void:
 	var plan := _stage.plan
+	if plan.number > Stage.Plan.PORTAL_STREET:
+		_unlock_advanced_gear()
 	if plan.has_portal:
 		_encounter.start_portal_room(plan.bounds, plan.pits)
 	else:
-		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.allows_elite_patrol)
+		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.allows_elite_patrol, plan)
 	_street_started = true
 
 
@@ -1958,8 +1962,78 @@ func _reset_room_props(enabled: bool) -> void:
 	_encounter.set_obstacles(_room_obstacles())
 
 
+func _player_down() -> bool:
+	return _health.player <= 0 or (party != null and party.has_fallen_guest())
+
+
+# Resolve the whole tick together. A simultaneous wipe takes precedence
+# over a final projectile killing the last enemy.
+func _resolve_defeat() -> bool:
+	if _health.player <= 0 and (party == null or not party.has_living_guest()):
+		if motion.combat_state() == &"dying":
+			return false
+		if party:
+			for hero in party.guests.values():
+				if hero.motion.combat_state() == &"dying":
+					return false
+		_new_run()
+		return true
+	if not _room_cleared():
+		return false
+	party.revive_fallen()
+	return true
+
+
+func _reset_player(actor: EmberGuard, controller: Motion, pack: Inventory.Backpack) -> void:
+	controller.cheats_enabled = false
+	actor.equip_armor(&"")
+	actor.equip_leg_set(&"")
+	actor.equip_helmet(&"")
+	actor.equip_amulet(&"")
+	equip_new_player(actor)
+	controller.reset(1)
+	controller.set_stance(&"relaxed")
+	pack.start_run()
+
+
+# Keep the scene, browser transport, player slots and Workshop looks.
+# Rebuild the run, including any street parked behind a house visit.
+func _new_run() -> void:
+	set_autoplay(false)
+	_encounter.set_active(false, MAX_HEALTH)
+	_stage.configure(false)
+	_stage = _street_stage
+	_encounter = $CryptEncounter
+	_stage.start_run()
+	_props.search.start_run()
+	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
+	_street_started = false
+	_shop_plan = null
+	_from_yard = false
+	_yard_house_done = false
+	_yard_marker.show()
+	_boss_reward_launched = false
+	boss_chest.reset_boss()
+	_yard_supplies_checked = false
+	_notice_time = 0.0
+	_loot_notice.hide()
+	knows_lightning = false
+	chest.set_advanced_gear(false)
+	_gold = 0
+	_training_target = &"straw"
+	_health.player = MAX_HEALTH
+	_reset_player(guard, motion, inventory.pack)
+	if party:
+		for hero in party.guests.values():
+			hero.gold = 0
+			_reset_player(hero.rig, hero.motion, hero.pack)
+	_set_room(false)
+	reset_training()
+	_on_equipment_changed(&"near", guard.held_item(&"near"))
+
+
 func restart_encounter() -> bool:
-	if not _in_crypt:
+	if not _in_crypt or _player_down():
 		return false
 	if not _stage.plan.indoors:
 		_boss_reward_launched = false
@@ -2113,7 +2187,6 @@ func _refresh_passage() -> void:
 	_quick_slot.visible = show_controls and _health.player > 0 and not _stage.falling and not equipment_stand.is_open()
 	if _quick_slot.visible:
 		_quick_slot.refresh(inventory.pack,25.0 if _inventory_button == null else _inventory_button.offset_right+16)
-	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
 	var label := _interaction_label(guard)
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
 		and _health.player > 0 and _can_equip() and not label.is_empty() \
@@ -2130,12 +2203,13 @@ func _refresh_passage() -> void:
 			_room_status.text += "   ·   Tap house" if _auto_button != null else "   ·   House open"
 		_set_room_detail()
 		return
+	var playing: bool = _health.player > 0 or (party != null and party.has_living_guest())
 	var wave := _encounter.progress()
-	_boss_health.visible = wave.phase == &"boss" and _health[&"player"] > 0
+	_boss_health.visible = wave.phase == &"boss" and playing
 	_boss_ability.visible = _boss_health.visible
 	var title := "Demons defeated   %d / %d" % [wave.killed, wave.total]
-	if _health[&"player"] == 0:
-		title = "Defeated"
+	if not playing:
+		title = "Party defeated" if party != null else "Defeated"
 	elif wave.phase == &"boss":
 		var hint := "Axe strike"
 		if wave.ability == &"charge":
@@ -2165,13 +2239,13 @@ func _refresh_passage() -> void:
 				title = "Victory · Claim your loot"
 	if _stage.plan.merchant or _stage.display.visible:
 		title = _stage.plan.location_name() + "   ·   Safe"
-	elif _stage.plan.indoors and _health.player > 0:
-		title = _stage.plan.location_name() + "   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % _encounter.living_count())
-	elif not _stage.plan.has_portal and _health[&"player"] > 0:
+	elif _stage.plan.indoors and playing:
+		title = _stage.plan.location_name() + "   ·   " + ("House cleared" if _encounter.cleared() else "%d left" % (wave.total - wave.killed))
+	elif not _stage.plan.has_portal and playing:
 		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.location_name(),
-			"Exit open" if _encounter.cleared() else "%d left" % _encounter.living_count()]
+			"Exit open" if _encounter.cleared() else "%d left" % (wave.total - wave.killed)]
 	_room_status.text = title
-	if _encounter.cleared() and _health[&"player"] > 0:
+	if _encounter.cleared() and playing:
 		var destination := "Return outside" if _stage.plan.indoors else "East passage"
 		if _stage.marker.visible:
 			destination = "Trader available" if _stage.plan.merchant_house else "House available"
@@ -2180,6 +2254,8 @@ func _refresh_passage() -> void:
 		elif not _stage.plan.stand_items.is_empty():
 			destination = "← Weapon rack" if _stage.plan.watchman else "Altar →"
 		_set_room_detail(destination)
+	elif _player_down():
+		_set_room_detail("Clear room to revive" if playing else "New run")
 	else:
 		_set_room_detail("" if _auto_button != null else "%s Restart" % restart)
 
@@ -2294,11 +2370,24 @@ func heal_training(target: StringName = &"both") -> bool:
 	return healed_player or healed_opponent
 
 
+func training_kit_available(index: int, pack: Inventory.Backpack, cheats: bool) -> bool:
+	if index < 0 or index >= LOADOUTS.size():
+		return false
+	var hands: Array = LOADOUTS.values()[index]
+	return cheats or (pack.weapon_available(hands[0]) and pack.weapon_available(hands[1]))
+
+
+func _refresh_training_kits() -> void:
+	for i in LOADOUTS.size():
+		_loadout_picker.set_item_disabled(i, not training_kit_available(i, inventory.pack, motion.cheats_enabled))
+
+
 func set_debug_panel_visible(enabled: bool, navigate: bool = false) -> void:
 	_debug_panel.visible = show_controls and enabled and not equipment_stand.is_open()
 	_debug_toggle.set_pressed_no_signal(_debug_panel.visible)
 	_menu_navigation = _debug_panel.visible and navigate
 	if enabled:
+		_refresh_training_kits()
 		_release_inputs()
 	for control: Control in _menu_controls:
 		control.focus_mode = Control.FOCUS_ALL if _menu_navigation else Control.FOCUS_NONE
@@ -2711,7 +2800,7 @@ func _setup_training_controls() -> void:
 	_attack_picker.item_selected.connect(func(index: int) -> void:
 		set_attack_selection(ATTACK_LABELS.keys()[index]))
 	_loadout_picker.item_selected.connect(func(index: int) -> void:
-		if index >= LOADOUTS.size() or not set_loadout(LOADOUTS.keys()[index]):
+		if not training_kit_available(index, inventory.pack, motion.cheats_enabled) or not set_loadout(LOADOUTS.keys()[index]):
 			_refresh_loadout_picker())
 	_reaction_picker.item_selected.connect(func(index: int) -> void:
 		set_reaction_preset(REACTIONS.keys()[index]))

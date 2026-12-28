@@ -10,6 +10,7 @@ const REACH := Vector2(108.0, 60.0)
 const ICON_SIZE := 22
 const Grid := preload("res://game/bag_grid.gd")
 const Preview := preload("res://game/workshop_preview.gd")
+const Backpack := preload("res://game/guard_backpack.gd")
 const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 
 @onready var _interaction: Button = $Interaction
@@ -41,6 +42,7 @@ const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipmen
 }
 
 var _guard: EmberGuard
+var _pack: Backpack
 var _available := false
 var _show_hint := false
 var _gamepad := false
@@ -68,8 +70,13 @@ func _ready() -> void:
 	_refresh_hint()
 
 
-func bind(guard: EmberGuard) -> void:
+func bind(guard: EmberGuard, pack: Backpack = null) -> void:
 	_guard = guard
+	_pack = pack
+
+
+func _available_weapon(item: StringName) -> bool:
+	return _pack == null or _pack.weapon_available(item)
 
 
 func footprint() -> Rect2:
@@ -117,6 +124,8 @@ func close() -> void:
 
 func select_item(slot: StringName, item: StringName) -> bool:
 	if not _available or not is_open() or not _pickers.has(slot):
+		return false
+	if slot in EmberGuard.SIDES and not _available_weapon(item):
 		return false
 	var previous := _equipped(slot)
 	var equipped: bool
@@ -208,7 +217,7 @@ func _populate_options() -> void:
 		picker.clear()
 		_add_option(picker, &"", {&"label": "Empty"})
 		for item: StringName in items:
-			if _guard.item_fits_hand(side, item):
+			if _available_weapon(item) and _guard.item_fits_hand(side, item):
 				_add_option(picker, item, _guard.held_item_info(item))
 	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)

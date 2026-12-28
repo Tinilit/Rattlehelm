@@ -27,7 +27,7 @@
     const action = (...fields) => net.send({ action: fields });
     const keys = new Set();
     let aim = [.8, .55], stick = [0,0], gamepad = [0,0];
-    let editing = false, blocked = false, hint = "", dead = false, lastClick, lastMove = 0;
+    let editing = false, blocked = false, hint = "", lastClick, lastMove = 0;
     let lastInput = [], sentAt = -Infinity;
     const point = e => {
         const scale = Math.min(innerWidth / 1280, innerHeight / 720);
@@ -69,11 +69,10 @@
         $("assist").hidden = blocked;
         $("interaction").hidden = blocked || !hint;
     }
-    function stats({ hp, hint: label, auto }) {
-        dead = hp <= 0;
+    function stats({ hint: label, auto }) {
         $("assist").setAttribute("aria-pressed", String(auto));
-        hint = dead ? "Restart" : label;
-        $("interaction").textContent = hint + (touch ? "" : dead ? " · Backspace" : " · F");
+        hint = label;
+        $("interaction").textContent = hint + (touch ? "" : " · F");
         $("interaction").hidden = !hint || blocked;
     }
     function keyboard(e) {
@@ -150,7 +149,9 @@
         for (const [op, options] of Object.entries({loadout: loadouts, attack: attacks, reaction: reactions, speed: ["100%", "50%", "25%"]})) {
             const select = document.createElement("select");
             select.add(new Option("Choose " + op, ""));
-            options.forEach((text, i) => select.add(new Option(text, String(i))));
+            options.forEach((text, i) => {
+                if (text) select.add(new Option(text, String(i)));
+            });
             select.onchange = () => {
                 if (select.value) action("training", op, +select.value);
             };
@@ -183,7 +184,7 @@
             for (const [i,key] of [[0,"Attack"],[1,"KeyR"],[2,"Heal"],[6,"ShiftLeft"],[10,"Space"]]) {
                 if (buttons[i] !== previous[i]) buttons[i] ? keys.add(key) : keys.delete(key);
             }
-            for (const [i,op] of [[3,"thrust"],[4,"workshop"],[7,"interact"],[8,"stance"],[9,dead?"restart":"tools"],[11,"main"]]) {
+            for (const [i,op] of [[3,"thrust"],[4,"workshop"],[7,"interact"],[8,"stance"],[9,"tools"],[11,"main"]]) {
                 if (edge(i)) action(op);
             }
             if (!!buttons[5] !== !!previous[5]) action("pace");
@@ -193,7 +194,7 @@
     function start() {
         mode(0, 0, false);
         $("bag").onclick = () => action(editing ? "close" : "inventory");
-        $("interaction").onclick = () => action(dead ? "restart" : "interact");
+        $("interaction").onclick = () => action("interact");
         $("assist").onclick = () => action("auto");
         video.oncontextmenu = e => e.preventDefault();
         video.onpointermove = e => {

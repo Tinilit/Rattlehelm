@@ -30,7 +30,6 @@ const JUMP := 4
 const DASH := 8
 const RELOAD := 16
 const SWAP := 32
-const RESPAWN := 5.0
 # Stable silhouettes per slot. Apply only at join so the Workshop can
 # override them and a room change never replaces a player's choices.
 const LOOKS := {
@@ -50,7 +49,6 @@ var guests := {}
 var _host := {}
 var _arena
 var _status_left := 0.0
-var _host_down := 0.0
 var _previous_center := INF
 
 
@@ -113,7 +111,7 @@ func join(slot: int) -> void:
 		inputs = [], trail = [], sprint = SprintTrail.new(), feedback = Feedback.new(),
 		gold = 0, running = true, attack = &"", auto = null, next_arc = 0.0,
 		max_mana = yard.MAX_MANA, stream = Flame.new(), breath = Breath.new(), voice = AudioStreamPlayer.new(),
-		health = yard.MAX_HEALTH, mana = yard.MAX_MANA, respawn = 0.0, axis = Vector2.ZERO,
+		health = yard.MAX_HEALTH, mana = yard.MAX_MANA, axis = Vector2.ZERO,
 		aim = Vector2(0.8, 0.55), held = 0, pressed = 0, idle = 0.0}
 	effects.add_child(hero.feedback)
 	yard.add_child(hero.sprint)
@@ -165,16 +163,14 @@ func _exit_tree() -> void:
 func relocate(restart := false) -> void:
 	_previous_center = INF
 	doors.ready.clear()
-	_host_down = 0.0
 	_sync_arena()
 	for hero in guests.values():
-		if restart or hero.health == 0:
+		if restart:
 			hero.health = yard.MAX_HEALTH
 			hero.mana = hero.max_mana
-			# A teammate's death cannot mint replacement ammunition for trade.
-			if restart:
-				hero.motion.reset_ammo()
-		_spawn(hero)
+			hero.motion.reset_ammo()
+		if hero.health > 0:
+			_spawn(hero)
 
 
 func _spawn(hero: Dictionary) -> void:
@@ -193,7 +189,6 @@ func _spawn(hero: Dictionary) -> void:
 	reset_input(hero)
 	if hero.auto != null:
 		hero.auto = PartyAuto.new(self, hero)
-	hero.respawn = 0.0
 
 
 func reset_input(hero: Dictionary) -> void:
@@ -259,12 +254,11 @@ func toggle_auto(hero: Dictionary) -> void:
 	hero.auto = PartyAuto.new(self, hero) if hero.auto == null else null
 
 
-func use_potion(hero: Dictionary) -> bool:
+func use_potion(hero: Dictionary, automatic := false) -> bool:
 	var pack: Backpack = hero.pack
-	if hero.health <= 0 or not pack.quick_count():
+	if automatic and pack.quick_item == Backpack.MANA_POTION and not yard.knows_lightning and hero.rig.staff_spell().is_empty():
 		return false
-	var mana := pack.quick_item == Backpack.MANA_POTION
-	if (hero.mana >= hero.max_mana if mana else hero.health >= yard.MAX_HEALTH):
+	if pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana, automatic) <= 0:
 		return false
 	return hero.motion.request_drink(pack.quick_item)
 
@@ -272,11 +266,10 @@ func use_potion(hero: Dictionary) -> bool:
 func _sip(hero: Dictionary) -> void:
 	var pack: Backpack = hero.pack
 	var item := pack.quick_item
-	if hero.motion.drink_item() != item or hero.health <= 0:
+	if hero.motion.drink_item() != item:
 		return
 	var mana := item == Backpack.MANA_POTION
-	var amount := mini(hero.max_mana - hero.mana, pack.entry(item).mana) if mana else mini(
-		yard.MAX_HEALTH - hero.health, pack.entry(item).heal)
+	var amount := pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana)
 	if amount <= 0 or not pack.consume_quick():
 		return
 	if mana:
@@ -341,6 +334,8 @@ func command(event: Array) -> void:
 			if exchange.active() or menus.owner or yard.get_tree().paused or not guests.has(slot) or event.size() != 7:
 				return
 			var hero: Dictionary = guests[slot]
+			if hero.health <= 0:
+				return
 			var buttons := int(event[6]) & 63
 			if hero.auto != null and (buttons or event[2] or event[3]):
 				toggle_auto(hero)
@@ -401,30 +396,43 @@ func report_vitals(delta: float) -> void:
 		bridge.vitals(hero.slot, JSON.stringify(_vitals(hero)))
 
 
-func _recover_leader(delta: float) -> void:
-	if yard._health.player > 0:
-		_host_down = 0.0
-		return
+func has_living_guest() -> bool:
+	for hero in guests.values():
+		if hero.health > 0:
+			return true
+	return false
+
+
+func has_fallen_guest() -> bool:
 	for hero in guests.values():
 		if hero.health <= 0:
-			continue
-		_host_down += delta
-		if _host_down >= RESPAWN:
-			yard.guard.position = yard._floor.move(hero.rig.position + Vector2(-65, 8), Vector2.ZERO)
-			yard.motion.reset(hero.motion.facing())
-			yard.guard.reset_physics_interpolation()
-			yard._health.player = yard.MAX_HEALTH
-			_arena.update_player_health(yard.MAX_HEALTH)
-			yard._refresh_passage()
-			_host_down = 0.0
-		break
+			return true
+	return false
+
+
+func revive_fallen() -> void:
+	# A guest can clear the last wave while P1 is down. Regroup there
+	# before placing the other fallen players relative to the leader.
+	if yard._health.player <= 0:
+		for hero in guests.values():
+			if hero.health > 0:
+				yard.guard.position = yard._floor.move(hero.rig.position + Vector2(-65, 8), Vector2.ZERO)
+				yard.motion.reset(hero.motion.facing())
+				yard.guard.reset_physics_interpolation()
+				yard._health.player = yard.MAX_HEALTH
+				yard.refill_mana()
+				_arena.update_player_health(yard.MAX_HEALTH)
+				break
+	for hero in guests.values():
+		if hero.health <= 0:
+			hero.health = yard.MAX_HEALTH
+			hero.mana = hero.max_mana
+			_spawn(hero)
 
 
 func advance(delta: float) -> void:
 	if guests.is_empty():
-		_host_down = 0.0
 		return
-	_recover_leader(delta)
 	var viewport: Rect2 = yard.get_viewport_rect()
 	var world: Transform2D = yard.get_canvas_transform().affine_inverse()
 	for hero in guests.values():
@@ -439,11 +447,7 @@ func advance(delta: float) -> void:
 			hero.effects.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0)
 			hero.effects.stop_channel(&"near")
 			hero.effects.stop_channel(&"far")
-			hero.respawn += delta
 			hero.motion.advance_2d(delta, Vector2.ZERO, false, yard._floor)
-			if hero.respawn >= RESPAWN and yard._health.player > 0:
-				hero.health = yard.MAX_HEALTH
-				_spawn(hero)
 			continue
 		var motion: Motion = hero.motion
 		var rig: EmberGuard = hero.rig

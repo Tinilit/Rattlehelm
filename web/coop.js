@@ -3,7 +3,8 @@
 (() => {
     "use strict";
 
-    const PROTOCOL = "rattlehelm-2";
+    // Both peers need the paired backpack format and reversible requests.
+    const PROTOCOL = "rattlehelm-3";
     const MAX_GUESTS = 3;
     const MAX_PACKET = 8192;
     const MAX_INPUTS_PER_SECOND = 240;

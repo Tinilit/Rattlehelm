@@ -20,10 +20,9 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Brute := preload("res://game/brute_ability.gd")
-const Circle := preload("res://game/summoning_circle.gd")
+const Street := preload("res://game/depth_room.gd")
 const Vitals := preload("res://game/enemy_vitals.gd")
 const Magic := preload("res://game/summoner_magic.gd")
-const Witchfire := preload("res://game/summoning_fire.gd")
 const Execution := preload("res://game/execution_remains.gd")
 const Flame := preload("res://game/flame_stream.gd")
 const Book := preload("res://game/spell_book.gd")
@@ -113,6 +112,7 @@ class Hero:
 class Demon:
 	var rig: EmberGuard
 	var special: Brute
+	var magic: Magic
 	var shaft := PackedVector2Array()
 	var arc_crit_delay := 0.0
 	var execution: Execution
@@ -169,16 +169,9 @@ var _portal_room := true
 var _room_positions := PackedVector2Array()
 var _room_slots := 0
 var _with_elites := false
+var _roster: Array[int] = []
 var _vitals: Vitals
-var _mage: Demon
-var _magic: Magic
-var _cast: StringName
-var _pillar_next := false
-var _retreat_side := 0
-var _casts_before_flee := 0
-var _circle: Circle
-var _fire: Witchfire
-var _released := false
+var _mages: Array[Demon] = []
 var _pits: Array[Rect2] = []
 var _rims: Array[Rect2] = []
 var _execution_banks: WalkableArea
@@ -283,9 +276,12 @@ func _nearest_hero(point: Vector2) -> Hero:
 # The scrolling camera does not move the floor. All layout and trap geometry
 # is in the actors' shared parent space, including when the scene is translated.
 func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = [],
-		with_elites := false) -> void:
+		with_elites := false, street: Street = null) -> void:
 	_portal_room = false
 	_with_elites = with_elites
+	_roster.clear()
+	if street != null and street.number > Street.PORTAL_STREET:
+		_build_patrol(street)
 	_room_positions = positions.duplicate()
 	_set_floor(bounds, pits)
 	reset()
@@ -294,6 +290,7 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 func start_portal_room(bounds: Rect2, pits: Array[Rect2] = []) -> void:
 	_portal_room = true
 	_with_elites = false
+	_roster.clear()
 	_room_positions.clear()
 	_set_floor(bounds, pits)
 	reset()
@@ -447,6 +444,23 @@ func _demon_kinds() -> Array[int]:
 	return kinds
 
 
+func _build_patrol(street: Street) -> void:
+	var kinds := _demon_kinds()
+	if kinds.is_empty():
+		return
+	var guards := street.patrol_size - street.brute_count - street.summoner_count - street.boss_count
+	# Interleave the ranks so the extra bosses don't all start on top of one another.
+	for i in maxi(street.brute_count, guards):
+		if i < guards:
+			_roster.append(kinds[i % kinds.size()])
+		if i < street.summoner_count:
+			_roster.append(SUMMONER)
+		if i < street.brute_count:
+			_roster.append(BRUTE)
+		if i < street.boss_count:
+			_roster.append(BOSS)
+
+
 func _place_patrol() -> void:
 	_next_spawn = INF
 	var kinds := _demon_kinds()
@@ -455,7 +469,9 @@ func _place_patrol() -> void:
 		if kinds.is_empty() or not area.contains(point) or _inside_any(point, _pits):
 			continue
 		var kind := kinds[_spawned % kinds.size()]
-		if _with_elites:
+		if not _roster.is_empty():
+			kind = _roster[_spawned]
+		elif _with_elites:
 			if _spawned == 1:
 				kind = SUMMONER
 			elif _spawned == 4:  # Only street patrols have a fifth sentry.
@@ -463,8 +479,29 @@ func _place_patrol() -> void:
 		if _spawn(point, kind) >= 0:
 			_spawned += 1
 	# Invalid layout points must never leave an unreachable objective.
-	_total = _spawned
+	_total = _spawned if _roster.is_empty() or _spawned == 0 else _roster.size()
 	_cleared = _total == 0
+	if _total > _spawned:
+		_next_spawn = 0.35
+
+
+func _refill_patrol() -> void:
+	_next_spawn = 0.35
+	if living_count() >= _room_positions.size():
+		return
+	# A summon increments both counters, so it cannot consume a future elite.
+	var next := _roster.size() - (_total - _spawned)
+	var floor_area := WalkableArea.new(_bounds, _obstacles, HALF_EXTENT)
+	for i in _room_positions.size():
+		var point := _room_positions[-1 - i]
+		if not floor_area.contains(point) or _occupied(point) or _inside_any(point, _pits):
+			continue
+		if _nearest_hero(point).rig.position.distance_to(point) < 200:
+			continue
+		if _spawn(point, _roster[next]) >= 0:
+			_spawned += 1
+			feedback.emit(&"spawn", get_parent().to_global(point), Vector2.UP)
+		return
 
 
 func _try_spawn() -> void:
@@ -555,11 +592,11 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	enemy.mana_max = SUMMONER_MANA if kind == SUMMONER else 0
 	enemy.mana = enemy.mana_max
 	if kind == SUMMONER:
-		_mage = enemy
-		if _magic == null:
-			_magic = Magic.new()
-			_magic.name = "SummonerMagic"
-			get_parent().add_child(_magic)
+		_mages.append(enemy)
+		if enemy.magic == null:
+			enemy.magic = Magic.new()
+			get_parent().add_child(enemy.magic)
+			get_parent().get_node(^"WatchCrypt").add_child(enemy.magic.circle)
 	enemy.formation = _spawned
 	enemy.last_received.clear()
 	enemy.last_dealt.clear()
@@ -636,8 +673,8 @@ func repel_enemies(origin: Vector2, radius: float) -> void:
 		enemy.stun = Book.RENEWAL_STUN
 		enemy.block_time = 0.0
 		enemy.motion.set_blocking(false)
-		if enemy == _mage:
-			_cancel_ritual()
+		if enemy.kind == SUMMONER:
+			enemy.magic.cancel_ritual()
 		if enemy.special != null:
 			enemy.special.cancel(enemy.rig)
 		if enemy.motion.receive_hit(profile, direction):
@@ -661,15 +698,19 @@ func tick(delta: float) -> void:
 				and (_spares.is_empty() or not _spares.back().prepared)):
 			# Prepare only one spare ahead, well away from the portal's burst.
 			prepare_slots(mini(_enemies.size() + 1, max_demons))
+	elif _spawned < _total and not _roster.is_empty():
+		_next_spawn -= delta
+		if _next_spawn <= 0:
+			_refill_patrol()
 	if (_boss_index >= 0 or not _portal_room) and not _cleared:
 		for hero in _party:
 			var last := _last_player_position if hero == _host else hero.previous
 			hero.velocity = ((hero.rig.position - last) / delta).limit_length(240.0)
 			hero.previous = hero.rig.position
 		_last_player_position = _player.position
-	if _mage != null:
-		var harvested := _magic.advance(delta)
-		_mage.mana = mini(_mage.mana_max, _mage.mana + harvested * SOUL_MANA)
+	for mage in _mages:
+		var harvested := mage.magic.advance(delta)
+		mage.mana = mini(mage.mana_max, mage.mana + harvested * SOUL_MANA)
 	var count := _prepare_floor()
 	_tick += 1
 	var frame := Engine.get_process_frames() if Engine.is_in_physics_frame() else _tick
@@ -756,35 +797,52 @@ func tick(delta: float) -> void:
 		enemy.rig.modulate = tint.lerp(Color(3.0, 1.7, 1.3), enemy.flash / 0.095)
 	# Wait for all movement and secondary impacts before claiming a spawn
 	# point or reusing a slot from the current floor simulation.
-	if not _cast.is_empty():
-		_advance_ritual()
-	if _mage != null:
-		_magic.present(_mage.rig)
+	for mage in _mages:
+		if not mage.magic.cast.is_empty():
+			_advance_ritual(mage)
+			if _mages.is_empty(): # A pillar can defeat the last hero.
+				break
+		mage.magic.present(mage.rig)
 	_vitals.update_vitals(_enemies)
 
 
 func _clear_magic() -> void:
-	_cancel_ritual()
-	_mage = null
-	_pillar_next = false
-	_retreat_side = 0
-	_casts_before_flee = 0
-	if _magic != null:
-		_magic.cancel()
+	for mage in _mages:
+		mage.magic.cancel()
+	_mages.clear()
+
+
+func _retire_mage(enemy: Demon) -> void:
+	enemy.magic.cancel()
+	_mages.erase(enemy)
+
+
+func _harvest(enemy: Demon) -> void:
+	# One soul, one recipient, even when several staffs are in range.
+	var nearest: Demon
+	var distance := INF
+	for mage in _mages:
+		var current := mage.rig.position.distance_squared_to(enemy.rig.position)
+		if current < distance:
+			distance = current
+			nearest = mage
+	if nearest != null:
+		var chest := enemy.rig.get_part(&"torso")
+		nearest.magic.harvest(chest.to_global(chest.get_rect().get_center()))
 
 
 func _ward_blocks(enemy: Demon, source: EmberGuard) -> bool:
 	if enemy.stun > 0.0 or source.position.distance_to(enemy.rig.position) < WARD_RANGE:
 		return false
-	if _magic.ward_active():
+	if enemy.magic.ward_active():
 		return true
 	if enemy.mana < WARD_COST or enemy.motion.combat_state() not in [&"idle", &"walk", &"run", &"summon"]:
 		return false
-	if not _magic.raise_ward():
+	if not enemy.magic.raise_ward():
 		return false
 	# Charge once per barrier, before the first pellet or lightning pulse rolls a critical.
 	enemy.mana -= WARD_COST
-	_magic.present(_mage.rig)
+	enemy.magic.present(enemy.rig)
 	feedback.emit(&"lightning", enemy.rig.global_position + Vector2.UP * 95, Vector2.UP)
 	return true
 
@@ -792,11 +850,11 @@ func _ward_blocks(enemy: Demon, source: EmberGuard) -> bool:
 func _summoner_intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Vector2:
 	var offset := enemy.rig.position - target.rig.position
 	var distance := (offset / WalkableArea.GROUND_PROJECTION).length()
-	if _retreat_side == 0 and distance < BLINK_RANGE and _magic.blink_ready() and enemy.mana >= BLINK_COST:
-		var landing := _blink_destination(offset, target)
+	if enemy.magic.retreat_side == 0 and distance < BLINK_RANGE and enemy.magic.blink_ready() and enemy.mana >= BLINK_COST:
+		var landing := _blink_destination(enemy, offset, target)
 		if landing.is_finite():
-			_cancel_ritual()
-			_magic.blink(enemy.rig.position, landing)
+			enemy.magic.cancel_ritual()
+			enemy.magic.blink(enemy.rig.position, landing)
 			enemy.mana -= BLINK_COST
 			enemy.cooldown = 0.28
 			enemy.intent = &"blink"
@@ -810,17 +868,17 @@ func _summoner_intent(enemy: Demon, delta: float, action: StringName, target: He
 	enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
 	# Commit to one heading. Crossing the trigger distance, taking a hit or
 	# regaining blink during a run must not turn it into a backward shuffle.
-	if _retreat_side != 0 or (_casts_before_flee == 0 and distance < RETREAT_RANGE):
-		var side := _retreat_side if _retreat_side != 0 else (1 if offset.x >= 0.0 else -1)
-		var away := _escape_axis(enemy.rig.position, offset, side) if distance < SAFE_RANGE else Vector2.ZERO
+	if enemy.magic.retreat_side != 0 or (enemy.magic.casts_before_flee == 0 and distance < RETREAT_RANGE):
+		var side := enemy.magic.retreat_side if enemy.magic.retreat_side != 0 else (1 if offset.x >= 0.0 else -1)
+		var away := _escape_axis(enemy, offset, side) if distance < SAFE_RANGE else Vector2.ZERO
 		if not away.is_zero_approx():
-			if _retreat_side == 0:
-				_retreat_side = side
-				_casts_before_flee = randi_range(3, 4)
+			if enemy.magic.retreat_side == 0:
+				enemy.magic.retreat_side = side
+				enemy.magic.casts_before_flee = randi_range(3, 4)
 			enemy.intent = &"flee"
 			enemy.motion.aim_at(enemy.rig.global_position + Vector2(side * 180, 0))
 			return away
-		_retreat_side = 0
+		enemy.magic.retreat_side = 0
 	enemy.motion.aim_at(target.rig.global_position)
 	# Range limits the spell, never awareness of the player.
 	if absf(offset.x) > CAST_RANGE:
@@ -832,7 +890,7 @@ func _summoner_intent(enemy: Demon, delta: float, action: StringName, target: He
 	return Vector2.ZERO
 
 
-func _blink_destination(offset: Vector2, target: Hero) -> Vector2:
+func _blink_destination(enemy: Demon, offset: Vector2, target: Hero) -> Vector2:
 	# Prefer retreating on the same side, then cross behind the hero if cornered.
 	var side := 1 if offset.x >= 0.0 else -1
 	var room := _bounds.grow_individual(-56, -16, -56, -16)
@@ -848,7 +906,7 @@ func _blink_destination(offset: Vector2, target: Hero) -> Vector2:
 				fallback = spot
 			var crowded := false
 			for other in _enemies:
-				if other.health > 0 and other != _mage and absf(other.rig.position.x - spot.x) < 96.0:
+				if other.health > 0 and other != enemy and absf(other.rig.position.x - spot.x) < 96.0:
 					crowded = true
 					break
 			if not crowded:
@@ -856,10 +914,11 @@ func _blink_destination(offset: Vector2, target: Hero) -> Vector2:
 	return fallback
 
 
-func _escape_axis(center: Vector2, offset: Vector2, away: int) -> Vector2:
+func _escape_axis(enemy: Demon, offset: Vector2, away: int) -> Vector2:
 	# Exclude the caster's own body for the sweep, just as for the actual step.
 	# Testing only the destination would keep him running into thin obstacles.
-	_floor.update_footprint(_mage.solid_index)
+	var center := enemy.rig.position
+	_floor.update_footprint(enemy.solid_index)
 	var lane := 1 if offset.y >= 0.0 else -1
 	for axis: Vector2 in [Vector2(away, 0), Vector2(away, lane), Vector2(away, -lane),
 			Vector2(0, lane), Vector2(0, -lane)]:
@@ -877,45 +936,54 @@ func _begin_ritual(enemy: Demon, target: Hero) -> void:
 	var center := enemy.rig.position
 	var facing := -1 if target.rig.position.x < center.x else 1
 	var point := Vector2.INF
-	if not _pillar_next and enemy.mana >= SUMMON_COST:
-		var living := 0
-		for other in _enemies:
-			if other.summoned and other.health > 0:
-				living += 1
-		if living < SUMMON_LIMIT:
+	if not enemy.magic.pillar_next and enemy.mana >= SUMMON_COST:
+		if _can_summon():
 			point = _ritual_site(center, facing)
 	if not enemy.motion.request_summon(facing):
 		return
-	_released = false
+	enemy.magic.released = false
 	# Both spells use the staff animation. The warning never tracks the hero.
-	_cast = &"summon" if point.is_finite() else &"pillar"
-	enemy.intent = _cast
-	if _cast == &"pillar":
+	enemy.magic.cast = &"summon" if point.is_finite() else &"pillar"
+	enemy.intent = enemy.magic.cast
+	if enemy.magic.cast == &"pillar":
 		enemy.mana -= PILLAR_COST
-		_pillar_next = false
-		_magic.mark_pillar(target.rig.position)
+		enemy.magic.pillar_next = false
+		enemy.magic.mark_pillar(target.rig.position)
 		return
 	enemy.mana -= SUMMON_COST
-	if _circle == null:
-		_circle = Circle.new()
-		_circle.name = "SummoningCircle"
-		get_parent().get_node(^"WatchCrypt").add_child(_circle)
-		_fire = Witchfire.new()
-		_circle.add_child(_fire)
-	_circle.position = point
+	enemy.magic.circle.position = point
 
 
-func _erupt() -> void:
-	feedback.emit(&"fire", _magic.to_global(_magic.pillar_base), Vector2.UP)
+func _erupt(enemy: Demon) -> void:
+	feedback.emit(&"fire", enemy.magic.to_global(enemy.magic.pillar_base), Vector2.UP)
 	var damage := maxi(1, roundi(PILLAR_DAMAGE * damage_multiplier))
-	var source := _mage.rig.position
+	var source := enemy.rig.position
 	for hero in _party:
-		if hero.health <= 0 or ((hero.rig.position - _magic.pillar_base) / Magic.PILLAR_RADIUS).length_squared() > 1.0:
+		if hero.health <= 0 or ((hero.rig.position - enemy.magic.pillar_base) / Magic.PILLAR_RADIUS).length_squared() > 1.0:
 			continue
 		var direction := (hero.rig.position - source).normalized()
 		var hit := Combat.apply_damage(hero.motion, hero.health, &"stagger", direction, damage, 0.0, false, Combat.Guard.BYPASS)
 		if not hit.is_empty():
 			_damage_hero(hero, &"stagger", direction, hit, hero.rig.global_position)
+
+
+func _can_summon() -> bool:
+	var reserved := 0
+	for other in _enemies:
+		if other.summoned and other.health > 0:
+			reserved += 1
+	for mage in _mages:
+		if mage.magic.cast == &"summon" and not mage.magic.released:
+			reserved += 1
+	return reserved < SUMMON_LIMIT
+
+
+func _seal_near(point: Vector2) -> bool:
+	for mage in _mages:
+		if mage.magic.cast == &"summon" and not mage.magic.released:
+			if ((mage.magic.circle.position - point) / Vector2(144, 60)).length_squared() < 1:
+				return true
+	return false
 
 
 func _ritual_site(center: Vector2, facing: int) -> Vector2:
@@ -925,7 +993,7 @@ func _ritual_site(center: Vector2, facing: int) -> Vector2:
 	for offset: int in [180, 116, 248, 340, -142, -255]:
 		for depth: int in [0, 45, -45]:
 			var point := Vector2(center.x + offset * facing, lane + depth)
-			if not floor_space.has_point(point) or not _summon_clear(point):
+			if not floor_space.has_point(point) or _seal_near(point) or not _summon_clear(point):
 				continue
 			# A tall urn can hide the star even when its footprint is clear.
 			var obscured := false
@@ -944,59 +1012,51 @@ func _summon_clear(point: Vector2) -> bool:
 	return _floor.contains(point) and not _inside_any(point, _rims) and not _occupied(point)
 
 
-func _release_ritual(recovery: float) -> void:
+func _release_ritual(enemy: Demon, recovery: float) -> void:
 	# Only completed staff spells count. A stagger, blink or occupied
 	# pentagram can consume mana without finishing a spell.
-	_released = true
-	_mage.cooldown = recovery
-	_casts_before_flee = maxi(0, _casts_before_flee - 1)
+	enemy.magic.released = true
+	enemy.cooldown = recovery
+	enemy.magic.casts_before_flee = maxi(0, enemy.magic.casts_before_flee - 1)
 
 
-func _advance_ritual() -> void:
-	var state := _mage.motion.combat_state()
+func _advance_ritual(enemy: Demon) -> void:
+	var state := enemy.motion.combat_state()
 	if state not in [&"summon", &"idle"]:
-		_cancel_ritual()
+		enemy.magic.cancel_ritual()
 		return
 	# One clock drives the staff, floor seal and release. A long tick can
 	# pass both the release and the transition back to idle.
-	var time := _mage.motion.summon_time() if state == &"summon" else Motion.SUMMON_DURATION
-	if _cast == &"pillar":
-		_magic.update_pillar(time)
-		if not _released and time >= Motion.SUMMON_RELEASE - Motion.EPSILON:
-			_release_ritual(PILLAR_RECOVERY)
-			_erupt()
+	var time := enemy.motion.summon_time() if state == &"summon" else Motion.SUMMON_DURATION
+	if enemy.magic.cast == &"pillar":
+		enemy.magic.update_pillar(time)
+		if not enemy.magic.released and time >= Motion.SUMMON_RELEASE - Motion.EPSILON:
+			_release_ritual(enemy, PILLAR_RECOVERY)
+			_erupt(enemy)
 		if state == &"idle":
-			_cancel_ritual()
+			enemy.magic.cancel_ritual()
 		return
 	if time < Motion.SUMMON_RELEASE - Motion.EPSILON:
 		var charge := time / Motion.SUMMON_RELEASE
-		_circle.show_ritual(charge)
-		_fire.charge(_mage.rig, charge)
+		enemy.magic.circle.show_ritual(charge)
+		enemy.magic.fire.charge(enemy.rig, charge)
 		if _spares.is_empty() or not _spares.back().prepared:
 			prepare_slots(mini(_enemies.size() + 1, _room_positions.size() + SUMMON_LIMIT))
 		return
-	if not _released:
-		_fire.hide()
+	if not enemy.magic.released:
+		enemy.magic.fire.hide()
 		# Never slide a warning under the player or spawn inside a newcomer.
-		if not _summon_clear(_circle.position) or _spawn(_circle.position, FIEND, true) < 0:
-			_cancel_ritual()
+		if not _summon_clear(enemy.magic.circle.position) or _spawn(enemy.magic.circle.position, FIEND, true) < 0:
+			enemy.magic.cancel_ritual()
 			return
 		_spawned += 1
 		_total += 1
-		_release_ritual(SUMMON_RECOVERY)
-		_pillar_next = true
-		feedback.emit(&"spawn", _circle.global_position, Vector2.UP)
-	_circle.show_arrival(inverse_lerp(Motion.SUMMON_RELEASE, Motion.SUMMON_DURATION, time))
+		_release_ritual(enemy, SUMMON_RECOVERY)
+		enemy.magic.pillar_next = true
+		feedback.emit(&"spawn", enemy.magic.circle.global_position, Vector2.UP)
+	enemy.magic.circle.show_arrival(inverse_lerp(Motion.SUMMON_RELEASE, Motion.SUMMON_DURATION, time))
 	if state == &"idle":
-		_cancel_ritual()
-
-
-func _cancel_ritual() -> void:
-	if _circle != null:
-		_circle.hide()
-	if _cast == &"pillar":
-		_magic.cancel_pillar()
-	_cast = &""
+		enemy.magic.cancel_ritual()
 
 
 func _disperse(enemy: Demon) -> void:
@@ -1039,7 +1099,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 	var target_height := target.motion.visual_height()
 	var boss := enemy.kind == BOSS
 	var axeman := boss or enemy.kind == BRUTE
-	if enemy == _mage and action in [&"idle", &"walk", &"run", &"summon"]:
+	if enemy.kind == SUMMONER and action in [&"idle", &"walk", &"run", &"summon"]:
 		return _summoner_intent(enemy, delta, action, target)
 	# Let both attacks see the same recovery clock. Otherwise an axe swing
 	# can claim the very tick on which breath becomes available, forever.
@@ -1192,7 +1252,7 @@ func _route_around_pits(center: Vector2, goal: Vector2, room: Rect2) -> Vector2:
 func footprints(exclude: Demon = null) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for enemy in _enemies:
-		if enemy.kind == BOSS and enemy.special.spin_charge():
+		if enemy.health > 0 and enemy.kind == BOSS and enemy.special.spin_charge():
 			continue
 		if enemy != exclude and enemy.health > 0:
 			result.append(Rect2(enemy.rig.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
@@ -1261,11 +1321,32 @@ func special_attack(index: int) -> Brute:
 	return move if move != null and not move.kind.is_empty() else null
 
 
+func is_boss(index: int) -> bool:
+	return _enemies[index].kind == BOSS
+
+
+func _visible_boss() -> int:
+	if _portal_room:
+		return _boss_index
+	var selected := -1
+	var distance := INF
+	for i in _enemies.size():
+		var enemy := _enemies[i]
+		if enemy.health <= 0 or enemy.kind != BOSS:
+			continue
+		var current := enemy.rig.position.distance_squared_to(_nearest_hero(enemy.rig.position).rig.position)
+		if current < distance:
+			distance = current
+			selected = i
+	return selected
+
+
 func progress() -> Dictionary:
-	var phase := &"cleared" if _cleared else (&"boss" if _boss_index >= 0 else &"wave")
-	var boss := _enemies[_boss_index] if _boss_index >= 0 else null
+	var index := _visible_boss()
+	var phase := &"cleared" if _cleared else (&"boss" if index >= 0 else &"wave")
+	var boss := _enemies[index] if index >= 0 else null
 	return {&"phase": phase, &"total": _total, &"spawned": _spawned, &"killed": _killed,
-		&"boss_index": _boss_index, &"boss_health": boss.health if boss != null else 0,
+		&"boss_index": index, &"boss_health": boss.health if boss != null else 0,
 		&"boss_health_max": boss.health_max if boss != null else roundi(boss_health * health_multiplier),
 		&"boss_phase": _boss_phase(boss), &"ability": boss.special.kind if boss != null else &"",
 		&"return_pass": boss != null and boss.special.return_pass,
@@ -1337,8 +1418,8 @@ func _critical_melee(hero: Hero, index: int, side: StringName, direction: Vector
 		return _execute(index, direction, hero.stats.get(&"slot", 1))
 	_reserved[index] = hero
 	hero.motion.finisher_impact.connect(_finish_critical.bind(index))
-	if enemy == _mage:
-		_clear_magic()
+	if enemy.kind == SUMMONER:
+		_retire_mage(enemy)
 	if enemy.special != null:
 		enemy.special.cancel(enemy.rig)
 	enemy.rig.modulate = Color.WHITE
@@ -1529,7 +1610,7 @@ func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
 		var point := aim_point(i)
 		var offset := point - origin
 		var amount := Grenade.damage(offset.length(), direct_target == i)
-		if amount <= 0 or (enemy == _mage and _ward_blocks(enemy, hero.rig)):
+		if amount <= 0 or (enemy.kind == SUMMONER and _ward_blocks(enemy, hero.rig)):
 			continue
 		var critical := _critical(enemy, amount, hero)
 		var direction := Vector2(offset.x, offset.y * 0.35).normalized()
@@ -1574,7 +1655,7 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 	if _enemies[index].kind == BOSS and Guns.AMMUNITION.has(kind):
 		reaction = &"stagger" if kind in [Guns.RIFLE, Guns.SHOTGUN] else &"hit_reaction"
 	var enemy := _enemies[index]
-	if enemy == _mage and not kind.is_empty() and spell.damage > 0 and _ward_blocks(enemy, hero.rig):
+	if enemy.kind == SUMMONER and not kind.is_empty() and spell.damage > 0 and _ward_blocks(enemy, hero.rig):
 		return false
 	var critical := false
 	if kind == Guns.SHOTGUN:
@@ -1614,8 +1695,8 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	var casting := _committed(enemy) or (enemy.kind == BRUTE and reaction == &"hit_reaction"
 		and not enemy.special.kind.is_empty())
 	if (not casting and not blocked or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
-		if enemy == _mage:
-			_cancel_ritual()
+		if enemy.kind == SUMMONER:
+			enemy.magic.cancel_ritual()
 		if enemy.special != null:
 			enemy.special.cancel(enemy.rig)
 		enemy.painted_bounds = Rect2()
@@ -1625,13 +1706,11 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		return false
 	enemy.health -= amount
 	if fatal:
-		if enemy == _mage:
-			_clear_magic()
-		elif _mage != null and _party_alive():
-			# Snapshot the death point, never a slot that a new fiend can reuse.
-			var chest := enemy.rig.get_part(&"torso")
-			_magic.harvest(chest.to_global(chest.get_rect().get_center()))
-		if enemy.kind == BOSS:
+		if enemy.kind == SUMMONER:
+			_retire_mage(enemy)
+		if not _mages.is_empty() and _party_alive():
+			_harvest(enemy)
+		if _portal_room and enemy.kind == BOSS:
 			_cleared = true
 			_portal.shatter()
 			feedback.emit(&"wall", portal_position - Vector2(0, 120), Vector2.DOWN)

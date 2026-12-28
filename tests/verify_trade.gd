@@ -42,7 +42,7 @@ func _offer(id: StringName, slot := &"weapon") -> int:
 func _offer_point(id: StringName, slot := &"weapon") -> Vector2:
 	var index := _offer(id, slot)
 	_check(index >= 0, "Merchant offers " + str(id))
-	return shop._row(index % Trade.COUNT).get_center()
+	return shop._row(index).get_center()
 
 
 func _bag_point(item: Dictionary) -> Vector2:
@@ -129,6 +129,12 @@ func _check_stack_sales() -> void:
 	var after: Dictionary = ammo.snapshot(&"near", &"pistol")
 	_check(loose > 0 and yard._gold == gold + loose and rounds.available == 0
 		and after.reserve == 0 and after.loaded == magazine.loaded, "RMB sells only loose rounds")
+	var lot := shop._goods.items.back() as Dictionary
+	_check(lot.available == loose and lot.buyback == loose, "Ammunition buyback uses loose rounds, not a fresh bundle")
+	_drag(shop._row(lot.index).get_center(), Trade.RIGHT.get_center())
+	_check(rounds.available == loose and yard._gold == gold and ammo.snapshot(&"near", &"pistol").loaded == magazine.loaded,
+		"Buying back a whole stack restores the exact count and price")
+	_right_click(_bag_point(rounds))
 	ammo.reset()
 	_check(rounds.available == 0, "Reset cannot recreate a sold stack of starting rounds")
 
@@ -143,7 +149,60 @@ func _drag(source: Vector2, target: Vector2, twice := false) -> void:
 	_button(target, false)
 
 
+func _check_buyback() -> void:
+	var gold := shop.gold
+	var staff := _spare(&"ruby_staff")
+	var initial: Vector2i = staff.cell
+	var hand := _cell_point(initial + Vector2i.RIGHT)
+	var slot := Vector2i(4,4)
+	var store := Trade.STORE + Vector2(slot + Vector2i.RIGHT) * Trade.Grid.CELL + Vector2.ONE * Trade.Grid.CELL / 2
+	_drag(hand, store)
+	var index := shop._goods.item_at(slot)
+	_check(index >= shop._offers.size() and staff.available == 0 and shop.gold == gold + 18
+		and shop._goods.items[index].cell == slot and shop._goods.items[index].buyback == 18,
+		"Sell to an exact merchant cell, preserving the grab offset and paid amount")
+	_drag(store, hand)
+	_check(staff.available == 1 and staff.cell == initial and yard._gold == gold and shop._goods.item_at(slot) < 0,
+		"Drag a sold staff back to its original position for the exact sale price")
+	_drag(store, hand)
+	_check(_count(&"ruby_staff") == 1 and yard._gold == gold and _offer(&"ruby_staff") < 0,
+		"Buying back a unique item cannot turn it into an unlimited merchant offer")
+
+
+func _check_shop_pages() -> void:
+	var before := shop.gold
+	var count := _count(&"greatsword")
+	for copy in pack.items:
+		if copy.id == &"greatsword" and copy.available:
+			shop._select_bag(copy.index)
+			_check(shop.transact(), "Sell a spare from the backpack")
+	_check(shop._goods.pages() >= 2 and _count(&"greatsword") == 0, "Overflow sales are accessible on another shop page")
+	var last := shop._goods.pages() - 1
+	for i in last:
+		_click(Trade.PREV.get_center())
+	_check(shop._page == 0, "Browse back to the original offers")
+	for i in last:
+		_click(Trade.NEXT.get_center())
+	_check(shop._page == last, "Browse to the last page of buyback lots")
+	for i in count:
+		var lot := shop._goods.items.back() as Dictionary
+		_click(shop._row(lot.index).get_center(), true)
+	_check(shop._page == 0 and _count(&"greatsword") == count and shop.gold == before,
+		"Buying back every copy trims empty pages and conserves gold")
+	_click(Trade.SORT.get_center())
+	_check(shop._bag_page == 0 and _count(&"greatsword") == count and shop.gold == before,
+		"Sorting the backpack starts on page one without trading")
+
+
 func _check_selection() -> void:
+	var early := {}
+	for room_seed in 128:
+		for item in Trade.stock(pack, room_seed):
+			if item.slot == &"weapon":
+				early[item.id] = true
+	_check(early.size() == Pack.Loot.BASIC_REWARDS.size() and early.has_all(Pack.Loot.BASIC_REWARDS),
+		"Before the portal the dealer offers only swords, pistols, SMGs and Tesla Guns")
+	pack.advanced_gear = true
 	var seen := {}
 	for room_seed in 128:
 		var offers := Trade.stock(pack, room_seed)
@@ -169,6 +228,7 @@ func _check_selection() -> void:
 	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
 		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
 		"Different houses can sell every ammo type, shields, armor, blades and firearms")
+	pack.advanced_gear = false
 
 
 func _run() -> void:
@@ -184,7 +244,7 @@ func _run() -> void:
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(2,52)
+	yard._stage.plan = Plan.new(6, 1317)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house
@@ -209,7 +269,8 @@ func _run() -> void:
 	_advance(75)
 	_check(not yard._can_trade() and yard._encounter.living_count() == 0 and yard._encounter.cleared(),
 		"Safe interior, approach to trade")
-	var site := Vector2(yard._props.search._sites[1].x,491)
+	# The second site in the scribe's house is within Havel's trading reach.
+	var site := Vector2(yard._props.search._sites[0].x,491)
 	yard.guard.position = site
 	_advance(1)
 	_check(yard._passage.text.contains("Search") and yard.request_interaction(), "Search a real painted object")
@@ -222,8 +283,8 @@ func _run() -> void:
 	yard.guard.position = site
 	_check(yard.request_interaction(), "Search the shop site again")
 	_advance(45)
-	_check(yard._stage.plan.searches_taken == 2 and not yard.request_interaction(),
-		"Take the second site's reward once while kneeling")
+	_check(yard._stage.plan.searches_taken == 1 and not yard.request_interaction(),
+		"Take the first site's reward once while kneeling")
 	_advance(32)
 	_check(not yard.request_interaction() and not shop.visible, "No duplicate reward after standing")
 	for id in Pack.MATERIALS:
@@ -346,11 +407,13 @@ func _run() -> void:
 	_check(_count(&"crystal_staff") == 0 and _count(&"ruby_staff") == 1 and yard._gold == 81
 		and _offer(&"crystal_staff") < 0 and shop._notice_color == Trade.Grid.STAFF_GREEN,
 		"Selling a found staff earns 18 gold without adding it to the shop")
+	_check_buyback()
 	_check_stack_sales()
 	shop.close()
 	yard.set_autoplay(true)
 	_advance(2)
 	_check(yard.request_interaction() and shop.visible and paused, "Autoplay can pause to trade")
+	_check(shop._goods.items.size() == shop._offers.size(), "Buyback lots are local to one visit")
 	shop.close()
 	_check(yard._autoplay != null and not paused, "Autoplay resumes without spending")
 	yard.set_autoplay(false)
@@ -391,6 +454,7 @@ func _run() -> void:
 	_right_click(_bag_point(plate))
 	_check(plate.stock == 1 and plate.available == 0 and pack.worn.armor == plate.index
 		and yard.guard.armor_id() == &"plate", "Selling the available armor stack leaves the worn copy equipped")
+	_check_shop_pages()
 	shop.close()
 	yard.free()
 	print("Trade failures: ", failures)

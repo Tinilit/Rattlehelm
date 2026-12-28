@@ -141,6 +141,8 @@ func _run() -> void:
 	_check_harvest()
 	_check_escape()
 	_check_flee_cycle()
+	_check_multiple_mages()
+	_check_late_reserves()
 	_encounter.start_room(FLOOR, sentries, [PIT])
 	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint
 		and imp.held_item(&"near") == &"falchion" and imp.held_item(&"far").is_empty()
@@ -292,7 +294,7 @@ func _check_ritual_hands(mage: Encounter.Demon, origin: Vector2) -> void:
 	_check(Rect2(80, 440, 16, 160).has_point(spec.pivot_px) and Rect2(80, 74, 16, 32).has_point(spec.end_px),
 		"The grip lies inside the leather wrap and the source inside the luminous crystal")
 	var tip := staff.to_global(staff.offset + spec.end_px)
-	var fire := _encounter._fire
+	var fire := mage.magic.fire
 	_check(tip.y < far_palm.y and tip.is_equal_approx(rig.ritual_origin())
 		and fire.is_visible_in_tree() and fire.to_global(fire._source).is_equal_approx(tip),
 		"The ritual spark starts at the painted staff head on the translated stage")
@@ -326,7 +328,7 @@ func _check_summoner() -> void:
 	for cap: StringName in [&"near_pauldron", &"far_pauldron"]:
 		var relative := mage.rig.get_part(cap).rotation - mage.rig.get_part(&"torso").rotation
 		_check(cos(relative) > 0.8, "The ritual keeps both metal shoulder caps upright")
-	var seal := _encounter._circle
+	var seal := mage.magic.circle
 	_check(seal != null and seal.visible and not PIT.grow(18).has_point(seal.position)
 		and mage.motion.facing() == -1 and _encounter.living_count() == 2,
 		"The pentagram advertises a clear tile before anything spawns")
@@ -350,7 +352,7 @@ func _check_summoner() -> void:
 		far_palm = next_far
 	_check(largest_step < 16.0, "Neither arm snaps on interruption (%.1f px per frame)" % largest_step)
 	_check(largest_tip_step < 16.0, "The staff head returns smoothly (%.1f px per frame)" % largest_tip_step)
-	_check(kept_staff and not seal.visible and not _encounter._fire.is_visible_in_tree()
+	_check(kept_staff and not seal.visible and not mage.magic.fire.is_visible_in_tree()
 		and _encounter.progress().spawned == 2, "A stagger cancels the ritual and spark while preserving the grip")
 	_check(mage.mana == mage.mana_max - cost and Vitals.shows_health(mage) and Vitals.shows_mana(mage),
 		"An interrupted ritual stays paid for and the wounded mage shows both bars")
@@ -435,9 +437,9 @@ func _check_pillar() -> void:
 			_encounter.tick(STEP)
 			if mage.intent == &"pillar":
 				break
-		var magic := _encounter._magic
+		var magic := mage.magic
 		_check(mage.intent == &"pillar" and mage.mana == mage.mana_max - Encounter.PILLAR_COST
-			and magic.is_visible_in_tree() and magic.pillar_base == marked and not _encounter._circle.visible,
+			and magic.is_visible_in_tree() and magic.pillar_base == marked and not mage.magic.circle.visible,
 			"After a summon the staff pays once for a fire warning at the player's feet")
 		if response == &"dodge":
 			_player.position.y += 50
@@ -466,7 +468,7 @@ func _check_ward() -> void:
 			and mage.mana == before - Encounter.WARD_COST, "One ward stops even a critical %s" % kind)
 	_encounter.critical_chance = 0.0
 	_advance(2)
-	_check(_encounter._magic.ward_active() and _encounter._circle.visible,
+	_check(mage.magic.ward_active() and mage.magic.circle.visible,
 		"Raising a barrier leaves the summon in progress")
 	_advance(96)
 	_check(_encounter.progress().spawned == 3 and _encounter.spell_hit(1, SHOT, Vector2.LEFT, &"pistol")
@@ -477,7 +479,7 @@ func _check_ward() -> void:
 	_player.position = mage.rig.position + Vector2(70, 0)
 	var chest := _encounter.aim_point(1)
 	var blade := PackedVector2Array([chest + Vector2(45, 0), chest - Vector2(35, 0)])
-	_check(_encounter._magic.ward_active() and _encounter.player_sweep(&"near", 1, blade, blade).is_finite()
+	_check(mage.magic.ward_active() and _encounter.player_sweep(&"near", 1, blade, blade).is_finite()
 		and mage.health < mage.health_max, "A raised ward still admits melee hits")
 	mage = _mage_room()
 	mage.mana = Encounter.WARD_COST - 1
@@ -494,7 +496,7 @@ func _check_harvest() -> void:
 		and not _encounter.spell_hit(0, KILL, Vector2.LEFT) and _encounter.spell_hit(2, KILL, Vector2.RIGHT),
 		"The last mana buys a fiend, then two allies die in the same frame")
 	_advance(18)
-	var magic := _encounter._magic
+	var magic := mage.magic
 	_check(mage.mana == 0 and magic._souls.size() == 2
 		and magic.to_global(magic._tip).is_equal_approx(mage.rig.ritual_origin()),
 		"Both souls fly toward the moving crystal before restoring mana")
@@ -504,8 +506,8 @@ func _check_harvest() -> void:
 	mage = _mage_room()
 	mage.mana = 0
 	_advance(300)
-	_check(mage.mana == 0 and _encounter.progress().spawned == 2 and not _encounter._magic.visible
-		and not _encounter._circle.visible, "An empty staff cannot cast or regenerate by waiting")
+	_check(mage.mana == 0 and _encounter.progress().spawned == 2 and not mage.magic.visible
+		and not mage.magic.circle.visible, "An empty staff cannot cast or regenerate by waiting")
 	_encounter.spell_hit(0, KILL, Vector2.RIGHT)
 	_advance(15)
 	mage = _mage_room()
@@ -525,7 +527,7 @@ func _check_escape() -> void:
 		var landing := mage.rig.position
 		_check(landing.distance_to(_player.position) > 260 and FLOOR.grow(-14).has_point(landing)
 			and not PIT.grow(18).has_point(landing) and mage.mana == before - Encounter.BLINK_COST
-			and not _encounter._circle.visible and _encounter._magic.visible,
+			and not mage.magic.circle.visible and mage.magic.visible,
 			"A close approach from side %d interrupts the ritual and buys one safe blink" % side)
 		# Chase immediately, before the mage has time to start a new cast.
 		var approach := 1 if landing.x > FLOOR.get_center().x else -1
@@ -581,11 +583,11 @@ func _check_flee_cycle() -> void:
 		var last_release := 0
 		var longest_gap := 0
 		for frame in 260:
-			var released := _encounter._released
+			var released := mage.magic.released
 			_encounter.tick(0.05)
 			if mage.intent == &"flee":
 				break
-			if not released and _encounter._released:
+			if not released and mage.magic.released:
 				if casts > 0:
 					longest_gap = maxi(frame - last_release, longest_gap)
 				last_release = frame
@@ -613,7 +615,7 @@ func _check_flee_cycle() -> void:
 	_advance(1)
 	var landing := pursued.rig.position
 	_advance(174)
-	var waited := not _encounter._magic.blink_ready()
+	var waited := not pursued.magic.blink_ready()
 	_advance(10)
 	_player.position = landing + Vector2(85, 0)
 	var before := pursued.mana
@@ -621,6 +623,58 @@ func _check_flee_cycle() -> void:
 	_check(waited and pursued.rig.position.distance_to(_player.position) > Encounter.RETREAT_RANGE
 		and pursued.mana == before - Encounter.BLINK_COST,
 		"A pursuer can trigger a second paid teleport after three seconds")
+
+
+func _check_multiple_mages() -> void:
+	var street := Encounter.Street.new(10, 13)
+	_player.position = Vector2(1260, 529)
+	_encounter.update_player_health(10000)
+	_encounter.start_room(street.bounds, street.enemies, [], true, street)
+	var left := _encounter._mages[0]
+	var right := _encounter._mages[1]
+	for i in _encounter.live_positions():
+		if _encounter._enemies[i].kind != Encounter.SUMMONER:
+			_encounter.spell_hit(i, KILL, Vector2.LEFT)
+	left.rig.position = _player.position - Vector2(410, 0)
+	right.rig.position = _player.position + Vector2(430, 0)
+	_advance(20)
+	_check(left.magic != right.magic and left.magic.circle.visible and right.magic.circle.visible
+		and left.magic.circle.position.distance_to(right.magic.circle.position) > 140,
+		"Two casters can warn, aim and channel independently")
+	_check(_encounter._ward_blocks(left, _player) and not right.magic.ward_active()
+		and right.mana - left.mana == Encounter.WARD_COST, "A barrier belongs only to the targeted mage")
+	var total: int = _encounter.progress().total
+	_encounter.spell_hit(_encounter._enemies.find(left), KILL, Vector2.LEFT)
+	_check(not left.magic.circle.visible and not left.magic.ward_active() and right.magic.circle.visible,
+		"Killing a summoner interrupts only their own ritual")
+	_advance(76)
+	_check(_encounter.progress().total == total + 1 and _encounter.living_count() == 2,
+		"The surviving mage still summons one demon")
+	_encounter.reset()
+	_check(not right.magic.circle.visible and right.magic.cast.is_empty() and _encounter._mages.size() == 2,
+		"Reset clears both rituals and avoids duplicate casters")
+
+
+func _check_late_reserves() -> void:
+	var street := Encounter.Street.new(35, 54)
+	_player.position = street.entry
+	_encounter.start_room(street.bounds, street.enemies, [], true, street)
+	var total: int = _encounter.progress().total
+	_check(_encounter.living_count() == street.PATROL_LIMIT and total > street.PATROL_LIMIT,
+		"Large patrols retain a bounded active group and count future enemies")
+	var killed := Vector3i.ZERO
+	for wave in total:
+		for i in _encounter.live_positions():
+			match _encounter._enemies[i].kind:
+				Encounter.BOSS: killed.x += 1
+				Encounter.BRUTE: killed.y += 1
+				Encounter.SUMMONER: killed.z += 1
+			_encounter.spell_hit(i, KILL, Vector2.RIGHT)
+		if _encounter.cleared():
+			break
+		_advance(22)
+	_check(killed == Vector3i(6, 7, 7) and _encounter.cleared() and _encounter.progress().killed == total,
+		"Street 35 delivers every reserve and waits for the last kill")
 
 
 func _check_spikes() -> void:

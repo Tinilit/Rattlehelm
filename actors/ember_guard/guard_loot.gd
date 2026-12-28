@@ -5,6 +5,9 @@ const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
+const BASIC_REWARDS: Array[StringName] = [
+	&"greatsword", &"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
+]
 const REWARDS: Array[StringName] = [
 	&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE, GUNS.LAUNCHER,
 	&"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
@@ -18,6 +21,11 @@ const PICKUP_DEG := -5.0
 const OPEN := 0.44
 const TAKE := 0.74
 const DURATION := 1.24
+
+
+static func reward(rng: RandomNumberGenerator, advanced_gear: bool) -> StringName:
+	var pool := REWARDS if advanced_gear else BASIC_REWARDS
+	return pool[rng.randi_range(0, pool.size() - 1)]
 
 
 static func item(reward: StringName) -> Dictionary:

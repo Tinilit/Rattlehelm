@@ -103,12 +103,6 @@ func _run() -> void:
 	_check(_walk_to(yard, CRYPT_APPROACH) and yard.request_passage() and yard.snapshot().room == &"training_yard"
 		and yard.snapshot().player_health == crypt_health and _equipment(yard.guard) == before,
 		"The west passage returns to the Yard with health and equipment")
-	var fatal: bool = yard.apply_training_hit(&"player", &"death")
-	for frame in 180:
-		yard.tick(STEP, Vector2.ZERO, false)
-	_check(fatal and yard.snapshot().state == &"dead" and yard.reset_training(&"player")
-		and yard.snapshot().player_health == 100 and _equipment(yard.guard) == before,
-		"Reviving in the Yard keeps the full customization")
 	_check(not yard.get_node(^"WatchCrypt/DemonPortal").visible and encounter.living_count() == 0,
 		"Returning to the Yard deactivates the pool and portal")
 	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage()
@@ -119,6 +113,14 @@ func _run() -> void:
 		and encounter.snapshot()[0].outfit == &"fiend"
 		and yard.get_node(^"Demon1").two_handed_item().is_empty(),
 		"Explicit restart restores the portal and regular equipment in the reused boss slot")
+	yard._set_room(false)
+	var fatal: bool = yard.apply_training_hit(&"player", &"death")
+	for frame in 180:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(fatal and yard.snapshot().state == &"idle" and yard.snapshot().player_health == 100
+		and yard._stage.plan.number == 1 and yard.guard.held_item(&"near") == &"dagger"
+		and yard.guard.armor_rating() == 0 and _equipment(yard.guard).slice(2, 7) == before.slice(2, 7),
+		"A fatal solo hit starts fresh with the same customized face and hair")
 	yard.free()
 	print("Watch Crypt scenario checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)

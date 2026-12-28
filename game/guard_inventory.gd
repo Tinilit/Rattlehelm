@@ -5,7 +5,6 @@ extends Control
 signal equipment_changed(slot: StringName, item: StringName)
 signal closed
 
-const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const Spells := preload("res://game/spell_book.gd")
 const Book := preload("res://game/recipe_book.gd")
 const Grid := preload("res://game/bag_grid.gd")
@@ -362,6 +361,7 @@ func _paper_doll() -> void:
 		_label(SLOT_LABELS[key], box.position+Vector2(0,box.size.y+18),14,GOLD if active else MUTED,int(box.size.x))
 		if pack.worn.has(key):
 			_icon(pack.items[pack.worn[key]],box.grow(-4) if key in Backpack.HANDS else box)
+			Grid.grade_marker(self,pack.items[pack.worn[key]],box)
 		elif key == &"far" and not _guard.two_handed_item().is_empty():
 			_label("Two-handed",box.position+Vector2(0,45),14,BRASS,int(box.size.x))
 		else:
@@ -395,8 +395,9 @@ func _details() -> void:
 		_label("Ammunition   /   " + item.fits,Vector2(596,585),14,MUTED)
 		_label("%d in reserve" % item.available,Vector2(944,570),16,PAPER,155)
 		return
-	_label(item.label,Vector2(596,556),21,Grid.name_color(item.id,GOLD),0,SERIF)
-	_label(_description(item),Vector2(596,585),13,MUTED)
+	_label(Grid.grade_label(item),Vector2(596,542),14,Grid.GRADE_COLORS[item.grade])
+	_label(item.label,Vector2(596,568),21,Grid.name_color(item.id,GOLD),0,SERIF)
+	_label(_description(item),Vector2(596,593),15,MUTED)
 	if not _slot.is_empty():
 		if Backpack.is_base_outfit(item):
 			_label("Base outfit",Vector2(993,571),14,MUTED)
@@ -411,27 +412,13 @@ func _details() -> void:
 
 
 func _description(item: Dictionary) -> String:
-	if item.slot in [&"consumable", &"amulet"]:
+	if item.slot == &"consumable":
 		return item.description
 	if item.slot == &"ammo":
 		return "%d in reserve" % item.available
 	if item.slot == &"resource":
 		return "Material   /   %d gold each" % item.value
-	if item.id == EmberGuard.EMERALD_STAFF:
-		return "Full heal + repel · %d MP" % Spells.RENEWAL_COST
-	if item.id == &"ruby_staff":
-		return "Fire breath · %d×%d · %d MP" % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST]
-	if item.id == &"crystal_staff":
-		return "Lightning · %d×%d · %d MP" % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST]
-	if item.get(&"shield", false):
-		return Backpack.SHIELD_STATS
-	var kind: String
-	if item.slot == &"weapon":
-		kind = "Two-handed" if item.two_handed else "One-handed"
-		kind += "   /   " + ("Ranged" if item.firearm else "Melee")
-	else:
-		kind = "%s   /   %d%% armor" % [SLOT_LABELS[item.slot], Backpack.armor_bonus(item)]
-	return kind if _slot.is_empty() or touch_mode else kind + "   /   Equipped"
+	return Backpack.equipment_stats(item)
 
 
 func _hover_item() -> void:
@@ -440,35 +427,20 @@ func _hover_item() -> void:
 	if index < 0:
 		return
 	var item := pack.items[index]
-	var hint: String
+	var hint := _description(item)
 	if item.slot == &"ammo":
 		hint = "%s   /   ×%d" % [item.fits, item.available]
-	elif item.slot != &"weapon" or item.id in EmberGuard.STAFFS or item.get(&"shield", false):
-		hint = _description(item)
-	elif item.id == Guns.TESLA:
-		hint = "Continuous arc   /   %d cells" % Guns.AMMUNITION[item.id].x
-	elif item.id == Guns.FLAMETHROWER:
-		hint = "Continuous flame   /   %d fuel" % Guns.AMMUNITION[item.id].x
-	elif Guns.is_launcher(item.id):
-		var capacity: int = Guns.AMMUNITION[item.id].x
-		hint = "%d blast damage   /   %d %s" % [Spells.GRENADE.damage, capacity, "grenade" if capacity == 1 else "grenades"]
-	elif Guns.AMMUNITION.has(item.id):
-		var damage := str(Spells.projectile(item.id).damage)
-		if item.id == Guns.SHOTGUN:
-			damage = "%d × %s" % [Spells.SHOTGUN_SPREAD.size(), damage]
-		hint = "%s damage   /   %d rounds" % [damage, Guns.AMMUNITION[item.id].x]
-	elif item.two_handed:
-		hint = "Two-handed   /   Heavy cut"
-	else:
-		hint = "One-handed   /   Combo"
-	var width := maxf(SERIF.get_string_size(item.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x,
+	var title: String = item.label
+	if item.grade:
+		title += "  ·  " + Grid.grade_label(item)
+	var width := maxf(SERIF.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x,
 		SANS.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 30
 	var origin := _pointer + Vector2(18, -80)
 	if _pointer.x < GRID_ORIGIN.x:
 		origin.x = GRID_ORIGIN.x
 	origin.x = minf(origin.x, size.x - width - 12)
 	_frame(Rect2(origin, Vector2(width,65)), INK, BRASS)
-	_label(item.label, origin+Vector2(14,26), 17, Grid.name_color(item.id, GOLD), 0, SERIF)
+	_label(title, origin+Vector2(14,26), 17, Grid.name_color(item.id, GOLD), 0, SERIF)
 	_label(hint, origin+Vector2(14,49), 13, MUTED)
 
 
@@ -604,6 +576,7 @@ func _draw_touch() -> void:
 		var active: bool = item.index == _selected and _slot.is_empty()
 		_frame(rect, Color("473225") if active else Color("302728"), GOLD if active else BRASS, 4 if active else 2)
 		_icon(item, rect.grow(-4))
+		Grid.grade_marker(self, item, rect, 25)
 		if item.id == pack.quick_item:
 			Grid.quick_marker(self,rect,30)
 		if item.available > 1 or item.slot == &"ammo":
@@ -614,8 +587,10 @@ func _draw_touch() -> void:
 		_label("Backpack empty" if items.is_empty() else "Select an item", Vector2(553, 624), 30, GOLD, 0, SERIF)
 		return
 	var selected := pack.items[_selected]
-	_label(selected.label, Vector2(548, 604), 28, Grid.name_color(selected.id, GOLD), 0, SERIF)
-	_label(_description(selected), Vector2(548, 646), 23, MUTED)
+	if selected.grade:
+		_label(Grid.grade_label(selected), Vector2(548, 581), 21, Grid.GRADE_COLORS[selected.grade])
+	_label(selected.label, Vector2(548, 622 if selected.grade else 604), 28, Grid.name_color(selected.id, GOLD), 0, SERIF)
+	_label(_description(selected), Vector2(548, 661 if selected.grade else 646), 22, MUTED)
 	if selected.slot == &"consumable":
 		_touch_button(TOUCH_MAIN,"Clear Q" if pack.quick_item == selected.id else "Set Q",true)
 	elif selected.slot == &"resource":
@@ -647,6 +622,7 @@ func _touch_equipment() -> void:
 		var icon := rect.grow_individual(-8, -2, -8, -36) if hand else rect.grow_individual(-2, -4, -84, -4)
 		if pack.worn.has(key):
 			_icon(pack.items[pack.worn[key]], icon)
+			Grid.grade_marker(self, pack.items[pack.worn[key]], rect, 23)
 		else:
 			_diamond(icon.get_center(), 10, BRASS)
 		var label := Vector2(rect.position.x, rect.end.y - 11) if hand else rect.position + Vector2(72, 53)

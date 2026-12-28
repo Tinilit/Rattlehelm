@@ -29,7 +29,7 @@ const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const SUMMON_RELEASE := CAST.SUMMON_RELEASE
 const SUMMON_DURATION := CAST.SUMMON_DURATION
-const PLANTED_DURATION := {
+const ACTION_DURATION := {
 	&"craft": CRAFT.DURATION, &"drink": DRINK.DURATION, &"loot": LOOT.DURATION, &"summon": SUMMON_DURATION,
 }
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
@@ -782,11 +782,17 @@ func _looting() -> bool:
 
 func _start_prop_action(state: StringName, gather: float) -> void:
 	_lower_firearms()
-	_speed = 0.0
+	var keep_moving := state == &"drink" and _state in [&"walk", &"run"]
+	if keep_moving:
+		_action_running = _state == &"run"
+	else:
+		_speed = 0.0
+		_clear_foot_locks()
 	_state_time = 0.0
-	_clear_foot_locks()
 	_settle_from = {}
 	_change_state(state, gather)
+	_moving_action = keep_moving
+	_keep_stride = keep_moving
 	_blend_from = _blend_from.duplicate()
 	_rig.capture_hand_targets(_blend_from)
 	_prop_pose = _rig.motion_base_pose(true)
@@ -1407,8 +1413,8 @@ func snapshot() -> Dictionary:
 	elif is_reloading():
 		duration = _reload.duration
 		phase = _state_time / duration
-	elif PLANTED_DURATION.has(_state):
-		duration = PLANTED_DURATION[_state]
+	elif ACTION_DURATION.has(_state):
+		duration = ACTION_DURATION[_state]
 		phase = _state_time / duration
 	elif _state == &"cast":
 		duration = _cast_duration()
@@ -1417,7 +1423,7 @@ func snapshot() -> Dictionary:
 	var locomotion := _state
 	if jumping:
 		locomotion = &"landing" if _jump_index == JumpStage.LANDING else &"jump"
-	elif is_reloading():
+	elif is_reloading() or _state == &"drink":
 		locomotion = (&"run" if _action_running else &"walk") if _moving_action else &"idle"
 	elif attacking:
 		locomotion = &"idle"
@@ -1532,8 +1538,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = _reaction_step(step)
 		elif is_reloading():
 			step = minf(step, _reload.duration - _state_time)
-		elif PLANTED_DURATION.has(_state):
-			step = minf(step, PLANTED_DURATION[_state] - _state_time)
+		elif ACTION_DURATION.has(_state):
+			step = minf(step, ACTION_DURATION[_state] - _state_time)
 			if _state == &"drink" and _state_time < DRINK.SIP - EPSILON:
 				step = minf(step, DRINK.SIP - _state_time)
 		# A swing can cross the spell release on any frame, including the
@@ -1573,7 +1579,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		elif _loot_spot.is_finite():
 			_approach_loot(step, bounds, area)
 		elif _state in [&"craft", &"drink"]:
-			_step_prop_action(step)
+			_step_prop_action(step, axis, running, bounds, area)
 		elif _state == &"summon":
 			_state_time += step
 			_apply_pose(CAST.summon(_standing_pose(_rig.motion_base_pose()), _state_time), step)
@@ -1629,36 +1635,44 @@ func _resolve_state(axis: Vector2) -> void:
 		_resolve_reaction()
 	elif is_reloading():
 		_resolve_reload()
-	elif PLANTED_DURATION.has(_state):
-		if _state_time >= PLANTED_DURATION[_state] - EPSILON:
-			_phase = 0.0
-			_change_state(&"idle", MOVEMENT_BLEND)
+	elif ACTION_DURATION.has(_state):
+		if _state_time >= ACTION_DURATION[_state] - EPSILON:
+			_resume_gait()
 	else:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
 
 
-func _step_prop_action(step: float) -> void:
+func _step_prop_action(step: float, axis: Vector2, running: bool, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var drinking := _state == &"drink"
-	var duration: float = PLANTED_DURATION[_state]
+	var duration: float = ACTION_DURATION[_state]
 	var restore := DRINK.RESTORE if drinking else CRAFT.RESTORE
 	var sip := drinking and _state_time < DRINK.SIP - EPSILON and _state_time + step >= DRINK.SIP - EPSILON
+	if drinking:
+		if has_aim():
+			_face_aim()
+			_track_aim(step)
+		elif not is_zero_approx(axis.x):
+			_face(1 if axis.x > 0.0 else -1)
 	# Sample the actual grip once so empty hands already meet the returning weapon.
 	if _state_time < restore and _state_time + step >= restore:
 		_prop_pose = _idle_pose(_rig.motion_base_pose())
 		_rig.apply_motion_pose(_prop_pose)
 		_rig.capture_hand_targets(_prop_pose)
 		_begin_pose_blend(duration - _state_time)
+		_keep_stride = _moving_action
 	_state_time += step
-	if _state_time >= duration - EPSILON:
-		_set_pose(_prop_pose)
-		return
-	var pose := DRINK.sample(_prop_pose, _state_time) if drinking else CRAFT.sample(_prop_pose, _state_time)
+	var pose := _prop_pose
+	if _state_time < duration - EPSILON:
+		pose = DRINK.sample(_prop_pose, _state_time) if drinking else CRAFT.sample(_prop_pose, _state_time)
+		pose[&"hands_free"] = true
+		if drinking:
+			pose.drink_item = _drink_item
+		else:
+			pose.craft_item = _craft_item
 	if drinking:
-		pose.drink_item = _drink_item
+		_step_ground_action(pose, step, axis, running, bounds, area)
 	else:
-		pose.craft_item = _craft_item
-	pose[&"hands_free"] = true
-	_apply_pose(pose, step)
+		_apply_pose(pose, step)
 	if sip:
 		flush_paint()
 		potion_drunk.emit()
@@ -2005,7 +2019,7 @@ func _finish_attack() -> void:
 
 func _resume_gait() -> void:
 	if _moving_action:
-		var keep_stride := is_reloading() or (_state == &"attack" and _action_running)
+		var keep_stride := is_reloading() or _state == &"drink" or (_state == &"attack" and _action_running)
 		_change_state(&"run" if _action_running else &"walk", 0.065)
 		_keep_stride = keep_stride
 	else:
@@ -2465,7 +2479,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		gait.torso_deg += 7.0 * effort * displacement.normalized().x * _facing
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	if acting:
-		_apply_stride(action, gait, is_reloading() or (running and _state == &"attack"))
+		_apply_stride(action, gait, is_reloading() or _state == &"drink" or (running and _state == &"attack"))
 	var pose := _mixed_pose(action if acting else gait, step)
 	if _keep_stride and (_state != &"attack" or running) and _blend_time < _blend_duration:
 		# Blend the upper body without holding back an ongoing stride.

@@ -8,6 +8,7 @@ enum Guard { BLOCKABLE, BYPASS, BREAK }
 
 const LANE_REACH := 28.0
 const PLAYER_LANE_REACH := 48.0
+const HEAVY_IMPACT := 1.16
 const ATTACK_REACTIONS := {
 	&"horizontal": &"hit_reaction",
 	&"reverse": &"stagger",
@@ -59,7 +60,7 @@ static func attack_effect(actor: EmberGuard, side: StringName, attack: StringNam
 		match attack:
 			&"heavy":
 				kind = &"knockdown"
-				scale *= 1.16
+				scale *= HEAVY_IMPACT
 			&"air_cut", &"overhead":
 				kind = &"ground_knockback"
 			_:

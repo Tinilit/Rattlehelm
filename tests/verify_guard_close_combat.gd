@@ -751,6 +751,7 @@ func _check_input() -> void:
 	yard.guard.position = Vector2(510, 523)
 	yard.tick(STEP, Vector2.ZERO, false)
 	var workshop = yard.equipment_stand
+	yard._unlock_advanced_gear()
 	var opened: bool = workshop.try_open() and workshop.select_item(&"near", &"greatsword")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	var occupied := workshop.get_node(^"%OffHand") as OptionButton

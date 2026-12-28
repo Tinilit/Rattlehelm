@@ -36,6 +36,7 @@ func _run() -> void:
 			motion.reset(facing)
 			for potion: StringName in [&"healing_potion", &"mana_potion"]:
 				_check_drink(motion, rig, near, far, potion)
+	_check_mobile_drink(motion, rig)
 	_check_interruptions(motion, rig)
 	rig.free()
 	print("Drinking checks across %d loadouts, both directions, %d failures." % [items.size(), _failures])
@@ -74,6 +75,61 @@ func _check_drink(motion: Motion, rig: EmberGuard, near: StringName, far: String
 		and rig.get_part(&"far_item").visible == (not far.is_empty()), "Restore both hands %s" % label)
 
 
+func _check_mobile_drink(motion: Motion, rig: EmberGuard) -> void:
+	var other := RIG.instantiate() as EmberGuard
+	root.add_child(other)
+	var control := Motion.new(other)
+	control.configure_player(1.0, 0.1, 0.5, 400.0)
+	var area := GuardWalkableArea.new(Rect2(-600, -400, 1200, 800))
+	var bottle := rig._potion
+	for running in [false, true]:
+		for facing in [-1, 1]:
+			var axis := Vector2(1.0, 0.35).normalized()
+			for actor: EmberGuard in [rig, other]:
+				actor.position = Vector2.ZERO
+				actor.equip_hand(&"far", &"")
+				actor.equip_hand(&"near", &"rifle" if running else &"dagger")
+			for walker: Motion in [motion, control]:
+				walker.reset(facing)
+				walker.aim_at(Vector2(facing * 520, -98))
+				walker.advance_2d(0.3, axis, running, area)
+			var start := _sips
+			var stride := &"run" if running else &"walk"
+			var correct := motion.request_drink(&"mana_potion" if running else &"healing_potion")
+			var foot_error := 0.0
+			for i in 66:
+				for walker: Motion in [motion, control]:
+					walker.advance_2d(1.0 / 60.0, axis, running, area)
+					walker.flush_paint()
+				correct = correct and rig.position.distance_to(other.position) < 0.02 \
+					and motion.snapshot().locomotion_state == stride and motion.facing() == facing
+				var boots := rig.kick_entry()
+				var reference := other.kick_entry()
+				for side in EmberGuard.SIDES:
+					foot_error = maxf(foot_error, boots[side].point.distance_to(reference[side].point))
+				if i == 29:
+					var mouth := rig.get_part(&"head").to_global(Drink.MOUTH / EmberGuard.ART.PARTS.head.units_per_px)
+					_expect(bottle.visible and mouth.distance_to(bottle.to_global(Drink.LIP_PX + bottle.offset)) < 0.05,
+						"The flask still reaches the lips while moving")
+			_expect(correct and foot_error < 0.02 and _sips == start + 1 and motion.combat_state() == stride,
+				"Drink keeps %s motion and boot contacts facing %d (error %.3f)" % [stride, facing, foot_error])
+	other.free()
+	motion.reset()
+	var before := _sips
+	var origin := rig.position
+	_expect(motion.request_drink(), "Start a drink at rest")
+	motion.advance(0.1, 0, false)
+	motion.advance(0.25, 1, true, Vector2(origin.x, origin.x + 12))
+	_expect(is_equal_approx(rig.position.x, origin.x + 12) and motion.drink_item() != &"",
+		"Start running during a drink and stop at a wall")
+	motion.advance(0.20, 0, false)
+	_expect(_sips == before + 1 and motion.snapshot().locomotion_state == &"idle",
+		"Stopping the feet does not restart the sip")
+	motion.advance(0.5, -1, false)
+	_expect(motion.combat_state() == &"walk" and motion.facing() == -1 and rig.position.x < origin.x
+		and _sips == before + 1, "Walk back in the opposite direction and finish the same bottle")
+
+
 func _check_interruptions(motion: Motion, rig: EmberGuard) -> void:
 	var before := _sips
 	rig.equip_hand(&"near", &"oak_buckler")
@@ -85,7 +141,7 @@ func _check_interruptions(motion: Motion, rig: EmberGuard) -> void:
 	_expect(motion.request_cast(&"lightning") and not motion.request_drink(), "Cannot interrupt spell with potion")
 	motion.reset()
 	motion.advance(0.3, 1.0, true)
-	_expect(motion.request_drink(&"mana_potion"), "Can stop running to drink")
+	_expect(motion.request_drink(&"mana_potion"), "Can drink during a run")
 	motion.advance(0.4, 1.0, true)
 	_expect(motion.receive_hit(GuardDamageProfile.new(), Vector2.LEFT), "Damage interrupts the drink")
 	motion.advance(1.1, 0, false)

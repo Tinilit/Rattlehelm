@@ -4,7 +4,6 @@ extends RefCounted
 const Solo := preload("res://game/autoplay.gd")
 const Route := preload("res://game/autoplay_route.gd")
 const Book := preload("res://game/spell_book.gd")
-const Pack := preload("res://game/guard_backpack.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const FORMATION := [Vector2(88, 24), Vector2(-88, 24), Vector2(0, -60)]
 
@@ -70,7 +69,7 @@ func _decide() -> void:
 	if _motion.combat_state() == &"grounded":
 		_motion.request_get_up()
 		return
-	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"drink", &"finisher", &"dash", &"dead"]:
+	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dead"]:
 		return
 	var leader: Vector2 = _yard.guard.position
 	var door: StringName = _party.doors.ready.get(1, &"")
@@ -99,12 +98,8 @@ func _decide() -> void:
 	if _target >= 0:
 		_fight(foes)
 		return
-	var pack: Pack = _hero.pack
-	var potion := pack.entry(pack.quick_item)
-	if pack.quick_count() > 0 and ((pack.quick_item == Pack.POTION and _hero.health <= _yard.MAX_HEALTH - potion.heal)
-			or (pack.quick_item == Pack.MANA_POTION and _hero.mana <= _hero.max_mana - potion.mana)):
-		if _party.use_potion(_hero):
-			return
+	if _motion.drink_item().is_empty():
+		_party.use_potion(_hero, true)
 	if _yard._in_crypt and _yard._encounter.cleared() and _loot(leader):
 		return
 	var follow: Vector2 = leader + FORMATION[_hero.slot - 2]
@@ -123,7 +118,7 @@ func _needs_heal() -> bool:
 
 
 func _weapon() -> StringName:
-	if _motion.is_reloading():
+	if _motion.is_reloading() or not _motion.drink_item().is_empty():
 		return &""
 	var melee := &""
 	for side in EmberGuard.SIDES:

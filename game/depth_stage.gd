@@ -125,6 +125,13 @@ func _configure_room_chest(enabled: bool) -> void:
 		room_chest.show()
 
 
+func start_run() -> void:
+	_upcoming = null
+	_chest_plan = null
+	run_seed = randi()
+	plan = Plan.new(1, run_seed)
+
+
 func next() -> void:
 	plan = _upcoming if _upcoming != null else Plan.new(plan.number + 1, run_seed)
 	_upcoming = null

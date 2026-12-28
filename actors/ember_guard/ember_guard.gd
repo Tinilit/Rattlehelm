@@ -426,6 +426,7 @@ func held_item_info(id: StringName) -> Dictionary:
 		&"label": spec.get(&"label", str(id).capitalize()),
 		&"icon": spec.texture,
 		&"profile": spec.profile,
+		&"impact_scale": spec.get(&"impact_scale", 1.0),
 		&"two_handed": spec.has(&"grip_px"),
 		&"shield": GRIP_ART.SHIELDS.has(id),
 		&"firearm": GUNS.ITEMS.has(id),

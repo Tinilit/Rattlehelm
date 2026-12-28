@@ -253,7 +253,9 @@ func _run() -> void:
 		and streets[1] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
 		"The prepared next street changes the painting and relocks the gate")
 	_check_patrol(1, 1)
-	_special_house()
+	_check(yard._stage.plan.house == Vector2.ZERO and not yard._stage.marker.visible,
+		"Street three has no early staff altar")
+	_clear()
 	# Reuse the home stage for a second themed house, including a restart.
 	yard._next_room()
 	_check(yard.restart_encounter() and yard._stage.plan.scenery == 2
@@ -262,6 +264,10 @@ func _run() -> void:
 	_clear()
 	yard.guard.position = yard._stage.plan.house
 	_house(1)
+	yard._next_room()
+	yard.guard.position = yard._stage.plan.house
+	_check(yard._stage.plan.herbalist_house and not yard.request_passage(),
+		"The wise woman's house stays locked through the portal wave")
 	yard.free()
 	_touch_route()
 	print("Town failures: %d" % failures)

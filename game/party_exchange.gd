@@ -1,5 +1,5 @@
 extends RefCounted
-## Host-side trade desk. Only the owning peer may edit an offer. Nothing
+## The two participants can propose transfers in either direction. Nothing
 ## leaves a backpack until both players have confirmed the same revision.
 
 const Pack := preload("res://game/guard_backpack.gd")
@@ -107,7 +107,10 @@ func command(slot: int, event: Array) -> void:
 	if action == "open":
 		_begin(slot)
 		return
-	if not active() or (slot != first and slot != second) or int(event[5]) != session:
+	if not active() or (slot != first and slot != second):
+		return
+	if int(event[5]) != session:
+		_send(slot, "Review the current trade")
 		return
 	if action == "cancel":
 		_close("Trade cancelled" if second else "")
@@ -127,22 +130,28 @@ func command(slot: int, event: Array) -> void:
 			_remaining = MENU_SECONDS
 			_refresh()
 		return
-	if action == "change":
-		var pack := _pack(slot)
+	if int(event[6]) != revision:
+		_send(slot, "Review the current offer")
+		return
+	if action == "change" or action == "request":
+		# The host resolves which bag owns this index. Clients never send
+		# a target player ID or a destination item definition.
+		var owner := slot if action == "change" else (second if slot == first else first)
+		var pack := _pack(owner)
 		if index < 0 or index >= pack.items.size():
 			return
 		var item := pack.items[index]
-		var count := int(_offers[slot].get(index, 0)) + int(event[4])
+		var count := int(_offers[owner].get(index, 0)) + int(event[4])
 		if count < 0 or count > item.available or Pack.is_base_outfit(item) or int(event[4]) == 0:
 			return
 		if count > 0:
-			_offers[slot][index] = count
+			_offers[owner][index] = count
 		else:
-			_offers[slot].erase(index)
+			_offers[owner].erase(index)
 		_ready.clear()
 		revision += 1
 	elif action == "confirm":
-		if int(event[6]) != revision or (_offers[first].is_empty() and _offers[second].is_empty()):
+		if _offers[first].is_empty() and _offers[second].is_empty():
 			_send(slot, "Review the current offer")
 			return
 		_ready[slot] = true
@@ -165,6 +174,8 @@ func _commit() -> bool:
 		var pack := _pack(id)
 		pack.sync()
 		for index: int in _offers[id]:
+			if index < 0 or index >= pack.items.size():
+				return false
 			var item := pack.items[index]
 			var count: int = _offers[id][index]
 			if count < 1 or item.available < count or Pack.is_base_outfit(item):
@@ -178,8 +189,25 @@ func _commit() -> bool:
 	return true
 
 
-func _row(item: Dictionary, count: int, offered: int) -> Array:
-	return [item.index, item.label, count, offered, "trade-icons/%s-%s.png" % [item.slot, item.id]]
+func _detail(item: Dictionary) -> String:
+	match item.slot:
+		&"ammo": return item.fits
+		&"resource": return "Crafting material"
+		&"consumable": return item.description
+	return Pack.equipment_stats(item)
+
+
+func _rows(slot: int) -> Array:
+	var rows := []
+	var offer: Dictionary = _offers.get(slot, {})
+	var pack := _pack(slot)
+	for item in pack.items:
+		if item.available <= 0 or Pack.is_base_outfit(item):
+			continue
+		var icon := "trade-icons/%s-%s.png" % [item.slot, item.id]
+		rows.append([item.index, item.label, item.available, offer.get(item.index, 0), icon,
+			item.grade, item.cell.x, item.cell.y, item.size.x, item.size.y, _detail(item), item.id == pack.quick_item])
+	return rows
 
 
 func state(slot: int) -> Dictionary:
@@ -201,15 +229,8 @@ func state(slot: int) -> Dictionary:
 		data.phase = "open"
 		data.ready = _ready.has(slot)
 		data.accepted = _ready.has(other)
-		data.theirs = []
-		for index: int in _offers[other]:
-			var count: int = _offers[other][index]
-			data.theirs.append(_row(_pack(other).items[index], count, count))
-	var pack := _pack(slot)
-	data.mine = []
-	for item in pack.items:
-		if item.available > 0 and not Pack.is_base_outfit(item):
-			data.mine.append(_row(item, item.available, _offers.get(slot, {}).get(item.index, 0)))
+		data.theirs = _rows(other)
+	data.mine = _rows(slot)
 	return data
 
 

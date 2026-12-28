@@ -71,34 +71,68 @@ try {
   await guest.keyboard.press('KeyV');
   const loadout = guest.locator('#settings select').first();
   await loadout.selectOption({label: 'Ember Pistol'});
+  assert.doesNotMatch(await loadout.innerText(), /Staff|Rifle|Launcher|Flamethrower/);
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('6/6'));
   await guest.keyboard.press('Escape');
   await guest.mouse.click(960, 270, {delay: 90});
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));
   assert.match(await guest.locator('#ammo').innerText(), /112 reserve/);
   assert.equal(await host.locator('#ammo').innerText(), '');
+  // Preview an advanced kit in training with cheats, then test a paid cast.
+  await guest.keyboard.press('KeyL');
+  await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('Unlimited'));
+  await guest.keyboard.press('KeyV');
+  await guest.locator('#training[open]').waitFor();
+  await loadout.selectOption({label: 'Falchion and Emerald Staff'});
+  await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
+  await guest.keyboard.press('Escape');
+  await guest.keyboard.press('KeyL');
+  await guest.waitForFunction(() => document.querySelector('#cost').textContent.includes('15 / cast'));
+  await guest.mouse.click(450, 440, { button: 'right', delay: 90 });
+  await guest.waitForFunction(() => document.querySelector('#mp').textContent === '75/90');
+  assert.equal(await host.locator('#mp').innerText(), '90/90');
+  // A training hit locks out casts briefly. Test that reaction last.
   await guest.keyboard.press('KeyV');
   await guest.getByRole('button', {name: 'Hit me'}).click();
   await guest.waitForFunction(() => parseInt(document.querySelector('#hp').textContent) < 100);
   assert.equal(await host.locator('#hp').innerText(), '100/100');
   await guest.getByRole('button', {name: 'Restore'}).click();
   await guest.waitForFunction(() => document.querySelector('#hp').textContent === '100/100');
-  await loadout.selectOption({label: 'Falchion and Emerald Staff'});
-  await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
   await guest.keyboard.press('Escape');
-  await guest.mouse.click(450, 440, { button: 'right' });
-  await guest.waitForFunction(() => document.querySelector('#mp').textContent === '75/90');
-  assert.equal(await host.locator('#mp').innerText(), '90/90');
   console.log('Verified separate P1 and P2 health, mana and ammunition after damage, a shot and Renewal.');
   // Both browsers must agree on the same offer. Observe real pack counts
   // after reopening, rather than inferring success from the dialog closing.
   await guest.keyboard.press("KeyE");
   await guest.click('#exchange [data-action=invite][data-index="1"]');
   await host.click('#exchange [data-action=accept]');
-  await host.click('#exchange-mine [data-step=add]');
-  await guest.locator('#exchange-receive img[src$="weapon-dagger.png"]').waitFor();
-  await guest.locator('#exchange-mine .item', { hasText: "Light rounds" }).locator('[data-step=add]').click();
-  await host.locator('#exchange-receive .item', { hasText: "Light rounds" }).waitFor();
+  function item(client, side, file, incoming = false) {
+    return client.locator('#exchange-' + side + ' .item' + (incoming ? '.incoming' : ':not(.incoming)'),
+      { has: client.locator('img[src$="' + file + '.png"]') });
+  }
+  async function dragAcross(client, tile, side) {
+    await tile.dragTo(client.locator('#exchange-' + side + ' .grid'));
+  }
+  const dagger = item(host, 'mine', 'weapon-dagger');
+  const received = item(guest, 'mine', 'weapon-dagger', true);
+  await dragAcross(host, dagger, 'theirs');
+  await item(host, 'theirs', 'weapon-dagger', true).waitFor();
+  await dragAcross(guest, received, 'theirs');
+  await item(guest, 'theirs', 'weapon-dagger').waitFor();
+  await dragAcross(host, dagger, 'theirs');
+  await received.waitFor();
+  const rounds = item(guest, 'mine', 'ammo-light');
+  // P1 can propose taking a whole stack from P2. P2 can undo that
+  // proposal from the other bag before offering a single round.
+  await dragAcross(host, item(host, 'theirs', 'ammo-light'), 'mine');
+  const whole = item(host, 'mine', 'ammo-light', true);
+  await whole.waitFor();
+  assert.equal(await whole.getAttribute('data-count'), '112');
+  await dragAcross(guest, item(guest, 'theirs', 'ammo-light', true), 'mine');
+  await item(host, 'theirs', 'ammo-light').waitFor();
+  await rounds.click();
+  await guest.click('#exchange [data-step=one]');
+  await item(host, 'mine', 'ammo-light', true).waitFor();
+  await guest.locator('#exchange-mine .item[data-count="111"]:has(img[src$="ammo-light.png"])').waitFor();
   await host.waitForFunction(() => [...document.querySelectorAll("#exchange img")].every(i => i.naturalWidth));
   if (process.env.RATTLEHELM_TRADE_SCREEN) await host.screenshot({ path: process.env.RATTLEHELM_TRADE_SCREEN });
   await host.click('#exchange [data-action=confirm]');
@@ -108,7 +142,7 @@ try {
   await guest.locator('#exchange').waitFor({ state: 'hidden' });
   await guest.click('#trade');
   await guest.locator('#exchange-mine img[src$="weapon-dagger.png"]').nth(1).waitFor();
-  await guest.locator('#exchange-mine .item', { hasText: "Light roundsIn bag ×111" }).waitFor();
+  await guest.locator('#exchange-mine .item[data-count="111"]:has(img[src$="ammo-light.png"])').waitFor();
   await guest.keyboard.press('Escape');
   await guest.locator('#exchange').waitFor({ state: 'hidden' });
   console.log("Exchanged a dagger for one round and verified guest inventory.");
@@ -141,6 +175,13 @@ try {
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('1/4'));
   assert.deepEqual([...new Set(errors)].slice(0, 3), []);
   console.log('Guest disconnected and the host regained the slot.');
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS) {
+    const line = error.stack?.match(/browser_coop\.mjs:(\d+)/)?.[1] || 1;
+    const message = [error.message, ...errors].join(' ').replace(/[\r\n]+/g, ' ').slice(0, 380);
+    console.error(`::error file=ci/browser_coop.mjs,line=${line}::${message}`);
+  }
+  throw error;
 } finally {
   await browser.close();
 }

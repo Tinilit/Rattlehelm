@@ -3,6 +3,8 @@ extends Node2D
 ## Parent-space coordinates keep the floor mark stationary when the mage blinks.
 
 const Cast := preload("res://actors/ember_guard/guard_cast.gd")
+const Circle := preload("res://game/summoning_circle.gd")
+const Witchfire := preload("res://game/summoning_fire.gd")
 const SOUL_FLIGHT := 0.68
 const BLINK_COOLDOWN := 3.0
 const BLINK_DURATION := 0.42
@@ -15,6 +17,14 @@ const ICE := Color("fff4ff")
 const GOLD := Color("fff6a8")
 const FLAME := [Color("d6350e"), Color("ff8016"), Color("ffea78")]
 
+# Each summoner owns one staff, its ground seal and its spell sequence.
+var circle := Circle.new()
+var fire := Witchfire.new()
+var cast: StringName
+var released := false
+var pillar_next := false
+var retreat_side := 0
+var casts_before_flee := 0
 var pillar_base: Vector2
 var _blink_delay := 0.0
 var _ward_delay := 0.0
@@ -31,6 +41,8 @@ var _souls: Array[Dictionary] = []
 
 
 func _init() -> void:
+	circle.add_child(fire)
+	circle.hide()
 	z_as_relative = false
 	z_index = 1
 	hide()
@@ -43,7 +55,19 @@ func _init() -> void:
 	_halo.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
 
 
+func cancel_ritual() -> void:
+	circle.hide()
+	if cast == &"pillar":
+		cancel_pillar()
+	cast = &""
+
+
 func cancel() -> void:
+	cancel_ritual()
+	pillar_next = false
+	released = false
+	retreat_side = 0
+	casts_before_flee = 0
 	_souls.clear()
 	_clock = 0.0
 	_ward = 0.0

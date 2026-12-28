@@ -233,8 +233,7 @@ func _draw() -> void:
 		draw_arc(Vector2(75,200),radius,0,TAU,60,RULE,1,true)
 	_product_icon(output,Rect2(38,163,74,74))
 	_text("%s  ×%d" % [output.label,recipe.count],126,177,20,Grid.name_color(product,RED,true),-1,SERIF)
-	var description: String = output.description if product == Pack.MANA_POTION else recipe.description
-	draw_multiline_string(SANS,Vector2(126,197),description,HORIZONTAL_ALIGNMENT_LEFT,245,15,-1,INK)
+	draw_multiline_string(SANS,Vector2(126,197),recipe.description,HORIZONTAL_ALIGNMENT_LEFT,245,15,-1,INK)
 	_text("Owned  ×%d" % _pack.owned_count(product),126,238,15,FADED)
 	if _made > 0:
 		_text("Made  +%d" % _made,272,238,15,GREEN)
@@ -252,7 +251,9 @@ func _draw() -> void:
 	var allowed: bool = _safe.call()
 	var can_make := allowed and _pack.can_craft(product)
 	var title := "Craft  × %d" % recipe.count
-	if not allowed:
+	if _pack.recipe_locked(product):
+		title = "Defeat the portal boss"
+	elif not allowed:
 		title = "Clear the room first"
 	elif not can_make:
 		title = "Missing ingredients"

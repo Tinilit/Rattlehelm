@@ -7,15 +7,20 @@ signal outfit_upgraded
 const Ammo := preload("res://actors/ember_guard/guard_ammo.gd")
 const Supply := preload("res://game/ammo_drop.gd")
 const Recipes := preload("res://game/recipes.gd")
+const Loot := preload("res://actors/ember_guard/guard_loot.gd")
+const Combat := preload("res://game/combat_contact.gd")
+const Spells := preload("res://game/spell_book.gd")
+const Guns := Spells.GUNS
+enum Grade { NONE, COMMON, FINE, RARE, EPIC }
 const POTION := &"healing_potion"
 const MANA_POTION := &"mana_potion"
 const SHIELD_STATS := "+%d%% armor · +%d%% block" % [EmberGuard.SHIELD_ARMOR, EmberGuard.SHIELD_BLOCK]
 const MANA_AMULET := EmberGuard.MANA_AMULET
 const CONSUMABLES := {
-	POTION: {label = "Healing potion", heal = Recipes.POTION_HEAL,
+	POTION: {label = "Healing potion",
 		description = Recipes.ALL[POTION].description,
 		icon = preload("res://actors/ember_guard/art/props/healing-potion.svg")},
-	MANA_POTION: {label = "Mana potion", mana = Recipes.POTION_MANA,
+	MANA_POTION: {label = "Mana potion",
 		description = Recipes.ALL[MANA_POTION].description,
 		icon = preload("res://actors/ember_guard/art/props/mana-potion.svg")},
 }
@@ -40,6 +45,7 @@ const BASE_OUTFIT := {
 
 var items: Array[Dictionary] = []
 var catalog_size := 0
+var advanced_gear := false
 var worn: Dictionary = {}
 # Quick use remembers a type, not an extra item or a specific grid cell.
 var quick_item: StringName = POTION
@@ -63,14 +69,12 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		_add(&"legs", id, actor.leg_set_info(id))
 	for id in actor.armor_ids():
 		_add(&"armor", id, actor.armor_info(id), Vector2i(2, 2))
-	_add(&"amulet", MANA_AMULET, {label = "Mana Amulet", description = "2× max mana and potion mana",
+	_add(&"amulet", MANA_AMULET, {label = "Mana Amulet", description = "2× maximum mana",
 		icon = preload("res://ui/mana-amulet.svg")})
 	_add(&"amulet", EmberGuard.CRIT_MEDALLION, {label = "Critical Medallion", description = "25% critical hit chance",
 		icon = preload("res://ui/crit-medallion.svg")})
 	for id: StringName in CONSUMABLES:
 		_add(&"consumable", id, CONSUMABLES[id])
-	_actor.mana_multiplier_changed.connect(_refresh_mana_potion)
-	_refresh_mana_potion()
 	for id: StringName in Supply.TYPES:
 		_add(&"ammo", id, Supply.TYPES[id])
 	for id: StringName in MATERIALS:
@@ -79,16 +83,24 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	arrange()
 
 
-func _refresh_mana_potion(_previous := 1) -> void:
-	# Equipment changes the dose of every bottle, including ones already held.
-	var potion := entry(MANA_POTION)
-	potion.mana = Recipes.POTION_MANA * _actor.mana_multiplier()
-	potion.description = "Drink to restore %d mana." % potion.mana
+# Keep the catalogue, recipe art and UI bindings. The ammo reset signals
+# reconcile(), which reserves only what the fresh character is wearing.
+func start_run() -> void:
+	advanced_gear = false
+	quick_item = POTION
+	worn.clear()
+	items.resize(catalog_size)
+	for item in items:
+		item.stock = 0
+		item.cell = Vector2i(-1, -1)
+	_ammo.reset(true)
 
 
 func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.ONE) -> void:
-	items.append(info.merged({slot = slot, id = id, size = size, stock = 0, available = 0,
-		index = items.size(), cell = Vector2i(-1, -1)}))
+	var item := info.merged({slot = slot, id = id, size = size, stock = 0, available = 0,
+		index = items.size(), cell = Vector2i(-1, -1)})
+	item.grade = _grade(item)
+	items.append(item)
 	if slot in [&"consumable", &"resource", &"ammo", &"amulet"]:
 		_stacks[id] = items.back()
 	if Recipes.ALL.has(id):
@@ -137,6 +149,19 @@ func quick_count() -> int:
 	return item_count(quick_item) if CONSUMABLES.has(quick_item) else 0
 
 
+# Recheck at the sip so an amulet swap or an ally's heal is reflected immediately.
+# Auto keeps its existing thresholds of 60% HP and two thirds of maximum mana.
+func potion_amount(hp: int, max_hp: int, mana: int, max_mana: int, automatic := false) -> int:
+	if hp <= 0 or quick_count() == 0:
+		return 0
+	match quick_item:
+		POTION:
+			return 0 if automatic and hp > max_hp * 0.6 else maxi(0, max_hp - hp)
+		MANA_POTION:
+			return 0 if automatic and mana * 3 > max_mana * 2 else maxi(0, max_mana - mana)
+	return 0
+
+
 func consume_quick() -> bool:
 	if quick_count() <= 0:
 		return false
@@ -145,8 +170,16 @@ func consume_quick() -> bool:
 	return true
 
 
+func weapon_available(id: StringName) -> bool:
+	return id.is_empty() or advanced_gear or id in Loot.BASIC_REWARDS
+
+
+func recipe_locked(id: StringName) -> bool:
+	return id in EmberGuard.STAFFS and not weapon_available(id)
+
+
 func can_craft(id: StringName) -> bool:
-	if not _products.has(id):
+	if not _products.has(id) or recipe_locked(id):
 		return false
 	var needed: Dictionary = Recipes.ALL[id].ingredients
 	for ingredient: StringName in needed:
@@ -219,6 +252,70 @@ static func is_base_outfit(item: Dictionary) -> bool:
 
 static func armor_bonus(item: Dictionary) -> int:
 	return EmberGuard.armor_value(&"torso" if item.slot == &"armor" else item.slot, item.id)
+
+
+# Compare armor within its slot. A plate helmet protects as well as plate
+# legwear, even though a chest piece of the same grade absorbs more.
+static func _grade(item: Dictionary) -> Grade:
+	if item.slot in OUTFIT:
+		var protection := armor_bonus(item)
+		var torso: bool = item.slot == &"armor"
+		if protection >= (30 if torso else 10):
+			return Grade.EPIC
+		if protection >= (20 if torso else 6):
+			return Grade.RARE
+		return Grade.FINE if protection >= (10 if torso else 3) else Grade.COMMON
+	if item.slot == &"amulet":
+		return Grade.RARE
+	if item.slot != &"weapon":
+		return Grade.NONE
+	# All three shield designs grant the same passive and raised protection.
+	if item.shield:
+		return Grade.RARE
+	if item.id in EmberGuard.STAFFS or Guns.is_long_gun(item.id) or Guns.is_launcher(item.id):
+		return Grade.EPIC
+	if item.firearm:
+		return Grade.FINE if item.id == Guns.PISTOL.ID else Grade.RARE
+	var damage := _opening_damage(item)
+	if item.two_handed:
+		return Grade.EPIC if damage >= 50 else Grade.RARE
+	return Grade.FINE if damage >= 10 else Grade.COMMON
+
+
+static func _opening_damage(item: Dictionary) -> int:
+	if item.two_handed:
+		return Combat.melee_damage(&"knockdown", item.impact_scale * Combat.HEAVY_IMPACT)
+	return Combat.melee_damage(Combat.ATTACK_REACTIONS.horizontal, item.impact_scale)
+
+
+static func equipment_stats(item: Dictionary) -> String:
+	if item.slot in OUTFIT:
+		var part: String = {&"helmet": "Head", &"armor": "Body", &"legs": "Legs"}[item.slot]
+		return "%s · %d%% armor" % [part, armor_bonus(item)]
+	if item.slot == &"amulet":
+		return item.description
+	if item.shield:
+		return SHIELD_STATS
+	match item.id:
+		EmberGuard.EMERALD_STAFF:
+			return "Full heal + repel · %d MP" % Spells.RENEWAL_COST
+		EmberGuard.RUBY_STAFF:
+			return "Fire · %d×%d dmg · %d MP" % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST]
+		EmberGuard.CRYSTAL_STAFF:
+			return "Lightning · %d×%d · %d MP" % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST]
+	var grip := "2H" if item.two_handed else "1H"
+	if not item.firearm:
+		return "%s · %d dmg · %s" % [grip, _opening_damage(item), "Heavy" if item.two_handed else "First cut"]
+	var capacity: int = Guns.AMMUNITION[item.id].x
+	var interval := String.num(Guns.CADENCE[item.id], 3)
+	if item.id == Guns.TESLA:
+		return "%s · %d dmg · %ss · %d cells" % [grip, Spells.ARC_DAMAGE, interval, capacity]
+	if item.id == Guns.FLAMETHROWER:
+		return "%s · %d dmg · %ss · %d fuel" % [grip, Spells.FLAME_HIT.damage, interval, capacity]
+	var damage := str(Spells.projectile(item.id).damage)
+	if item.id == Guns.SHOTGUN:
+		damage = "%d×%s" % [Spells.SHOTGUN_SPREAD.size(), damage]
+	return "%s · %s dmg · %ss · %d mag" % [grip, damage, interval, capacity]
 
 
 func sell(index: int, quantity := 1) -> bool:
@@ -409,10 +506,15 @@ func arrange() -> void:
 	for item in items:
 		item.cell = Vector2i(-1, -1)
 	# Fill larger rectangles first so small items do not fragment the grid.
+	# Keep catalogue indices stable while placing better gear first in each group.
 	for category: StringName in [&"armor", &"weapon", &"helmet", &"amulet", &"legs", &"consumable", &"ammo", &"resource"]:
+		var group: Array[Dictionary] = []
 		for item in items:
 			if item.available and item.slot == category:
-				_place(item.index)
+				group.append(item)
+		group.sort_custom(func(a, b): return a.grade > b.grade if a.grade != b.grade else a.index < b.index)
+		for item in group:
+			_place(item.index)
 
 
 func reconcile() -> void:

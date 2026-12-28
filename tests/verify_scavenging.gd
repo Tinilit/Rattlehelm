@@ -21,6 +21,7 @@ func _check(ok: bool, detail: String) -> void:
 
 func _run() -> void:
 	_sites()
+	_staff_materials()
 	_displays()
 	_search()
 	_visit()
@@ -52,6 +53,20 @@ func _sites() -> void:
 		_check(found.has(id), "Missing material %s" % id)
 	_check(found.get(&"crystal", 0) in range(1, 60), "Crystals are rare")
 	_check(found.get(&"ruby", 0) in range(1, 60), "Rubies are rare")
+	search.free()
+
+
+func _staff_materials() -> void:
+	var search := Search.new()
+	for run_seed in 64:
+		var counts := {}
+		for depth in range(1, Plan.PORTAL_STREET):
+			search.configure(Plan.new(depth, run_seed))
+			for site in search._sites:
+				var item := search.take(Vector2(site.x, 491))
+				counts[item.id] = counts.get(item.id, 0) + item.amount
+		_check(counts.get(&"ingot", 0) >= 6 and counts.has_all([&"ruby", &"crystal", &"sage"]),
+			"All three staff recipes can be supplied before street 5, seed %d" % run_seed)
 	search.free()
 
 
@@ -186,6 +201,7 @@ func _caster() -> void:
 	var pack = yard.inventory.pack
 	pack.add_resource(&"ingot", 2)
 	pack.add_resource(&"crystal", 1)
+	yard._unlock_advanced_gear()
 	_check(pack.craft(&"crystal_staff") and yard.set_loadout(&"crystal_staff"),
 		"Craft and equip the off-hand staff before leaving the square")
 	yard.learn_lightning()
@@ -214,20 +230,38 @@ func _caster() -> void:
 	yard.free()
 
 
+func _enter_display_street(yard, plan: Plan) -> void:
+	plan.enemies.clear()
+	plan.props.clear()
+	plan.chest_reward = &""
+	yard._stage.plan = plan
+	yard._encounter.wave_min = 1
+	yard._encounter.wave_max = 1
+	yard.guard.position = yard.YARD_DOOR
+	_check(yard.request_passage(), "Enter the loot street")
+	yard.guard.position = plan.house
+	if not plan.has_portal:
+		return
+	_check(not yard._near_house() and not yard.inventory.pack.advanced_gear,
+		"The altar and staff recipes stay locked during the portal fight")
+	for frame in 240:
+		for id in yard._encounter.live_positions():
+			yard._encounter.spell_hit(id, {&"damage": 5000, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard.boss_chest.landed():
+			break
+	_check(yard.boss_chest.landed() and yard._near_house() and yard.inventory.pack.advanced_gear,
+		"Defeating the portal boss opens the wise woman's house and unlocks staff recipes")
+
+
 func _displays() -> void:
-	for depth in [1, 3]:
+	for depth in [1, Plan.PORTAL_STREET]:
 		var yard = MAIN.instantiate()
 		root.add_child(yard)
 		yard.set_physics_process(false)
 		yard.set_combat_effects(false)
 		var plan := Plan.new(depth, 29)
-		plan.enemies.clear()
-		plan.props.clear()
-		plan.chest_reward = &""
-		yard._stage.plan = plan
-		yard.guard.position = yard.YARD_DOOR
-		_check(yard.request_passage(), "Enter the loot street")
-		yard.guard.position = plan.house
+		_enter_display_street(yard, plan)
 		yard.tick(STEP, Vector2.ZERO, false)
 		var home: Plan = plan.special_plan()
 		_check(home.location_name() in yard._passage.text, "Identify the house before entering")
@@ -280,15 +314,9 @@ func _displays() -> void:
 		yard.set_physics_process(false)
 		yard.set_combat_effects(false)
 		plan = Plan.new(depth, 29)
-		plan.enemies.clear()
-		plan.props.clear()
-		plan.chest_reward = &""
-		yard._stage.plan = plan
-		yard.guard.position = yard.YARD_DOOR
-		yard.request_passage()
-		yard.guard.position = plan.house
+		_enter_display_street(yard, plan)
 		yard.set_autoplay(true)
-		for frame in 60 * 12:
+		for frame in 60 * 35:
 			yard.tick(STEP, Vector2.ZERO, false)
 			if plan.house_cleared:
 				break

@@ -18,18 +18,22 @@ const Grid := preload("res://game/bag_grid.gd")
 const LEFT := Rect2(21,27,607,662)
 const RIGHT := Rect2(652,27,607,662)
 const EXIT := Rect2(1133,44,104,54)
-const PREV := Rect2(414,47,57,55)
-const NEXT := Rect2(550,47,57,55)
+const PREV := Rect2(391,119,55,46)
+const NEXT := Rect2(527,119,55,46)
 const BAG_PREV := Rect2(1022,119,55,46)
 const BAG_NEXT := Rect2(1158,119,55,46)
+const SORT := Rect2(867,119,110,46)
+const STORE := Vector2(54,180)
 const ORIGIN := Vector2(685,180)
+const BUY := Rect2(389,536,202,67)
 const DEAL := Rect2(1020,536,202,67)
-const COLUMNS := 3
-const COUNT := 2 * COLUMNS
+const BUYBACK := Color("79d8c1")
+const WEAPON_PRICE := {Pack.Grade.COMMON: 12, Pack.Grade.FINE: 16, Pack.Grade.RARE: 32, Pack.Grade.EPIC: 36}
 
 var gold := 0
 var _pack: Pack
 var _offers: Array[Dictionary] = []
+var _goods := Pack.new()
 var _page := 0
 var _bag_page := 0
 var _selected := -1
@@ -81,6 +85,8 @@ static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
 				if not Pack.is_base_outfit(item):
 					armor.append(item)
 			&"weapon":
+				if not pack.weapon_available(item.id):
+					continue
 				if item.shield:
 					armor.append(item)
 				elif item.id not in EmberGuard.STAFFS:
@@ -110,7 +116,27 @@ func open(pack: Pack, coins: int, room_seed: int) -> void:
 	show()
 	get_tree().paused = true
 	_offers = stock(pack, room_seed)
+	_goods.items.clear()
+	_goods.quick_item = &""
+	for offer in _offers:
+		_stock_item(offer, offer.count if offer.slot == &"ammo" else 1)
 	_select(0)
+
+
+# The shop grid is independent of the player's catalogue and equipped copies.
+# A sold lot is only available for buyback once, during this visit.
+func _stock_item(item: Dictionary, quantity: int, paid := 0, cell := Vector2i(-1,-1)) -> void:
+	var entry := item.duplicate()
+	entry.index = _goods.items.size()
+	entry.stock = quantity
+	entry.available = quantity
+	entry.cell = Vector2i(-1,-1)
+	if paid:
+		entry.buyback = paid
+	_goods.items.append(entry)
+	if not _goods.move(entry.index, cell):
+		_goods._place(entry.index)
+	_page = entry.cell.y / Pack.GRID.y
 
 
 func _cancel_drag() -> void:
@@ -124,11 +150,15 @@ func close() -> void:
 	if visible:
 		_cancel_drag()
 		hide()
+		_goods.items.clear()
+		_selected = -1
 		get_tree().paused = false
 		closed.emit()
 
 
 static func price(item: Dictionary, sell: bool) -> int:
+	if not sell and item.has("buyback"):
+		return item.buyback
 	var amount := 0
 	match item.slot:
 		&"resource": return item.value
@@ -137,15 +167,10 @@ static func price(item: Dictionary, sell: bool) -> int:
 		&"consumable": amount = 12
 		&"amulet": amount = 36
 		&"weapon":
-			amount = 16
-			if item.id in EmberGuard.STAFFS:
-				amount = 36
-			elif item.shield:
+			if item.shield:
 				amount = {&"oak_buckler": 12, &"griffin_shield": 17, &"ram_shield": 22}.get(item.id, 12)
-			elif item.two_handed:
-				amount = 32
-			elif item.firearm:
-				amount = 22
+			else:
+				amount = WEAPON_PRICE[item.grade]
 		_: amount = 8 + Pack.armor_bonus(item)
 	return amount / 2 if sell else amount
 
@@ -153,10 +178,31 @@ static func price(item: Dictionary, sell: bool) -> int:
 func _current() -> Dictionary:
 	if _bag_index >= 0:
 		return _pack.items[_bag_index]
-	return _offers[_selected] if _selected >= 0 else {}
+	return _goods.items[_selected] if _selected >= 0 else {}
 
 
-func transact(sell_stack := false) -> bool:
+func _buy(item: Dictionary, destination: Vector2i) -> void:
+	# Newly acquired copies may be placed at the drop point. Never displace
+	# an existing stack, including one already on another backpack page.
+	var previous := {}
+	for copy in _pack.items:
+		if copy.available and copy.id == item.id and copy.slot == item.slot:
+			previous[copy.index] = true
+	_pack.collect(item.id, item.slot, item.available)
+	for copy in _pack.items:
+		if copy.available and copy.id == item.id and copy.slot == item.slot and not previous.has(copy.index):
+			_pack.move(copy.index, destination)
+			_bag_page = copy.cell.y / Pack.GRID.y
+			break
+	if item.has("buyback"):
+		_goods.items.remove_at(_selected)
+		for i in range(_selected, _goods.items.size()):
+			_goods.items[i].index = i
+		_selected = -1
+		_page = mini(_page, _goods.pages() - 1)
+
+
+func transact(sell_stack := false, destination := Vector2i(-1,-1)) -> bool:
 	if not visible or _current().is_empty():
 		return false
 	var item := _current()
@@ -173,6 +219,7 @@ func transact(sell_stack := false) -> bool:
 			return false
 		if not _pack.sell(item.index, quantity):
 			return false
+		_stock_item(item, quantity, amount, destination)
 		gold += amount
 		if item.available == 0:
 			_bag_index = -1
@@ -182,11 +229,15 @@ func transact(sell_stack := false) -> bool:
 			_notice = "Need %d more gold" % (amount-gold)
 			queue_redraw()
 			return false
-		_pack.collect(item.id,item.slot,item.get(&"count",1))
+		_buy(item, destination)
 		gold -= amount
 	_notice = ("Sold " if selling else "Bought ") + item.label
+	if item.has("buyback"):
+		_notice = "Bought back " + item.label
 	if sell_stack:
 		_notice += " ×%d   ·   +%d gold" % [quantity, amount]
+	elif not selling and item.available > 1:
+		_notice += " ×%d" % item.available
 	_notice_color = Grid.name_color(item.id, GOLD)
 	balance_changed.emit(gold)
 	queue_redraw()
@@ -194,10 +245,10 @@ func transact(sell_stack := false) -> bool:
 
 
 func _select(index: int) -> void:
-	if _offers.is_empty():
+	if _goods.items.is_empty():
 		return
-	_selected = clampi(index,0,_offers.size()-1)
-	_page = _selected / COUNT
+	_selected = clampi(index,0,_goods.items.size()-1)
+	_page = _goods.items[_selected].cell.y / Pack.GRID.y
 	_bag_index = -1
 	_notice = ""
 	queue_redraw()
@@ -213,12 +264,22 @@ func _select_bag(index: int) -> void:
 	queue_redraw()
 
 
-func _next_bag_item(step: int) -> void:
-	var owned := _pack.items.filter(func(it): return it.available > 0)
-	if not owned.is_empty():
-		owned.sort_custom(func(a,b): return a.cell.y < b.cell.y or (a.cell.y == b.cell.y and a.cell.x < b.cell.x))
-		var i := owned.find(_current())
-		_select_bag(owned[clampi(i+step,0,owned.size()-1)].index)
+func _next_item(bag: bool, step: int) -> void:
+	var source := _pack if bag else _goods
+	var owned := source.items.filter(func(it): return it.available > 0)
+	if owned.is_empty():
+		return
+	owned.sort_custom(func(a,b): return a.cell.y < b.cell.y or (a.cell.y == b.cell.y and a.cell.x < b.cell.x))
+	var i := owned.find(_current())
+	if i < 0:
+		var page := _bag_page if bag else _page
+		i = maxi(0, owned.find_custom(func(it): return it.cell.y / Pack.GRID.y == page))
+	else:
+		i = clampi(i + step,0,owned.size()-1)
+	if bag:
+		_select_bag(owned[i].index)
+	else:
+		_select(owned[i].index)
 
 
 func _input(event: InputEvent) -> void:
@@ -233,26 +294,23 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ui_accept"):
 		transact()
 	elif event.is_action_pressed(&"ui_focus_next") or event.is_action_pressed(&"yard_far_attack"):
-		if _bag_index >= 0:
-			_select(_page*COUNT)
-		else:
-			_next_bag_item(1)
+		_next_item(_bag_index < 0, 0)
 	else:
 		var step := 0
 		for key in [&"ui_left",&"ui_right",&"ui_down",&"ui_up"]:
 			if event.is_action_pressed(key):
-				step = {&"ui_left":-1,&"ui_right":1,&"ui_down":COLUMNS,&"ui_up":-COLUMNS}[key]
+				step = {&"ui_left":-1,&"ui_right":1,&"ui_down":3,&"ui_up":-3}[key]
 		if step == 0:
 			return
-		if _bag_index >= 0:
-			_next_bag_item(step)
-		else:
-			_select(_selected+step)
+		_next_item(_bag_index >= 0, step)
+	_pointer = Vector2(-1,-1)
 	get_viewport().set_input_as_handled()
 
 
 func _row(i: int) -> Rect2:
-	return Rect2(42+191*(i%COLUMNS),139+265*(i/COLUMNS),183,252)
+	var item := _goods.items[i]
+	var local := Vector2(item.cell.x,item.cell.y % Pack.GRID.y)
+	return Rect2(STORE + local * Grid.CELL,Vector2(item.size) * Grid.CELL)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -278,8 +336,10 @@ func _gui_input(event: InputEvent) -> void:
 		_press(event.double_click)
 	else:
 		if _holding and (_dragging or _pressed.distance_to(_pointer) > 7.0):
-			if (LEFT if _bag_index >= 0 else RIGHT).has_point(_pointer):
-				transact()
+			if _bag_index >= 0 and LEFT.has_point(_pointer):
+				transact(false, Grid.cell_at(_pointer, STORE, _page) - _grab)
+			elif _selected >= 0 and RIGHT.has_point(_pointer):
+				transact(false, _drop_cell())
 			elif _bag_index >= 0:
 				_reorder(_drop_cell(), true)
 		elif _holding and _double_click:
@@ -292,8 +352,12 @@ func _press(double: bool) -> void:
 	if EXIT.has_point(_pointer):
 		close()
 		return
-	if DEAL.has_point(_pointer):
+	if (DEAL if _bag_index >= 0 else BUY).has_point(_pointer):
 		transact()
+		return
+	if SORT.has_point(_pointer):
+		_pack.arrange()
+		_bag_page = _pack.items[_bag_index].cell.y / Pack.GRID.y if _bag_index >= 0 else 0
 		return
 	if BAG_PREV.has_point(_pointer) or BAG_NEXT.has_point(_pointer):
 		_bag_page = clampi(_bag_page+(-1 if BAG_PREV.has_point(_pointer) else 1),0,_pack.pages()-1)
@@ -301,18 +365,15 @@ func _press(double: bool) -> void:
 		return
 	if LEFT.has_point(_pointer):
 		if PREV.has_point(_pointer) or NEXT.has_point(_pointer):
-			var page := _page + (-1 if PREV.has_point(_pointer) else 1)
-			if page >= 0 and page*COUNT < _offers.size():
-				_select(page*COUNT)
+			_page = clampi(_page + (-1 if PREV.has_point(_pointer) else 1),0,_goods.pages()-1)
+			_selected = -1
 			return
-		var index := -1
-		for i in mini(COUNT,_offers.size()-_page*COUNT):
-			if _row(i).has_point(_pointer):
-				index = i + _page*COUNT
-				break
+		var cell := Grid.cell_at(_pointer, STORE, _page)
+		var index := _goods.item_at(cell)
 		if index < 0:
 			return
 		_select(index)
+		_grab = cell - Vector2i(_goods.items[index].cell)
 	else:
 		var index := _pack.item_at(Grid.cell_at(_pointer,ORIGIN,_bag_page))
 		if index < 0:
@@ -358,7 +419,9 @@ func _text(value: String, x: float, y: float, height: int, color := BONE, width 
 func _button(rect: Rect2, title: String, hot := false, enabled := true) -> void:
 	draw_rect(rect, ACTIVE if hot and enabled else Color("302628"))
 	draw_rect(rect, GOLD if hot and enabled else BRASS, false, 2.0)
-	_text(title, rect.position.x, rect.get_center().y + 8, 24, BONE if enabled else MUTED, int(rect.size.x))
+	var width := SANS.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x
+	var height := mini(24, int((rect.size.x-12) * 24 / width))
+	_text(title, rect.position.x, rect.get_center().y + height * 0.33, height, BONE if enabled else MUTED, int(rect.size.x))
 
 
 func _hint(item: Dictionary) -> String:
@@ -366,19 +429,9 @@ func _hint(item: Dictionary) -> String:
 		return item.fits
 	if item.slot == &"resource":
 		return "Crafting material"
-	if item.slot in [&"consumable", &"amulet"]:
+	if item.slot == &"consumable":
 		return item.description
-	if item.slot != &"weapon":
-		return "%s   ·   %d%% armor" % [String(item.slot).capitalize(), Pack.armor_bonus(item)]
-	if item.shield:
-		return Pack.SHIELD_STATS
-	if item.id == EmberGuard.EMERALD_STAFF:
-		return "Off hand   ·   Renewal"
-	if item.id == &"ruby_staff":
-		return "Off hand   ·   Fire breath"
-	if item.id == &"crystal_staff":
-		return "Off hand   ·   Chain lightning"
-	return "Two hands" if item.two_handed else "One hand"
+	return Pack.equipment_stats(item)
 
 
 func _frame(rect: Rect2, tint: Color) -> void:
@@ -398,42 +451,53 @@ func _pages(page: int, total: int, prev: Rect2, next: Rect2) -> void:
 	_button(next,"›",false,page+1 < total)
 
 
+func _details(bag: bool) -> void:
+	var origin := ORIGIN if bag else STORE
+	var pack := _pack if bag else _goods
+	var page := _bag_page if bag else _page
+	var selected := _bag_index if bag else _selected
+	var button := DEAL if bag else BUY
+	var hover := pack.item_at(Grid.cell_at(_pointer, origin, page))
+	var index := hover if hover >= 0 and not _dragging else selected
+	draw_line(Vector2(origin.x,621),Vector2(origin.x+540,621),BRASS)
+	if index < 0:
+		var prompt := "Drop here to buy" if bag else "Drop here to sell"
+		_text(prompt,origin.x,578,23,GOLD if _dragging else MUTED,540,SERIF)
+		return
+	var item := pack.items[index]
+	Grid.icon(self,item,Rect2(origin.x-11,526,92,85))
+	var title: String = item.label
+	if not bag and item.available > 1:
+		title += " ×%d" % item.available
+	var title_size := mini(22,int(238.0*22/SERIF.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x))
+	var x := origin.x+88
+	if item.grade:
+		_text(Grid.grade_label(item),x,546,14,Grid.GRADE_COLORS[item.grade])
+	_text(title,x,573 if item.grade else 563,title_size,Grid.name_color(item.id,GOLD),-1,SERIF)
+	_text(_hint(item),x,598 if item.grade else 592,16,MUTED)
+	var amount := price(item, bag)
+	var action := "Sell" if bag else ("Buy back" if item.has("buyback") else "Buy")
+	if selected == index:
+		_button(button,"%s · %d g" % [action, amount],true,bag or gold >= amount)
+	else:
+		_text("%d gold" % amount,button.position.x,578,22,GOLD if bag or gold >= amount else Color("ef9d82"),202)
+
+
 func _shop() -> void:
 	_frame(LEFT,Color("183c34"))
 	_text("Havel",135,73,32,GOLD,-1,SERIF)
 	_text("Arms & supplies",136,99,18)
-	_pages(_page,ceili(float(_offers.size())/COUNT),PREV,NEXT)
-	for i in mini(COUNT,_offers.size()-_page*COUNT):
-		var index := i + _page*COUNT
-		var item := _offers[index]
-		var rect := _row(i)
-		var p := rect.position
-		var width := int(rect.size.x)
-		var focus := index == _selected or rect.has_point(_pointer)
-		draw_rect(rect,Color("493323") if focus else Color("30282a"))
-		draw_rect(rect,GOLD if focus else Color("634c3e"),false,2)
-		var category := String(item.slot).capitalize()
-		if item.get(&"shield", false):
-			category = "Shield"
-		elif item.slot == &"consumable":
-			category = "Potion"
-		_text(category, p.x, p.y+29, 16, MUTED, width)
-		# Long handles fill a square card better on the diagonal.
-		var art: Texture2D = item.icon
-		if item.slot == &"weapon" and art.get_width() >= 3 * art.get_height():
-			draw_set_transform(p+Vector2(width * 0.5,99), -PI/4)
-			Grid.icon(self,item,Rect2(-85,-60,170,120))
-			draw_set_transform(Vector2.ZERO)
-		else:
-			Grid.icon(self,item,Rect2(p+Vector2(5,36),Vector2(width-10,125)))
-		var title: String = item.label
-		if item.slot == &"ammo":
-			title += " ×%d" % item.count
-		var h := mini(17,int((width-10) * 17.0 / SANS.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))
-		_text(title,p.x,p.y+182,h,BONE,width)
-		var amount := price(item,false)
-		draw_line(p+Vector2(14,196),p+Vector2(width-14,196),BRASS)
-		_text("%d gold" % amount,p.x,p.y+229,19,GOLD if amount <= gold else Color("ef9d82"),width)
+	_text("Merchant’s goods",52,151,21,GOLD,-1,SERIF)
+	_pages(_page,_goods.pages(),PREV,NEXT)
+	Grid.draw(self,_goods,STORE,_page,_selected,_pointer)
+	for i in range(_offers.size(), _goods.items.size()):
+		if _goods.items[i].cell.y / Pack.GRID.y == _page:
+			draw_rect(_row(i).grow(-4),BUYBACK,false,2)
+	_details(false)
+	if _goods.items.size() > _offers.size():
+		_text("Buy back teal items at the sale price until you leave.",36,660,18,BUYBACK,578)
+	else:
+		_text("Drag between bags or double-click to trade.",36,660,18,MUTED,578)
 
 
 func _backpack() -> void:
@@ -446,24 +510,12 @@ func _backpack() -> void:
 	_button(EXIT,"Close")
 	_pages(_bag_page,_pack.pages(),BAG_PREV,BAG_NEXT)
 	_text("Your goods",683,151,21,GOLD,-1,SERIF)
+	_button(SORT,"Sort")
 	Grid.draw(self,_pack,ORIGIN,_bag_page,_bag_index,_pointer)
-	var item := _current()
-	if not item.is_empty():
-		Grid.icon(self,item,Rect2(674,526,92,85))
-		var title_size := mini(22,int(238.0*22/SERIF.get_string_size(item.label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x))
-		_text(item.label,773,563,title_size,Grid.name_color(item.id,GOLD),-1,SERIF)
-		_text(_hint(item),773,592,16,MUTED)
-		if Pack.is_base_outfit(item):
-			_text("Base outfit",1020,578,20,MUTED,202)
-		else:
-			var sell := _bag_index >= 0
-			var amount := price(item,sell)
-			_button(DEAL,("Sell" if sell else "Buy")+" · %d g" % amount,true,sell or gold>=amount)
-	else:
-		_text("Select an item to trade.",685,576,22,GOLD,-1,SERIF)
-	draw_line(Vector2(684,621),Vector2(1225,621),BRASS)
-	var tip := "Drag to sort or trade. Double-click trades one. RMB sells a stack."
-	if _bag_index >= 0 and item.available > 1:
+	_details(true)
+	var tip := "Drag to rearrange. Right-click to sell a whole stack."
+	if _bag_index >= 0 and _current().available > 1:
+		var item := _current()
 		tip = "Right-click the stack to sell all %d for %d gold." % [item.available, price(item,true) * item.available]
 	_text(_notice if _notice else tip,666,660,18,_notice_color if _notice else MUTED,578)
 

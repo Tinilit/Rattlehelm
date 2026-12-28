@@ -93,7 +93,7 @@ func _open_workshop(hero: Dictionary) -> bool:
 		yard.equipment_stand.add_child(stand)
 		stand.equipment_changed.connect(_changed)
 		stand.closed.connect(_closed)
-	stand.bind(hero.rig)
+	stand.bind(hero.rig, hero.pack)
 	stand.update_context(hero.rig.global_position, true, false)
 	if not stand.try_open():
 		return false

@@ -36,7 +36,7 @@ func _check_quick_slot() -> void:
 	var potion := _bag.entry(PACK.POTION)
 	_check(potion.stock == 0 and not _bag.consume_quick(), "Q cannot spend an unearned potion")
 	_bag.collect(PACK.POTION, &"consumable", 2)
-	_check(_bag.quick_item == PACK.POTION and _bag.quick_count() == 2 and potion.heal == 40,
+	_check(_bag.quick_item == PACK.POTION and _bag.quick_count() == 2 and potion.description.contains("all HP"),
 		"The first two collected potions share one selected stack")
 	_check(not _bag.can_equip(potion.index, &"near") and not _bag.select_consumable(_bag.worn.near)
 		and not _bag.select_consumable(-2) and not _bag.select_consumable(_bag.items.size()),
@@ -74,7 +74,7 @@ func _check_batches(ammo: PACK.Ammo) -> void:
 		if id == PACK.POTION:
 			_check(_bag.quick_count() == row.available, "A crafted refill is available on Q again")
 		elif id == PACK.MANA_POTION:
-			_check(recipe.ingredients == {&"mint": 1, &"sage": 1} and recipe.count == 1 and row.mana == 30
+			_check(recipe.ingredients == {&"mint": 1, &"sage": 1} and recipe.count == 1 and row.description.contains("all mana")
 				and _bag.quick_item == PACK.POTION, "Craft mana potions without overriding the chosen bottle")
 		else:
 			_check(ammo.reserve(id) == row.available, "%s goes directly into shared reserves" % id)
@@ -92,6 +92,11 @@ func _check_staff(guard: EmberGuard, id: StringName, gem: StringName) -> void:
 	_bag.add_resource(&"ingot", 4)
 	_check(not _bag.craft(id) and _bag.item_count(&"ingot") == 4, "A missing %s costs no iron" % gem)
 	_bag.add_resource(gem, 2)
+	_bag.advanced_gear = false
+	_check(not _bag.can_craft(id) and not _bag.craft(id)
+		and _bag.item_count(&"ingot") == 4 and _bag.item_count(gem) == 2,
+		"Before defeating the portal boss, %s stays locked without consuming materials" % id)
+	_bag.advanced_gear = true
 	_check(_bag.craft(id) and _bag.item_count(&"ingot") == 2 and _bag.item_count(gem) == 1
 		and _bag.owned_count(id) == 1 and first.available == 1, "Spend one %s on one staff" % gem)
 	_check(not _bag.can_equip(first.index, &"near") and not _bag.equip(first.index, &"near")

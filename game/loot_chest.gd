@@ -24,6 +24,7 @@ var _lift := 0.0
 var _item_facing := 1.0
 var _reward: StringName
 var _pool: Array[StringName] = []
+var _advanced_gear := false
 var _refill_after_take := true
 var _air_time := 0.0
 var _from := Vector2.ZERO
@@ -35,10 +36,17 @@ func _ready() -> void:
 		_refill()
 
 
-func _refill() -> void:
+func set_advanced_gear(enabled: bool) -> void:
+	if enabled != _advanced_gear:
+		_advanced_gear = enabled
+		_pool.clear()
+		_refill()
+
+
+func _refill(portal_reward := false) -> void:
 	# Random order without long streaks. An interrupted opening never rerolls.
 	if _pool.is_empty():
-		_pool.assign(REWARDS)
+		_pool.assign(REWARDS if portal_reward or _advanced_gear else LOOT.BASIC_REWARDS)
 		_pool.shuffle()
 		if _pool.back() == _reward:
 			_pool.push_front(_pool.pop_back())
@@ -73,7 +81,7 @@ func place_room_chest(point: Vector2, item_id: StringName) -> void:
 
 func launch(from: Vector2, destination: Vector2) -> void:
 	reset_boss()
-	_refill()
+	_refill(true)
 	_from = from
 	_destination = destination
 	global_position = from
