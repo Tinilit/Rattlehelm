@@ -43,15 +43,16 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 		func(id: StringName) -> bool:
 			var info: Dictionary = rig.call(&"held_item_info", id)
 			return not info.two_handed and not info.shield)
-	check.call(catalog == [&"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla", &"hand_launcher"],
-		"One-handed weapons include the two off-hand staves", catalog)
+	check.call(catalog == [&"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"emerald_staff",
+		&"pistol", &"smg", &"tesla", &"hand_launcher"],
+		"One-handed weapons include the three off-hand staves", catalog)
 	var before: StringName = rig.call(&"held_item", &"near")
-	check.call(not rig.call(&"equip_hand", &"near", &"ruby_staff") and rig.call(&"held_item", &"near") == before,
-		"The rig rejects a main-hand Ruby Staff without replacing existing equipment", before)
 	var off_choices := [&""] + catalog
 	var main_choices := off_choices.duplicate()
-	main_choices.erase(&"ruby_staff")
-	main_choices.erase(&"crystal_staff")
+	for staff: StringName in EmberGuard.STAFFS:
+		check.call(not rig.call(&"equip_hand", &"near", staff) and rig.call(&"held_item", &"near") == before,
+			"Reject %s in the main hand without replacing existing equipment" % staff, before)
+		main_choices.erase(staff)
 	var spans := {}
 	var errors := []
 	for near: StringName in main_choices:
