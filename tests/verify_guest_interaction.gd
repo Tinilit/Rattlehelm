@@ -215,8 +215,11 @@ func _house_and_shop() -> void:
 	var blades: int = hero.pack.owned_count(&"falchion")
 	_check(yard.guest_interact(hero), "Approach the weapon rack")
 	_step(88)
-	_check(hero.pack.owned_count(&"falchion") == blades + 1 and hero.pack.owned_count(&"oak_buckler") == 0
-		and not yard.guest_interact(hero), "The rack grants its contents to P2 once")
+	_check(hero.pack.owned_count(&"falchion") == blades + 1 and hero.pack.owned_count(&"oak_buckler") == 1
+		and yard.inventory.pack.owned_count(&"oak_buckler") == 0 and not yard.guest_interact(hero),
+		"The rack grants its contents to P2 once")
+	_check(not hero.pack.advanced_gear and yard.party.equip(hero, &"oak_buckler") and hero.rig.has_shield()
+		and hero.rig.held_item(&"far") == &"falchion", "P2 can equip the rack's shield and sword before the portal")
 	hero.rig.position = yard._stage.plan.exit
 	yard.guard.position = hero.rig.position
 	_check(yard.request_interaction(), "P1 confirms the same door")

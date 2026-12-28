@@ -179,10 +179,10 @@ func _special_houses() -> void:
 		and hut.indoors and hut.watchman and not hut.herbalist and not hut.merchant
 		and hut.enemies.is_empty() and hut.chest_reward.is_empty() and hut.entry == hut.exit
 		and hut.scenery == 9 and hut.location_name() == "Watchman's Hut"
-		and hut.stand_items == [&"falchion", &"pistol"],
-		"Lantern Row's hut offers a sword and a pistol")
-	_check(Plan.new(9, 191).special_plan().stand_items.has(&"oak_buckler"),
-		"A later watchman's hut also offers a shield")
+		and hut.stand_items == [&"oak_buckler", &"falchion", &"pistol"],
+		"Lantern Row's hut offers an oak shield, a sword and a pistol")
+	_check(Plan.new(9, 191).special_plan().stand_items == hut.stand_items,
+		"Later watchman's huts offer the same three items")
 	hut.stand_items.clear()
 	_check(opening.special_plan() == hut and opening.special_plan().stand_items.is_empty(),
 		"Re-entering the hut never restocks the rack")

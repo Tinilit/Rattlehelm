@@ -304,6 +304,9 @@ func _displays() -> void:
 		for id in goods:
 			_check(pack.owned_count(id) == 1,
 				"Exactly one extra copy of " + id)
+		if home.watchman:
+			_check(not pack.advanced_gear and yard._owns_loadout(&"oak_buckler"),
+				"The first weapon rack supplies the complete shield and sword loadout")
 		_check(home.stand_items.is_empty(), "Restarting cannot duplicate the display")
 		yard.free()
 

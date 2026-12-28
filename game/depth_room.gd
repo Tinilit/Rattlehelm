@@ -146,9 +146,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 			stand_items.append(staves[rng.randi_range(0, staves.size() - 1)])
 			return
 		if watchman:
-			stand_items.assign([&"falchion", &"pistol"])
-			if advanced_gear:
-				stand_items.push_front(&"oak_buckler")
+			stand_items.assign([&"oak_buckler", &"falchion", &"pistol"])
 			return
 		# The second sentry (a summoner on later streets) stands behind the guard on the left.
 		# The other pair flank the chest outside its pickup area.
