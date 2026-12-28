@@ -589,16 +589,18 @@ func _cost(kind: StringName) -> int:
 		_: return Book.RENEWAL_COST
 
 
-func needs_mana() -> bool:
+func guests_need_well() -> bool:
 	for hero in guests.values():
-		if hero.mana < hero.max_mana:
+		if hero.health > 0 and (hero.health < yard.MAX_HEALTH or hero.mana < hero.max_mana):
 			return true
 	return false
 
 
 func refill() -> void:
 	for hero in guests.values():
-		hero.mana = hero.max_mana
+		if hero.health > 0:
+			hero.health = yard.MAX_HEALTH
+			hero.mana = hero.max_mana
 
 
 func _renew(origin: Vector2, radius: float) -> void:

@@ -176,10 +176,24 @@ func _chest_and_well() -> void:
 	_check(yard.knows_lightning and hero.rig.held_item(&"near") == &"dagger",
 		"The book benefits the run without replacing held equipment")
 	hero.rig.position = yard._stage.well.position + Vector2(0, 60)
+	yard.refill_mana()
+	hero.mana = hero.max_mana
+	hero.health = 59
+	_check(yard.needs_well() and "Drink" in yard.interaction_hint(hero),
+		"Missing guest HP alone makes the shared well useful")
+	yard.set_training_health(&"player", 38)
 	yard.mana = 2
 	hero.mana = 4
+	yard.party.join(3)
+	var fallen: Dictionary = yard.party.guests[3]
+	fallen.health = 0
+	fallen.mana = 0
 	_check(yard.guest_interact(hero) and yard.mana == yard.max_mana() and hero.mana == hero.max_mana
-		and yard._stage.well.spent, "P2 can use a shared well")
+		and yard._health.player == yard.MAX_HEALTH and hero.health == yard.MAX_HEALTH
+		and yard._stage.well.spent, "P2 restores HP and mana for both living players")
+	_check(fallen.health == 0 and fallen.mana == 0 and not yard.needs_well(),
+		"A well cannot revive a fallen teammate")
+	yard.party.leave(3)
 
 
 func _floor_loot() -> void:

@@ -214,17 +214,23 @@ func _run() -> void:
 	_check(not yard._near_well(), "Well out of reach from the entrance")
 	yard.guard.position = well.position + Vector2(0, 60)
 	yard.refill_mana()
-	_check(yard.request_passage() and not well.spent, "A full pool keeps the well available")
-	yard.mana = 3
+	yard.set_training_health(&"player", yard.MAX_HEALTH)
+	_check(yard.request_passage() and not well.spent, "Full HP and mana keep the well available")
+	yard.set_training_health(&"player", 34)
 	_step(2)
-	_check(yard.mana == 3 and yard._passage.visible, "Walking by the well does not consume it")
+	_check(yard._health.player == 34 and yard._passage.visible and "Drink" in yard._passage.text,
+		"An injured player with full mana gets a prompt without consuming the well")
 	yard._passage.pressed.emit()
-	_check(yard.mana == 90 and well.spent and not yard._near_well(), "A drink fills all three segments")
+	_check(yard._health.player == yard.MAX_HEALTH and yard._encounter._player_health == yard.MAX_HEALTH
+		and yard.mana == yard.max_mana() and well.spent and not yard._near_well(),
+		"The well fully heals the player in combat even at full mana")
 	yard.mana = 5
+	yard.set_training_health(&"player", 27)
 	yard.guard.position = Plan.ENTRY
 	_check(yard.request_passage() and yard.request_passage(), "Revisit the first street")
 	yard.guard.position = well.position + Vector2(0, 60)
-	_check(not yard.request_passage() and well.spent and yard.mana == 5, "No duplicate drinks by re-entry")
+	_check(not yard.request_passage() and well.spent and yard.mana == 5 and yard._health.player == 27,
+		"No duplicate drinks by re-entry")
 	_special_house()
 	yard._next_room()
 	var street: Plan = yard._stage.plan

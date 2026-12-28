@@ -230,7 +230,7 @@ func _loot(leader: Vector2) -> bool:
 			var side := 1 if _rig.position.x > box.position.x else -1
 			_go(_yard.to_local(box.global_position) + box.LOOT.CHEST_OFFSET * Vector2(side, -1))
 		return true
-	if _yard._near_display(_rig) or (_yard._near_well(_rig) and _party.needs_mana()):
+	if _yard._near_display(_rig) or (_yard._near_well(_rig) and _yard.needs_well()):
 		return _yard.guest_interact(_hero)
 	if _yard._props.search.nearby(_rig.position) and not _yard._near_passage(_rig):
 		return _yard.guest_interact(_hero)

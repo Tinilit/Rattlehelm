@@ -135,6 +135,16 @@ func _run() -> void:
 	_step(180)
 	_check(yard._props.footprints().is_empty() and guest.gold > 0 and yard._gold == 0,
 		"Guest breaks a nearby pot and receives its gold after the fight")
+	var after_fight: Vector2 = guest.rig.position
+	yard.guard.position = plan.well + Vector2(-125, 60)
+	guest.rig.position = plan.well + Vector2(0, 60)
+	yard.set_training_health(&"player", 68)
+	guest.health = yard.MAX_HEALTH
+	guest.mana = guest.max_mana
+	_step(15)
+	_check(plan.well_spent and yard._health.player == yard.MAX_HEALTH,
+		"Guest autoplay uses the well for an injured leader even with full mana")
+	guest.rig.position = after_fight
 	_follow_door(Plan.ENTRY)
 	_check(not yard._in_crypt, "Auto returns to Market Square with P1")
 	_follow_door(yard.YARD_DOOR)

@@ -1853,13 +1853,15 @@ func request_passage(guest := {}) -> bool:
 	if _menu_navigation or equipment_stand.is_open() or _stage.falling or not controller.can_switch_stance() or not _near_passage(actor):
 		return false
 	if _near_well(actor):
-		if mana < max_mana() or (party and party.needs_mana()):
-			refill_mana()
+		if needs_well():
+			if _health.player > 0:
+				refill_mana()
+				set_training_health(&"player", MAX_HEALTH)
 			if party:
 				party.refill()
 			_stage.plan.well_spent = true
 			_stage.well.spent = true
-			_show_loot("Mana restored")
+			_show_loot("HP and mana restored")
 		return true
 	var door := _door_at(actor)
 	if door.is_empty():
@@ -1886,6 +1888,11 @@ func _door_at(actor: EmberGuard) -> StringName:
 	if _stage.plan.indoors:
 		return &"outside"
 	return &"next" if _near_exit(actor) else &"street"
+
+
+func needs_well() -> bool:
+	return (_health.player > 0 and (_health.player < MAX_HEALTH or mana < max_mana())) \
+		or (party != null and party.guests_need_well())
 
 
 func _near_well(actor: EmberGuard = guard) -> bool:
@@ -2182,7 +2189,7 @@ func _interaction_label(actor: EmberGuard) -> String:
 		return "Take weapons" if _stage.plan.watchman else "Take " + actor.held_item_info(_stage.plan.stand_items[0]).label
 	if manual and _near_passage(actor):
 		if _near_well(actor):
-			return "Drink · Restore mana" if mana < max_mana() or (party and party.needs_mana()) else "Mana full"
+			return "Drink · HP + mana" if needs_well() else "HP and mana full"
 		if _near_house(actor):
 			if _in_crypt and _stage.plan.merchant_house:
 				return "Visit trader"
