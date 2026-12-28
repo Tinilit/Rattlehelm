@@ -34,13 +34,13 @@ func _layouts() -> void:
 	var palettes := {}
 	var rewards := {}
 	var chest_count := 0
-	var home := Plan.new(0, 191)
-	var square := Plan.new(5, 191)
+	var home := Plan.new(0, 192)
+	var square := Plan.new(5, 192)
 	_check(home.indoors and not home.enemies.is_empty() and home.spikes.is_empty() and home.pits.is_empty()
 		and square.spikes.is_empty() and square.pits.is_empty(), "Homes and the portal square have continuous floors")
 	for index in range(2, 102):
-		var plan := Plan.new(index, 191)
-		var same := Plan.new(index, 191)
+		var plan := Plan.new(index, 192)
+		var same := Plan.new(index, 192)
 		widths[plan.width] = true
 		palettes[plan.theme] = true
 		var valid := plan.enemies == same.enemies and plan.props == same.props and plan.width == same.width
@@ -162,8 +162,8 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	var restart := yard.get_node(^"%Restart") as Button
 	_check(not restart.is_visible_in_tree(), "Restart is hidden on arrival in the Yard")
-	# Two consecutive street chests, the first containing a rifle and six loose rounds.
-	yard._stage.run_seed = 37
+	# Two consecutive street chests, the first containing a rifle and a full bundle of loose rounds.
+	yard._stage.run_seed = 98
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the first patrol street")
 	arena = yard._encounter
@@ -270,7 +270,7 @@ func _check_depth_chest() -> void:
 	var weapon: Dictionary = yard.guard.held_item_info(chest.reward())
 	var ammo: Dictionary = yard.AmmoDrop.TYPES.rifle_round
 	_check(cards.size() == 4 and cards.get(Chest.GRIMOIRE) == 1 and cards.get(weapon.icon) == 1
-		and cards.get(ammo.icon) == 6 and sounds.count(&"loot_pickup") == 1,
+		and cards.get(ammo.icon) == ammo.count and sounds.count(&"loot_pickup") == 1,
 		"Four distinct rewards use their own art and quantities with one chest sound")
 	var extras := 0
 	for item: Dictionary in yard.inventory.pack.items:
@@ -280,8 +280,8 @@ func _check_depth_chest() -> void:
 				_check(cards.get(item.icon) == 1, "The chest popup matches the awarded armor")
 	_check(yard.knows_lightning and extras == 1 and yard.guard.two_handed_item() == chest.reward(),
 		"The seeded chest grants an outfit piece in the bag and equips its weapon")
-	_check(chest.reward() == &"rifle" and yard.motion.ammo(&"near").reserve == 14,
-		"The room 2 rifle also receives its seeded six-round supply")
+	_check(chest.reward() == &"rifle" and yard.motion.ammo(&"near").reserve == 64 + ammo.count,
+		"The room 2 rifle also receives its seeded supply")
 	_check(not chest.has_loot() and not yard.request_chest(), "The usual chest interaction claims the reward once")
 	stage._configure_room_chest(true)
 	_check(not chest.has_loot() and chest.landed(), "Reconfiguring the same room never refills its chest")

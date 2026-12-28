@@ -120,7 +120,7 @@ func _check_selection() -> void:
 		_check(offers.size() == 6 + EmberGuard.STAFFS.size() and armor == 1 and weapons == 1
 			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
 			and ids.has_all(EmberGuard.STAFFS.keys()), "Each shop offers the full mix, seed %d" % room_seed)
-	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle",
+	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher",
 		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
 		"Different houses can sell every ammo type, shields, armor, blades and firearms")
 
@@ -136,8 +136,8 @@ func _run() -> void:
 	for depth in range(1, 15):
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
-	# This house sells a buckler, falchion and batteries for the transaction tests.
-	yard._stage.plan = Plan.new(2,196)
+	# This house sells a buckler, falchion and grenades for the transaction tests.
+	yard._stage.plan = Plan.new(2,52)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house
@@ -194,7 +194,7 @@ func _run() -> void:
 		"The built-in outfit is never for sale")
 	var selection := shop._offers.map(func(item): return item.index)
 	_check(selection.size() == 8 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
-		and _offer(&"battery", &"ammo") >= 0, "The house seed selects the displayed stock")
+		and _offer(&"grenade", &"ammo") >= 0, "The house seed selects the displayed stock")
 	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
 		_check(_count(id) == 0, "No free shield at spawn")
 	for id: StringName in Pack.Supply.TYPES:
@@ -237,11 +237,11 @@ func _run() -> void:
 	_drag(_bag_point(crystal), _bag_point(staff))
 	_check(staff.cell == spot and crystal.cell == corner and yard._gold == 54,
 		"Bad fits and incompatible swaps leave both items and gold untouched")
-	var ammunition := _count(&"battery")
-	_drag(_offer_point(&"battery", &"ammo"), Trade.RIGHT.get_center())
-	_check(_count(&"battery") == ammunition+4 and yard._gold == 48, "Drop a bundle into the backpack")
-	_click(_offer_point(&"battery", &"ammo"), true)
-	_check(_count(&"battery") == ammunition+8 and yard._gold == 42, "Ammunition packs share the live reserve")
+	var ammunition := _count(&"grenade")
+	_drag(_offer_point(&"grenade", &"ammo"), Trade.RIGHT.get_center())
+	_check(_count(&"grenade") == ammunition+4 and yard._gold == 48, "Drop a bundle into the backpack")
+	_click(_offer_point(&"grenade", &"ammo"), true)
+	_check(_count(&"grenade") == ammunition+8 and yard._gold == 42, "Ammunition packs share the live reserve")
 	_check(_offer(&"falchion") >= 0 and shop.transact() and shop.transact() and _count(&"falchion") == 3,
 		"Buy two spare swords")
 	var spare := _spare(&"falchion")
@@ -252,8 +252,8 @@ func _run() -> void:
 	_click(_bag_point(_spare(&"falchion")), true)
 	_check(_count(&"falchion") == 1 and yard._gold == 26
 		and not pack.owns_weapons(&"falchion",&"falchion"), "Selling the last spare disables dual wield")
-	_click(_bag_point(pack.entry(&"battery")), true)
-	_check(_count(&"battery") == ammunition+7 and yard._gold == 27, "Selling a single Tesla cell earns one coin")
+	_click(_bag_point(pack.entry(&"grenade")), true)
+	_check(_count(&"grenade") == ammunition+7 and yard._gold == 27, "Selling a single grenade earns one coin")
 	_click(Trade.EXIT.get_center())
 	_check(not paused and not shop.visible and not shop.transact(), "Close resumes play and disables transactions")
 	_check(not portrait.is_processing(), "Hidden portrait stops animating")

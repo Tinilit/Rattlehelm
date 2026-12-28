@@ -571,10 +571,7 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 		return true
 	if not _free_on_ground() and not cancel_recovery():
 		return false
-	# Automatic fire can continue across takeoff. Other shots still need to settle.
-	for side: StringName in SIDES:
-		if (side in _pending_shots or _recoil[side] > EPSILON) and not _rig.is_automatic(side):
-			return false
+	# Pending shots and recoil keep their own clocks across takeoff.
 	var axis := move_axis.limit_length()
 	var current_speed := _plane_velocity / (GROUND_PROJECTION * _body_scale())
 	var stride_speed := LOCOMOTION.speed(running or _state == &"run") * movement_multiplier
@@ -1038,8 +1035,8 @@ func _can_fire(side: StringName = &"") -> bool:
 	if not is_jumping() or _air_attack or _hitstop > EPSILON:
 		return false
 	if side.is_empty():
-		return _rig.is_automatic(&"near") or _rig.is_automatic(&"far")
-	return _rig.is_automatic(side)
+		return _rig.has_firearm()
+	return _rig.is_firearm(side)
 
 
 func set_trigger(side: StringName, pressed: bool) -> bool:
@@ -1651,6 +1648,8 @@ func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 		_state = JUMP_STATES[_jump_index]
 	_visual_height = _height_at(_jump_time) if _jump_in_flight() else 0.0
 	if _can_fire():
+		if has_aim():
+			_face_aim()
 		_track_aim(pose_step)
 	_apply_jump(pose_step)
 	if entered and _jump_index == JumpStage.LANDING:
@@ -2609,6 +2608,8 @@ func _set_pose(pose: Dictionary) -> void:
 			var action := maxf(painted.get(&"cast_weight", 0.0), painted.get(&"kick_lift", 0.0))
 			weight *= 1.0 - smoothstep(0.0, 0.72, action)
 			var recoil := float(painted.near_recoil)
+			if long_gun == GUNS.LAUNCHER:
+				recoil *= 2.0
 			if long_gun == GUNS.SHOTGUN:
 				recoil *= 1.75
 				if _state != &"reload":

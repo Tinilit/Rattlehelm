@@ -286,6 +286,16 @@ func _check_live_yard() -> void:
 	_travel(yard, Vector2.ZERO, 53)
 	_expect(yard.snapshot().opponent_health == off_lane_health, "A cut cannot hit a guard in a different floor lane")
 
+	for facing in [-1, 1]:
+		for depth in [-43, 43]:
+			yard.reset_training()
+			motion.reset(facing)
+			yard.opponent.position = guard.position + Vector2(71 * facing, depth)
+			_press_attack(JOY_BUTTON_RIGHT_STICK)
+			_travel(yard, Vector2.ZERO, 53)
+			_expect(yard.snapshot().opponent_health < 100 and yard.snapshot().impact_count == 1,
+				"A nearby cut strikes once at depth %d facing %d" % [depth, facing])
+
 	yard.reset_training()
 	yard.opponent.position = guard.position + Vector2(71.0, 0.0)
 	var contacts: Array[Array] = []

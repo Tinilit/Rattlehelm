@@ -3,7 +3,9 @@ extends Node2D
 
 signal struck(target: int, spell: StringName, position: Vector2, direction: Vector2, shell_rolls: Dictionary)
 signal impacted(spell: StringName, position: Vector2)
+signal detonated(point: Vector2, target: int)
 
+const Grenade := preload("res://game/grenade.gd")
 const BOOK := preload("res://game/spell_book.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const FLIGHT := preload("res://game/ranged_trajectory.gd")
@@ -17,6 +19,7 @@ var contact_query: Callable
 var _shots: Array[Dictionary] = []
 var _pool: Array[Dictionary] = []
 var _tracers: Array[Dictionary] = []
+var _blasts: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _channels: Dictionary = {}
 var _bursts: Array[Dictionary] = []
@@ -43,6 +46,7 @@ func clear() -> void:
 		_reclaim(shot)
 	_shots.clear()
 	_tracers.clear()
+	_blasts.clear()
 	_beams.clear()
 	_channels.clear()
 	_bursts.clear()
@@ -58,6 +62,7 @@ func _reclaim(shot: Dictionary) -> void:
 func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector2, room: Rect2,
 		blockers: Array[Rect2], elapsed: float, check_muzzle := false) -> void:
 	var spec := BOOK.projectile(kind)
+	var firearm := BOOK.GUNS.AMMUNITION.has(kind)
 	var bounds := room.grow(-float(spec.radius))
 	var height := feet.y - source.y
 	var ground := Vector2(source.x, feet.y)
@@ -74,16 +79,24 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			# At point-blank range the end of a long barrel can already be
 			# inside or beyond a demon or breakable when the trigger fires.
 			var base := feet - Vector2(0, height)
-			var hit: Dictionary = contact_query.call(height, base, source, spec.radius)
+			var hit: Dictionary = contact_query.call(height, base, source, spec.radius, firearm)
 			if hit.fraction < INF:
 				var point := base.lerp(source, hit.fraction)
 				muzzle_flash(kind, source, direction)
+				if kind == BOOK.GUNS.LAUNCHER:
+					_impact(kind, point, hit.target)
+					return
 				var count := BOOK.SHOTGUN_SPREAD.size() if kind == BOOK.GUNS.SHOTGUN else 1
 				var shell_rolls := {}
 				for pellet in count:
 					struck.emit(hit.target, kind, point, direction, shell_rolls)
 				_impact(kind, point)
 				return
+	if firearm:
+		# Aim over the whole visible room, from above the back row down to
+		# the foreground floor. Keep wall X and ground-based blockers intact.
+		bounds.position.y += height
+		bounds = bounds.grow_individual(0, 400.0, 0, 0)
 	muzzle_flash(kind, source, direction)
 	if kind == BOOK.GUNS.SHOTGUN:
 		# Pellets can arrive on different ticks. Keep the per-target
@@ -128,8 +141,9 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 
 func advance(delta: float) -> void:
 	# Charges and sustained channels request a redraw when their owner updates them.
-	if _shots.is_empty() and _tracers.is_empty() and _beams.is_empty() and _bursts.is_empty():
+	if _shots.is_empty() and _tracers.is_empty() and _beams.is_empty() and _bursts.is_empty() and _blasts.is_empty():
 		return
+	_age(_blasts, delta, Grenade.LIFE)
 	_age(_tracers, delta, TRACER_LIFE)
 	_age(_beams, delta, BEAM_LIFE)
 	_age(_bursts, delta, BURST_LIFE)
@@ -146,12 +160,17 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	var start: Vector2 = shot.position
 	var travel := minf(distance, shot.remaining)
 	var end: Vector2 = start + shot.direction * travel
-	var contact: Dictionary = contact_query.call(shot.height, start, end, spec.radius)
+	var contact: Dictionary = contact_query.call(shot.height, start, end, spec.radius,
+		BOOK.GUNS.AMMUNITION.has(shot.kind))
 	var hit: bool = contact.fraction < INF
 	shot.position = start.lerp(end, contact.fraction) if hit else end
 	shot.remaining -= travel
 	if not hit and shot.remaining > FLIGHT.EPS:
 		return false
+	if shot.kind == BOOK.GUNS.LAUNCHER:
+		# The direct target belongs to the blast, never a second bullet hit.
+		_impact(shot.kind, shot.position, contact.target if hit else Grenade.NO_TARGET)
+		return true
 	# Keep the last visible path for a few frames even when one simulation
 	# step crosses the entire target. Only the swept projectile deals damage.
 	if BOOK.GUNS.AMMUNITION.has(shot.kind):
@@ -163,8 +182,12 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	return true
 
 
-func _impact(kind: StringName, point: Vector2) -> void:
-	_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": false})
+func _impact(kind: StringName, point: Vector2, target := Grenade.NO_TARGET) -> void:
+	if kind == BOOK.GUNS.LAUNCHER:
+		_blasts.append({&"position": point, &"age": 0.0})
+		detonated.emit(point, target)
+	else:
+		_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": false})
 	impacted.emit(kind, point)
 
 
@@ -224,7 +247,10 @@ func _draw() -> void:
 		_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
 			center + Vector2(5, 0)]), phase * 0.7)
 	for shot: Dictionary in _shots:
-		_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
+		if shot.kind == BOOK.GUNS.LAUNCHER:
+			Grenade.draw_round(self, local * shot.origin, local * shot.position, shot.direction)
+		else:
+			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
 	for trace: Dictionary in _tracers:
 		_tracer(trace.kind, local * trace.origin, local * trace.position, 1.0 - trace.age / TRACER_LIFE)
 	for live: Dictionary in _channels.values():
@@ -237,6 +263,8 @@ func _draw() -> void:
 		_draw_beam(beam, local)
 	for burst: Dictionary in _bursts:
 		_draw_burst(burst, local * burst.position)
+	for blast: Dictionary in _blasts:
+		Grenade.draw_blast(self, local * blast.position, blast.age)
 
 
 func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> void:
@@ -301,7 +329,7 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 			if intensity <= 0.0:
 				return
 			var size := Vector2.ONE if burst.kind == BOOK.GUNS.RIFLE else Vector2.ONE * .72
-			if burst.kind == BOOK.GUNS.SHOTGUN:
+			if burst.kind in [BOOK.GUNS.SHOTGUN, BOOK.GUNS.LAUNCHER]:
 				size = Vector2(1.30, 1.72)
 			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(size * intensity)
 			var bloom := PackedVector2Array([Vector2(0, -3), Vector2(12, -10), Vector2(9, -4),

@@ -57,19 +57,22 @@ Press **L** during play to toggle cheats. While **Cheats ON** is visible, the pl
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The guard lowers each one-handed firearm independently as soon as firing stops, even in combat stance. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Bullets travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The guard lowers each one-handed firearm independently as soon as firing stops, even in combat stance. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
+
+To try the two-handed **Ember Launcher**, open Training Tools with **V** and choose it under Loadout. You can also find it in weapon chests. Tap **LMB** (A) to fire one grenade every 0.9 seconds. Each explosion deals 92 base damage on a direct hit and up to 92 damage to others within 165 units. It knocks down ordinary enemies, breaks nearby props and spares the shooter. The Sovereign resists knockdown. A lethal blast scatters the enemy’s equipment and body parts. They rest for 1.35 seconds before fading.
 
 Press **R** or **B** to reload. You keep your pace while walking or running. At rest the guard kneels and will stand up to keep moving if you start walking. Dashing or taking a hit interrupts the reload before ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. The HUD shows loaded ammunition and loose reserves.
 
 | Weapon | Magazine | Starting reserve | Ammo type | Pickup |
 | --- | ---: | ---: | --- | ---: |
-| Ember Pistol | 6 | 8 | Light rounds | 5 |
-| Ember SMG | 14 | 8 | Light rounds | 5 |
-| Ember Rifle | 16 | 8 | Rifle rounds | 6 |
-| Ember Shotgun | 3 | 2 | Shotgun shells | 2 |
-| Tesla Gun | 10 | 5 | Tesla cells | 4 |
+| Ember Pistol | 6 | 56 | Light rounds | 20 |
+| Ember SMG | 14 | 56 | Light rounds | 20 |
+| Ember Rifle | 16 | 64 | Rifle rounds | 24 |
+| Ember Shotgun | 3 | 15 | Shotgun shells | 8 |
+| Tesla Gun | 10 | 35 | Tesla cells | 16 |
+| Ember Launcher | 4 | 8 | Grenades | 4 |
 
 Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
@@ -91,6 +94,7 @@ Press **J** to open recipes directly, or open **Tab** and choose **Recipe book**
 | Rifle rounds | 3 | 3 brass casings, 1 gunpowder, 1 iron ingot |
 | Shotgun shells | 2 | 2 brass casings, 2 gunpowder |
 | Tesla cells | 4 | 1 iron ingot, 1 mint |
+| Grenades | 4 | 4 brass casings, 2 gunpowder, 1 iron ingot |
 | Ruby Staff | 1 | 2 iron ingots, 1 ruby |
 | Crystal Staff | 1 | 2 iron ingots, 1 crystal |
 
@@ -100,9 +104,9 @@ Click **Craft** or use the arrow keys and **Enter**. Each batch consumes ingredi
 
 With mouse input the guard faces the cursor and backpedals when moving away from it. Move the cursor past the other side of the guard during a melee swing to turn and hit in that direction. The same swing continues with its original timing and can hit each target only once. Front kicks keep their starting direction. During fire, pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. Both staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. Both staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle, Ember Shotgun and Ember Launcher equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Find the closed chest by the back wall to the left of the Workshop. Press **F** or **RT** nearby to kneel and pick up a random weapon. Each cycle of nine openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle and Ember Shotgun. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
+Find the closed chest by the back wall to the left of the Workshop. Press **F** or **RT** nearby to kneel and pick up a random weapon. Each cycle of ten openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle, Ember Shotgun and Ember Launcher. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
 
 ## Town streets and houses
 
@@ -144,7 +148,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 
 After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
 
-Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
+Break wooden barrels for a **65%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **90%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
 Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each barrel, crate and urn drops **10 gold** once. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
 
@@ -178,7 +182,7 @@ Floating numbers report HP lost per target. Red numbers show incoming damage and
 
 With a single one-handed weapon in Combat, the empty arm follows the relaxed swing while the equipped hand stays ready. This works with a weapon in either hand.
 
-The guard returns to Relaxed after **3 seconds out of combat**, even while walking, running or moving the cursor. Attacking or taking a hit readies the guard immediately. Holding a trigger keeps the weapon raised. You can still switch stances with **C** or **Back / View**.
+The guard returns to Relaxed after **1 second out of combat**, even while walking, running or moving the cursor. Attacking or taking a hit readies the guard immediately. Holding a trigger keeps the weapon raised. You can still switch stances with **C** or **Back / View**.
 
 The third hit of a completed one-handed melee combo has a **5% chance** to become a front kick in place of the overhead cut. The roll happens once when that hit starts. The kick deals five base damage and sends the enemy stumbling back. Directly selected attacks, shooting, changing weapons mid-combo and airborne attacks skip this roll.
 
@@ -186,7 +190,7 @@ With two blades, repeated combo input links a main-hand slash to an off-hand rev
 
 The Greatsword and Battle Axe use one heavy cut. **LMB** and **RMB** trigger the same shoulder-led swing. The airborne version uses a shorter clock. Both hands stay on the grip through contact and recovery.
 
-The rifle, SMGs and Tesla Gun can begin or continue firing during a jump. The guard keeps a focused expression until the last held trigger is released. Move away from the cursor and jump to leap backward while keeping your aim. Press jump again during ascent, at the apex or on descent to jump a second time. You can steer the second jump without restarting an attack or burst.
+All firearms can begin or continue firing in a jump or double jump. The guard keeps a focused expression until the last held trigger is released. Move away from the cursor and jump to leap backward while keeping your aim. Press jump again during ascent, at the apex or on descent to jump a second time. You can steer the second jump without restarting an attack or burst.
 
 | Training shortcut | Action |
 | --- | --- |
@@ -225,6 +229,8 @@ godot --headless --path . --script tests/verify_guard_close_combat.gd
 godot --headless --path . --script tests/verify_guard_spellcasting.gd
 godot --headless --path . --script tests/verify_mana.gd
 godot --headless --path . --script tests/verify_guard_ranged.gd
+godot --headless --path . --script tests/verify_launcher.gd
+godot --headless --path . --script tests/verify_blast_remains.gd
 godot --headless --path . --script tests/verify_guard_reload.gd
 godot --headless --path . --script tests/verify_inventory.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd

@@ -138,7 +138,8 @@ static func price(item: Dictionary, sell: bool) -> int:
 	var amount := 0
 	match item.slot:
 		&"resource": return item.value
-		&"ammo": return 1 if sell else 6
+		# A bundle must cost more than selling its rounds back one at a time.
+		&"ammo": return 1 if sell else item.count + 2
 		&"consumable": amount = 12
 		&"weapon":
 			amount = 16

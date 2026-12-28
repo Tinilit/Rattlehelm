@@ -36,6 +36,11 @@ const ALL := {
 		count = 4,
 		ingredients = {&"ingot": 1, &"mint": 1},
 	},
+	&"grenade": {
+		description = "Explosive rounds for the Ember Launcher.",
+		count = 4,
+		ingredients = {&"ingot": 1, &"powder": 2, &"casings": 4},
+	},
 	&"ruby_staff": {
 		description = "Off-hand fire breath.\n%d × %d pulses for %d mana." % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST],
 		count = 1,

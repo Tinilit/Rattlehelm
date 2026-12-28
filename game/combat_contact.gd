@@ -7,6 +7,7 @@ const Sweep := preload("res://game/blade_sweep.gd")
 enum Guard { BLOCKABLE, BYPASS, BREAK }
 
 const LANE_REACH := 28.0
+const PLAYER_LANE_REACH := 48.0
 const ATTACK_REACTIONS := {
 	&"horizontal": &"hit_reaction",
 	&"reverse": &"stagger",
@@ -32,6 +33,21 @@ static func guard_contact(source: EmberGuard, target: EmberGuard, previous: Pack
 	if not lane_ok(source, target):
 		return Vector2.INF
 	return Sweep.guard_contact(target, previous, current)
+
+
+static func player_contact(source: EmberGuard, target: EmberGuard, previous: PackedVector2Array,
+		current: PackedVector2Array) -> Vector2:
+	var depth := target.global_position.y - source.global_position.y
+	if previous.size() != 2 or current.size() != 2 or absf(depth) > PLAYER_LANE_REACH:
+		return Vector2.INF
+	# Prefer actual blade overlap. For a cut across the street, project
+	# the same sweep into the target's lane without extending its reach.
+	var point := Sweep.guard_contact(target, previous, current)
+	if point.is_finite() or is_zero_approx(depth):
+		return point
+	var offset := Vector2(0, depth)
+	return Sweep.guard_contact(target, PackedVector2Array([previous[0] + offset, previous[1] + offset]),
+		PackedVector2Array([current[0] + offset, current[1] + offset]))
 
 
 static func attack_effect(actor: EmberGuard, side: StringName, attack: StringName, fallback: StringName) -> Dictionary:

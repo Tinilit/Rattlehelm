@@ -5,6 +5,7 @@ const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const SMG := &"smg"
 const RIFLE := &"rifle"
 const SHOTGUN := &"shotgun"
+const LAUNCHER := &"grenade_launcher"
 const TESLA := &"tesla"
 const TESLA_GRIP := Vector2(356, 595)
 const SMG_GRIP := Vector2(92, 202)
@@ -40,18 +41,25 @@ const ITEMS := {
 		&"units_per_px": 0.0365, &"pivot_px": TESLA_GRIP,
 		&"end_px": TESLA_GRIP + PISTOL.HANDLE_AXIS * 170.0, &"muzzle_px": Vector2(1407, 338),
 	},
+	LAUNCHER: {
+		&"label": "Ember Launcher", &"profile": LAUNCHER,
+		&"texture": preload("res://actors/ember_guard/art/props/grenade-launcher.svg"),
+		&"units_per_px": 0.052, &"pivot_px": TRIGGER,
+		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
+		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
+	},
 }
-const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20}
-const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0}
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20, LAUNCHER: 0.90}
+const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0, LAUNCHER: 0.36}
 # Magazine capacity / starting loose rounds, granted once per ammo type.
-const AMMUNITION := {PISTOL.ID: Vector2i(6, 8), SMG: Vector2i(14, 8),
-	RIFLE: Vector2i(16, 8), SHOTGUN: Vector2i(3, 2), TESLA: Vector2i(10, 5)}
+const AMMUNITION := {PISTOL.ID: Vector2i(6, 56), SMG: Vector2i(14, 56),
+	RIFLE: Vector2i(16, 64), SHOTGUN: Vector2i(3, 15), TESLA: Vector2i(10, 35), LAUNCHER: Vector2i(4, 8)}
 const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round",
-	SHOTGUN: &"shell", TESLA: &"battery"}
+	SHOTGUN: &"shell", TESLA: &"battery", LAUNCHER: &"grenade"}
 
 
 static func is_long_gun(id: StringName) -> bool:
-	return id == RIFLE or id == SHOTGUN
+	return id == RIFLE or id == SHOTGUN or id == LAUNCHER
 
 
 static func guard_pose(base: Dictionary, gun: StringName = RIFLE) -> Dictionary:

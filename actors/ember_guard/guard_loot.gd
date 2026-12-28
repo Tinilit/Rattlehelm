@@ -6,7 +6,7 @@ const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const REWARDS: Array[StringName] = [
-	&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE,
+	&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE, GUNS.LAUNCHER,
 	&"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
 ]
 # Shared registration for the last frame in the chest and first frame in hand.

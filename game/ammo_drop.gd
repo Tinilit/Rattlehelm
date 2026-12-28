@@ -1,17 +1,19 @@
 extends Node2D
 ## The same art and names identify loose supplies on the floor and in the bag.
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
-const BARREL_CHANCE := 0.28
-const CHEST_CHANCE := 0.45
+const BARREL_CHANCE := 0.65
+const CHEST_CHANCE := 0.90
 const TYPES := {
-	&"light": {label = "Light rounds", fits = "Ember Pistol / SMG", count = 5,
+	&"light": {label = "Light rounds", fits = "Ember Pistol / SMG", count = 20,
 		icon = preload("res://content/ammo/light.svg")},
-	&"rifle_round": {label = "Rifle rounds", fits = "Ember Rifle", count = 6,
+	&"rifle_round": {label = "Rifle rounds", fits = "Ember Rifle", count = 24,
 		icon = preload("res://content/ammo/rifle.svg")},
-	&"shell": {label = "Shotgun shells", fits = "Ember Shotgun", count = 2,
+	&"shell": {label = "Shotgun shells", fits = "Ember Shotgun", count = 8,
 		icon = preload("res://content/ammo/shell.svg")},
-	&"battery": {label = "Tesla cells", fits = "Tesla Gun", count = 4,
+	&"battery": {label = "Tesla cells", fits = "Tesla Gun", count = 16,
 		icon = preload("res://content/ammo/battery.svg")},
+	&"grenade": {label = "Grenades", fits = "Ember Launcher", count = 4,
+		icon = preload("res://content/ammo/grenade.svg")},
 }
 const REACH := Vector2(41, 25)
 var kind: StringName

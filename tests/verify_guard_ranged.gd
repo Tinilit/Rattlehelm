@@ -398,7 +398,7 @@ func _check_shotgun(rig: EmberGuard) -> void:
 	_yard.tick(1.1, Vector2.ZERO, false)
 	var filled: Dictionary = _yard.motion.ammo(&"near")
 	_check(is_reloading and not _yard.motion.is_reloading() and before_fill.loaded == 2
-		and filled.loaded == 3 and filled.reserve == 1 and _holds_long_gun(rig, &"shotgun")
+		and filled.loaded == 3 and filled.reserve == before_fill.reserve - 1 and _holds_long_gun(rig, &"shotgun")
 		and sound == [&"shotgun_shot", &"shotgun_reload"], "R reloads one used shell with a dedicated sound")
 	_yard.sound_event.disconnect(record_sound)
 

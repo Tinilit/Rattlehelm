@@ -444,6 +444,8 @@ func _hover_item() -> void:
 		if item.id == Guns.SHOTGUN:
 			damage = "%d × %s" % [Spells.SHOTGUN_SPREAD.size(), damage]
 		hint = "%s damage   /   %d rounds" % [damage, Guns.AMMUNITION[item.id].x]
+		if item.id == Guns.LAUNCHER:
+			hint = "%s blast damage   /   %d grenades" % [damage, Guns.AMMUNITION[item.id].x]
 	elif item.two_handed:
 		hint = "Two-handed   /   Heavy cut"
 	else:

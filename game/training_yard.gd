@@ -33,6 +33,8 @@ const Feedback := preload("res://game/combat_feedback.gd")
 const LootPopups := preload("res://game/loot_popups.gd")
 const Stage := preload("res://game/depth_stage.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
+const BlastRemains := preload("res://game/blast_remains.gd")
+const Grenade := preload("res://game/grenade.gd")
 const Props := preload("res://game/arena_props.gd")
 const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
@@ -80,6 +82,7 @@ const LOADOUTS := {
 	&"falchion_staff": [&"falchion", EmberGuard.RUBY_STAFF],
 	&"crystal_staff": [&"", EmberGuard.CRYSTAL_STAFF],
 	&"falchion_crystal_staff": [&"falchion", EmberGuard.CRYSTAL_STAFF],
+	Guns.LAUNCHER: [Guns.LAUNCHER, &""],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -105,6 +108,7 @@ const LOADOUT_LABELS := {
 	&"falchion_staff": "Falchion and Ruby Staff",
 	&"crystal_staff": "Crystal Staff",
 	&"falchion_crystal_staff": "Falchion and Crystal Staff",
+	Guns.LAUNCHER: Guns.ITEMS[Guns.LAUNCHER].label,
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -230,6 +234,8 @@ var mana := MAX_MANA:
 		if is_node_ready():
 			_refresh_mana()
 var _magic := SpellEffects.new()
+var _remains: Array[BlastRemains] = []
+var _opponent_shattered := false
 var _next_arc := 0.0
 var _feedback := Feedback.new()
 var _breath := RubyBreath.new()
@@ -282,12 +288,13 @@ func _ready() -> void:
 	_props.ammo_collected.connect(_collect_ammo)
 	_magic.contact_query = _spell_contact
 	_magic.struck.connect(_on_spell_struck)
+	_magic.detonated.connect(_on_detonation)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
 	# Fit only the player before sampling the first pose and binding the bag.
 	guard.equip_hand(&"near", LOADOUTS[_loadout][0])
 	guard.equip_hand(&"far", LOADOUTS[_loadout][1])
 	motion = Motion.new(guard, &"relaxed")
-	motion.auto_relax_after = 3.0
+	motion.auto_relax_after = 1.0
 	motion.configure_player(movement_multiplier, dash_duration, dash_cooldown, dash_speed)
 	motion.combo_kick_chance = combo_kick_chance
 	get_window().focus_exited.connect(_release_inputs)
@@ -359,6 +366,7 @@ func _ready() -> void:
 
 
 func _connect_arena(arena: CryptEncounter) -> void:
+	arena.shattered.connect(_scatter)
 	arena.obstacle_hit.connect(_props.crash)
 	arena.feedback.connect(_feedback_event)
 	arena.impact.connect(_show_impact.bind(GUARD_SOUND))
@@ -716,6 +724,10 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
+	for i in range(_remains.size() - 1, -1, -1):
+		if _remains[i].advance(delta):
+			_remains[i].queue_free()
+			_remains.remove_at(i)
 	_loot_popups.advance(delta)
 	if _notice_time > 0.0:
 		_notice_time = maxf(0.0, _notice_time - delta)
@@ -1158,15 +1170,17 @@ func _update_tesla(delta: float) -> void:
 			_magic.channel(muzzle, ray.end, delta, side)
 
 
-func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
 	if _in_crypt:
-		var enemy := _encounter.spell_contact(height, start, end, radius)
+		var enemy := _encounter.spell_contact(height, start, end, radius, firearm)
 		var prop := _props.contact(height, start, end, radius)
 		return prop if prop.fraction < enemy.fraction else enemy
 	var fraction := INF
 	if _training_target == &"opponent":
 		if _health[&"opponent"] > 0:
-			fraction = Sweep.spell_fraction(opponent, start, end, radius, height, Combat.LANE_REACH)
+			fraction = Sweep.spell_fraction(opponent, start, end, radius, height, Combat.LANE_REACH, firearm)
+	elif firearm:
+		fraction = Sweep.circle_fraction(practice_target.contact_center(), Target.TARGET_RADIUS + radius, start, end)
 	else:
 		var span := Flight.depth_span(start, end, height, practice_target.global_position.y, Combat.LANE_REACH)
 		if span.x <= span.y:
@@ -1217,8 +1231,59 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 	return true
 
 
+func _scatter(actor: EmberGuard, point: Vector2) -> void:
+	var pieces := BlastRemains.new()
+	add_child(pieces)
+	pieces.launch(actor, to_local(point), _floor.world_rect())
+	_remains.append(pieces)
+
+
+func _clear_remains() -> void:
+	for pieces in _remains:
+		pieces.hide()
+		pieces.queue_free()
+	_remains.clear()
+
+
+func _on_detonation(point: Vector2, target: int) -> void:
+	_feedback_event(&"explosion", point, Vector2.UP)
+	if _in_crypt:
+		_encounter.detonate(point, target)
+		_props.blast(point, SpellBook.BLAST_RADIUS, target)
+		return
+	var straw := _training_target == &"straw"
+	var chest := opponent.get_part(&"torso")
+	var center := practice_target.contact_center() if straw else chest.to_global(chest.get_rect().get_center())
+	var damage := Grenade.damage(center.distance_to(point), target == 0)
+	if damage == 0:
+		return
+	if straw:
+		practice_target.hits += 1
+		_show_straw_damage(damage)
+	else:
+		var away := point.direction_to(center)
+		var hit := Combat.apply_damage(opponent_motion, _health.opponent, &"knockdown", away, damage, firearm_pause, true)
+		if _record_training_hit(&"opponent", &"knockdown", away, hit) < 0.0:
+			return
+		_opponent_hits += 1
+		if hit.fatal:
+			_scatter(opponent, point)
+			_opponent_shattered = true
+			opponent.hide()
+			_refresh_solids()
+	_refresh_controls()
+
+
 func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 	var pistol := Guns.ITEMS.has(kind)
+	if kind == Guns.LAUNCHER:
+		sound_event.emit(&"explosion" if phase == 2 else &"grenade_launch", point)
+		if phase == 1 and effects_enabled:
+			_sounds.global_position = point
+			_sounds.stream = SHOTGUN_SHOT
+			_sounds.pitch_scale = 0.68
+			_sounds.play()
+		return
 	if kind == Guns.SHOTGUN:
 		# Pellets each paint a contact. Use a single discharge sound for the volley.
 		if phase == 2:
@@ -1609,6 +1674,7 @@ func _set_room(crypt: bool) -> void:
 
 
 func _place_player(point: Vector2, facing: int) -> void:
+	_clear_remains()
 	_inputs.clear()
 	_feedback.clear()
 	_loot_popups.clear()
@@ -1809,8 +1875,8 @@ func set_training_target(target: StringName) -> bool:
 	if _in_crypt or target not in [&"straw", &"opponent"]:
 		return false
 	_training_target = target
-	opponent.visible = target == &"opponent"
-	practice_target.visible = not opponent.visible
+	opponent.visible = target == &"opponent" and not _opponent_shattered
+	practice_target.visible = target == &"straw"
 	_refresh_solids()
 	_target_button.set_pressed_no_signal(opponent.visible)
 	_target_button.text = "Sparring guard" if opponent.visible else "Straw target"
@@ -1933,6 +1999,10 @@ func reset_training(target: StringName = &"both") -> bool:
 		return target != &"opponent" and restart_encounter()
 	if target != &"both" and target not in COMBATANTS:
 		return false
+	if target != &"player" and _opponent_shattered:
+		_opponent_shattered = false
+		_clear_remains()
+		set_training_target(_training_target)
 	if target == &"opponent":
 		_feedback.numbers.clear()
 	if target != &"opponent":
@@ -2143,9 +2213,6 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 				_show_impact(crypt_hit, GUARD_SOUND)
 				_strike_feedback(attack, crypt_hit)
 		return
-	var target: Node2D = opponent if _training_target == &"opponent" else practice_target
-	if not Combat.lane_ok(guard, target):
-		return
 	var point: Vector2
 	var fallback: StringName = _reaction_preset if _training_target == &"opponent" \
 		else Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction")
@@ -2154,7 +2221,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if _training_target == &"opponent":
 		if attack_id == _last_opponent_attack or _health[&"opponent"] == 0:
 			return
-		point = Combat.guard_contact(guard, opponent, previous, current)
+		point = Combat.player_contact(guard, opponent, previous, current)
 		if not point.is_finite():
 			return
 		var away := (opponent.global_position - guard.global_position).normalized()
@@ -2168,7 +2235,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		sound = GUARD_SOUND
 		_feedback_event(&"blood", point, away)
 	else:
-		if not practice_target.accept_sweep(attack_id, previous, current):
+		if not Combat.lane_ok(guard, practice_target) or not practice_target.accept_sweep(attack_id, previous, current):
 			return
 		_show_straw_damage(Combat.melee_damage(effect.kind, effect.scale))
 		point = practice_target.impact_point(current)
@@ -2577,6 +2644,7 @@ func _feedback_event(kind: StringName, point: Vector2, direction: Vector2) -> vo
 	_feedback.burst(kind, point, direction)
 	var weight := 0.0
 	match kind:
+		&"explosion": weight = 2.8
 		&"execution": weight = 3.2
 		&"heavy", &"fire", &"lightning": weight = 1.8
 		&"wall", &"collision", &"wood", &"ceramic": weight = 1.15

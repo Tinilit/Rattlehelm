@@ -134,6 +134,7 @@ func _run() -> void:
 
 	_check_parallel_casts(yard)
 	_check_channel(yard)
+	_check_firearm_aim(yard)
 	_ready_case(yard, &"lightning", 1, Vector2(600, 0))
 	yard.guard.position = Vector2(1109, 548)
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
@@ -155,11 +156,66 @@ func _run() -> void:
 		_check_retarget(yard)
 		_check_arc_cover(yard)
 		_check_tesla_retarget(yard)
+		_check_demon_contacts(yard)
 	else:
 		_check(false, "Reach the Watch Crypt")
 	yard.free()
 	print("Spellcasting verification: %d failures." % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _leg_point(rig: EmberGuard, side: StringName, pixel: Vector2) -> Vector2:
+	var layer := rig.get_lower_leg(side).get_parent() as Node2D
+	return layer.to_global(rig.lower_leg_point(side, pixel))
+
+
+func _check_firearm_aim(yard: Node) -> void:
+	# Aim with the actual weapon. An elevated muzzle used to project the
+	# shot into the back wall above the head or the front wall before a boot.
+	for facing in [1, -1]:
+		for part in [&"head", &"shin", &"boot"]:
+			_ready_case(yard, &"lightning", facing, Vector2(240, 0))
+			yard.set_loadout(&"pistol")
+			yard.opponent_motion.reset(-facing)
+			var head: Sprite2D = yard.opponent.get_part(&"head")
+			var target := head.to_global(head.get_rect().get_center())
+			var art: Dictionary = EmberGuard.ART.PARTS.far_lower_leg
+			if part == &"shin":
+				target = _leg_point(yard.opponent, &"far", art.pivot_px.lerp(art.end_px, 0.55))
+			elif part == &"boot":
+				target = _leg_point(yard.opponent, &"far", art.toe_px - Vector2(0, 100))
+			yard.motion.aim_at(target)
+			yard.tick(0.15, Vector2.ZERO, false)
+			var fired: bool = yard.request_pistol()
+			yard.tick(0.42, Vector2.ZERO, false)
+			_check(fired and yard.snapshot().opponent_health == 100 - BOOK.BULLET.damage,
+				"A pistol shot at the painted %s hits once facing %d" % [part, facing])
+
+
+func _check_demon_contacts(yard: Node) -> void:
+	var arena = yard._encounter
+	var center := Vector2(724, 540)
+	var room: Rect2 = yard._floor.world_rect()
+	for facing in [-1, 1]:
+		yard.guard.position = center - Vector2(240 * facing, 0)
+		var source: Vector2 = yard.guard.global_position + Vector2(68 * facing, -190)
+		arena.start_room(room, PackedVector2Array([center]))
+		var rig: EmberGuard = arena._enemies[0].rig
+		var head := rig.get_part(&"head")
+		var goals := [head.to_global(head.get_rect().get_center())]
+		for side: StringName in EmberGuard.SIDES:
+			var art: Dictionary = EmberGuard.ART.PARTS[side + "_lower_leg"]
+			var thigh := rig.get_part(side + "_thigh")
+			goals.append(thigh.to_global(thigh.get_rect().get_center()))
+			goals.append(_leg_point(rig, side, art.pivot_px.lerp(art.end_px, 0.55)))
+			goals.append(_leg_point(rig, side, art.sole_px - Vector2(0, 100)))
+		for target: Vector2 in goals:
+			var contact: Dictionary = yard._spell_contact(190, source, target, 2.5, true)
+			_check(contact.target == 0 and contact.fraction <= 1.0,
+				"Elevated gun reaches the demon at %s facing %d" % [target, facing])
+		var above := head.to_global(head.get_rect().get_center()) + Vector2.UP * 49
+		var miss: Dictionary = yard._spell_contact(190, source, above, 2.5, true)
+		_check(not is_finite(miss.fraction), "A shot over the horns misses facing %d" % facing)
 
 
 func _ready_pair(yard: Node, loadout: StringName, spell: StringName, facing: int) -> void:

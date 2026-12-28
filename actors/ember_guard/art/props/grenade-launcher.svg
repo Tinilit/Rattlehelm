@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1920" height="640" viewBox="0 0 1920 640" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <g id="pin">
+      <path d="M-31 -8L-14 -31L15 -28L32 -5L25 19L3 30L-25 19Z" fill="#160f12"/>
+      <path d="M-20 -5L-10 -21L13 -17L19 2L11 16L-12 18Z" fill="#a86432"/>
+      <path d="M-20 -6L-10 -21L13 -17L-4 -13L-19 6Z" fill="#ffdb85"/>
+      <path d="M-13 8L9 -11L14 -4L-9 15Z" fill="#352324"/>
+    </g>
+    <g id="vent">
+      <path d="M0 0L50 -2L34 76L-16 79Z" fill="#160f12"/>
+      <path d="M-16 79L34 76L50 -2L54 31L40 88L-16 91Z" fill="#89827b"/>
+    </g>
+    <g id="chamber">
+      <path d="M-79 -142L-54 -188L52 -190L77 -143L40 -105L-38 -107Z" fill="#160f12"/>
+      <path d="M-51 -175L42 -176L54 -153L38 -133L-44 -134L-58 -149Z" fill="#883123"/>
+      <path d="M-51 -175L42 -176L33 -160L-49 -150Z" fill="#f0572d"/>
+      <path d="M-50 -175L27 -176L-8 -168L-54 -166Z" fill="#ffbd65"/>
+      <path d="M-69 -124L-36 -101L36 -99L65 -116L29 -84L-33 -86Z" fill="#89827b"/>
+    </g>
+  </defs>
+
+  <!-- Bent walnut stock and the brass heel. -->
+  <path fill="#763e28" stroke="#160f12" stroke-width="32"
+        d="M44 202L120 162L331 169L404 211L555 204L680 279L624 388L511 486L445 448
+        L475 366L397 347L94 487L40 461Z"/>
+  <path fill="#452521" d="M80 368L315 304L261 336L393 304L523 328L507 400L589 353L573 406L504 463L463 438
+        L490 360L399 327L94 471Z"/>
+  <path fill="#aa6232" d="M68 232L121 182L326 184L402 230L515 222L476 259L365 250L215 287
+        L266 250L144 277L88 313ZM120 325L371 264L284 301L298 287L193 329L221 305Z"/>
+  <path fill="#e99f46" d="M96 209L133 180L319 187L260 200L178 205L198 218L107 237ZM330 190L397 226L366 223Z"/>
+  <path fill="#352324" d="M123 282L182 239L300 217L263 234L323 228L202 255L223 241ZM228 320L409 263L362 289L397 287Z
+       M121 431L189 360L169 404L243 346L219 381L284 347L247 388Z
+       M486 416L543 336L530 384L564 369L523 420Z"/>
+  <path d="M25 220L85 167L128 189L116 243L139 405L114 477L73 498L27 454Z" stroke="#160f12" stroke-width="29" fill="#a86432"/>
+  <path d="M40 226L85 185L113 196L103 243L77 295L67 264L43 324Z" fill="#e99f46"/>
+  <path d="M41 226L85 185L104 193L77 211L54 253Z" fill="#ffdb85"/>
+  <path d="M41 383L106 327L122 400L99 468L74 480L45 449Z" fill="#633922"/>
+  <path d="M48 437L96 359L82 411L113 380L98 444L71 463L79 425Z" fill="#160f12"/>
+  <use xlink:href="#pin" x="291" y="256"/>
+
+  <!-- Iron lock, trigger bow and exposed hammer. -->
+  <path d="M586 277L649 365Q719 408 786 356L807 265" stroke="#160f12" stroke-width="41" fill="none"/>
+  <path d="M637 351Q672 393 738 378" stroke="#e99f46" stroke-width="10" fill="none"/>
+  <path d="M651 251L702 283L680 325L694 347L650 326Z" fill="#160f12"/>
+  <path d="M503 170L438 109L451 69L534 79L606 173Z" fill="#474449" stroke="#160f12" stroke-width="26"/>
+  <path d="M449 109L460 84L523 92L559 138L517 112Z" fill="#e3dac2"/>
+  <path d="M403 218L471 133L708 119L795 162L816 287L707 317L587 303L548 338L430 304Z"
+        fill="#474449" stroke="#160f12" stroke-width="30"/>
+  <path d="M425 215L482 148L701 135L756 163L563 166L585 159L505 169L479 201Z" fill="#89827b"/>
+  <path d="M448 195L481 148L664 137L611 149L490 156Z" fill="#fff1cc"/>
+  <path d="M441 261L570 283L702 242L672 271L748 247L710 303L582 289L536 320L449 288Z" fill="#302b30"/>
+  <path d="M478 225L559 160L673 186L702 233L615 282L543 282Z" fill="#a86432" stroke="#160f12" stroke-width="19"/>
+  <path d="M495 223L561 172L658 194L575 198L535 231L541 210Z" fill="#ffdb85"/>
+  <path d="M548 259L621 258L688 224L635 274L563 272Z" fill="#633922"/>
+  <use xlink:href="#pin" x="586" y="225"/>
+
+  <!-- A short, large-bore steel tube. -->
+  <path d="M940 119L1119 61L1510 63L1530 78L1561 62L1789 63L1820 296L1657 336L1087 329Z"
+        fill="#474449" stroke="#160f12" stroke-width="34"/>
+  <path d="M1100 115L1143 78L1499 80L1528 93L1569 79L1784 80L1789 157L1691 140L1701 153L1517 139
+        L1333 159L1356 138L1178 144Z" fill="#89827b"/>
+  <path d="M1141 78L1499 80L1456 100L1323 96L1358 105L1183 116ZM1568 79L1761 80L1722 106L1561 100L1514 121Z"
+        fill="#e3dac2"/>
+  <path fill="#fff1cc" d="M1216 81H1353L1211 96ZM1610 84H1707L1627 95Z"/>
+  <path fill="#302b30" d="M1139 226L1485 223L1457 245L1732 226L1760 287L1496 318L1119 293Z"/>
+  <path fill="#160f12" d="M1506 63L1529 70L1561 60L1519 114L1460 151L1508 104ZM1618 237L1673 159L1657 206
+        L1705 173L1674 239L1689 233L1650 278L1666 218L1620 262Z"/>
+  <use xlink:href="#vent" x="1330" y="144"/><use xlink:href="#vent" x="1421" y="144"/>
+  <use xlink:href="#vent" x="1513" y="144"/>
+  <path d="M1175 54L1240 33L1284 63L1285 301L1220 338L1168 308Z" fill="#a86432" stroke="#160f12" stroke-width="23"/>
+  <path d="M1187 74L1237 50L1270 71L1267 123L1234 158L1191 156Z" fill="#e99f46"/>
+  <path d="M1185 67L1237 46L1265 65L1212 76L1189 116Z" fill="#ffdb85"/>
+  <path d="M1191 225L1271 195V270L1202 303Z" fill="#633922"/>
+
+  <!-- Brass bell. The projectiles leave the centre of the bore. -->
+  <path d="M1684 99L1731 29L1835 26L1881 53L1903 144L1899 266L1862 336L1741 343L1683 292Z"
+        fill="#a86432" stroke="#160f12" stroke-width="30"/>
+  <path d="M1699 103L1742 45L1837 41L1798 98L1790 146L1746 208L1758 169L1698 193Z" fill="#e99f46"/>
+  <path d="M1706 98L1744 45L1822 43L1805 61L1752 67L1700 133Z" fill="#ffdb85"/>
+  <path d="M1717 83L1744 45L1781 45L1748 54Z" fill="#fff1cc"/>
+  <path d="M1698 267L1783 215L1796 278L1832 323L1747 327L1698 280Z" fill="#633922"/>
+  <path d="M1712 225L1767 163L1751 215L1786 190L1759 252L1720 286L1739 235L1710 263Z" fill="#352324"/>
+  <ellipse cx="1843" cy="184" rx="57" ry="147" stroke="#160f12" stroke-width="20" fill="#e99f46"/>
+  <path d="M1801 134Q1823 12 1863 64L1831 92Z" fill="#ffdb85"/>
+  <ellipse cx="1850" cy="184" rx="38" ry="112" fill="#160f12"/>
+  <path d="M1818 187Q1842 37 1877 144Q1841 99 1818 187Z" fill="#474449"/>
+
+  <!-- Fore-end. The wooden grip spans the support hand socket. -->
+  <path d="M1114 263L1567 257L1636 293L1620 363L1580 395L1349 400L1300 425L1151 415Z" fill="#763e28" stroke="#160f12" stroke-width="27"/>
+  <path d="M1190 275L1564 271L1602 295L1494 282L1512 297L1255 310Z" fill="#e99f46"/>
+  <path d="M1176 364L1380 362L1351 375L1551 358L1604 341L1576 382L1340 386L1290 413L1206 401Z" fill="#452521"/>
+  <path d="M1282 299L1326 300L1299 372L1269 368ZM1363 302L1398 300L1374 370L1344 372ZM1435 300L1476 298L1451 368L1421 368ZM1511 299L1549 304L1526 366L1496 367Z" fill="#352324"/>
+  <path d="M1554 267L1596 263L1648 309L1632 370L1587 400L1549 384Z" fill="#a86432" stroke="#160f12" stroke-width="20"/>
+  <path d="M1562 277L1593 275L1625 310L1566 322Z" fill="#ffdb85"/>
+
+  <!-- Four red cartridge windows and a warm star-shaped primer. -->
+  <g transform="translate(948,329)">
+    <path d="M-234 -150L-154 -248L-65 -257L-47 -281L79 -281L96 -254L180 -238L247 -156L244 -99L277 -78L278 76L243 93L219 188L117 260L57 254L19 284L-90 271L-119 249L-195 225L-263 117L-252 78L-276 26L-264 -111Z"
+        fill="#474449" stroke="#160f12" stroke-width="34"/>
+    <path d="M-241 64L-263 18L-248 -103L-215 -145L-142 -233L-58 -241L-38 -266L72 -266L88 -238L171 -222L230 -150L195 -154L139 -191L10 -216L-129 -211L-208 -118Z" fill="#89827b"/>
+    <path d="M-224 -137L-142 -233L-61 -241L-83 -222L-150 -206ZM-41 -263L68 -264L80 -243L38 -250L-55 -244Z" fill="#e3dac2"/>
+    <path d="M-243 116L-199 131L-153 172L10 218L138 174L237 70L212 185L115 245L54 239L14 266L-84 253L-116 232L-182 210Z" fill="#302b30"/>
+    <circle r="213" fill="#a86432" stroke="#160f12" stroke-width="26"/>
+    <path d="M-199 -12Q-186 -228 42 -194L89 -172L11 -118L-152 -28Z" fill="#ffdb85"/>
+    <path d="M-153 121L-39 71L186 60Q115 265 -99 172Z" fill="#633922"/>
+    <circle r="162" fill="#474449" stroke="#160f12" stroke-width="22"/>
+    <use xlink:href="#chamber"/><use xlink:href="#chamber" transform="rotate(90)"/>
+    <use xlink:href="#chamber" transform="rotate(180)"/><use xlink:href="#chamber" transform="rotate(270)"/>
+    <path d="M0 -102L80 -46L87 46L16 98L-61 68L-91 -32Z" fill="#a86432" stroke="#160f12" stroke-width="24"/>
+    <path d="M-76 -25L0 -86L60 -46L-6 -58L-52 11Z" fill="#ffdb85"/>
+    <path d="M-36 -12L-7 -51L40 -7L25 43L-26 35Z" fill="#160f12"/>
+    <path d="M-21 -7L-4 -32L24 -5L10 24L-18 18Z" fill="#f0572d"/>
+    <path d="M-19 -5L-4 -31L-5 -4L-18 10Z" fill="#ffdb85"/>
+  </g>
+</svg>

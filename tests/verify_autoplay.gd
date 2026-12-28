@@ -50,8 +50,9 @@ func _run() -> void:
 	var portal: int = yard.Stage.Plan.PORTAL_STREET
 	yard._stage.plan = yard.Stage.Plan.new(portal, yard._stage.run_seed)
 	yard._encounter.wave_max = 10
-	# Keep the combat rolls independent of the size of the shuffled chest pool.
-	seed(53)
+	# Fix combat rolls separately from the chest pool. This duel includes
+	# both a successful sidestep and a breath that catches the player.
+	seed(55)
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
@@ -95,6 +96,13 @@ func _run() -> void:
 
 	# Use a known automatic weapon regardless of the random boss reward.
 	_check(yard.set_loadout(&"rifle"), "Equip rifle for the next patrol")
+	# A full starting reserve now outlasts this patrol. Leave a half-magazine
+	# in the bag to exercise a partial reload followed by weapon fallback.
+	var rifle: Dictionary = yard.motion.ammo(&"near")
+	var spare := int(rifle.capacity) / 2
+	for unused in rifle.reserve - spare:
+		yard.motion.ammunition().take_one(rifle.type)
+	var before: int = released.count(&"rifle")
 	toggle.button_pressed = true
 	for frame in 600:
 		yard.tick(STEP, Vector2.ZERO, false)
@@ -111,7 +119,9 @@ func _run() -> void:
 		reloaded = reloaded or yard.motion.is_reloading()
 		if yard.guard.held_item(&"near") == &"greatsword":
 			break
-	_check(reloaded and yard.guard.held_item(&"near") == &"greatsword",
+	var empty: Dictionary = yard.motion.ammunition().snapshot(&"near", &"rifle")
+	_check(reloaded and released.count(&"rifle") - before == rifle.loaded + spare
+		and empty.loaded == 0 and empty.reserve == 0 and yard.guard.held_item(&"near") == &"greatsword",
 		"Reload, then fall back to the acquired greatsword when rounds run out")
 	yard._health.player = 0
 	yard._refresh_passage()
@@ -171,6 +181,8 @@ func _magic() -> void:
 	# Shoot and cast with separate hands. The first two pulses cost 12
 	# mana, then a sustained target should get a new cast after cooldown.
 	yard.guard.position = Vector2(1200, 590)
+	# Keep a target alive for the final pulse even if the pistol lands every shot.
+	yard._encounter.health_multiplier = 3.0
 	yard._encounter.start_room(yard._stage.plan.bounds, PackedVector2Array([Vector2(1590, 590), Vector2(1670, 525)]))
 	yard.set_loadout(&"pistol")
 	yard.mana = 18

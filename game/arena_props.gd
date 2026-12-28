@@ -206,6 +206,13 @@ func scorch(origin: Vector2, facing: int) -> void:
 			break_object(i, Vector2(facing, 0))
 
 
+func blast(origin: Vector2, radius: float, target: int) -> void:
+	for i in _items.size():
+		var offset := _items[i].global_position + HITBOX.get_center() - origin
+		if target == -1 - i or offset.length_squared() <= radius * radius:
+			break_object(i, offset.normalized())
+
+
 func crash(point: Vector2, direction: Vector2) -> void:
 	for i in _items.size():
 		if _items[i].visible and _items[i].position.is_equal_approx(point):

@@ -9,6 +9,7 @@ const GUARD_REGIONS := {
 	&"torso": Vector4(0.52, 0.53, 0.41, 0.43),
 	&"pelvis": Vector4(0.51, 0.60, 0.39, 0.35),
 }
+const FACE := Vector4(0.52, 0.53, 0.43, 0.43)
 
 
 static func circle_intersects(center: Vector2, radius: float, previous: PackedVector2Array,
@@ -88,8 +89,10 @@ static func lightning_contact(rig: EmberGuard, cursor: Vector2) -> Vector2:
 
 
 static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2,
-		radius: float, height: float, depth: float) -> float:
-	var span := FLIGHT.depth_span(start, end, height, guard.global_position.y, depth)
+		radius: float, height: float, depth: float, firearm := false) -> float:
+	# A bullet's vertical aim can pass through a different part of the
+	# silhouette from its muzzle height. Spells still travel in a floor lane.
+	var span := Vector2(0, 1) if firearm else FLIGHT.depth_span(start, end, height, guard.global_position.y, depth)
 	if span.x > span.y:
 		return INF
 	var entered := start.lerp(end, span.x)
@@ -97,14 +100,56 @@ static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2,
 	var first := INF
 	for id: StringName in GUARD_REGIONS:
 		var paint := guard.get_part(id)
-		var ellipse := _guard_ellipse(paint, GUARD_REGIONS[id])
+		var ellipse := _guard_ellipse(paint, FACE if firearm and id == &"head" else GUARD_REGIONS[id])
 		# Express the swept radius in the painted region's local coordinates.
 		var scale := paint.global_transform.get_scale().abs()
 		var expanded := ellipse.size + Vector2(radius, radius) / scale
 		var a := (paint.to_local(entered) - ellipse.position) / expanded
 		var b := (paint.to_local(departed) - ellipse.position) / expanded
 		first = minf(first, circle_fraction(Vector2.ZERO, 1.0, a, b))
+	if firearm and first > 0.0:
+		first = minf(first, _legs_fraction(guard, start, end, radius))
 	return lerpf(span.x, span.y, first) if is_finite(first) else INF
+
+
+static func _legs_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radius: float) -> float:
+	# Follow each thigh, shin and boot independently, including a lifted
+	# foot or a knocked-down rig. Leave the gap between the legs open.
+	var scale := guard.global_transform.y.length()
+	var first := INF
+	for side: StringName in EmberGuard.SIDES:
+		var hip := guard.get_part(side + "_thigh").global_position
+		# Skip mesh samples for shots wholly above or beyond the leg.
+		var closest := Geometry2D.get_closest_point_to_segment(hip, start, end)
+		if hip.distance_to(closest) > 75.0 * scale + radius:
+			continue
+		var art: Dictionary = EmberGuard.ART.PARTS[side + "_lower_leg"]
+		var layer := guard.get_lower_leg(side).get_parent() as Node2D
+		var knee := layer.to_global(guard.lower_leg_point(side, art.pivot_px))
+		var ankle := layer.to_global(guard.lower_leg_point(side, art.end_px))
+		# Move off the tread to the middle of the boot in texture space.
+		var inset := Vector2.UP * (6.0 / float(art.units_per_px))
+		var heel := layer.to_global(guard.lower_leg_point(side, art.heel_px + inset))
+		var toe := layer.to_global(guard.lower_leg_point(side, art.toe_px + inset))
+		first = minf(first, _capsule_fraction(start, end, hip, knee, radius + 13.0 * scale))
+		first = minf(first, _capsule_fraction(start, end, knee, ankle, radius + 10.0 * scale))
+		first = minf(first, _capsule_fraction(start, end, heel, toe, radius + 6.5 * scale))
+	return first
+
+
+static func _capsule_fraction(start: Vector2, end: Vector2, a: Vector2, b: Vector2, radius: float) -> float:
+	if a.is_equal_approx(b):
+		return circle_fraction(a, radius, start, end)
+	var axis := a.direction_to(b)
+	var offset := axis.cross(start - a)
+	var change := axis.cross(end - start)
+	if absf(offset) <= radius or not is_zero_approx(change):
+		var t := 0.0 if absf(offset) <= radius else (signf(offset) * radius - offset) / change
+		if t >= 0.0 and t <= 1.0:
+			var along := axis.dot(start.lerp(end, t) - a)
+			if along >= 0.0 and along <= a.distance_to(b):
+				return t
+	return minf(circle_fraction(a, radius, start, end), circle_fraction(b, radius, start, end))
 
 
 static func circle_fraction(center: Vector2, radius: float, start: Vector2, end: Vector2) -> float:

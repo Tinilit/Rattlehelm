@@ -8,6 +8,7 @@ signal player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool
 signal enemy_hit(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal damage_number(actor: EmberGuard, amount: int, critical: bool)
 signal critical_kill
+signal shattered(actor: EmberGuard, origin: Vector2)
 signal feedback(kind: StringName, point: Vector2, direction: Vector2)
 signal obstacle_hit(point: Vector2, direction: Vector2)
 
@@ -22,6 +23,7 @@ const Vitals := preload("res://game/enemy_vitals.gd")
 const Magic := preload("res://game/summoner_magic.gd")
 const Witchfire := preload("res://game/summoning_fire.gd")
 const Execution := preload("res://game/execution_remains.gd")
+const Grenade := preload("res://game/grenade.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
@@ -1232,6 +1234,7 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 	if previous.size() != 2 or current.size() != 2:
 		return Vector2.INF
 	var swing_bounds := Rect2(previous[0], Vector2.ZERO).expand(previous[1]).expand(current[0]).expand(current[1])
+	swing_bounds = swing_bounds.grow_individual(0, Combat.PLAYER_LANE_REACH, 0, Combat.PLAYER_LANE_REACH)
 	var first := Vector2.INF
 	var attack: StringName = _player_motion.attack_name()
 	var effect := Combat.attack_effect(_player, side, attack, Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction"))
@@ -1241,9 +1244,9 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 		var enemy := _enemies[index]
 		if enemy.health == 0 or enemy.last_received == serial or index == _reserved:
 			continue
-		if not Combat.lane_ok(_player, enemy.rig) or not swing_bounds.intersects(_paint_bounds(enemy), true):
+		if not swing_bounds.intersects(_paint_bounds(enemy), true):
 			continue
-		var point := Sweep.guard_contact(enemy.rig, previous, current)
+		var point := Combat.player_contact(_player, enemy.rig, previous, current)
 		if not point.is_finite():
 			continue
 		var direction := _away(_player, enemy.rig, current)
@@ -1255,7 +1258,7 @@ func player_sweep(side: StringName, serial: int, previous: PackedVector2Array,
 	return first
 
 
-func spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
+func spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
 	# The narrow phase expands each rotated local axis by the projectile
 	# radius. Two radii conservatively cover both projections together.
 	var sweep_bounds := Rect2(start, end - start).abs().grow(radius * 2.0 + 0.001)
@@ -1268,9 +1271,15 @@ func spell_contact(height: float, start: Vector2, end: Vector2, radius: float) -
 		if enemy.health <= 0 or index == _reserved:
 			continue
 		var lane := enemy.rig.global_position.y
-		if lane < min_lane or lane > max_lane or not sweep_bounds.intersects(_paint_bounds(enemy), true):
+		if not firearm and (lane < min_lane or lane > max_lane):
 			continue
-		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH)
+		var bounds := _paint_bounds(enemy)
+		# The boots can extend beyond the upper body's bounds in a stride.
+		if firearm:
+			bounds = bounds.grow(80.0 * enemy.rig.global_transform.y.length())
+		if not sweep_bounds.intersects(bounds, true):
+			continue
+		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH, firearm)
 		if fraction < first:
 			first = fraction
 			victim = index
@@ -1313,6 +1322,32 @@ func next_lightning_target(from: Vector2, struck: Array[int]) -> int:
 			closest = distance
 			target = index
 	return target
+
+
+func detonate(origin: Vector2, direct_target: int) -> void:
+	if not _active:
+		return
+	for i in _enemies.size():
+		var enemy := _enemies[i]
+		if enemy.health <= 0 or i == _reserved:
+			continue
+		var point := aim_point(i)
+		var offset := point - origin
+		var amount := Grenade.damage(offset.length(), direct_target == i)
+		if amount <= 0 or (enemy == _mage and _ward_blocks(enemy)):
+			continue
+		var critical := _critical(enemy, amount)
+		var direction := Vector2(offset.x, offset.y * 0.35).normalized()
+		if direction.is_zero_approx():
+			direction = Vector2(_player_motion.facing(), 0)
+		# Keep the normal kill, portal, critical and soul bookkeeping. A
+		# lethal blast always scatters the rig instead of starting a finisher.
+		var reaction := &"stagger" if enemy.kind == BOSS else &"knockdown"
+		if _hit(i, reaction, direction, amount * (2 if critical else 1), 0.028, point, critical) and enemy.health == 0:
+			shattered.emit(enemy.rig, origin)
+			_disperse(enemy)
+			if critical:
+				critical_kill.emit()
 
 
 func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringName = &"",

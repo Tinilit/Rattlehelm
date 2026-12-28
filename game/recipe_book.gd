@@ -56,8 +56,8 @@ func craft() -> bool:
 
 
 func tab(i: int) -> Rect2:
-	var pitch := 342.0 / Recipes.ALL.size()
-	return Rect2(35 + roundf(pitch * i), 62, roundf(pitch) - 3, 60)
+	var pitch := 360.0 / Recipes.ALL.size()
+	return Rect2(22 + pitch * i, 62, pitch, 60)
 
 
 func _product_icon(item: Dictionary, rect: Rect2) -> void:
@@ -144,7 +144,7 @@ func _draw() -> void:
 	_text("Recipes",40,48,28,INK,-1,SERIF)
 	for i in Recipes.ALL.size():
 		var id: StringName = Recipes.ALL.keys()[i]
-		var rect := tab(i)
+		var rect := tab(i).grow(-1)
 		var active := id == product
 		var fill := Color("75301f") if active else Color("deb87f")
 		draw_rect(rect,fill.lightened(0.14) if rect.has_point(_hover) else fill)

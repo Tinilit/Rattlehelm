@@ -30,6 +30,7 @@ const SOUNDS := {
 	&"wood": [295, 0.30, 0.86, -223, 0.9],
 	&"ceramic": [1160, 0.35, 0.45, -460, 0.6],
 	&"fire": [93, 0.36, 0.7, -58, 0.89],
+	&"explosion": [152, 0.78, 0.61, -131, 1.55],
 	&"lightning": [221, 0.24, 0.88, 490, 0.55],
 }
 static var _clips: Dictionary = {}
@@ -146,6 +147,9 @@ func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
 		return
 	var center := to_local(point)
 	match kind:
+		&"explosion":
+			_emit(&"fire", center, Vector2.ZERO, 32)
+			_emit(&"dust", center, Vector2.UP, 14)
 		&"dash":
 			_dash_start = center
 			_next_ghost = 0
