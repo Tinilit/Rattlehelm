@@ -4,6 +4,7 @@ extends Node2D
 const Plan := preload("res://game/depth_room.gd")
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const Search := preload("res://game/scenery_search.gd")
+const ArmorStand := preload("res://game/armor_stand.gd")
 const AURA := preload("res://actors/demon/art/aura.png")
 const REACH := Vector2(148, 85)
 const SIZE := Vector2(256, 160)
@@ -15,18 +16,37 @@ const RACK := {
 }
 var _plan: Plan
 var _base: Texture2D
+var _stand: ArmorStand
+var _weakest := -1
 var _time := 0.0
 
 
 func configure(plan: Plan) -> void:
 	_plan = plan
-	visible = plan.watchman or plan.herbalist
+	visible = plan.watchman or plan.herbalist or plan.smithy
+	if _stand != null:
+		_stand.visible = plan.smithy
 	if not visible:
 		return
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	position = Vector2(250 if plan.watchman else 792, 483)
-	_base = load("res://content/witch/weapon-rack.svg" if plan.watchman else "res://content/witch/altar.svg")
+	if plan.smithy:
+		_weakest = -1
+		position = Vector2(870, 483)
+		if _stand == null:
+			_stand = ArmorStand.new()
+			add_child(_stand)
+		_stand.family = &"" if plan.stand_items.is_empty() else plan.stand_items[0]
+	else:
+		position = Vector2(250 if plan.watchman else 792, 483)
+		_base = load("res://content/witch/weapon-rack.svg" if plan.watchman else "res://content/witch/altar.svg")
 	queue_redraw()
+
+
+func fit_armor(weakest: int) -> void:
+	if weakest != _weakest and not _plan.stand_items.is_empty():
+		_weakest = weakest
+		_stand.family = ArmorStand.upgrade_for(weakest)
+		_plan.stand_items[0] = _stand.family
 
 
 func approach(facing: int) -> Vector2:
@@ -40,6 +60,8 @@ func in_reach(feet: Vector2) -> bool:
 func take() -> Array[StringName]:
 	var items := _plan.stand_items.duplicate()
 	_plan.stand_items.clear()
+	if _plan.smithy:
+		_stand.family = &""
 	queue_redraw()
 	return items
 
@@ -54,6 +76,10 @@ func advance(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _plan != null and _plan.smithy:
+		if not _plan.stand_items.is_empty():
+			_glint(Vector2(0, -209), Color("ffb452"))
+		return
 	if _base == null:
 		return
 	draw_texture_rect(_base, Rect2(-FEET, SIZE), false)
@@ -67,7 +93,6 @@ func _draw() -> void:
 		draw_texture_rect(art, Rect2(-size / 2, size), false)
 	if _plan.stand_items.is_empty():
 		return
-	var pulse := sin(_time * 4.5)
 	var glint := Vector2(130, 9) if _plan.watchman else Vector2(186, 31)
 	var color := Color("ffb452")
 	match _plan.stand_items[0]:
@@ -75,6 +100,11 @@ func _draw() -> void:
 			color = Color("8beaff")
 		EmberGuard.EMERALD_STAFF:
 			color = Color("74ff9c")
-	draw_set_transform(glint - FEET, 0.0, Vector2.ONE * (0.94 + 0.17 * pulse))
+	_glint(glint - FEET, color)
+
+
+func _glint(at: Vector2, color: Color) -> void:
+	var pulse := sin(_time * 4.5)
+	draw_set_transform(at, 0.0, Vector2.ONE * (0.94 + 0.17 * pulse))
 	draw_texture_rect(AURA, Rect2(-37, -37, 74, 74), false, Color(color, 0.8))
 	draw_colored_polygon(PackedVector2Array(Search.GLINT), Color("fff8cf"))

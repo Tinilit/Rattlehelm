@@ -52,6 +52,7 @@ var searches_taken := 0
 var merchant := false
 var herbalist := false
 var watchman := false
+var smithy := false
 var stand_items: Array[StringName] = []
 var _special_plan: RefCounted
 var has_portal: bool:
@@ -73,11 +74,13 @@ var merchant_house: bool:
 	get: return number % 4 == 2
 var watchman_house: bool:
 	get: return number % 8 == 1
+var smithy_house: bool:
+	get: return number % 8 == 3
 var herbalist_house: bool:
 	get: return has_portal
 var special_house: bool:
 	# Extra doors on odd streets preserve the trader and patrol visits.
-	get: return watchman_house or herbalist_house
+	get: return watchman_house or smithy_house or herbalist_house
 var indoors: bool:
 	get: return number == 0
 
@@ -86,8 +89,15 @@ func special_plan() -> RefCounted:
 	# The street owns the display and search history across visits.
 	assert(special_house)
 	if _special_plan == null:
-		var kind := &"watchman" if watchman_house else &"herbalist"
-		_special_plan = get_script().new(0, room_seed, 9 if watchman_house else 0, false, kind, number > PORTAL_STREET)
+		var kind := &"herbalist"
+		var district := 0
+		if watchman_house:
+			kind = &"watchman"
+			district = 9
+		elif smithy_house:
+			kind = &"smithy"
+			district = 2
+		_special_plan = get_script().new(0, room_seed, district, false, kind)
 	return _special_plan
 
 
@@ -98,6 +108,8 @@ func location_name() -> String:
 		return "Wise Woman's House"
 	if watchman:
 		return "Watchman's Hut"
+	if smithy:
+		return "Smithy"
 	if scenery < 0:
 		return "Hearth Hall" if indoors else NAMES[theme]
 	var district: Dictionary = DISTRICTS[scenery]
@@ -110,6 +122,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	merchant = indoors and shop
 	herbalist = indoors and not shop and kind == &"herbalist"
 	watchman = indoors and not shop and kind == &"watchman"
+	smithy = indoors and not shop and kind == &"smithy"
 	# The original street plus ten lanes is an odd cycle. Every second
 	# visit to the same lane lands on a depth with an accessible house.
 	scenery = home_scenery if indoors else (number - 1) % (DISTRICTS.size() + 1) - 1
@@ -147,6 +160,10 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 			return
 		if watchman:
 			stand_items.assign([&"oak_buckler", &"falchion", &"pistol"])
+			return
+		if smithy:
+			# One family denotes the entire outfit. Fit it to the party on entry.
+			stand_items.append(&"leather")
 			return
 		# The second sentry (a summoner on later streets) stands behind the guard on the left.
 		# The other pair flank the chest outside its pickup area.

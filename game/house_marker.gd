@@ -7,6 +7,7 @@ const LIGHT := Color("ffdc91")
 var _shop := false
 var _watchman := false
 var _herbalist := false
+var _smithy := false
 var unlocked := true:
 	set(value):
 		if unlocked != value:
@@ -14,9 +15,10 @@ var unlocked := true:
 			queue_redraw()
 
 
-func place(door: Vector2, shop := false, watchman := false, herbalist := false) -> void:
+func place(door: Vector2, shop := false, watchman := false, herbalist := false, smithy := false) -> void:
 	_watchman = watchman
 	_herbalist = herbalist
+	_smithy = smithy
 	_shop = shop
 	queue_redraw()
 	position = Vector2(door.x, Backdrop.DOOR_CROWN)
@@ -39,6 +41,15 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 23, Color("9f5c27"), true, -1, true)
 	draw_circle(Vector2.ZERO, 22, tint, false, 2, true)
 	draw_circle(Vector2.ZERO, 19, Color("3d2722"), true, -1, true)
+	if _smithy:
+		# Anvil and hammer.
+		draw_colored_polygon(PackedVector2Array([Vector2(-15,-3), Vector2(14,-3), Vector2(14,1),
+			Vector2(7,3), Vector2(5,7), Vector2(10,9), Vector2(10,12), Vector2(-8,12),
+			Vector2(-8,9), Vector2(-3,7), Vector2(-5,3), Vector2(-11,1)]), tint)
+		draw_set_transform(Vector2(-4,-10), -0.32)
+		draw_rect(Rect2(-4,-4,8,8), tint)
+		draw_rect(Rect2(3,-1.5,11,3), tint)
+		return
 	if _watchman:
 		draw_colored_polygon(PackedVector2Array([Vector2(-11,-10),Vector2(11,-10),Vector2(10,3),
 			Vector2(6,9),Vector2(0,14),Vector2(-6,9),Vector2(-10,3)]), tint)

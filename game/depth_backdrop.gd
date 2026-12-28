@@ -89,8 +89,11 @@ func _draw() -> void:
 
 func _cottage(floor_y: int) -> void:
 	var id: String = Plan.DISTRICTS[_plan.scenery].id
-	var cuts: Vector2 = HOME_CUTS[id]
+	# Frame the lit forge and the anvil on opposite sides of the doorway.
+	var cuts: Vector2 = Vector2(835, 1295) if _plan.smithy else HOME_CUTS[id]
 	var tint := Color("b4abcd") if _plan.herbalist else Color("c8bdbd")
+	if _plan.smithy:
+		tint = Color("f1d3b9")
 	var half := _plan.width * 0.5
 	for side in 2:
 		draw_texture_rect_region(_art, Rect2(side * half, CURB - floor_y, half, floor_y),

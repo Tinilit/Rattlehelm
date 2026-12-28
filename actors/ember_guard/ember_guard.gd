@@ -562,9 +562,12 @@ static func armor_value(slot: StringName, id: StringName) -> int:
 	return 0
 
 
+func outfit_rating() -> int:
+	return armor_value(&"torso", _armor) + armor_value(&"legs", _leg_set) + armor_value(&"helmet", _helmet_id)
+
+
 func armor_rating() -> int:
-	var gear := armor_value(&"torso", _armor) + armor_value(&"legs", _leg_set) + armor_value(&"helmet", _helmet_id)
-	return gear + (SHIELD_ARMOR if has_shield() else 0)
+	return outfit_rating() + (SHIELD_ARMOR if has_shield() else 0)
 
 
 func has_firearm() -> bool:

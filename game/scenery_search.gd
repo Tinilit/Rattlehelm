@@ -48,6 +48,9 @@ func configure(plan: Plan) -> void:
 	_highlight = -1
 	if plan == null:
 		_sites = PackedVector2Array([Vector2(550, 439), Vector2(742, 364)])
+	elif plan.smithy:
+		# Tool pail and anvil in the smithy's alternate crop, clear of the armor stand.
+		_sites = PackedVector2Array([Vector2(94, 408), Vector2(663, 351)])
 	elif plan.scenery >= 0:
 		var id: String = Plan.DISTRICTS[plan.scenery].id
 		var sites: Array = SITES[id]

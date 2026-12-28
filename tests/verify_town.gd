@@ -56,7 +56,7 @@ func _scenery_cycle() -> void:
 		var street := Plan.new(depth, 29)
 		var id := (depth - 1) % 11 - 1
 		_check(street.scenery == id, "Scenery sequence at street %d" % depth)
-		# The hut and herbalist are additional visits outside the regular cycle.
+		# Safe houses on odd streets are extra visits outside the regular cycle.
 		if not street.house.is_zero_approx() and not street.special_house:
 			_check(depth % 2 == 0 and not doors.has(id), "One entrance per pair of visits at %d" % depth)
 			doors[id] = true
@@ -253,9 +253,9 @@ func _run() -> void:
 		and streets[1] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
 		"The prepared next street changes the painting and relocks the gate")
 	_check_patrol(1, 1)
-	_check(yard._stage.plan.house == Vector2.ZERO and not yard._stage.marker.visible,
-		"Street three has no early staff altar")
-	_clear()
+	_check(yard._stage.plan.smithy_house and yard._stage.marker.visible and not yard._stage.plan.herbalist_house,
+		"Street three offers the smithy and keeps the altar for the portal")
+	_special_house()
 	# Reuse the home stage for a second themed house, including a restart.
 	yard._next_room()
 	_check(yard.restart_encounter() and yard._stage.plan.scenery == 2

@@ -1650,6 +1650,8 @@ func bind_guest_interactions(hero: Dictionary) -> void:
 
 
 func _update_loot_context(delta: float, ready: bool) -> void:
+	if _stage.plan.smithy:
+		_fit_smithy_set()
 	var box := _active_chest()
 	var searcher := guard
 	var opener := guard
@@ -1723,13 +1725,35 @@ func _near_display(actor: EmberGuard = guard) -> bool:
 	return _in_crypt and _stage.display.in_reach(actor.position)
 
 
+func _fit_smithy_set() -> void:
+	var plan := _stage.plan
+	if not plan.smithy or plan.stand_items.is_empty():
+		return
+	var weakest := guard.outfit_rating()
+	if party:
+		for hero in party.guests.values():
+			weakest = mini(weakest, hero.rig.outfit_rating())
+	_stage.display.fit_armor(weakest)
+
+
 func _take_display_loot(guest := {}) -> void:
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	if not _near_display(actor):
 		return
 	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
+	# Equipment can change in the house, including via co-op trades.
+	_fit_smithy_set()
 	# Leave both hands as chosen by the player, including on autoplay.
 	for id in _stage.display.take():
+		if _stage.plan.smithy:
+			var helmet := EmberGuard.HELMET_EQUIPMENT.for_armor(id)
+			pack.collect(id, &"armor")
+			pack.collect(id, &"legs")
+			pack.collect(helmet, &"helmet")
+			_item_popup(actor.armor_info(id), 1, LootPopups.PAPER, actor)
+			_item_popup(actor.leg_set_info(id), 1, LootPopups.PAPER, actor)
+			_item_popup(actor.helmet_info(helmet), 1, LootPopups.PAPER, actor)
+			continue
 		pack.collect(id)
 		_item_popup(actor.held_item_info(id), 1, Inventory.Grid.name_color(id, LootPopups.PAPER), actor)
 	_play_pickup(actor)
@@ -2077,6 +2101,7 @@ func _set_room(crypt: bool) -> void:
 	_diagnostics.visible = not crypt and (_diagnostics.show_hitboxes or _diagnostics.show_skeleton)
 	_stage.configure(crypt)
 	if crypt:
+		_fit_smithy_set()
 		_encounter.setup(guard, motion, _stage.plan.bounds, _stage.plan.pits)
 		opponent.hide()
 		practice_target.hide()
@@ -2152,6 +2177,8 @@ func interaction_hint(hero: Dictionary) -> String:
 func _interaction_label(actor: EmberGuard) -> String:
 	var manual := actor != guard or _autoplay == null or (party != null and not party.guests.is_empty())
 	if manual and _near_display(actor):
+		if _stage.plan.smithy:
+			return "Take " + actor.armor_info(_stage.plan.stand_items[0]).label + " set"
 		return "Take weapons" if _stage.plan.watchman else "Take " + actor.held_item_info(_stage.plan.stand_items[0]).label
 	if manual and _near_passage(actor):
 		if _near_well(actor):
@@ -2255,7 +2282,10 @@ func _refresh_passage() -> void:
 			if _stage.plan.special_house:
 				destination = _stage.plan.special_plan().location_name()
 		elif not _stage.plan.stand_items.is_empty():
-			destination = "← Weapon rack" if _stage.plan.watchman else "Altar →"
+			if _stage.plan.smithy:
+				destination = "Armor stand →"
+			else:
+				destination = "← Weapon rack" if _stage.plan.watchman else "Altar →"
 		_set_room_detail(destination)
 	elif _player_down():
 		_set_room_detail("Clear room to revive" if playing else "New run")
