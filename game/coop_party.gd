@@ -22,7 +22,7 @@ const Flame := preload("res://game/flame_stream.gd")
 const Breath := preload("res://game/ruby_breath.gd")
 const Backpack := preload("res://game/guard_backpack.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
-const FF := 0.25
+const FRIENDLY_DAMAGE_SCALE := 0.25
 const PLAYER_TARGET := -100
 const ATTACK := 1
 const HEAL := 2
@@ -46,6 +46,7 @@ var menus: Menus
 var doors: Doors
 var controls: Controls
 var guests := {}
+var friendly_fire := true
 var _host := {}
 var _arena
 var _status_left := 0.0
@@ -328,6 +329,13 @@ func command(event: Array) -> void:
 	match event[1]:
 		"join": join(slot)
 		"leave": leave(slot)
+		"friendly_fire":
+			if slot == 1 and event.size() == 3 and event[2] is bool:
+				friendly_fire = event[2]
+				# Publish the rule even while a backpack has paused combat.
+				if bridge != null:
+					_status_left = 0.0
+					report_vitals(0.0)
 		"exchange": exchange_requested.emit(slot, event)
 		"action": controls.action(slot, event)
 		"input":
@@ -351,6 +359,7 @@ func _vitals(hero: Dictionary) -> Dictionary:
 	var rig: EmberGuard = hero.rig
 	var motion: Motion = hero.motion
 	var stats := {
+		friendlyFire = friendly_fire,
 		slot = hero.slot, hp = yard._health.player if leader else hero.health, maxHp = yard.MAX_HEALTH,
 		mana = yard.mana if leader else hero.mana, maxMana = yard.max_mana() if leader else hero.max_mana,
 		gold = yard._gold if leader else hero.gold,
@@ -648,7 +657,7 @@ func _swing(side: StringName, serial: int, previous: PackedVector2Array, current
 			yard._play_swing(hero.rig, side, current[0], attack)
 	var effect := Combat.attack_effect(hero.rig, side, attack, Combat.ATTACK_REACTIONS.get(attack, &"hit_reaction"))
 	var damage := Combat.melee_damage(effect.kind, effect.scale)
-	for other in _others(hero.slot):
+	for other in friendly_targets(hero.slot):
 		if hero.touched.has(other.slot):
 			continue
 		if Combat.player_contact(hero.rig, other.rig, previous, current).is_finite():
@@ -681,13 +690,19 @@ func _others(slot: int) -> Array:
 	return others
 
 
+# Skip allies before choosing the first impact, including at the muzzle.
+# Healing always uses the complete list of living teammates.
+func friendly_targets(slot: int) -> Array:
+	return _others(slot) if friendly_fire else []
+
+
 func _guest_trace(height: float, start: Vector2, end: Vector2, radius: float, firearm: bool, slot: int) -> Dictionary:
 	var hit: Dictionary = yard._world_contact(height, start, end, radius, firearm)
 	return trace_shot(slot, hit, height, start, end, radius)
 
 
 func trace_shot(slot: int, hit: Dictionary, height: float, start: Vector2, end: Vector2, radius: float) -> Dictionary:
-	for other in _others(slot):
+	for other in friendly_targets(slot):
 		var fraction := Sweep.spell_fraction(other.rig, start, end, radius, height, Combat.LANE_REACH, true)
 		if fraction < hit.fraction:
 			hit = {fraction = fraction, target = PLAYER_TARGET - other.slot}
@@ -699,6 +714,8 @@ func _shot(target: int, kind: StringName, point: Vector2, direction: Vector2, ro
 
 
 func shot_friend(target: int, kind: StringName, point: Vector2, direction: Vector2) -> bool:
+	if not friendly_fire:
+		return false
 	var slot := PLAYER_TARGET - target
 	var other: Dictionary = _host if slot == 1 else guests.get(slot, {})
 	if other.is_empty():
@@ -708,24 +725,24 @@ func shot_friend(target: int, kind: StringName, point: Vector2, direction: Vecto
 
 
 func blast(point: Vector2, target: int, shooter := 1) -> void:
-	for hero in _others(shooter):
+	for hero in friendly_targets(shooter):
 		var chest: Sprite2D = hero.rig.get_part(&"torso")
 		var center := chest.to_global(chest.get_rect().get_center())
 		_friendly(hero, Grenade.damage(center.distance_to(point), target == PLAYER_TARGET - hero.slot), point)
 
 
 func flame(kind: StringName, source: Vector2, axis: Vector2, reach: float, shooter := 1) -> void:
-	for hero in _others(shooter):
+	for hero in friendly_targets(shooter):
 		if Flame.touches(hero.rig, source, axis, reach):
 			_friendly(hero, Book.projectile(kind).damage, source)
 
 
 func _friendly(other: Dictionary, raw: int, source: Vector2) -> void:
-	if raw <= 0:
+	if not friendly_fire or raw <= 0:
 		return
 	var away: Vector2 = (other.rig.global_position - source).normalized()
 	var health: int = yard._health.player if other.slot == 1 else other.health
-	var hit := Combat.apply_damage(other.motion, health, &"hit_reaction", away, maxi(1, roundi(raw * FF)), 0, true)
+	var hit := Combat.apply_damage(other.motion, health, &"hit_reaction", away, maxi(1, roundi(raw * FRIENDLY_DAMAGE_SCALE)), 0, true)
 	if hit.is_empty():
 		return
 	if other.slot == 1:

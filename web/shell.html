@@ -51,6 +51,9 @@ $GODOT_HEAD_INCLUDE
   <button id="bag" hidden>Bag</button>
   <button id="assist" hidden>Auto</button>
   <button id="copy" hidden>Copy invite</button>
+  <button id="friendly-fire" aria-label="Friendly fire" aria-pressed="true" disabled hidden>
+    <span>Friendly fire</span> <b id="fire-state">On</b>
+  </button>
   <button id="sound" hidden>Enable sound</button>
   <button id="trade" title="Party trade (E)">Trade · E</button>
   <button id="help" aria-expanded="false">Controls</button>
@@ -60,7 +63,8 @@ $GODOT_HEAD_INCLUDE
     <div id="hostKeys">Copy the invite and send it to friends. Keep this tab open.</div>
     F interact · Tab inventory · J recipes · Q drink<br>Press F at the same door. Guests on Auto follow P1.<br>
     E opens trade. Drag between backpacks, then both confirm.<br>
-    Friendly fire deals 25% damage. The green staff restores nearby allies.
+    The host toggles friendly fire (FF). Allies take 25% damage when it’s on. Shots pass through them when it’s off.<br>
+    The green staff restores nearby allies.
   </aside>
 </nav>
 <button id="interaction" hidden></button>

@@ -95,9 +95,13 @@ func _run() -> void:
 	_check(guest.rig.held_item(&"near") == &"dagger" and guest.rig.held_item(&"far") == &"emerald_staff",
 		"P2 keeps the healing staff and draws the owned dagger")
 	yard.set_training_health(&"player", 40)
+	_check(guest.auto._ally_in_line(host_start, true), "Auto avoids blasting the host by default")
+	party.command([1, "friendly_fire", false])
+	_check(not guest.auto._ally_in_line(host_start, true), "Auto can fire past protected teammates")
 	_step(90)
 	_check(yard._health.player == 100 and guest.mana == 75 and yard.mana == 90,
-		"Guest heals a hurt leader with its own staff and mana")
+		"With friendly fire off, the guest still heals a hurt leader with its own staff and mana")
+	party.command([1, "friendly_fire", true])
 	_check(yard.guard.position == host_start and yard._autoplay == null, "Guest does not move P1 or switch on host autoplay")
 	_check(party.equip(guest, &"dagger"), "Fight with the starter dagger alone")
 	var plan := Plan.new(1, 12)

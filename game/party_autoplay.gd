@@ -154,7 +154,7 @@ func _weapon() -> StringName:
 
 func _ally_in_line(point: Vector2, explosive: bool) -> bool:
 	var offset := point - _rig.position
-	for ally in _party._others(_hero.slot):
+	for ally in _party.friendly_targets(_hero.slot):
 		var feet: Vector2 = ally.rig.position
 		if explosive and feet.distance_to(point) < Book.BLAST_RADIUS:
 			return true

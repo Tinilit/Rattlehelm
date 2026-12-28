@@ -40,6 +40,11 @@ try {
   await connect(host, '#host');
   assert.deepEqual(await host.locator('#canvas').evaluate(c => [c.width, c.height]), [1280, 720],
     'A 720p host should not render a supersampled 1080p stream');
+  const fire = host.locator('#friendly-fire');
+  await fire.waitFor();
+  assert.equal(await fire.getAttribute('aria-pressed'), 'true');
+  await fire.click();
+  await host.locator('#friendly-fire[aria-pressed=false]').waitFor();
   await host.click('#copy');
   const link = new URL(await host.evaluate(() => navigator.clipboard.readText()));
   assert.equal(link.origin, site.origin);
@@ -79,6 +84,8 @@ try {
       video.srcObject.getAudioTracks().some(t => t.readyState === 'live' && !t.muted);
   });
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
+  await guest.locator('#friendly-fire[aria-pressed=false]').waitFor();
+  assert.ok(await guest.locator('#friendly-fire').isDisabled(), 'Only P1 can change friendly fire');
   console.log('P2 received the game stream and stats.');
   async function owner(n) {
     try {
@@ -99,6 +106,9 @@ try {
   await host.keyboard.press('Tab');
   await owner(1);
   assert.ok(await guest.locator('#vitals').isHidden(), 'HUD clears the shared inventory');
+  await fire.click();
+  await guest.locator('#friendly-fire[aria-pressed=true]').waitFor();
+  console.log('Guest inherited friendly fire off and saw the host re-enable it during inventory pause.');
   await host.mouse.click(237, 542, {button: 'right'});
   await host.keyboard.press('Tab');
   await owner(0);

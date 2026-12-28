@@ -6,6 +6,7 @@
     let serial = 0, revision = 0, incoming = "", paused = false;
     const video = $("game");
     const canvas = $("canvas");
+    const fire = $("friendly-fire");
     const slots = new Map();
     const lastVitals = new Map();
     const colours = ["", "#ffcd71", "#66ebce", "#98c5ff", "#f79ac4"];
@@ -100,6 +101,11 @@
         $(id).parentNode.style.setProperty("--fill", Math.max(0, Math.min(100, 100 * value / maximum)) + "%");
     }
     function drawHud(stats) {
+        if (typeof stats.friendlyFire === "boolean") {
+            fire.hidden = false;
+            fire.setAttribute("aria-pressed", String(stats.friendlyFire));
+            line("fire-state", stats.friendlyFire ? "On" : "Off");
+        }
         hud.dataset.slot = String(stats.slot);
         $("hero-slot").style.color = colours[stats.slot];
         line("hero-slot", "P" + stats.slot);
@@ -231,6 +237,11 @@
         location.reload();
     }
     $("leave").onclick = $("back").onclick = leave;
+    fire.onclick = () => {
+        if (!party.hosting) return;
+        queue([1, "friendly_fire", fire.getAttribute("aria-pressed") !== "true"]);
+        canvas.focus();
+    };
     $("cancel").onclick = () => {
         if (!invite) return leave();
         net.disconnect();
@@ -331,6 +342,8 @@
         $("status").remove();
         showHud();
         $("party").hidden = !(party.hosting || myId);
+        fire.disabled = !party.hosting;
+        fire.title = party.hosting ? "Toggle friendly fire for everyone" : "The host controls friendly fire";
         $("copy").hidden = $("hostKeys").hidden = !party.hosting;
         $("sound").hidden = $("guestKeys").hidden = !myId;
     }

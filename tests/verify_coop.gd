@@ -120,6 +120,7 @@ func _run() -> void:
 	var bullet: Dictionary = yard._spell_contact.callv(ray + [true])
 	_expect(magic.target == 0 and bullet.target == group.PLAYER_TARGET - 2, "Allies intercept bullets but never lightning")
 	_expect(yard._staff_target().get(&"target", 0) == 0, "Staff auto-target ignores guests")
+	_check_friendly_fire(p)
 	yard.guard.position = yard.YARD_DOOR
 	p.rig.position = yard.YARD_DOOR
 	_expect(yard.request_passage() and not yard._in_crypt, "P1 waits for the guest at the door")
@@ -145,6 +146,48 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit(int(failures > 0))
+
+
+func _check_friendly_fire(p: Dictionary) -> void:
+	_expect(group.friendly_fire, "Friendly fire starts enabled")
+	group.command([1, "friendly_fire", false])
+	group.command([2, "friendly_fire", true])
+	_expect(not group.friendly_fire and not group._vitals(p).friendlyFire
+		and not group._vitals(group._host).friendlyFire, "Both HUDs follow the host's setting, ignoring guest changes")
+	yard.reset_training()
+	yard.guard.position = Vector2(450, 565)
+	p.rig.position = Vector2(560, 565)
+	yard.motion.aim_at(Vector2(800, 475))
+	yard.motion.request_attack(&"horizontal", &"near")
+	_step(60)
+	yard._fire_cone(group.Guns.FLAMETHROWER, Vector2(500, 470), Vector2.RIGHT, group.Book.FLAME_RANGE)
+	_expect(p.health == 100, "Blades and flame also spare teammates")
+	yard.set_training_target(&"opponent")
+	# P1 shoots through P2 in flight. P2 fires back through P1 under the muzzle.
+	# Both allies stand inside the blast radius of the sparring guard.
+	for facing in [1, -1]:
+		var axis := Vector2(facing, 0)
+		var effects = yard._magic if facing == 1 else p.effects
+		var shooter: EmberGuard = yard.guard if facing == 1 else p.rig
+		var ally: EmberGuard = p.rig if facing == 1 else yard.guard
+		for gun in [&"pistol", &"smg", &"rifle", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
+			yard.reset_training()
+			yard.opponent.position = Vector2(720, 550)
+			shooter.position = yard.opponent.position - axis * 240
+			ally.position = shooter.position + axis * 115
+			var muzzle := shooter.global_position + axis * (50 if facing == 1 else 130) + Vector2.UP * 95
+			effects.release(gun, muzzle, axis, shooter.global_position, yard._floor.world_rect(),
+				yard._spell_blockers(gun, muzzle, shooter), 0.0, true)
+			effects.advance(0.5)
+			var damage: int = 100 - yard._health.opponent
+			_expect(damage > 0 and (not group.Guns.is_launcher(gun) or damage == group.Book.GRENADE.damage)
+				and p.health == 100 and yard._health.player == 100,
+				"%s passes through ally to hit opponent without splash damage, facing %d" % [gun, facing])
+	group.command([1, "friendly_fire", true])
+	var hit: Dictionary = p.effects.contact_query.call(95.0, Vector2(920, 455), Vector2(700, 455), 2.5, true)
+	_expect(hit.target == group.PLAYER_TARGET - 1, "Re-enabling friendly fire restores teammate interception")
+	yard.reset_training()
+	yard.set_training_target(&"straw")
 
 
 func _check_revival(p: Dictionary) -> void:

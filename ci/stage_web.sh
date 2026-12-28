@@ -7,8 +7,8 @@ cp ui/fonts/*-LICENSE.txt web/{DisplaySerif,InterfaceSans}.woff2 "$site/"
 cp web/{company.webp,company-join.webp,party.css,party.js,guest.js,coop.js,exchange.js,exchange.css} "$site/"
 cp web/vendor/{peerjs.min.js,peerjs-LICENSE.txt} "$site/vendor/"
 # An invite can be opened in a browser with the previous handshake cached.
-for script in coop party guest exchange; do
-    version=$(sha256sum "$site/$script.js" | cut -c1-12)
-    sed -E -i "s|src=\"$script[.]js([?]v=[a-f0-9]+)?\"|src=\"$script.js?v=$version\"|" "$site/index.html"
+for asset in coop.js party.js guest.js exchange.js party.css exchange.css; do
+    version=$(sha256sum "$site/$asset" | cut -c1-12)
+    sed -E -i "s|\"$asset([?]v=[a-f0-9]+)?\"|\"$asset?v=$version\"|" "$site/index.html"
 done
 "${GODOT_BIN:-godot}" --headless --path . --script ci/trade_icons.gd -- "$(realpath "$site")"
