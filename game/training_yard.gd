@@ -45,7 +45,7 @@ const TRAIL_LENGTH := 0.095
 const HIT_FLASH_LENGTH := 0.085
 const GROUND_EFFECT_LENGTH := 0.19
 const MAX_HEALTH := 100
-const MAX_MANA := 90
+const MAX_MANA := SpellBook.MAX_MANA
 const EXECUTION_MANA := 30
 const ARC_INTERVAL := 0.25
 const ARC_DAMAGE := 8
@@ -207,7 +207,7 @@ var _from_yard := false
 var _yard_house_done := false
 var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
-var _loadout: StringName = &"falchion_staff"
+var _loadout: StringName = &"near"
 var _last_swing := -1
 var _swing_paused := false
 var _swing_impacted := false
@@ -307,23 +307,22 @@ func _ready() -> void:
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	$Overlay.add_child(trade)
 	trade.balance_changed.connect(func(gold: int) -> void: _gold = gold)
-	trade.book.crafted.connect(func(_id: StringName) -> void: _crafted = true)
 	trade.closed.connect(func() -> void:
-		if _crafted:
-			_crafted = false
-			request_craft()
 		$Overlay/Controls.show()
 		if _autoplay != null:
 			_autoplay.resume()
 		_refresh_passage()
 		_update_pointer())
 	$Overlay.add_child(inventory)
-	inventory.bind(guard, motion.ammunition())
+	inventory.bind(guard, motion.ammunition(), crafting_allowed)
 	$Overlay/Controls.add_child(_quick_slot)
 	_quick_slot.pressed.connect(request_consumable)
-	inventory.book_requested.connect(_open_book)
+	inventory.book.crafted.connect(func(_id: StringName) -> void: _crafted = true)
 	inventory.equipment_changed.connect(_on_equipment_changed)
 	inventory.closed.connect(func() -> void:
+		if _crafted:
+			_crafted = false
+			request_craft()
 		$Overlay/Controls.show()
 		_refresh_passage()
 		if _autoplay != null:
@@ -405,24 +404,14 @@ func crafting_allowed() -> bool:
 	return _training_target != &"opponent" or _health.opponent <= 0
 
 
-func _open_book() -> void:
-	if _health.player <= 0 or trade.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
-		return
-	inventory.close()
-	_release_inputs(false)
-	$Overlay/Controls.hide()
-	trade.open_book(inventory.pack,_gold,crafting_allowed)
-	_update_pointer()
-
-
-func _open_inventory() -> void:
+func _open_inventory(recipes := false) -> void:
 	if _health.player <= 0 or trade.visible or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
 		return
 	_release_inputs(false)
 	$Overlay/Controls.hide()
 	# Autoplay can stay in combat for minutes without an idle input window.
 	# The motion controller drops a changed weapon's swing/reload on resume.
-	inventory.open(_health.player, _gold, _can_equip() or _autoplay != null)
+	inventory.open(_health.player, _gold, _can_equip() or _autoplay != null, recipes)
 	_update_pointer()
 
 
@@ -502,11 +491,9 @@ func _input(event: InputEvent) -> void:
 		_set_controls_hint(false)
 	if _stage.falling or not show_controls or event.is_echo():
 		return
-	if event.is_action_pressed(&"yard_craft") and not equipment_stand.is_open() and not _menu_navigation:
-		_open_book()
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"yard_inventory") and not equipment_stand.is_open() and not _menu_navigation:
-		_open_inventory()
+	var recipes := event.is_action_pressed(&"yard_craft")
+	if (recipes or event.is_action_pressed(&"yard_inventory")) and not equipment_stand.is_open() and not _menu_navigation:
+		_open_inventory(recipes)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"yard_toggle_run") and not equipment_stand.is_open() and not _debug_panel.visible:
 		_run_locked = not _run_locked
@@ -824,11 +811,18 @@ func lightning_available() -> bool:
 func _refresh_mana() -> void:
 	_mana_meter.visible = lightning_available()
 	if _mana_meter.visible:
-		_mana_meter.display(mana, MAX_MANA, SpellBook.SPELLS.lightning.mana, _auto_button != null)
+		_mana_meter.display(mana, MAX_MANA, _spell_cost(&"lightning"), _auto_button != null,
+			not guard.ruby_staff_hand().is_empty())
+
+
+func _spell_cost(kind: StringName) -> int:
+	if kind == &"lightning" and not guard.ruby_staff_hand().is_empty():
+		return SpellBook.CHAIN_COST
+	return SpellBook.SPELLS[kind].mana
 
 
 func _can_afford_spell(kind: StringName) -> bool:
-	return lightning_available() and SpellBook.SPELLS.has(kind) and mana >= SpellBook.SPELLS[kind].mana
+	return lightning_available() and SpellBook.SPELLS.has(kind) and mana >= _spell_cost(kind)
 
 
 func _cast(kind: StringName, held := false) -> bool:
@@ -868,7 +862,10 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 	# Pay on release from the palm or the ruby. The channel pays per pulse
 	# below, including its first one. Firearms already paid from their magazines.
 	if SpellBook.SPELLS.has(kind):
-		mana -= SpellBook.SPELLS[kind].mana
+		var cost := _spell_cost(kind)
+		if mana < cost:
+			return
+		mana -= cost
 	_play_spell(kind, 1, source)
 	if kind == &"lightning" and not guard.ruby_staff_hand().is_empty():
 		_release_chain(source, direction)
@@ -1076,6 +1073,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		spec.pause = 0.0
 		spec.reaction = &"hit_reaction"
 	elif chained:
+		spec.damage = SpellBook.CHAIN_DAMAGE
 		spec.reaction = &"knockdown"
 	if _in_crypt:
 		if target < 0:

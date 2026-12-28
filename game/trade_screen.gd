@@ -14,7 +14,6 @@ const BONE := Color("fff0da")
 const MUTED := Color("cbb8a4")
 const PANEL := Color("231e20")
 const ACTIVE := Color("2d5347")
-const Book := preload("res://game/recipe_book.gd")
 const Grid := preload("res://game/bag_grid.gd")
 const LEFT := Rect2(21,27,607,662)
 const RIGHT := Rect2(652,27,607,662)
@@ -28,7 +27,6 @@ const DEAL := Rect2(1020,536,202,67)
 const COUNT := 16
 
 var gold := 0
-var book := Book.new()
 var _pack: Pack
 var _offers: Array[Dictionary] = []
 var _page := 0
@@ -48,13 +46,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	add_child(book)
-	book.hide()
-	book.crafted.connect(_crafted)
 	get_window().focus_exited.connect(_cancel_drag)
 
 
-func _open(pack: Pack, coins: int) -> void:
+func open(pack: Pack, coins: int) -> void:
 	_pack = pack
 	_pack.reconcile()
 	gold = coins
@@ -65,28 +60,11 @@ func _open(pack: Pack, coins: int) -> void:
 	_pointer = get_local_mouse_position()
 	show()
 	get_tree().paused = true
-	queue_redraw()
-
-
-func open(pack: Pack, coins: int) -> void:
-	_open(pack,coins)
-	book.hide()
 	_offers.clear()
 	for item in pack.items:
 		if item.index < pack.catalog_size and item.id != &"ember_guard" and item.slot != &"resource":
 			_offers.append(item)
 	_select(0)
-
-
-func open_book(pack: Pack, coins: int, allowed: Callable) -> void:
-	_open(pack,coins)
-	book.open(pack,allowed)
-
-
-func _crafted(id: StringName) -> void:
-	var item := _pack.entry(id)
-	_select_bag(item.index)
-	_notice = "Crafted   +%d  %s" % [Pack.Recipes.ALL[id].count,item.label]
 
 
 func _cancel_drag() -> void:
@@ -134,7 +112,7 @@ func _current() -> Dictionary:
 
 
 func transact() -> bool:
-	if not visible or book.visible or _current().is_empty():
+	if not visible or _current().is_empty():
 		return false
 	var item := _current()
 	var selling := _bag_index >= 0
@@ -164,7 +142,7 @@ func transact() -> bool:
 
 
 func _select(index: int) -> void:
-	if _offers.is_empty() or book.visible:
+	if _offers.is_empty():
 		return
 	_selected = clampi(index,0,_offers.size()-1)
 	_page = _selected / COUNT
@@ -194,17 +172,8 @@ func _next_bag_item(step: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or event.is_echo():
 		return
-	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"yard_inventory") or (book.visible and event.is_action_pressed(&"yard_craft")):
+	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"yard_inventory"):
 		close()
-	elif book.visible and event.is_action_pressed(&"yard_consume"):
-		_toggle_quick()
-	elif book.visible:
-		if not book.navigate(event):
-			return
-		if not event.is_action_pressed(&"ui_accept"):
-			_bag_index = -1
-			_notice = ""
-		queue_redraw()
 	elif _holding:
 		return
 	elif event.is_action_pressed(&"ui_accept"):
@@ -238,8 +207,6 @@ func _gui_input(event: InputEvent) -> void:
 		_pointer = event.position
 		if _holding and _pressed.distance_to(_pointer) > 7.0:
 			_dragging = true
-		if book.visible:
-			book.hover(_pointer)
 		queue_redraw()
 		return
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
@@ -260,21 +227,13 @@ func _press(double: bool) -> void:
 		close()
 		return
 	if DEAL.has_point(_pointer):
-		if book.visible:
-			_toggle_quick()
-		else:
-			transact()
+		transact()
 		return
 	if BAG_PREV.has_point(_pointer) or BAG_NEXT.has_point(_pointer):
 		_bag_page = clampi(_bag_page+(-1 if BAG_PREV.has_point(_pointer) else 1),0,_pack.pages()-1)
 		_bag_index = -1
 		return
 	if LEFT.has_point(_pointer):
-		if book.visible:
-			_bag_index = -1
-			_notice = ""
-			book.click(_pointer)
-			return
 		if PREV.has_point(_pointer) or NEXT.has_point(_pointer):
 			var page := _page + (-1 if PREV.has_point(_pointer) else 1)
 			if page >= 0 and page*COUNT < _offers.size():
@@ -293,20 +252,11 @@ func _press(double: bool) -> void:
 		if index < 0:
 			return
 		_select_bag(index)
-	if book.visible:
-		if double:
-			_toggle_quick()
-	elif double:
+	if double:
 		transact()
 	else:
 		_pressed = _pointer
 		_holding = true
-
-
-func _toggle_quick() -> void:
-	if _bag_index >= 0 and _current().slot == &"consumable":
-		_pack.select_consumable(-1 if _current().id == _pack.quick_item else _bag_index)
-		queue_redraw()
 
 
 func _text(value: String, x: float, y: float, height: int, color := BONE, width := -1, font: Font = SANS) -> void:
@@ -332,7 +282,7 @@ func _hint(item: Dictionary) -> String:
 	if item.shield:
 		return "Main hand   ·   %d%% block" % EmberGuard.shield_value(item.id)
 	if item.id == &"ruby_staff":
-		return "Chain lightning   ·   2 s"
+		return "Off hand   ·   Chain lightning"
 	return "Two hands" if item.two_handed else "One hand"
 
 
@@ -388,33 +338,24 @@ func _backpack() -> void:
 	_text("%d gold" % gold,990,79,22,GOLD)
 	_button(EXIT,"Close")
 	_pages(_bag_page,_pack.pages(),BAG_PREV,BAG_NEXT)
-	_text("Your supplies" if book.visible else "Your goods",683,151,21,GOLD,-1,SERIF)
-	Grid.draw(self,_pack,ORIGIN,_bag_page,_bag_index,_pointer,book.ingredients() if book.visible else {})
+	_text("Your goods",683,151,21,GOLD,-1,SERIF)
+	Grid.draw(self,_pack,ORIGIN,_bag_page,_bag_index,_pointer)
 	var item := _current()
 	if not item.is_empty():
 		Grid.icon(self,item,Rect2(674,526,92,85))
 		var title_size := mini(22,int(238.0*22/SERIF.get_string_size(item.label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x))
 		_text(item.label,773,563,title_size,GOLD,-1,SERIF)
 		_text(_hint(item),773,592,16,MUTED)
-		if book.visible:
-			if item.slot == &"consumable":
-				_button(DEAL,"Clear Q" if _pack.quick_item == item.id else "Set Q",true)
-		elif item.id == &"ember_guard":
+		if item.id == &"ember_guard":
 			_text("Base outfit",1020,578,20,MUTED,202)
 		else:
 			var sell := _bag_index >= 0
 			var amount := price(item,sell)
 			_button(DEAL,("Sell" if sell else "Buy")+" · %d g" % amount,true,sell or gold>=amount)
-	elif book.visible:
-		_text("In your pack",685,561,23,GOLD,-1,SERIF)
-		_text("%s   ×%d" % [_pack.entry(book.product).label,_pack.item_count(book.product)],685,592,18,MUTED)
-		Grid.icon(self,_pack.entry(book.product),Rect2(1121,530,88,79))
 	else:
 		_text("Select an item to trade.",685,576,22,GOLD,-1,SERIF)
 	draw_line(Vector2(684,621),Vector2(1225,621),BRASS)
 	var tip := "Double-click an item or drag it to the other side."
-	if book.visible:
-		tip = "Select a potion to assign it to Q."
 	_text(_notice if _notice else tip,666,660,18,GOLD if _notice else MUTED,578)
 
 
@@ -422,8 +363,7 @@ func _draw() -> void:
 	if not _pack:
 		return
 	draw_rect(Rect2(Vector2.ZERO,size),Color("09090cd9"))
-	if not book.visible:
-		_shop()
+	_shop()
 	_backpack()
 	if _dragging:
 		var dest := LEFT if _bag_index >= 0 else RIGHT

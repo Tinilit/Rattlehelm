@@ -52,7 +52,7 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	pack = yard.inventory.pack
 	shop = yard.trade
-	var book := shop.book
+	var book: Inventory.Book = yard.inventory.book
 	yard.set_training_target(&"opponent")
 	_check(not yard.crafting_allowed(), "A live sparring opponent blocks crafting")
 	yard.set_training_target(&"straw")
@@ -64,16 +64,18 @@ func _run() -> void:
 	_click(yard.inventory,Inventory.MAIN.get_center())
 	_check(pack.quick_count() == 2, "A potion can be assigned on the paper doll")
 	_click(yard.inventory,Inventory.BOOK.get_center())
-	_check(paused and book.is_visible_in_tree() and not yard.inventory.visible and book.product == Pack.POTION,
-		"The inventory hands the paused game to the book")
+	_check(paused and book.is_visible_in_tree() and yard.inventory.visible and not shop.visible and book.product == Pack.POTION,
+		"The book replaces only the paper doll without opening a shop")
+	_check(not yard.inventory._preview.visible and yard.inventory._selected == potion.index,
+		"Changing panels keeps the same selected potion")
 	_check(not shop.transact() and not book.craft(), "No shopping in the book and no free potions")
 	pack.add_resource(&"casings",6)
-	_click(shop,book.row(1).get_center())
-	_click(shop,book.CRAFT.get_center())
+	_click(book,book.tab(1).get_center())
+	_click(book,book.CRAFT.get_center())
 	_check(book.product == &"light" and pack.item_count(&"casings") == 6 and not pack.item_count(&"light"),
 		"Missing powder leaves all six casings intact")
 	pack.add_resource(&"powder",1)
-	_click(shop,book.CRAFT.get_center())
+	_click(book,book.CRAFT.get_center())
 	_check(pack.item_count(&"light") == 6 and not pack.item_count(&"powder") and not pack.item_count(&"casings"),
 		"Clicking the recipe spends once and adds to the live reserve")
 	_key(KEY_UP)
@@ -82,8 +84,10 @@ func _run() -> void:
 	_key(KEY_ENTER)
 	_check(book.product == Pack.POTION and pack.quick_count() == 3, "Keyboard crafts the focused recipe")
 	_key(KEY_J)
-	_check(not paused and not book.craft() and yard.motion.combat_state() == &"craft",
-		"J closes the book and returns to the crafting animation")
+	_check(paused and not book.craft() and yard.inventory._preview.visible and yard.inventory._selected == potion.index,
+		"J from the inventory returns to equipment without resetting the selection")
+	_key(KEY_TAB)
+	_check(not paused and yard.motion.combat_state() == &"craft", "Closing the inventory starts the craft animation")
 	# Headless mouse starts left of the actor. The stance may turn after the
 	# workpiece is put away, and both grips must then follow the new facing.
 	yard.motion.aim_at(yard.guard.position+Vector2(-300,-50))
@@ -94,16 +98,19 @@ func _run() -> void:
 	_advance(64)
 	_check(pack.quick_count() == 2 and yard._health.player == 90, "The HUD button drinks the assigned potion")
 	yard.set_autoplay(true)
-	yard._open_inventory()
 	yard.inventory.touch_mode = true
+	yard._open_inventory()
 	_click(yard.inventory,Inventory.TOUCH_BOOK.get_center())
 	_check(book.is_visible_in_tree() and paused, "Touch opens the book")
-	_click(shop,Trade.ORIGIN+(Vector2(potion.cell)+Vector2(0.5,0.5))*54)
+	var slot: int = yard.inventory._touch_items().find(potion)
+	_click(yard.inventory,yard.inventory._card(slot).get_center())
 	_key(KEY_Q)
 	_check(pack.quick_count() == 0 and potion.stock == 2, "Book Q changes the quick slot without using it")
-	_click(shop,Trade.DEAL.get_center())
+	_click(yard.inventory,Inventory.TOUCH_MAIN.get_center())
 	_check(pack.quick_count() == 2, "The recipe backpack can restore the slot")
-	_click(shop,Trade.EXIT.get_center())
+	_click(yard.inventory,Inventory.TOUCH_BOOK.get_center())
+	_check(paused and not book.visible and yard.inventory._selected == potion.index, "Touch returns to the same stack")
+	_click(yard.inventory,Inventory.TOUCH_EXIT.get_center())
 	_check(not paused and yard._autoplay != null, "Return to autoplay")
 	yard.set_autoplay(false)
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET,57)
@@ -136,8 +143,58 @@ func _run() -> void:
 	pack.add_resource(&"yarrow",1)
 	pack.add_resource(&"sage",1)
 	_key(KEY_J)
-	_check(yard.crafting_allowed() and yard.trade.book.craft() and pack.quick_count() == 3, "Clearing the street unlocks the book")
+	_check(yard.crafting_allowed() and yard.inventory.book.craft() and pack.quick_count() == 3, "Clearing the street unlocks the book")
 	_key(KEY_J)
+	_check(not paused, "Direct J shortcut toggles the window")
+	_advance(120)
+	_check_staff_recipe(yard.inventory)
+	_check_pages(yard.inventory)
 	yard.free()
 	print("Crafting interface failures: ",_failures)
 	quit(int(_failures > 0))
+
+
+func _check_staff_recipe(inv: Inventory) -> void:
+	_key(KEY_TAB)
+	_click(inv, Inventory.BOOK.get_center())
+	var book := inv.book
+	_click(book, book.tab(5).get_center())
+	pack.add_resource(&"ingot", 2)
+	_click(book, book.CRAFT.get_center())
+	_check(book.product == &"ruby_staff" and pack.item_count(&"ingot") == 2
+		and not pack.owned_count(book.product), "The staff tab requires a ruby before it can spend ingots")
+	pack.add_resource(&"ruby", 1)
+	_click(book, book.CRAFT.get_center())
+	var staff := pack.recipe_product(book.product)
+	_check(pack.owned_count(book.product) == 1 and staff.available == 1
+		and not pack.item_count(&"ingot") and not pack.item_count(&"ruby"), "The book creates one physical staff")
+	_click(inv, Inventory.GRID_ORIGIN + (Vector2(staff.cell) + Vector2(0.5,0.5)) * 54)
+	_click(inv, Inventory.MAIN.get_center())
+	_check(inv._offhand_only() and yard.guard.ruby_staff_hand().is_empty(), "No hidden main-hand button")
+	_click(inv, Inventory.OFF.get_center())
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.ruby_staff_hand() == &"far"
+		and yard._mana_meter.visible and yard._mana_meter._cost == 30, "Equip the crafted staff and show its bolt cost")
+	_key(KEY_TAB)
+
+
+func _check_pages(inv: Inventory) -> void:
+	pack.collect(&"greatsword",&"weapon",23)
+	for touch in [false,true]:
+		inv.touch_mode = touch
+		yard._open_inventory()
+		_click(inv,(Inventory.TOUCH_NEXT if touch else Inventory.NEXT).get_center())
+		var button := (Inventory.TOUCH_BOOK if touch else Inventory.BOOK).get_center()
+		var item: Dictionary = inv._touch_items()[Inventory.TOUCH_COUNT] if touch else pack.items[pack.item_at(Vector2i(0,Pack.GRID.y))]
+		var point := inv._card(0).get_center() if touch else Inventory.GRID_ORIGIN+Vector2(27,27)
+		_click(inv,point)
+		_check(inv._page == 1 and inv._selected == item.index,"Select an item on the second backpack page")
+		for recipes in [true,false]:
+			_click(inv,button)
+			_check(inv.visible and paused and inv.book.visible == recipes and inv._page == 1 and inv._selected == item.index,
+				"Switching panels preserves the second backpack page and the selected physical copy")
+			if recipes:
+				_click(inv,(Inventory.TOUCH_SLOTS if touch else Inventory.SLOTS).near.get_center())
+				_check(inv._slot.is_empty() and inv._selected == item.index, "Hidden equipment cannot capture recipe clicks")
+			_click(inv,point)
+			_check(inv._selected == item.index, "Identical pointer coordinates select the same physical copy")
+		inv.close()

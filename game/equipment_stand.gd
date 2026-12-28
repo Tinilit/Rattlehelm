@@ -202,13 +202,13 @@ func _refresh_hint() -> void:
 
 func _populate_options() -> void:
 	var items := _guard.held_item_ids()
-	for picker: OptionButton in [_main_hand, _off_hand]:
+	for side: StringName in EmberGuard.SIDES:
+		var picker := _pickers[side]
 		picker.clear()
 		_add_option(picker, &"", {&"label": "Empty"})
 		for item: StringName in items:
-			var info: Dictionary = _guard.held_item_info(item)
-			if picker == _main_hand or (not info.two_handed and not info.shield):
-				_add_option(picker, item, info)
+			if _guard.item_fits_hand(side, item):
+				_add_option(picker, item, _guard.held_item_info(item))
 	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)
 	_fill(_hairstyle, _guard.hairstyle_ids(), _guard.hairstyle_info)

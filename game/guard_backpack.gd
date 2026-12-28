@@ -30,6 +30,7 @@ var worn: Dictionary = {}
 # Quick use remembers a type, not an extra item or a specific grid cell.
 var quick_item: StringName = POTION
 var _stacks: Dictionary[StringName, Dictionary] = {}
+var _products: Dictionary[StringName, Dictionary] = {}
 var _actor: EmberGuard
 var _ammo: Ammo
 
@@ -66,6 +67,8 @@ func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.O
 		index = items.size(), cell = Vector2i(-1, -1)}))
 	if slot in [&"consumable", &"resource", &"ammo"]:
 		_stacks[id] = items.back()
+	if Recipes.ALL.has(id):
+		_products[id] = items.back()
 
 
 # Single-stack goods share catalogue entries between the bag and recipe book.
@@ -75,6 +78,22 @@ func entry(id: StringName) -> Dictionary:
 
 func item_count(id: StringName) -> int:
 	return entry(id).get(&"available", 0)
+
+
+# Product art always comes from the catalogue, even after a weapon copy is
+# sold. Ownership includes equipped and spare copies in distinct bag cells.
+func recipe_product(id: StringName) -> Dictionary:
+	return _products.get(id, {})
+
+
+func owned_count(id: StringName) -> int:
+	if _stacks.has(id):
+		return _stacks[id].stock
+	var count := 0
+	for item in items:
+		if item.slot == &"weapon" and item.id == id:
+			count += item.stock
+	return count
 
 
 func select_consumable(index: int) -> bool:
@@ -103,7 +122,7 @@ func consume_quick() -> bool:
 
 
 func can_craft(id: StringName) -> bool:
-	if not Recipes.ALL.has(id) or not _stacks.has(id):
+	if not _products.has(id):
 		return false
 	var needed: Dictionary = Recipes.ALL[id].ingredients
 	for ingredient: StringName in needed:
@@ -120,7 +139,7 @@ func craft(id: StringName) -> bool:
 	var recipe: Dictionary = Recipes.ALL[id]
 	for ingredient: StringName in recipe.ingredients:
 		entry(ingredient).stock -= recipe.ingredients[ingredient]
-	collect(id, entry(id).slot, recipe.count)
+	collect(id, recipe_product(id).slot, recipe.count)
 	return true
 
 
@@ -221,6 +240,8 @@ func sync() -> void:
 
 
 func owns_weapons(main: StringName, off: StringName) -> bool:
+	if not _actor.item_fits_hand(&"near", main) or not _actor.item_fits_hand(&"far", off):
+		return false
 	var has_main := main.is_empty()
 	var has_off := off.is_empty()
 	for item in items:
@@ -230,7 +251,7 @@ func owns_weapons(main: StringName, off: StringName) -> bool:
 			if item.two_handed and not off.is_empty():
 				return false
 			has_main = true
-		elif item.id == off and not item.shield and not item.two_handed:
+		elif item.id == off:
 			has_off = true
 	return has_main and has_off
 
@@ -242,7 +263,7 @@ func can_equip(index: int, slot: StringName) -> bool:
 	if item.available < 1 or item.slot in [&"ammo", &"resource", &"consumable"]:
 		return false
 	if item.slot == &"weapon":
-		return slot == &"near" or (slot == &"far" and not item.two_handed and not item.shield)
+		return _actor.item_fits_hand(slot, item.id)
 	return item.slot == slot
 
 
@@ -284,10 +305,11 @@ func remove(slot: StringName) -> bool:
 
 
 func swap_hands() -> bool:
-	if not _actor.two_handed_item().is_empty() or EmberGuard.GRIP_ART.SHIELDS.has(_actor.held_item(&"near")):
-		return false
 	var main := _actor.held_item(&"near")
-	_actor.equip_hand(&"near", _actor.held_item(&"far"))
+	var off := _actor.held_item(&"far")
+	if not _actor.item_fits_hand(&"near", off) or not _actor.item_fits_hand(&"far", main):
+		return false
+	_actor.equip_hand(&"near", off)
 	_actor.equip_hand(&"far", main)
 	sync()
 	return true

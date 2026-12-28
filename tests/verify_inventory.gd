@@ -54,10 +54,11 @@ func _run() -> void:
 
 
 func _starter_bag() -> bool:
+	if _pack.owned_count(&"ruby_staff") != 0:
+		return false
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
-		var spare_staff: bool = item.id == &"ruby_staff" and _guard.ruby_staff_hand().is_empty()
-		var expected := 1 if shield or spare_staff else 0
+		var expected := 1 if shield else 0
 		if item.id == PACK.POTION:
 			expected = 2
 		if item.available != expected:
@@ -69,8 +70,8 @@ func _check_modal() -> void:
 	_key(KEY_TAB)
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
-	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far") == &"ruby_staff",
-		"The first Tab shows three shields, two potions and the equipped sword and staff")
+	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far").is_empty(),
+		"The first Tab shows three shields, two potions and a sword with an empty off hand")
 	_click(INVENTORY.SORT.get_center())
 	_expect(_starter_bag(), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
@@ -108,8 +109,7 @@ func _check_modal() -> void:
 
 func _check_shields() -> void:
 	_key(KEY_TAB)
-	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
-	_expect(_guard.held_item(&"far").is_empty() and _starter_bag(), "Stow the starter staff before shield tests")
+	_expect(_guard.held_item(&"far").is_empty() and _starter_bag(), "Reopening the bag grants no staff")
 	for id: StringName in SHIELDS:
 		var item := _item(&"weapon", id)
 		var before := _guard.held_item(&"near")
@@ -190,6 +190,17 @@ func _check_armor_slots() -> void:
 
 func _check_hands() -> void:
 	_key(KEY_TAB)
+	var staff := _item(&"weapon", &"ruby_staff")
+	_drag(_item_point(staff), _slot_center(&"near"))
+	_expect(_guard.held_item(&"near") == &"falchion" and staff.available == 1,
+		"Dropping a staff on the main hand leaves the equipped sword in place")
+	_click(_item_point(staff), MOUSE_BUTTON_RIGHT)
+	_drag(_slot_center(&"far"), _slot_center(&"near"))
+	_expect(_guard.held_item(&"near") == &"falchion" and _guard.ruby_staff_hand() == &"far"
+		and staff.available == 0, "A quick equip uses the off hand and a drag cannot swap the staff")
+	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.held_item(&"far").is_empty() and staff.available == 1 and _valid_grid(),
+		"Stowing a staff restores its own backpack cell")
 	var dagger := _item(&"weapon", &"dagger")
 	var greatsword := _item(&"weapon", &"greatsword")
 	var spare := _pack.items.filter(func(i): return i.id == &"dagger" and i.index != dagger.index)[0] as Dictionary

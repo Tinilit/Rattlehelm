@@ -90,20 +90,31 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(280);
   assert.ok(!(await page.screenshot({ clip: title })).equals(beforeBag), 'Tab opens Inventory on the Web canvas');
   await page.screenshot({ path: join(output, 'yard-inventory.png') });
+  const backpack = { x: 565, y: 126, width: 570, height: 490 };
+  const left = { x: 134, y: 128, width: 406, height: 488 };
+  const bagPixels = await page.screenshot({ clip: backpack });
+  const gearPanel = await page.screenshot({ clip: left });
+  await page.mouse.click(482, 88);
+  await page.waitForTimeout(250);
+  const potion = await page.screenshot({ clip: left });
+  assert.ok(!potion.equals(gearPanel), 'Recipes replace the paper doll');
+  assert.ok((await page.screenshot({ clip: backpack })).equals(bagPixels), 'Recipes keep the exact inventory grid and detail panel');
+  await page.mouse.click(270, 220);
+  await page.waitForTimeout(240);
+  assert.ok(!(await page.screenshot({ clip: left })).equals(potion), 'The recipe book changes from potions to light rounds');
+  await page.screenshot({ path: join(output, 'yard-recipes.png') });
+  await page.keyboard.press('KeyJ', { delay: 85 });
+  await page.waitForTimeout(220);
+  assert.ok((await page.screenshot({ clip: backpack })).equals(bagPixels), 'Returning to equipment keeps the backpack in place');
   await page.keyboard.press('Tab', { delay: 85 });
   await page.waitForTimeout(190);
   assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'Tab closes Inventory and restores the HUD');
   await page.keyboard.press('KeyJ', { delay: 85 });
   await page.waitForTimeout(270);
-  const recipe = { x: 350, y: 80, width: 235, height: 466 };
-  const potion = await page.screenshot({ clip: recipe });
-  await page.mouse.click(177, 264);
-  await page.waitForTimeout(240);
-  assert.ok(!(await page.screenshot({ clip: recipe })).equals(potion), 'The recipe book changes from potions to light rounds');
-  await page.screenshot({ path: join(output, 'yard-recipes.png') });
+  assert.ok((await page.screenshot({ clip: backpack })).equals(bagPixels), 'J opens the same backpack from the Yard');
   await page.keyboard.press('KeyJ', { delay: 85 });
   await page.waitForTimeout(220);
-  assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'J closes the book and restores the HUD');
+  assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'J closes the direct book shortcut and restores the HUD');
   await page.keyboard.press('KeyC', { delay: 85 });
   await page.waitForTimeout(230);
   assert.ok(!(await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C switches the displayed stance');
@@ -116,8 +127,8 @@ async function exerciseYard(page, output) {
   await page.mouse.move(751, 474);
   await page.keyboard.press('KeyE', { delay: 90 });
   await page.waitForTimeout(700);
-  const staffHit = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-staff-hit.png') });
-  assert.ok(!fresh.equals(staffHit), 'The starting staff hits the straw target before opening a chest');
+  const beforeLearning = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-before-learning.png') });
+  assert.ok(fresh.equals(beforeLearning), 'A fresh character cannot cast before finding a book or equipping a staff');
   await page.keyboard.press('Space', { delay: 60 });
   await page.waitForTimeout(210);
   const jumping = await capture('yard-jump');
@@ -228,7 +239,7 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(940);
   const recovered = await capture('yard-get-up');
   assert.ok(!recovered.equals(fallen), 'The fallen opponent recovers');
-  // The Workshop stowed the staff. Palm lightning still requires a book.
+  // Palm lightning still requires a book after visiting the Workshop.
   const locked = await page.screenshot({ clip: hitCounter });
   await hold(page, ['KeyE'], 630);
   const untrained = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-untrained.png') });

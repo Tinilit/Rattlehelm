@@ -22,13 +22,16 @@ func _run() -> void:
 	var items := rig.held_item_ids()
 	items.append(&"")
 	for item in items:
-		rig.equip_hand(&"near", item)
+		var near := &"falchion" if item == EmberGuard.RUBY_STAFF else item
+		rig.equip_hand(&"near", near)
 		var far := &"falchion" if rig.two_handed_item().is_empty() and not item.is_empty() else &""
+		if item == EmberGuard.RUBY_STAFF:
+			far = item
 		rig.equip_hand(&"far", far)
 		for facing in [-1, 1]:
 			motion.defer_paint = facing == -1
 			motion.reset(facing)
-			_check_drink(motion, rig, item, far)
+			_check_drink(motion, rig, near, far)
 	_check_interruptions(motion, rig)
 	rig.free()
 	print("Drinking checks across %d loadouts, both directions, %d failures." % [items.size(), _failures])

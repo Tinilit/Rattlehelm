@@ -1,7 +1,8 @@
 extends RefCounted
-## Recipe keys and ingredient keys reference the backpack's own stack IDs.
+## Recipe keys and ingredient keys reference the backpack's catalogue IDs.
 ## Counts are per craft, independently of chest drops and shop bundle sizes.
 
+const Spells := preload("res://game/spell_book.gd")
 const POTION_HEAL := 40
 const ALL := {
 	&"healing_potion": {
@@ -28,5 +29,10 @@ const ALL := {
 		description = "Power cells for the Tesla Gun.",
 		count = 4,
 		ingredients = {&"ingot": 1, &"mint": 1},
+	},
+	&"ruby_staff": {
+		description = "Off-hand chain lightning.\n%d damage for %d mana." % [Spells.CHAIN_DAMAGE, Spells.CHAIN_COST],
+		count = 1,
+		ingredients = {&"ingot": 2, &"ruby": 1},
 	},
 }

@@ -1,5 +1,8 @@
 extends RefCounted
 
+const MAX_MANA := 90
+const CHAIN_COST := MAX_MANA / 3
+const CHAIN_DAMAGE := 32
 const CHAIN_REACH := 300.0
 const CHAIN_TARGETS := 3
 const SPELLS := {

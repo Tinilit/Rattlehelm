@@ -91,6 +91,11 @@ func _caster() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
+	var pack = yard.inventory.pack
+	pack.add_resource(&"ingot", 2)
+	pack.add_resource(&"ruby", 1)
+	_check(pack.craft(&"ruby_staff") and yard.set_loadout(&"ruby_staff"),
+		"Craft and equip the off-hand staff before leaving the square")
 	yard.learn_lightning()
 	var plan := Plan.new(1, 15)
 	plan.enemies.clear()
@@ -99,14 +104,12 @@ func _caster() -> void:
 	yard._stage.plan = plan
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
-	yard.set_loadout(&"ruby_staff")
-	var pack = yard.inventory.pack
 	for item in pack.items:
 		if item.id == &"falchion":
 			_check(pack.sell(item.index), "Sell the unequipped starter blade")
 	pack.collect(&"pistol")
 	# Spend the last lightning bolt on a cask, then use an owned firearm.
-	yard.mana = yard.SpellBook.SPELLS.lightning.mana
+	yard.mana = 30
 	yard.set_autoplay(true)
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
@@ -114,6 +117,6 @@ func _caster() -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 		if yard._gold == 20:
 			break
-	_check(released == [&"lightning", &"pistol"] and yard._gold == 20,
+	_check(released == [&"lightning", &"pistol"] and yard._gold == 20 and yard.mana == 0,
 		"Use staff magic and fall back to the pistol after selling the blade")
 	yard.free()

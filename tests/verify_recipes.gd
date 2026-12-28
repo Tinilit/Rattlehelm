@@ -1,5 +1,5 @@
 extends SceneTree
-## Validate stack transactions against the same ammo reserves used by weapons.
+## Validate recipe outputs against live ammunition and individual weapon copies.
 
 const RIG := preload("res://actors/ember_guard/EmberGuard.tscn")
 const PACK := preload("res://game/guard_backpack.gd")
@@ -19,6 +19,7 @@ func _run() -> void:
 	_bag.bind(guard, ammo)
 	_check_quick_slot()
 	_check_batches(ammo)
+	_check_staff(guard)
 	_check_reload(guard, ammo)
 	guard.free()
 	print("Recipe failures: ", _failures)
@@ -45,7 +46,7 @@ func _check_quick_slot() -> void:
 func _check_batches(ammo: PACK.Ammo) -> void:
 	var size := _bag.items.size()
 	for id: StringName in PACK.Supply.TYPES.keys() + [PACK.POTION]:
-		var row := _bag.entry(id)
+		var row := _bag.recipe_product(id)
 		var recipe: Dictionary = PACK.Recipes.ALL[id]
 		_check(row.icon is Texture2D and not recipe.description.is_empty()
 			and recipe.count > 0 and not recipe.ingredients.is_empty(), "%s has a complete recipe" % id)
@@ -60,11 +61,46 @@ func _check_batches(ammo: PACK.Ammo) -> void:
 			_check(_bag.item_count(part) == 0, "Deduct exactly the displayed amount of %s" % part)
 		_bag.arrange()
 		_check(_bag.items.size() == size and _bag.item_at(row.cell) == row.index
-			and row.available == 2 * recipe.count, "%s stacks on the same row" % id)
+			and row.available == 2 * recipe.count and _bag.owned_count(id) == row.available,
+			"%s stacks on the same row" % id)
 		if id == PACK.POTION:
 			_check(_bag.quick_count() == row.available, "A crafted refill is available on Q again")
 		else:
 			_check(ammo.reserve(id) == row.available, "%s goes directly into shared reserves" % id)
+
+
+func _check_staff(guard: EmberGuard) -> void:
+	var id := EmberGuard.RUBY_STAFF
+	var first := _bag.recipe_product(id)
+	var size := _bag.catalog_size
+	_check(first.slot == &"weapon" and first.icon is Texture2D and _bag.owned_count(id) == 0
+		and not _bag.owns_weapons(&"falchion", id), "A staff in the recipe book grants no equipment")
+	_bag.add_resource(&"ingot", 4)
+	_check(not _bag.craft(id) and _bag.item_count(&"ingot") == 4, "A missing ruby costs no iron")
+	_bag.add_resource(&"ruby", 2)
+	_check(_bag.craft(id) and _bag.item_count(&"ingot") == 2 and _bag.item_count(&"ruby") == 1
+		and _bag.owned_count(id) == 1 and first.available == 1, "Two ingots and one ruby produce one staff")
+	_check(not _bag.can_equip(first.index, &"near") and not _bag.equip(first.index, &"near")
+		and not _bag.owns_weapons(id, &"") and _bag.owns_weapons(&"falchion", id)
+		and _bag.equip(first.index, &"far"), "Staff loadouts and manual equipping require the off hand")
+	_check(not _bag.swap_hands() and guard.ruby_staff_hand() == &"far" and first.available == 0
+		and _bag.owned_count(id) == 1, "An equipped staff counts as owned and cannot switch hands")
+	_check(_bag.craft(id) and not _bag.craft(id) and _bag.owned_count(id) == 2
+		and _bag.catalog_size == size and _bag.items.size() == size + 1,
+		"Repeat crafting adds a copy without growing the catalogue")
+	var other := _bag.items.back() as Dictionary
+	_check(_bag.remove(&"far"), "Return the equipped staff")
+	_bag.arrange()
+	_check(first.available == 1 and other.available == 1 and other.id == id
+		and _bag.item_at(first.cell) == first.index and _bag.item_at(other.cell) == other.index,
+		"Each staff has its own inventory cell")
+	_check(_bag.sell(first.index) and _bag.owned_count(id) == 1
+		and is_same(first, _bag.recipe_product(id)), "A sale preserves the original product artwork")
+	_check(_bag.sell(other.index) and _bag.owned_count(id) == 0, "No staff is granted after the last sale")
+	_bag.add_resource(&"ingot", 2)
+	_bag.add_resource(&"ruby", 1)
+	_check(_bag.craft(id) and first.stock == 1 and _bag.items.size() == size + 1,
+		"Crafting after a sale reuses the empty catalogue row")
 
 
 func _check_reload(guard: EmberGuard, ammo: PACK.Ammo) -> void:

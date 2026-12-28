@@ -296,12 +296,20 @@ func _valid_hand_art(side: StringName, spec: Dictionary) -> bool:
 		and spec.end_px == spec.grip_px and spec.pivot_px.distance_squared_to(spec.grip_px) >= 1.0
 
 
-func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = GRIP_STYLE) -> bool:
+## Slot compatibility is independent of the current loadout. A two-handed
+## weapon temporarily reserves the off hand when actually equipping.
+func item_fits_hand(side: StringName, item_id: StringName) -> bool:
 	if side not in SIDES or (not item_id.is_empty() and not _item_specs.has(item_id)):
 		return false
-	if side == &"far" and GRIP_ART.SHIELDS.has(item_id):
+	if side == &"near":
+		return item_id != RUBY_STAFF
+	return not GRIP_ART.SHIELDS.has(item_id) and not _item_specs.get(item_id, {}).has(&"grip_px")
+
+
+func equip_hand(side: StringName, item_id: StringName, grip_style: StringName = GRIP_STYLE) -> bool:
+	if not item_fits_hand(side, item_id):
 		return false
-	if side == &"far" and (_item_specs.get(item_id, {}).has(&"grip_px") or not two_handed_item().is_empty()):
+	if side == &"far" and not two_handed_item().is_empty():
 		return item_id.is_empty()
 	var shared_before := not two_handed_item().is_empty()
 	var shield_changed := side == &"near" and (has_shield() or GRIP_ART.SHIELDS.has(item_id))
@@ -356,9 +364,7 @@ func primary_weapon_hand() -> StringName:
 
 
 func ruby_staff_hand() -> StringName:
-	if held_item(&"far") == RUBY_STAFF:
-		return &"far"
-	return &"near" if held_item(&"near") == RUBY_STAFF else &""
+	return &"far" if held_item(&"far") == RUBY_STAFF else &""
 
 
 func two_handed_item() -> StringName:
@@ -1616,12 +1622,10 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		alignment = 1.0
 	if held_item(side) == RUBY_STAFF and not pose.has(&"hands_free"):
 		# Lift the ruby on the summoner's arc, clear of the face.
-		var lift := float(pose.get(&"staff_lift", 0.0)) if side == ruby_staff_hand() else 0.0
+		var lift := float(pose.get(&"staff_lift", 0.0))
 		var arc := 6.0 * sin(PI * lift)
-		var far := side == &"far"
-		var reach := Vector2(29 + arc - 14 * lift, 16 - 51 * lift) if far else Vector2(-23 - arc, 23 - 53 * lift)
-		grip = shoulder + reach
-		var staff_deg := lerpf(-65.0, -81.0, lift) if far else lerpf(-107.0, -112.0, lift)
+		grip = shoulder + Vector2(29 + arc - 14 * lift, 16 - 51 * lift)
+		var staff_deg := lerpf(-65.0, -81.0, lift)
 		hand_angle = deg_to_rad(staff_deg - float(_active_grip_specs[hand].grip_axis_offset_deg))
 		alignment = 0.0
 	var free := float(pose.get(&"cast_weight", 0.0)) if side == pose.get(&"cast_side", &"far") else 0.0

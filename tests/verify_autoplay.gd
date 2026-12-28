@@ -43,7 +43,8 @@ func _run() -> void:
 
 	# Fix the loot roll and wave size, then play from spawn with no injected
 	# movement or health changes. A timeout catches navigation deadlocks.
-	_check(yard.set_loadout(&"near"), "Stow the staff for the untrained portal run")
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far").is_empty()
+		and not yard.lightning_available(), "Start the portal run with a plain falchion and no magic")
 	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
 	var portal: int = yard.Stage.Plan.PORTAL_STREET
@@ -119,19 +120,26 @@ func _run() -> void:
 	yard._restart.pressed.emit()
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0, "Restart waits for a new tap")
 	yard.free()
-	_starter_pair()
+	_crafted_staff()
 	_magic()
 	_touch_pack()
 	print("Autoplay failures: %d" % _failed)
 	quit(int(_failed != 0))
 
 
-func _starter_pair() -> void:
+func _crafted_staff() -> void:
 	var yard := MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard._enable_touch()
+	var pack = yard.inventory.pack
+	pack.add_resource(&"ingot", 2)
+	pack.add_resource(&"ruby", 1)
+	_check(pack.craft(&"ruby_staff") and yard.set_loadout(&"falchion_staff"),
+		"Equip a crafted staff alongside the starting sword")
+	# A lethal critical can refill the entire cost on the release frame.
+	yard._encounter.critical_chance = 0.0
 	yard.chest._reward = &"greatsword"
 	yard._auto_button.button_pressed = true
 	var released: Array[StringName] = []
@@ -143,9 +151,10 @@ func _starter_pair() -> void:
 	_check(yard._yard_supplies_checked and yard.inventory.pack.owns_weapons(&"greatsword", &""),
 		"The starter chest adds its weapon to the backpack")
 	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"ruby_staff",
-		"Autoplay keeps the starting sword and staff through the first chest")
-	_check(yard._in_crypt and not yard.knows_lightning and released.has(&"lightning"),
-		"Autoplay casts from the ruby on the first patrol before finding a book")
+		"Autoplay keeps the sword and crafted staff through the first chest")
+	_check(yard._in_crypt and not yard.knows_lightning and released.has(&"lightning") and yard.mana == 60,
+		"Autoplay pays 30 mana on the first patrol before finding a book (street %s, learned %s, spells %s, mana %d)"
+		% [yard._in_crypt, yard.knows_lightning, released, yard.mana])
 	yard.free()
 
 

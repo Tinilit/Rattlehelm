@@ -116,11 +116,11 @@ func _check_crafting() -> void:
 		root.push_input(key, true)
 		key.pressed = false
 		root.push_input(key, true)
-		_expect(yard.trade.book.is_visible_in_tree() and paused, "J opens the recipe book")
+		_expect(yard.inventory.book.is_visible_in_tree() and paused, "J opens the recipe book")
 		yard.inventory.pack.add_resource(&"sage",1)
 		yard.inventory.pack.add_resource(&"yarrow",1)
-		_expect(yard.trade.book.craft(),"Make a potion")
-		yard.trade.close()
+		_expect(yard.inventory.book.craft(),"Make a potion")
+		yard.inventory.close()
 		# Closing a modal restores mouse aim. Keep it on the tested side so
 		# we measure the returning palm, independent of a whole-body turn.
 		yard.motion.clear_aim()
@@ -379,15 +379,23 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
 	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"pistol", &"smg", &"tesla"]
-	_expect(_picker_items(main) == [&""] + guard.held_item_ids() and _picker_items(off) == single_hand,
-		"The Workshop offers the SMG and Tesla Gun in both hands and the rifle in the main hand only")
-	for near: StringName in single_hand:
+	var main_items := [&""] + guard.held_item_ids()
+	main_items.erase(&"ruby_staff")
+	_expect(_picker_items(main) == main_items and _picker_items(off) == single_hand,
+		"The Workshop offers the Ruby Staff only in the off hand and the rifle only in the main hand")
+	var main_single := single_hand.duplicate()
+	main_single.erase(&"ruby_staff")
+	for near: StringName in main_single:
 		for far: StringName in single_hand:
 			var equipped: bool = stand.select_item(&"near", near) and not off.disabled and stand.select_item(&"far", far)
 			_expect(equipped and guard.held_item(&"near") == near and guard.held_item(&"far") == far
 				and figure.held_item(&"near") == near and figure.held_item(&"far") == far
 				and main.get_selected_metadata() == near and off.get_selected_metadata() == far,
 				"Workshop slots, player and preview agree for main '%s' and off '%s'" % [near, far])
+	_expect(stand.select_item(&"near", &"falchion") and stand.select_item(&"far", &"ruby_staff")
+		and not stand.select_item(&"near", &"ruby_staff") and main.get_selected_metadata() == &"falchion"
+		and guard.ruby_staff_hand() == &"far" and figure.ruby_staff_hand() == &"far",
+		"A rejected main-hand staff leaves the player, Workshop and preview in sync")
 	stand.select_item(&"far", &"falchion")
 	stand.select_item(&"near", &"pistol")
 	_expect(figure.held_item(&"far") == &"falchion" and stand.set_preview_mode(&"off_attack")

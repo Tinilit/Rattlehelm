@@ -32,7 +32,7 @@ static func quick_marker(canvas: CanvasItem, box: Rect2, extent := 17) -> void:
 
 
 static func draw(canvas: CanvasItem, pack: Pack, origin: Vector2, page: int,
-		selected: int, pointer: Vector2, required: Dictionary = {}) -> void:
+		selected: int, pointer: Vector2) -> void:
 	var frame := Rect2(origin,Vector2(Pack.GRID)*CELL).grow(3)
 	canvas.draw_rect(frame,INK)
 	canvas.draw_rect(frame,Color("967047"),false,1)
@@ -48,12 +48,8 @@ static func draw(canvas: CanvasItem, pack: Pack, origin: Vector2, page: int,
 		var box := Rect2(origin + local*CELL, Vector2(item.size)*CELL).grow(-2)
 		var focus: bool = selected == item.index or box.has_point(pointer)
 		var fill := Color("392b24") if item.slot == &"weapon" else Color("292c32")
-		var edge := Color("635143")
-		if required.has(item.id):
-			fill = Color("294139")
-			edge = Color("8bc994") if item.available >= required[item.id] else Color("e28362")
 		canvas.draw_rect(box, fill.lightened(0.11) if focus else fill)
-		canvas.draw_rect(box, GOLD if focus else edge, false, 2 if focus or required.has(item.id) else 1)
+		canvas.draw_rect(box, GOLD if focus else Color("635143"), false, 2 if focus else 1)
 		icon(canvas,item,box)
 		if item.id == pack.quick_item:
 			quick_marker(canvas,box)

@@ -135,10 +135,10 @@ func _run() -> void:
 		var rounds := pack.entry(id)
 		_check(rounds.count * Trade.price(rounds, true) <= Trade.price(rounds, false),
 			"Selling the entire %s bundle cannot generate money" % id)
-	_check(_offer(&"ruby_staff") >= 0 and not shop.transact() and _count(&"ruby_staff") == 1,
+	_check(_offer(&"ruby_staff") >= 0 and not shop.transact() and _count(&"ruby_staff") == 0,
 		"An unaffordable item stays with the merchant")
 	_drag(_offer_point(&"ruby_staff"), Trade.RIGHT.get_center())
-	_check(_count(&"ruby_staff") == 1 and yard._gold == 0, "Dragging cannot bypass the price")
+	_check(_count(&"ruby_staff") == 0 and yard._gold == 0, "Dragging cannot bypass the price")
 	_check(pack.items[pack.worn.near].available == 0 and not pack.sell(pack.worn.near), "Worn items are protected")
 	var ruby := pack.entry(&"ruby")
 	var before := _count(&"ruby")
@@ -153,7 +153,7 @@ func _run() -> void:
 	_drag(_bag_point(ruby), Trade.LEFT.get_center())
 	_check(_count(&"ruby") == before-3 and yard._gold == 90, "Dropping on the merchant sells one ruby")
 	_click(_offer_point(&"ruby_staff"), true)
-	_check(_count(&"ruby_staff") == 2 and yard._gold == 54, "A double-click buys one additional staff")
+	_check(_count(&"ruby_staff") == 1 and yard._gold == 54, "A double-click buys the first staff")
 	var ammunition := _count(&"battery")
 	_drag(_offer_point(&"battery", &"ammo"), Trade.RIGHT.get_center())
 	_check(_count(&"battery") == ammunition+4 and yard._gold == 48, "Drop a bundle into the backpack")
@@ -176,7 +176,7 @@ func _run() -> void:
 	yard.guard.position = yard._stage.plan.exit
 	_check(yard.request_passage() and yard.request_passage(), "A trader can be visited again")
 	yard.guard.position = site
-	_check(not yard._props.search.nearby(site) and _count(&"ruby_staff") == 2 and yard._gold == 27,
+	_check(not yard._props.search.nearby(site) and _count(&"ruby_staff") == 1 and yard._gold == 27,
 		"Return visits preserve searched sites and both sides of the trade")
 	_approach_merchant()
 	_check(yard.request_interaction() and shop.visible, "Reopen the merchant after a return visit")

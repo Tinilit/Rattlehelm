@@ -4,10 +4,10 @@ extends Control
 
 signal equipment_changed(slot: StringName, item: StringName)
 signal closed
-signal book_requested
 
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const Spells := preload("res://game/spell_book.gd")
+const Book := preload("res://game/recipe_book.gd")
 const Grid := preload("res://game/bag_grid.gd")
 const Backpack := preload("res://game/guard_backpack.gd")
 const Preview := preload("res://game/workshop_preview.gd")
@@ -48,6 +48,8 @@ const TOUCH_PREV := Rect2(740, 17, 98, 92)
 const TOUCH_NEXT := Rect2(926, 17, 98, 92)
 
 var pack := Backpack.new()
+var book := Book.new()
+var _direct_book := false
 var touch_mode := false
 var _page := 0
 var _preview := Preview.new()
@@ -79,14 +81,18 @@ func _ready() -> void:
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview.inventory_view = true
 	add_child(_preview)
+	add_child(book)
+	book.hide()
+	book.crafted.connect(_on_crafted)
 
 
-func bind(actor: EmberGuard, ammo: Backpack.Ammo) -> void:
+func bind(actor: EmberGuard, ammo: Backpack.Ammo, allowed: Callable) -> void:
 	_guard = actor
 	pack.bind(actor, ammo)
+	book.bind(pack, allowed)
 
 
-func open(health: int, coins: int, editable: bool) -> void:
+func open(health: int, coins: int, editable: bool, recipes := false) -> void:
 	_hp = health
 	_gold = coins
 	_editable = editable
@@ -99,19 +105,45 @@ func open(health: int, coins: int, editable: bool) -> void:
 		if item.available > 0:
 			_selected = item.index
 			break
+	_pointer = get_local_mouse_position()
+	_direct_book = recipes
+	show()
+	get_tree().paused = true
+	_show_recipes(recipes)
+
+
+func _show_recipes(recipes: bool) -> void:
+	# Change only the contents of the left well. The bag keeps its page,
+	# selected stack, cell positions and input handlers throughout.
 	_holding = false
 	_dragging = false
-	_pointer = get_local_mouse_position()
-	show()
-	_preview.open(_guard)
-	get_tree().paused = true
+	_preview.visible = not recipes
+	_preview.set_physics_process(not recipes)
+	book.visible = recipes
+	if recipes:
+		book.fit(touch_mode)
+	else:
+		_preview.open(_guard)
+	queue_redraw()
+
+
+func _toggle_book() -> void:
+	_direct_book = false
+	_show_recipes(not book.visible)
+
+
+func _on_crafted(_id: StringName) -> void:
+	if _selected >= 0 and _slot.is_empty() and pack.items[_selected].available == 0:
+		_selected = -1
 	queue_redraw()
 
 
 func close() -> void:
 	if not visible:
 		return
-	_preview.close()
+	if _preview.visible:
+		_preview.close()
+	book.hide()
 	hide()
 	get_tree().paused = false
 	closed.emit()
@@ -122,7 +154,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"yard_craft"):
 		get_viewport().set_input_as_handled()
-		book_requested.emit()
+		if _direct_book:
+			close()
+		else:
+			_toggle_book()
+	elif book.visible and book.navigate(event):
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"yard_consume"):
 		get_viewport().set_input_as_handled()
 		if _selected >= 0 and pack.items[_selected].slot == &"consumable":
@@ -137,6 +174,8 @@ func _cell(pos: Vector2) -> Vector2i:
 
 
 func _slot_at(pos: Vector2) -> StringName:
+	if book.visible:
+		return &""
 	for key: StringName in SLOTS:
 		if SLOTS[key].has_point(pos):
 			return key
@@ -145,6 +184,10 @@ func _slot_at(pos: Vector2) -> StringName:
 
 func _into_offhand() -> bool:
 	return _selected >= 0 and _slot.is_empty() and pack.can_equip(_selected, &"far")
+
+
+func _offhand_only() -> bool:
+	return _into_offhand() and not pack.can_equip(_selected, &"near")
 
 
 func _apply(target: StringName = &"") -> void:
@@ -166,13 +209,16 @@ func _apply(target: StringName = &"") -> void:
 		_slot = &""
 	else:
 		if target.is_empty():
-			target = &"near" if item.slot == &"weapon" else item.slot
+			target = item.slot
+			if item.slot == &"weapon":
+				target = &"far" if _offhand_only() else &"near"
 		if not pack.equip(_selected, target):
 			return
 		_slot = target
 		equipment_changed.emit(target, item.id)
 	pack.reconcile()
-	_preview.sync_appearance(_guard)
+	if _preview.visible:
+		_preview.sync_appearance(_guard)
 	queue_redraw()
 
 
@@ -203,7 +249,7 @@ func _gui_input(event: InputEvent) -> void:
 		_holding = false
 		return
 	if BOOK.has_point(_pointer):
-		book_requested.emit()
+		_toggle_book()
 		return
 	if EXIT.has_point(_pointer):
 		close()
@@ -218,7 +264,8 @@ func _gui_input(event: InputEvent) -> void:
 		pack.arrange()
 		return
 	if MAIN.has_point(_pointer):
-		_apply()
+		if not _offhand_only():
+			_apply()
 		return
 	if OFF.has_point(_pointer) and _into_offhand():
 		_apply(&"far")
@@ -350,8 +397,9 @@ func _details() -> void:
 		else:
 			_button(MAIN,"Remove")
 	elif _into_offhand():
-		_button(MAIN,"Main hand",true)
-		_button(OFF,"Off hand")
+		if not _offhand_only():
+			_button(MAIN,"Main hand",true)
+		_button(OFF,"Off hand",_offhand_only())
 	else:
 		_button(MAIN,"Equip",true)
 
@@ -368,7 +416,7 @@ func _description(item: Dictionary) -> String:
 	if item.slot == &"resource":
 		return "Material   /   %d gold each" % item.value
 	if item.id == &"ruby_staff":
-		return "Chain lightning   /   3 targets   /   2 s"
+		return "Off hand  /  %d dmg × %d  /  %d MP" % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST]
 	if item.get(&"shield", false):
 		return "Shield   /   %d%% block" % EmberGuard.shield_value(item.id)
 	var kind: String
@@ -432,9 +480,11 @@ func _draw() -> void:
 			_diamond(p,7,Color("57311e"))
 			_diamond(p,3,GOLD)
 	_label("Inventory",Vector2(149,100),33,PAPER,0,SERIF)
-	_button(BOOK,"Recipe book   [J]",true)
-	_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
-	_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
+	_button(BOOK,"Equipment" if book.visible else "Recipe book   [J]",true)
+	if not book.visible:
+		_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
+		_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
+		_paper_doll()
 	_label("Backpack",Vector2(579,152),20,GOLD,0,SERIF)
 	_diamond(Vector2(777,90),10,Color("dc5443"))
 	_diamond(Vector2(775,87),3,Color("ffb386"))
@@ -453,7 +503,6 @@ func _draw() -> void:
 	_button(SORT,"Sort")
 	draw_line(Vector2(550,139),Vector2(550,609),Color("594233"))
 	_diamond(Vector2(550,374),6,BRASS)
-	_paper_doll()
 	_grid()
 	_details()
 	draw_line(Vector2(149,625),Vector2(1121,625),Color("594233"))
@@ -475,7 +524,7 @@ func _card(index: int) -> Rect2:
 
 func _touch(point: Vector2) -> void:
 	if TOUCH_BOOK.has_point(point):
-		book_requested.emit()
+		_toggle_book()
 		return
 	if TOUCH_EXIT.has_point(point):
 		close()
@@ -489,11 +538,12 @@ func _touch(point: Vector2) -> void:
 			_selected = items[page * TOUCH_COUNT].index
 			_slot = &""
 		return
-	for key: StringName in TOUCH_SLOTS:
-		if TOUCH_SLOTS[key].has_point(point) and pack.worn.has(key):
-			_selected = pack.worn[key]
-			_slot = key
-			return
+	if not book.visible:
+		for key: StringName in TOUCH_SLOTS:
+			if TOUCH_SLOTS[key].has_point(point) and pack.worn.has(key):
+				_selected = pack.worn[key]
+				_slot = key
+				return
 	for i in mini(TOUCH_COUNT, items.size() - _page * TOUCH_COUNT):
 		if _card(i).has_point(point):
 			_selected = items[_page * TOUCH_COUNT + i].index
@@ -501,7 +551,7 @@ func _touch(point: Vector2) -> void:
 			return
 	if _selected < 0 or _base_outfit(pack.items[_selected]):
 		return
-	if TOUCH_MAIN.has_point(point):
+	if TOUCH_MAIN.has_point(point) and not _offhand_only():
 		_apply()
 	elif TOUCH_OFF.has_point(point) and _into_offhand():
 		_apply(&"far")
@@ -521,7 +571,7 @@ func _draw_touch() -> void:
 	_label("Inventory", Vector2(35, 77), 41, PAPER, 0, SERIF)
 	_label("%d HP" % _hp, Vector2(257, 72), 28)
 	_label("%d gold" % _gold, Vector2(372, 72), 28, GOLD)
-	_touch_button(TOUCH_BOOK, "Recipes")
+	_touch_button(TOUCH_BOOK, "Equipment" if book.visible else "Recipes")
 	if pages > 1:
 		if _page > 0:
 			_touch_button(TOUCH_PREV, "Prev")
@@ -529,18 +579,8 @@ func _draw_touch() -> void:
 		if _page + 1 < pages:
 			_touch_button(TOUCH_NEXT, "Next")
 	_touch_button(TOUCH_EXIT, "Close", true)
-	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
-	_label("%d%% armor" % _guard.armor_rating(), Vector2(205, 500), 26, GOLD, 291, SERIF)
-	for key: StringName in TOUCH_SLOTS:
-		var rect: Rect2 = TOUCH_SLOTS[key]
-		var active := key == _slot
-		_frame(rect, Color("352922"), GOLD if active else BRASS, 4 if active else 2)
-		var icon := rect.grow_individual(-8, -2, -8, -36)
-		if pack.worn.has(key):
-			_icon(pack.items[pack.worn[key]], icon)
-		else:
-			_diamond(icon.get_center(), 10, BRASS)
-		_label(SLOT_LABELS[key], Vector2(rect.position.x, rect.end.y - 11), 24, GOLD if active else PAPER, int(rect.size.x))
+	if not book.visible:
+		_touch_equipment()
 	for i in TOUCH_COUNT:
 		var rect := _card(i)
 		var index := _page * TOUCH_COUNT + i
@@ -559,7 +599,7 @@ func _draw_touch() -> void:
 			_label(str(item.available), rect.end - Vector2(57, 10), 22, PAPER, 54)
 	_frame(Rect2(532, 548, 716, 140), Color("251e1d"), BRASS, 2)
 	if _selected < 0:
-		_label("Backpack empty", Vector2(553, 624), 30, GOLD, 0, SERIF)
+		_label("Backpack empty" if items.is_empty() else "Select an item", Vector2(553, 624), 30, GOLD, 0, SERIF)
 		return
 	var selected := pack.items[_selected]
 	_label(selected.label, Vector2(548, 604), 28, GOLD, 0, SERIF)
@@ -578,7 +618,23 @@ func _draw_touch() -> void:
 		else:
 			_touch_button(TOUCH_MAIN, "Remove")
 	elif _into_offhand():
-		_touch_button(TOUCH_MAIN, "Main hand", true)
-		_touch_button(TOUCH_OFF, "Off hand")
+		if not _offhand_only():
+			_touch_button(TOUCH_MAIN, "Main hand", true)
+		_touch_button(TOUCH_OFF, "Off hand", _offhand_only())
 	else:
 		_touch_button(TOUCH_MAIN, "Equip", true)
+
+
+func _touch_equipment() -> void:
+	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
+	_label("%d%% armor" % _guard.armor_rating(), Vector2(205, 500), 26, GOLD, 291, SERIF)
+	for key: StringName in TOUCH_SLOTS:
+		var rect: Rect2 = TOUCH_SLOTS[key]
+		var active := key == _slot
+		_frame(rect, Color("352922"), GOLD if active else BRASS, 4 if active else 2)
+		var icon := rect.grow_individual(-8, -2, -8, -36)
+		if pack.worn.has(key):
+			_icon(pack.items[pack.worn[key]], icon)
+		else:
+			_diamond(icon.get_center(), 10, BRASS)
+		_label(SLOT_LABELS[key], Vector2(rect.position.x, rect.end.y - 11), 24, GOLD if active else PAPER, int(rect.size.x))
