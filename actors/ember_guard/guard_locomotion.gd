@@ -106,10 +106,10 @@ static func foot_center(side: StringName, running: bool) -> float:
 
 
 static func sample(phase: float, running: bool, near_armed: bool, far_armed: bool,
-		near_profile: StringName = &"", far_profile: StringName = &"") -> Dictionary:
+		near_profile: StringName = &"", far_profile: StringName = &"", stride := 1.0) -> Dictionary:
 	var cycle := fposmod(phase, 1.0)
-	var stance := RUN_STANCE if running else WALK_STANCE
-	var distance := speed(running) * duration(running)
+	var stance := RUN_STANCE / stride if running else WALK_STANCE
+	var distance := speed(running) * duration(running) * stride
 	var swing := RUN_SWING if running else WALK_SWING
 	var near_step := _foot(cycle, foot_center(&"near", running), 0.0, stance, distance, swing, running)
 	var opposite := fposmod(cycle - 0.5, 1.0)

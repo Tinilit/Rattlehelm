@@ -17,7 +17,8 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Move | WASD or arrow keys | Left stick or D-pad |
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
 | Toggle unlimited HP, ammunition and mana | L | — |
-| Dash through enemies | Shift | LT |
+| Sprint at double run speed | Hold Shift | — |
+| Dash through enemies | Tap Shift | LT |
 | Cycle owned weapon loadouts | Mouse wheel | — |
 | Equip an owned arena loadout | 1–0 | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
@@ -55,7 +56,9 @@ The red **HP** meter shows current and maximum health from the start. The blue *
 
 Press **L** during play to toggle cheats. While **Cheats ON** is visible, the player has full HP and mana and can fire any gun, including the Tesla Gun, without reloading. The mode lasts across rooms and restarts. Press **L** again to return to the actual magazine counts and normal resource use. Casting still requires a spell or staff and respects cooldowns.
 
-Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
+Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. Hold **Shift** for 0.14 s to sprint at twice normal running speed with a short, blurred trail. Release it to resume your selected pace. You can still attack, take damage and collide with enemies during a sprint.
+
+A quick tap of **Shift** or a press of **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
 Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The guard lowers each one-handed firearm independently as soon as firing stops, even in combat stance. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
 

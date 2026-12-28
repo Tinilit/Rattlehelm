@@ -24,6 +24,7 @@ func _run() -> void:
 	_expect(is_equal_approx(_yard._encounter.critical_chance, 0.10), "Combat starts with a ten percent critical chance")
 	_yard._encounter.critical_chance = 0.0
 	_check_numbers()
+	_check_sprint()
 	_yard.motion.attack_started.connect(func(id, _side, _serial): _hits.append(id))
 	_yard.motion.spell_released.connect(func(kind, _point, _facing, _delta): _shots.append(kind))
 	_check_input()
@@ -115,6 +116,60 @@ func _check_numbers() -> void:
 	_yard.set_loadout(&"near")
 
 
+func _shift(pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_SHIFT
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func _check_sprint() -> void:
+	# Compare steady speeds in the clear lane below the practice stand.
+	_yard.guard.position = Vector2(425, 606)
+	for i in 12:
+		_yard.tick(STEP, Vector2.RIGHT, true)
+	var run_speed: float = _yard.motion.snapshot().plane_velocity.x
+	_key(KEY_CAPSLOCK)
+	_shift(true)
+	for i in 24:
+		_yard.tick(STEP, Vector2.RIGHT, _yard._run_requested())
+	var state: Dictionary = _yard.motion.snapshot()
+	_expect(state.sprinting and run_speed > 0 and absf(state.plane_velocity.x / run_speed - 2.0) < 0.01
+		and is_zero_approx(state.dash_cooldown) and _yard._sprint_trail.visible_count() > 0,
+		"Holding Shift doubles normal run speed even in walk mode and leaves a trail without dashing")
+	for i in 6:
+		_yard.tick(STEP, Vector2.LEFT, _yard._run_requested())
+	_expect(_yard.motion.snapshot().plane_velocity.x < 0, "Sprint follows a reversal while Shift stays held")
+	_shift(false)
+	for i in 18:
+		_yard.tick(STEP, Vector2.LEFT, _yard._run_requested())
+	state = _yard.motion.snapshot()
+	_expect(not state.sprinting and state.locomotion_state == &"walk" and is_zero_approx(state.dash_cooldown)
+		and _yard._sprint_trail.visible_count() == 0, "Release restores Caps Lock pace and fades the trail without a dash")
+	_key(KEY_CAPSLOCK)
+
+	_yard.reset_training()
+	_shift(true)
+	for i in 20:
+		_yard.tick(STEP, Vector2.LEFT, true)
+	_yard.set_combat_effects(false)
+	_yard.tick(STEP, Vector2.LEFT, true)
+	_expect(_yard.motion.snapshot().sprinting and _yard._sprint_trail.visible_count() == 0
+		and _yard.apply_training_hit(&"player", &"hit_reaction"), "Sprint works without effects and does not grant immunity")
+	_yard.set_combat_effects(true)
+	_yard.reset_training()
+	for i in 15:
+		_yard.tick(STEP, Vector2.LEFT, true)
+	_expect(not _yard.motion.snapshot().sprinting and _yard._sprint_trail.visible_count() == 0,
+		"Reset cancels a held sprint")
+	_shift(false)
+	_shift(true)
+	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_shift(false)
+	_expect(is_zero_approx(_yard.motion.snapshot().dash_cooldown), "Focus loss discards a pending Shift tap")
+	_yard.reset_training()
+
+
 func _check_input() -> void:
 	var interact := InputEventKey.new()
 	interact.physical_keycode = KEY_F
@@ -147,7 +202,7 @@ func _check_input() -> void:
 	_key(KEY_SHIFT)
 	_step(4)
 	_expect(_yard.motion.is_dashing() and _yard._run_requested() and not _yard._feedback._ghosts.is_empty(),
-		"Shift dashes with a visible afterimage and leaves run mode unchanged")
+		"Tapping Shift dashes with a visible afterimage and leaves run mode unchanged")
 	_step(21)
 	_expect(_yard._feedback._ghosts.is_empty(), "Ghosts expire without changing the player rig")
 	_yard.reset_training()

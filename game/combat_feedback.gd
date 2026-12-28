@@ -222,14 +222,13 @@ func advance(delta: float, actor: EmberGuard, dashing: bool) -> void:
 		_next_ghost -= delta
 		if _next_ghost <= 0:
 			_next_ghost = 0.038
-			_record_pose(actor)
+			_ghosts.append({&"left": GHOST_LIFE, &"layers": capture_pose(actor, global_transform.affine_inverse())})
 			_emit(&"dust", _dash_end, _dash_start - _dash_end, 4)
 	queue_redraw()
 
 
-func _record_pose(actor: EmberGuard) -> void:
+static func capture_pose(actor: EmberGuard, canvas_inverse: Transform2D) -> Array[Dictionary]:
 	var layers: Array[Dictionary] = []
-	var canvas_inverse := global_transform.affine_inverse()
 	for part: Node2D in actor.get_node(^"PaintedParts").get_children():
 		if not part.visible or not (part is Sprite2D or part is LowerLeg) or not part.texture:
 			continue
@@ -242,7 +241,19 @@ func _record_pose(actor: EmberGuard) -> void:
 			layer.uv = part.normalized_uv
 			layer.triangles = part.indices
 		layers.append(layer)
-	_ghosts.append({&"left": GHOST_LIFE, &"layers": layers})
+	return layers
+
+
+static func paint_pose(canvas: Node2D, layers: Array[Dictionary], tint: Color) -> void:
+	for layer in layers:
+		canvas.draw_set_transform_matrix(layer.matrix)
+		if layer.has(&"rect"):
+			canvas.draw_texture_rect(layer.texture, layer.rect, false, tint)
+		else:
+			RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), layer.triangles,
+				layer.points, PackedColorArray([tint]), layer.uv, PackedInt32Array(), PackedFloat32Array(),
+				layer.texture.get_rid())
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _draw() -> void:
@@ -253,16 +264,7 @@ func _draw() -> void:
 				Color(0.78, 0.92, 1.0, 0.30 * _dash_fade / GHOST_LIFE), 2 - 0.4 * i, true)
 	for frame in _ghosts:
 		var tint := Color(0.64, 0.86, 1.0, 0.30 * frame.left / GHOST_LIFE)
-		for layer in frame.layers:
-			draw_set_transform_matrix(layer.matrix)
-			if layer.has(&"rect"):
-				draw_texture_rect(layer.texture, layer.rect, false, tint)
-			else:
-				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), layer.triangles,
-					layer.points, PackedColorArray([tint]), layer.uv, PackedInt32Array(), PackedFloat32Array(),
-					layer.texture.get_rid())
-	if not _ghosts.is_empty():
-		draw_set_transform_matrix(Transform2D.IDENTITY)
+		paint_pose(self, frame.layers, tint)
 	if not _live.is_empty():
 		_draw_flecks()
 

@@ -30,6 +30,7 @@ func _run() -> void:
 	_motion.finisher_impact.connect(_impact)
 	_check_dash()
 	_check_movement()
+	_check_sprint()
 	_check_running_strikes()
 	_check_running_boots()
 	_check_flow()
@@ -105,6 +106,29 @@ func _check_movement() -> void:
 		_motion.advance(0.31, 1, running)
 		_check(_rig.position.x - start > speed * 0.18 and _releases == [&"lightning"], "Cast on the move")
 		_check(_motion.request_attack(&"kick"), "Kick cancels released spell")
+
+
+func _check_sprint() -> void:
+	var area := AREA.new(Rect2(-1200, -600, 2400, 1200), [Rect2(300, -60, 2, 120)])
+	var speed := GAIT.RUN_SPEED * 1.35 * 2.0
+	_setup(&"falchion")
+	_motion.sprint_held = true
+	_motion.advance_2d(0.25, Vector2.RIGHT, false, area)
+	_check(_motion.request_attack(), "Start a slash during sprint")
+	_motion.advance_2d(0.2, Vector2.RIGHT, false, area)
+	_check(_motion.snapshot().sprinting and absf(_motion.snapshot().plane_velocity.x - speed) < 0.05,
+		"Sprint keeps moving through a slash")
+	_motion.advance_2d(0.6, Vector2.RIGHT, false, area)
+	_check(absf(_rig.position.x - 285.0) < 0.01 and not _motion.snapshot().sprinting,
+		"A thin obstacle stops the player and sprint trail")
+	_motion.advance_2d(0.2, Vector2(-1, -1), true, area)
+	var velocity: Vector2 = _motion.snapshot().plane_velocity / AREA.GROUND_PROJECTION
+	_check(absf(velocity.length() - speed) < 0.05, "Diagonal sprint has the same ground speed")
+	_motion.advance_2d(0.2, Vector2.LEFT, true, area)
+	_check(_motion.request_jump(Vector2.LEFT, true), "Jump from sprint")
+	_motion.advance_2d(0.25, Vector2.LEFT, true, area)
+	_check(_motion.snapshot().visual_height > 0.0 and absf(_motion.snapshot().plane_velocity.x + speed) < 0.05,
+		"Takeoff preserves sprint momentum")
 
 
 func _check_running_strikes() -> void:

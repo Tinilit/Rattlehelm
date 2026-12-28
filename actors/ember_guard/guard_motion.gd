@@ -62,6 +62,7 @@ const DEPTH_REACH_MARGIN := 0.4
 const MAX_CONTACT_CORRECTION := 4.0
 const SWING_BLEND := 0.063
 const ACCELERATION := 1550.0
+const SPRINT_MULTIPLIER := 2.0
 const REACTION_BLEND := 0.044
 const LIFT_POSE_PHASE := 0.16
 const TUCK_POSE_PHASE := 0.43
@@ -89,6 +90,7 @@ enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 ## Seconds of simulation time. Zero keeps AI and preview stances under explicit control.
 var auto_relax_after := 0.0
 var movement_multiplier := 1.0
+var sprint_held := false
 # Crowds may sample locomotion less often without skipping attack boundaries.
 var simulation_step := STEP
 # The arena can coalesce visual samples. Collision-critical samples always
@@ -556,6 +558,12 @@ func _step_finisher(step: float) -> void:
 		_change_state(&"idle", 0.065)
 
 
+func _travel_speed(running: bool) -> float:
+	if sprint_held and _player and not _looting():
+		return LOCOMOTION.RUN_SPEED * movement_multiplier * SPRINT_MULTIPLIER
+	return LOCOMOTION.speed(running) * movement_multiplier
+
+
 func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> bool:
 	if not move_axis.is_finite():
 		return false
@@ -566,7 +574,7 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 		# swing, aim, or recoil. Their own clocks and hit IDs continue.
 		_jump_takeoff_pose = _flight_pose()
 		if not move_axis.is_zero_approx():
-			_jump_speed = LOCOMOTION.speed(running) * movement_multiplier
+			_jump_speed = _travel_speed(running)
 			_direct_jump(move_axis.limit_length())
 		_launch_jump(_visual_height, 0.0)
 		return true
@@ -575,7 +583,7 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	# Pending shots and recoil keep their own clocks across takeoff.
 	var axis := move_axis.limit_length()
 	var current_speed := _plane_velocity / (GROUND_PROJECTION * _body_scale())
-	var stride_speed := LOCOMOTION.speed(running or _state == &"run") * movement_multiplier
+	var stride_speed := _travel_speed(running or _state == &"run")
 	_jump_speed = stride_speed if not axis.is_zero_approx() or not current_speed.is_zero_approx() else LOCOMOTION.speed(false)
 	_jump_velocity = current_speed.limit_length(_jump_speed)
 	if has_aim():
@@ -1257,6 +1265,7 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	sprint_held = false
 	_block_held = false
 	_shield_lift = 0.0
 	execution_cut = &""
@@ -1347,7 +1356,11 @@ func snapshot() -> Dictionary:
 		locomotion = (&"run" if _action_running else &"walk") if _moving_action else &"idle"
 	elif attacking:
 		locomotion = &"idle"
+	var sprinting := sprint_held and _player and not reacting and not is_dashing() \
+		and (jumping or _state == &"run" or _moving_action) \
+		and (_plane_velocity / GROUND_PROJECTION).length() > LOCOMOTION.RUN_SPEED * movement_multiplier * _body_scale() + EPSILON
 	return {
+		&"sprinting": sprinting,
 		&"state": _state, &"phase": phase, &"locomotion_state": locomotion, &"blocking": is_blocking(),
 		&"attacking": attacking, &"airborne_attack": _air_attack,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
@@ -1389,6 +1402,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		_clear_foot_locks()
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
+	running = running or (_player and sprint_held)
 	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
@@ -2299,7 +2313,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	if not aims and not is_zero_approx(axis.x):
 		_face(1 if axis.x > 0.0 else -1)
 	var speed := LOCOMOTION.speed(running)
-	var target := speed * movement_multiplier * axis.length()
+	var target := _travel_speed(running) * axis.length()
 	if acting and _state == &"cast":
 		target *= 0.78
 	elif acting and _state == &"attack" and not running:
@@ -2338,11 +2352,18 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		elif _state != next:
 			_match_gait_phase(running)
 		_change_state(next, 0.065 if _player else MOVEMENT_BLEND)
-	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running)), 1.0)
+	# Spend more of each sprint stride airborne, keeping the planted boot's
+	# travel and leg reach unchanged. Ease back to run cadence on release.
+	var effort := 0.0
+	if running and _player:
+		var normal := LOCOMOTION.RUN_SPEED * movement_multiplier
+		effort = smoothstep(normal, normal * SPRINT_MULTIPLIER, _speed)
+	var stride := 1.0 + 0.42 * effort
+	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running) * stride), 1.0)
 	var gait := base
 	gait.merge(LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
-		_rig.held_profile(&"near"), _rig.held_profile(&"far")), true)
+		_rig.held_profile(&"near"), _rig.held_profile(&"far"), stride), true)
 	if GUNS.is_long_gun(_rig.two_handed_item()):
 		gait = GUNS.carry(gait, _phase, _stance == RELAXED_STANCE, true, running)
 	elif not _rig.two_handed_item().is_empty():
@@ -2354,6 +2375,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	if not acting and _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
 		RELAXED_POSES.carry_handguns(gait, _phase, true, running)
 	var backpedaling := aims and displacement.x * _facing < 0.0
+	if effort > 0.0:
+		gait.torso_deg += 7.0 * effort * displacement.normalized().x * _facing
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
 	if acting:
 		_apply_stride(action, gait, is_reloading() or (running and _state == &"attack"))
