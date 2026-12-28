@@ -78,7 +78,7 @@ Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember S
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
-To try the two-handed **Ember Launcher**, open Training Tools with **V** and choose it under Loadout. You can also find it in weapon chests. Tap **LMB** (A) to fire one grenade every 0.9 seconds. Each explosion deals 92 base damage on a direct hit and up to 92 damage to others within 165 units. It knocks down ordinary enemies, breaks nearby props and spares the shooter. The Sovereign resists knockdown. A lethal blast scatters the enemy’s equipment and body parts. They rest for 1.35 seconds before fading.
+To try the two-handed **Ember Launcher**, open Training Tools with **V** and choose it under Loadout. You can also find it in weapon chests. Tap **LMB** (A) for one grenade or hold it to fire every 0.75 seconds until the six-round magazine is empty. Each explosion deals 92 base damage on a direct hit and up to 92 damage to others within 165 units. It knocks down ordinary enemies, breaks nearby props and spares the shooter. The Sovereign resists knockdown. A lethal blast scatters the enemy’s equipment and body parts. They rest for 1.35 seconds before fading.
 
 The **Hand Launcher** fits either hand. It fires the same explosive round and must be reloaded after each shot. The two launchers share the grenade stack. Both can scatter multiple enemies at once.
 
@@ -93,7 +93,7 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 | Ember Rifle | 30 | 120 | Rifle rounds | 45 |
 | Ember Shotgun | 3 | 30 | Shotgun shells | 16 |
 | Tesla Gun | 10 | 70 | Tesla cells | 32 |
-| Ember Launcher | 4 | 16 | Grenades | 8 |
+| Ember Launcher | 6 | 16 | Grenades | 8 |
 | Hand Launcher | 1 | 16 | Grenades | 8 |
 | Flamethrower | 50 | 300 | Fuel | 100 |
 

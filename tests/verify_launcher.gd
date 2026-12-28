@@ -38,6 +38,7 @@ func _run() -> void:
 	_air_fire()
 	_hand_launcher()
 	_flamethrower()
+	_automatic_launcher()
 	_yard_blast()
 	_crowd()
 	yard.free()
@@ -73,6 +74,37 @@ func _air_fire() -> void:
 	_check(yard.motion.is_jumping() and yard.motion.ammo(&"near").loaded == 5, "Pending shot leaves during jump")
 
 
+func _automatic_launcher() -> void:
+	yard.reset_training()
+	yard.set_training_target(&"straw")
+	yard.set_loadout(Guns.LAUNCHER)
+	yard.set_training_stance(&"combat")
+	yard.motion.aim_at(yard.guard.position + Vector2(400, -90))
+	_step(16)
+	shots.clear()
+	_check(yard.motion.ammo(&"near").loaded == 6, "The Ember Launcher starts with six grenades")
+	_check(yard.request_selected_attack(&"near", 0.0, true), "Hold the main trigger to fire grenades")
+	var releases: Array[int] = []
+	for frame in 300:
+		var previous := shots.size()
+		_step(1)
+		if shots.size() != previous:
+			releases.append(frame)
+	_check(shots.size() == 6 and yard.motion.ammo(&"near").loaded == 0
+		and yard.motion.ammo(&"near").reserve == 16, "Held launcher stops at six shots until manual reload")
+	for i in range(1, releases.size()):
+		_check(releases[i] - releases[i - 1] == 45, "Grenades leave the muzzle 0.75 seconds apart: %s" % [releases])
+	_check(yard.motion.request_reload(), "Reload the six-round launcher with the trigger held")
+	for frame in 150:
+		_step(1)
+		if shots.size() > 6:
+			break
+	yard.motion.set_trigger(&"near", false)
+	_step(60)
+	_check(shots.size() == 7 and yard.motion.ammo(&"near").loaded == 5
+		and yard.motion.ammo(&"near").reserve == 10, "Fire after reload and stop on release")
+
+
 func _yard_blast() -> void:
 	yard.reset_training()
 	yard.set_training_target(&"opponent")
@@ -87,7 +119,7 @@ func _yard_blast() -> void:
 	_step(5)
 	_check(blasts.size() == 1 and yard.snapshot().opponent_health == 8 and not yard.request_pistol(),
 		"Only one detonation and damage sample when the target overlaps the barrel")
-	_check(yard.motion.ammo(&"near").loaded == 3 and yard.motion.ammo(&"near").reserve == 16,
+	_check(yard.motion.ammo(&"near").loaded == 5 and yard.motion.ammo(&"near").reserve == 16,
 		"Single press spends exactly one grenade")
 	yard.reset_training()
 	yard.set_training_target(&"straw")
@@ -159,6 +191,7 @@ func _hand_launcher() -> void:
 		yard.opponent.position = yard.guard.position + Vector2(225 * facing, 0)
 		yard.motion.aim_at(yard.opponent.position - Vector2(0, 95))
 		blasts.clear()
+		_check(not yard.motion.set_trigger(side, true), "The Hand Launcher stays single-shot in either hand")
 		_check(yard.request_selected_attack(side), "Fire single-shot launcher from %s" % side)
 		_step(65)
 		_check(blasts.size() == 1 and yard.snapshot().opponent_health == 8 and yard.motion.ammo(side).loaded == 0

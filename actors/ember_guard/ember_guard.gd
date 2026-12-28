@@ -531,7 +531,7 @@ func is_firearm(side: StringName) -> bool:
 
 
 func is_automatic(side: StringName) -> bool:
-	return held_item(side) in [GUNS.SMG, GUNS.RIFLE, GUNS.TESLA, GUNS.FLAMETHROWER]
+	return held_item(side) in [GUNS.SMG, GUNS.RIFLE, GUNS.LAUNCHER, GUNS.TESLA, GUNS.FLAMETHROWER]
 
 
 func has_shield() -> bool:
