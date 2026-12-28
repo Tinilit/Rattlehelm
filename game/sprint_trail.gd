@@ -4,7 +4,7 @@ extends Node2D
 
 const Feedback := preload("res://game/combat_feedback.gd")
 const BLUR := preload("res://game/sprint_trail.gdshader")
-const INTERVAL := 1.0 / 16.0
+const INTERVAL := 1.0 / 20.0
 const COUNT := 4
 const LIFE := INTERVAL * COUNT
 const OPACITY := 0.62
@@ -38,7 +38,7 @@ class Echo extends Sprite2D:
 		material = ShaderMaterial.new()
 		material.shader = BLUR
 
-	func stamp(actor: EmberGuard, center: Vector2, travel: Vector2) -> void:
+	func stamp(actor: EmberGuard, center: Vector2, travel: Vector2, duration: float) -> void:
 		global_position = center
 		var frame := Transform2D(0, -center).scaled(Vector2(0.5, 0.5))
 		frame.origin += Vector2(SIZE) * 0.5
@@ -46,8 +46,8 @@ class Echo extends Sprite2D:
 		paint.queue_redraw()
 		buffer.render_target_update_mode = SubViewport.UPDATE_ONCE
 		material.set_shader_parameter(&"smear", travel * INTERVAL * 0.48 / (Vector2(SIZE) * 2.0))
-		left = LIFE
-		self_modulate.a = OPACITY
+		left = minf(LIFE, duration)
+		self_modulate.a = OPACITY * left / LIFE
 		move_to_front()
 		show()
 
@@ -72,7 +72,7 @@ func advance(delta: float, actor: EmberGuard, state: Dictionary) -> void:
 		if not echo.visible:
 			continue
 		echo.position.y -= depth_change
-		echo.left -= delta
+		echo.left = minf(echo.left - delta, state.lightning_sprint_left)
 		if echo.left <= 0:
 			echo.hide()
 		else:
@@ -89,7 +89,7 @@ func advance(delta: float, actor: EmberGuard, state: Dictionary) -> void:
 		_pool.append(echo)
 		add_child(echo)
 	var center := actor.global_position - Vector2(0, 80 + state.visual_height)
-	_pool[_next].stamp(actor, center, state.plane_velocity)
+	_pool[_next].stamp(actor, center, state.plane_velocity, state.lightning_sprint_left)
 	_next = (_next + 1) % COUNT
 
 

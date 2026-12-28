@@ -62,7 +62,8 @@ const DEPTH_REACH_MARGIN := 0.4
 const MAX_CONTACT_CORRECTION := 4.0
 const SWING_BLEND := 0.063
 const ACCELERATION := 1550.0
-const SPRINT_MULTIPLIER := 2.0
+const SPRINT_MULTIPLIER := 3.0
+const LIGHTNING_SPRINT_DURATION := 4.0
 const REACTION_BLEND := 0.044
 const LIFT_POSE_PHASE := 0.16
 const TUCK_POSE_PHASE := 0.43
@@ -91,6 +92,7 @@ enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 var auto_relax_after := 0.0
 var movement_multiplier := 1.0
 var sprint_held := false
+var _lightning_sprint_left := 0.0
 # Crowds may sample locomotion less often without skipping attack boundaries.
 var simulation_step := STEP
 # The arena can coalesce visual samples. Collision-critical samples always
@@ -558,8 +560,36 @@ func _step_finisher(step: float) -> void:
 		_change_state(&"idle", 0.065)
 
 
+func charge_lightning_sprint() -> void:
+	if _player and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF:
+		_lightning_sprint_left = LIGHTNING_SPRINT_DURATION
+
+
+func clear_lightning_sprint() -> void:
+	if _lightning_sprint_left <= 0.0:
+		return
+	_lightning_sprint_left = 0.0
+	# An airborne player must not carry the bonus past the end of the spell.
+	var limit := LOCOMOTION.RUN_SPEED * movement_multiplier
+	_speed = minf(_speed, limit)
+	if is_jumping():
+		_jump_speed = minf(_jump_speed, limit)
+		_jump_velocity = _jump_velocity.limit_length(limit)
+
+
+func _tick_lightning_sprint(delta: float) -> void:
+	if _lightning_sprint_left <= delta + EPSILON:
+		clear_lightning_sprint()
+	else:
+		_lightning_sprint_left -= delta
+
+
+func _sprint_requested() -> bool:
+	return sprint_held and _lightning_sprint_left > 0.0 and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF
+
+
 func _travel_speed(running: bool) -> float:
-	if sprint_held and _player and not _looting():
+	if _sprint_requested() and not _looting():
 		return LOCOMOTION.RUN_SPEED * movement_multiplier * SPRINT_MULTIPLIER
 	return LOCOMOTION.speed(running) * movement_multiplier
 
@@ -1206,6 +1236,8 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	_settle_from = {}
 	_damage = profile.duplicate() as GuardDamageProfile
 	_fatal = fatal
+	if fatal:
+		clear_lightning_sprint()
 	_impulse_direction = impulse_direction.normalized()
 	_reaction_time = 0.0
 	_state_time = 0.0
@@ -1266,6 +1298,7 @@ func request_get_up() -> bool:
 
 func reset(facing: int = 0) -> void:
 	sprint_held = false
+	_lightning_sprint_left = 0.0
 	_block_held = false
 	_shield_lift = 0.0
 	execution_cut = &""
@@ -1356,11 +1389,11 @@ func snapshot() -> Dictionary:
 		locomotion = (&"run" if _action_running else &"walk") if _moving_action else &"idle"
 	elif attacking:
 		locomotion = &"idle"
-	var sprinting := sprint_held and _player and not reacting and not is_dashing() \
+	var sprinting := _sprint_requested() and not reacting and not is_dashing() \
 		and (jumping or _state == &"run" or _moving_action) \
 		and (_plane_velocity / GROUND_PROJECTION).length() > LOCOMOTION.RUN_SPEED * movement_multiplier * _body_scale() + EPSILON
 	return {
-		&"sprinting": sprinting,
+		&"sprinting": sprinting, &"lightning_sprint_left": _lightning_sprint_left,
 		&"state": _state, &"phase": phase, &"locomotion_state": locomotion, &"blocking": is_blocking(),
 		&"attacking": attacking, &"airborne_attack": _air_attack,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
@@ -1402,10 +1435,13 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		_clear_foot_locks()
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
-	running = running or (_player and sprint_held)
+	if _lightning_sprint_left > 0.0 and _rig.held_item(&"far") != EmberGuard.CRYSTAL_STAFF:
+		clear_lightning_sprint()
+	var normal_run := running
 	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
+		running = normal_run or _sprint_requested()
 		if _state == &"dead":
 			_plane_velocity = Vector2.ZERO
 			return
@@ -1425,6 +1461,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			else:
 				_plane_velocity = Vector2.ZERO
 			_hitstop -= frozen
+			if _lightning_sprint_left > 0.0:
+				_tick_lightning_sprint(frozen)
 			if _player:
 				# Do not emit while frozen. Settle the previous recoil on the
 				# firing clock so the next round leaves the real sight line.
@@ -1440,6 +1478,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			return
 		var previous_position := _rig.position
 		var step := minf(remaining, _tick_remaining)
+		if _lightning_sprint_left > 0.0:
+			step = minf(step, _lightning_sprint_left)
 		if not _attack.is_empty():
 			if _player and not paused and _front_kick == null and has_aim():
 				_face_aim()
@@ -1517,6 +1557,9 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_attack(step, axis, running, bounds, area)
 		else:
 			_step_movement(step, axis, running, bounds, area)
+		# Spend only time after an actual hit, even across a long frame.
+		if _lightning_sprint_left > 0.0:
+			_tick_lightning_sprint(step)
 		if release_spell and not _spell.is_empty():
 			flush_paint()
 			var source := _rig.breath_origin() if _spell == &"fire_breath" else _rig.spell_origin()
@@ -2358,7 +2401,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	if running and _player:
 		var normal := LOCOMOTION.RUN_SPEED * movement_multiplier
 		effort = smoothstep(normal, normal * SPRINT_MULTIPLIER, _speed)
-	var stride := 1.0 + 0.42 * effort
+	var stride := 1.0 + 0.84 * effort
 	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running) * stride), 1.0)
 	var gait := base
 	gait.merge(LOCOMOTION.sample(_phase, running,

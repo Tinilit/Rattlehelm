@@ -109,9 +109,11 @@ func _check_movement() -> void:
 
 
 func _check_sprint() -> void:
-	var area := AREA.new(Rect2(-1200, -600, 2400, 1200), [Rect2(300, -60, 2, 120)])
-	var speed := GAIT.RUN_SPEED * 1.35 * 2.0
+	var area := AREA.new(Rect2(-1200, -600, 2400, 1200), [Rect2(450, -60, 2, 120)])
+	var speed := GAIT.RUN_SPEED * 1.35 * 3.0
 	_setup(&"falchion")
+	_rig.equip_hand(&"far", EmberGuard.CRYSTAL_STAFF)
+	_motion.charge_lightning_sprint()
 	_motion.sprint_held = true
 	_motion.advance_2d(0.25, Vector2.RIGHT, false, area)
 	_check(_motion.request_attack(), "Start a slash during sprint")
@@ -119,7 +121,7 @@ func _check_sprint() -> void:
 	_check(_motion.snapshot().sprinting and absf(_motion.snapshot().plane_velocity.x - speed) < 0.05,
 		"Sprint keeps moving through a slash")
 	_motion.advance_2d(0.6, Vector2.RIGHT, false, area)
-	_check(absf(_rig.position.x - 285.0) < 0.01 and not _motion.snapshot().sprinting,
+	_check(absf(_rig.position.x - 435.0) < 0.01 and not _motion.snapshot().sprinting,
 		"A thin obstacle stops the player and sprint trail")
 	_motion.advance_2d(0.2, Vector2(-1, -1), true, area)
 	var velocity: Vector2 = _motion.snapshot().plane_velocity / AREA.GROUND_PROJECTION
@@ -129,6 +131,18 @@ func _check_sprint() -> void:
 	_motion.advance_2d(0.25, Vector2.LEFT, true, area)
 	_check(_motion.snapshot().visual_height > 0.0 and absf(_motion.snapshot().plane_velocity.x + speed) < 0.05,
 		"Takeoff preserves sprint momentum")
+	_motion.reset()
+	_motion.charge_lightning_sprint()
+	_motion.sprint_held = true
+	_motion.advance(3.55, 0, true)
+	_motion.advance(0.20, 1, true)
+	_motion.request_jump(Vector2.RIGHT, true)
+	_motion.advance(0.29, 1, true)
+	var state := _motion.snapshot()
+	_check(state.visual_height > 0.0 and not state.sprinting and state.lightning_sprint_left == 0.0
+		and state.air_plane_velocity.x <= GAIT.RUN_SPEED * 1.35 + 0.01,
+		"An airborne sprint loses the speed bonus four seconds after impact")
+	_rig.equip_hand(&"far", &"")
 
 
 func _check_running_strikes() -> void:

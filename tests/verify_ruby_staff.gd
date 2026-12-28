@@ -66,11 +66,21 @@ func _run() -> void:
 	_button(true, false)
 	_yard.tick(CAST.RELEASE, Vector2.ZERO, false)
 	_check(_yard.practice_target.hits == 1 and _yard.mana == 60 and not _yard.knows_lightning
+		and is_equal_approx(_yard.motion.snapshot().lightning_sprint_left, 4.0)
 		and _yard._magic._beams.size() == 1 and _yard._magic._beams[0].chained,
 		"A quick right click hits the practice target with the crafted staff before learning the palm spell")
 	_yard.tick(2.0, Vector2.ZERO, false)
+	_check(is_equal_approx(_yard.motion.snapshot().lightning_sprint_left, 2.0),
+		"The boost clock starts at impact and keeps ticking while idle")
+	_check(_yard.request_spell(), "Cast another bolt during the boost")
+	_yard.tick(CAST.RELEASE + 0.25, Vector2.ZERO, false)
+	_check(is_equal_approx(_yard.motion.snapshot().lightning_sprint_left, 3.75),
+		"A second hit refreshes four seconds without stacking or counting the windup")
+	_yard.tick(0.4, Vector2.ZERO, false)
 	_check(_yard.set_loadout(&"near") and not _yard.request_spell() and not _yard._mana_meter.visible,
 		"Stowing the staff leaves the unlearned palm spell locked")
+	_check(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left),
+		"Removing the crystal immediately discards the charge")
 	_craft(RUBY, &"ruby", &"fire_breath")
 	_breath()
 	_yard.learn_lightning()
@@ -123,6 +133,7 @@ func _low_mana(staff: StringName) -> void:
 	_yard.tick(CAST.RELEASE, Vector2.ZERO, false)
 	_check(_yard.motion.channel_active() and _yard.mana == 23 and _yard.snapshot().opponent_health == 84,
 		"The ordinary palm channel still costs six and deals 16 on release")
+	_check(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left), "Palm lightning grants no sprint")
 	_yard.tick(_yard.ARC_INTERVAL, Vector2.ZERO, false)
 	_check(_yard.mana == 17 and _yard.motion.channel_active() and _yard.snapshot().opponent_health == 76,
 		"The next pulse costs six more and deals eight")
@@ -148,6 +159,7 @@ func _bolt(facing: int) -> void:
 	_yard.tick(CAST.RELEASE * 0.5, Vector2.ZERO, false)
 	_check(_yard._magic._palm.distance_to(staff.to_global(crystal)) < 0.1 and _yard.mana == mana,
 		"The charge tracks the painted crystal without spending before release")
+	_check(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left), "Windup grants no sprint")
 	_yard.tick(CAST.RELEASE * 0.5, Vector2.ZERO, false)
 	var beams: Array = _yard._magic._beams
 	var tip := staff.to_global(crystal)
@@ -201,6 +213,7 @@ func _breath() -> void:
 	_check(_yard.motion.cast_hand() == &"far" and _yard.mana == 90 and _exhales.is_empty()
 		and _yard.practice_target.hits == 0, "No breath, damage or payment during the windup")
 	_yard.tick(0.005, Vector2.ZERO, false)
+	_check(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left), "Ruby fire grants no sprint")
 	var staff := rig.get_part(&"far_item")
 	var head := rig.get_part(&"head")
 	for pulse in range(1, 5):
@@ -322,11 +335,14 @@ func _chain() -> void:
 	_check(_yard._magic._beams.size() == 3 and _thunder.size() == 1 and _yard.mana == 60
 		and mage.health == mage.health_max and mage.mana == mage.mana_max - arena.WARD_COST
 		and arena.live_positions().keys() == [1], "A ward and a lethal hit both allow the next jump")
+	_check(is_equal_approx(_yard.motion.snapshot().lightning_sprint_left, 4.0),
+		"Damage after a ward grants one boost for the whole chain")
 
 	_patrol(PackedVector2Array())
 	_yard.request_spell()
 	_yard.motion.advance_2d(CAST.RELEASE, Vector2.ZERO, false, _yard._floor)
 	_check(_thunder.is_empty(), "No thunder when the staff misses in an empty room")
+	_check(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left), "An empty cast grants no sprint")
 
 
 func _cone() -> void:

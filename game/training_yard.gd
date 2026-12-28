@@ -1157,6 +1157,7 @@ func _release_chain(source: Vector2, direction: Vector2) -> void:
 	var target: int = locked.target
 	var point: Vector2 = locked.point
 	var struck: Array[int] = []
+	var charged := false
 	for hop in SpellBook.CHAIN_TARGETS:
 		# Cache the next search origin before a lethal impact changes the rig.
 		var enemy := _in_crypt and target >= 0
@@ -1171,7 +1172,10 @@ func _release_chain(source: Vector2, direction: Vector2) -> void:
 		_magic.show_lightning(source, point, true)
 		_magic.channel_impact(point)
 		# A ward can absorb its own hit without grounding the rest of the chain.
-		_on_spell_struck(target, &"lightning", point, direction, {}, false, true)
+		var hit := _on_spell_struck(target, &"lightning", point, direction, {}, false, true)
+		if hit and target >= 0 and not charged:
+			motion.charge_lightning_sprint()
+			charged = true
 		if not enemy or hop + 1 == SpellBook.CHAIN_TARGETS:
 			return
 		struck.append(target)
@@ -2210,6 +2214,9 @@ func _refresh_stand() -> void:
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
+	if guard.held_item(&"far") != EmberGuard.CRYSTAL_STAFF:
+		motion.clear_lightning_sprint()
+		_sprint_trail.clear()
 	motion.set_blocking(false)
 	_cancel_triggers()
 	var current_items := [guard.held_item(&"near"), guard.held_item(&"far")]
@@ -2491,7 +2498,7 @@ func _firearm_hint(side: StringName) -> String:
 
 func _refresh_action_hint() -> void:
 	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Tap Shift Dash   Hold Shift Sprint   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
+		if _last_input_was_gamepad else "WASD Move   Tap Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
@@ -2516,6 +2523,8 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
+		if guard.held_item(&"far") == EmberGuard.CRYSTAL_STAFF:
+			actions = actions.replace("Tap Shift Dash", "Tap Shift Dash   Hold Shift after bolt")
 	_actions.text = actions
 	if _in_crypt and not _last_input_was_gamepad:
 		var shortcuts := PackedStringArray(["Wheel Weapons"])
@@ -2603,6 +2612,8 @@ func _refresh_training_state(state: Dictionary) -> void:
 	_get_up_button.disabled = state.state != &"grounded" and not guard_grounded
 	if _auto_button != null:
 		status = action
+	if state.lightning_sprint_left > 0.0 and not _last_input_was_gamepad and _auto_button == null:
+		status += "    Shift · 3× Sprint %.1fs" % (ceilf(state.lightning_sprint_left * 10.0) / 10.0)
 	if motion.cheats_enabled:
 		status = "L · Cheats ON    " + status
 	if _training_state.text != status:
