@@ -174,6 +174,12 @@ func _check_warriors() -> void:
 				and actor.get_part(&"near_pauldron").visible == (names[i] == "gladiator")
 				and not actor.get_part(&"far_pauldron").visible,
 				"The %s keeps its own gear in view %d" % [names[i], view])
+	_player.position = posts[0] + Vector2.UP * 48
+	_advance(1)
+	var front := _encounter._enemies[0].rig
+	_check(front.visible and front.position.y > _player.position.y
+		and absf(front.position.x - _player.position.x) < 10.0 and front.modulate.a == 1.0,
+		"A warrior directly in front of the player stays opaque")
 
 
 func _outfit(rig: EmberGuard) -> Dictionary:

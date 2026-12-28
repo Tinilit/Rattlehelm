@@ -617,13 +617,7 @@ func tick(delta: float) -> void:
 		enemy.flash = maxf(enemy.flash - step, 0.0)
 		enemy.emerging = maxf(enemy.emerging - step, 0.0)
 		var tint := Color.WHITE.lerp(Color(1.8, 0.65, 0.45, 0.55), enemy.emerging / 0.18)
-		tint = tint.lerp(Color(3.0, 1.7, 1.3), enemy.flash / 0.095)
-		# Keep the player visible as flankers cross the foreground.
-		var relative := enemy.rig.position - _player.position
-		if relative.y >= 0 and relative.y < 145 and absf(relative.x) < 60:
-			var overlap := 1.0 - smoothstep(15.0, 60.0, absf(relative.x))
-			tint.a *= 1.0 - overlap * 0.66 * (1.0 - smoothstep(85.0, 145.0, relative.y))
-		enemy.rig.modulate = tint
+		enemy.rig.modulate = tint.lerp(Color(3.0, 1.7, 1.3), enemy.flash / 0.095)
 	# Wait for all movement and secondary impacts before claiming a spawn
 	# point or reusing a slot from the current floor simulation.
 	if not _cast.is_empty():

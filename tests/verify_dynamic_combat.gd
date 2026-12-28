@@ -116,10 +116,11 @@ func _check_numbers() -> void:
 	_yard.set_loadout(&"near")
 
 
-func _shift(pressed: bool) -> void:
+func _shift(pressed: bool, echo := false) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = KEY_SHIFT
 	event.pressed = pressed
+	event.echo = echo
 	root.push_input(event, true)
 
 
@@ -130,12 +131,16 @@ func _check_sprint() -> void:
 		_yard.tick(STEP, Vector2.RIGHT, true)
 	var run_speed: float = _yard.motion.snapshot().plane_velocity.x
 	_shift(true)
-	for i in 21:
+	_expect(_yard.motion.is_dashing(), "Shift starts a dash on press, before release")
+	for i in 45:
 		_yard.tick(STEP, Vector2.RIGHT, true)
+	_shift(true, true)
 	_expect(not _yard.motion.snapshot().sprinting and _yard._sprint_trail.visible_count() == 0
+		and is_zero_approx(_yard.motion.snapshot().dash_cooldown)
 		and absf(_yard.motion.snapshot().plane_velocity.x - run_speed) < 0.05,
-		"Shift alone cannot boost a sword user")
+		"Holding Shift past cooldown neither repeats the dash nor increases run speed")
 	_shift(false)
+	_expect(not _yard.motion.is_dashing(), "Releasing Shift does not dash again")
 	_yard.set_loadout(&"falchion_crystal_staff")
 	for i in 20:
 		_yard.tick(STEP, Vector2.LEFT, true)
@@ -201,10 +206,14 @@ func _check_sprint() -> void:
 	_step(45)
 	_expect(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left), "A missed bolt grants no sprint")
 	_yard.set_training_target(&"straw")
+	_yard.reset_training()
 	_shift(true)
+	_step(45)
+	_expect(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left)
+		and is_zero_approx(_yard.motion.snapshot().dash_cooldown), "Holding Shift with the staff never charges sprint")
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_shift(false)
-	_expect(is_zero_approx(_yard.motion.snapshot().dash_cooldown), "Focus loss discards a pending Shift tap")
+	_expect(is_zero_approx(_yard.motion.snapshot().dash_cooldown), "Release after focus loss cannot trigger another dash")
 	_yard.reset_training()
 	_yard.set_loadout(&"near")
 

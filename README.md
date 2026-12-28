@@ -18,7 +18,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
 | Toggle unlimited HP, ammunition and mana | L | — |
 | Sprint at triple run speed for 4 s after a Crystal Staff hit | Automatic | Automatic |
-| Dash through enemies | Tap Shift | LT |
+| Dash through enemies | Shift | LT |
 | Cycle owned weapon loadouts | Mouse wheel | — |
 | Equip an owned arena loadout | 1–0 | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
@@ -60,7 +60,7 @@ Running is on by default. **Caps Lock** toggles walking and running. The HUD sho
 
 When the **Crystal Staff** hits an enemy or the practice target with chain lightning, you automatically move at three times normal run speed for four seconds, leaving a short blue trail. The timer runs even while standing still. Each successful cast refreshes it once. Stowing the staff or letting the timer expire restores your selected pace. Misses, scenery hits and fully blocked bolts grant no sprint. You can still attack, take damage and collide with enemies during a sprint.
 
-A quick tap of **Shift** or a press of **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
+Pressing **Shift** or **LT** immediately cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation. Holding Shift neither repeats the dash nor activates sprint.
 
 Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The guard lowers each one-handed firearm independently as soon as firing stops, even in combat stance. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
 

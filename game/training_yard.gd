@@ -46,7 +46,6 @@ const SPELL_AUDIO := {
 		preload("res://content/audio/spell_lightning_impact.wav")],
 }
 const FOOTPRINT_HALF_EXTENT := Vector2(14.0, 7.0)
-const DASH_TAP_WINDOW := 0.14
 const IMPACT_LENGTH := 0.14
 const TRAIL_LENGTH := 0.095
 const HIT_FLASH_LENGTH := 0.085
@@ -260,8 +259,6 @@ var _reticle_active := false
 var _training_speed := 1.0
 var _menu_navigation := false
 var _run_locked := true
-var _shift_age := -1.0
-var _shift_axis := Vector2.ZERO
 var _auto_button: AutoButton
 var _inventory_button: AutoButton
 var _autoplay: Autoplay
@@ -373,7 +370,6 @@ func _ready() -> void:
 		_update_pointer())
 	equipment_stand.bind(guard)
 	equipment_stand.opened.connect(func() -> void:
-		_cancel_shift()
 		_inputs.clear()
 		set_debug_panel_visible(false))
 	equipment_stand.equipment_changed.connect(_on_equipment_changed)
@@ -486,10 +482,6 @@ func _run_requested() -> bool:
 	return _run_locked != Input.is_action_pressed(&"yard_run")
 
 
-func _cancel_shift() -> void:
-	_shift_age = -1.0
-
-
 func _pointer_over_menu() -> bool:
 	return trade.visible or inventory.visible or equipment_stand.is_open() or get_viewport().gui_get_hovered_control() != null \
 		or (_debug_panel.visible and _debug_panel.get_global_rect().has_point(get_viewport().get_mouse_position()))
@@ -517,15 +509,6 @@ func _block_action() -> StringName:
 
 
 func _input(event: InputEvent) -> void:
-	# Resolve keyboard taps on release so holding Shift never starts a dash
-	# or cancels a shot. The gamepad trigger still dodges on press.
-	if _shift_age >= 0.0 and event is InputEventKey and event.is_action_released(&"yard_dash"):
-		var tap := _shift_age < DASH_TAP_WINDOW
-		_cancel_shift()
-		if tap:
-			_submit(&"dash", &"", _shift_axis)
-		get_viewport().set_input_as_handled()
-		return
 	if event.is_action(&"yard_cheats", true):
 		if event.is_action_pressed(&"yard_cheats") and show_controls and _health.player > 0 \
 				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
@@ -614,11 +597,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			or (event.is_action_pressed(&"yard_far_attack") and not guard.staff_hand().is_empty())):
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
 	if event.is_action_pressed(&"yard_dash"):
-		if event is InputEventKey:
-			if not _menu_navigation and not trade.visible and _health.player > 0:
-				_shift_age = 0.0
-				_shift_axis = direction
-		else:
+		if not _menu_navigation and not trade.visible:
 			_submit(&"dash", &"", direction)
 	elif event.is_action_pressed(&"yard_consume"):
 		request_consumable()
@@ -761,9 +740,6 @@ func _reward_critical() -> void:
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if trade.visible or inventory.visible:
 		return
-	if _shift_age >= 0.0:
-		# Training slow motion must not change the dash tap window.
-		_shift_age += delta
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
 	for i in range(_remains.size() - 1, -1, -1):
@@ -1395,7 +1371,6 @@ func _cancel_triggers() -> void:
 
 
 func _release_inputs(stop_auto := true) -> void:
-	_cancel_shift()
 	if stop_auto and _autoplay != null:
 		_autoplay = null
 		if _auto_button != null:
@@ -1747,7 +1722,6 @@ func _set_room(crypt: bool) -> void:
 
 func _place_player(point: Vector2, facing: int) -> void:
 	_clear_remains()
-	_cancel_shift()
 	_sprint_trail.clear()
 	_inputs.clear()
 	_feedback.clear()
@@ -2082,7 +2056,6 @@ func reset_training(target: StringName = &"both") -> bool:
 	if target == &"opponent":
 		_feedback.numbers.clear()
 	if target != &"opponent":
-		_cancel_shift()
 		_sprint_trail.clear()
 		_inputs.clear()
 		_feedback.clear()
@@ -2495,7 +2468,7 @@ func _firearm_hint(side: StringName) -> String:
 
 func _refresh_action_hint() -> void:
 	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Tap Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
+		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
