@@ -282,7 +282,7 @@ func _gui_input(event: InputEvent) -> void:
 		_apply()
 		return
 	_pressed = _pointer
-	_holding = _editable
+	_holding = _editable and not Backpack.is_base_outfit(pack.items[index])
 	_grab = _cell(_pressed) - Vector2i(pack.items[index].cell) if place.is_empty() else Vector2i.ZERO
 
 
@@ -392,7 +392,7 @@ func _details() -> void:
 	if not _editable:
 		_label("Finish action to equip",Vector2(913,571),15,MUTED)
 	elif not _slot.is_empty():
-		if _base_outfit(item):
+		if Backpack.is_base_outfit(item):
 			_label("Base outfit",Vector2(993,571),14,MUTED)
 		else:
 			_button(MAIN,"Remove")
@@ -402,10 +402,6 @@ func _details() -> void:
 		_button(OFF,"Off hand",_offhand_only())
 	else:
 		_button(MAIN,"Equip",true)
-
-
-func _base_outfit(item: Dictionary) -> bool:
-	return _slot in [&"armor", &"legs"] and item.id == &"ember_guard"
 
 
 func _description(item: Dictionary) -> String:
@@ -549,7 +545,7 @@ func _touch(point: Vector2) -> void:
 			_selected = items[_page * TOUCH_COUNT + i].index
 			_slot = &""
 			return
-	if _selected < 0 or _base_outfit(pack.items[_selected]):
+	if _selected < 0 or Backpack.is_base_outfit(pack.items[_selected]):
 		return
 	if TOUCH_MAIN.has_point(point) and not _offhand_only():
 		_apply()
@@ -613,7 +609,7 @@ func _draw_touch() -> void:
 	elif not _editable:
 		_label("Finish action to equip", Vector2(887, 625), 23, MUTED, 353)
 	elif not _slot.is_empty():
-		if _base_outfit(selected):
+		if Backpack.is_base_outfit(selected):
 			_label("Base outfit", Vector2(887, 625), 23, MUTED, 353)
 		else:
 			_touch_button(TOUCH_MAIN, "Remove")

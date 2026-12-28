@@ -47,6 +47,19 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	get_window().focus_exited.connect(_cancel_drag)
+	# The shop pauses the street. Keep the face moving in the trade window.
+	var frame := Control.new()
+	frame.name = "Portrait"
+	frame.position = Vector2(40, 31)
+	frame.size = Vector2(84, 84)
+	frame.clip_contents = true
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(frame)
+	var portrait := Merchant.Idle.new()
+	portrait.name = "Havel"
+	portrait.scale = Vector2.ONE * 0.13
+	portrait.position = Vector2(30, 94)
+	frame.add_child(portrait)
 
 
 func open(pack: Pack, coins: int) -> void:
@@ -62,7 +75,7 @@ func open(pack: Pack, coins: int) -> void:
 	get_tree().paused = true
 	_offers.clear()
 	for item in pack.items:
-		if item.index < pack.catalog_size and item.id != &"ember_guard" and item.slot != &"resource":
+		if item.index < pack.catalog_size and not Pack.is_base_outfit(item) and item.slot != &"resource":
 			_offers.append(item)
 	_select(0)
 
@@ -118,7 +131,7 @@ func transact() -> bool:
 	var selling := _bag_index >= 0
 	var amount := price(item,selling)
 	if selling:
-		if item.id == &"ember_guard":
+		if Pack.is_base_outfit(item):
 			_notice = "Your base outfit stays with you."
 			queue_redraw()
 			return false
@@ -305,9 +318,6 @@ func _pages(page: int, total: int, prev: Rect2, next: Rect2) -> void:
 
 func _shop() -> void:
 	_frame(LEFT,Color("183c34"))
-	var portrait := Merchant.PORTRAIT
-	var crop := Vector2(portrait.get_width(),portrait.get_width())
-	draw_texture_rect_region(portrait,Rect2(40,32,84,84),Rect2(Vector2.ZERO,crop))
 	_text("Havel",135,73,32,GOLD,-1,SERIF)
 	_text("Arms & supplies",136,99,18)
 	_pages(_page,ceili(float(_offers.size())/COUNT),PREV,NEXT)
@@ -346,7 +356,7 @@ func _backpack() -> void:
 		var title_size := mini(22,int(238.0*22/SERIF.get_string_size(item.label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x))
 		_text(item.label,773,563,title_size,GOLD,-1,SERIF)
 		_text(_hint(item),773,592,16,MUTED)
-		if item.id == &"ember_guard":
+		if Pack.is_base_outfit(item):
 			_text("Base outfit",1020,578,20,MUTED,202)
 		else:
 			var sell := _bag_index >= 0

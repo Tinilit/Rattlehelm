@@ -58,7 +58,14 @@ func _visit() -> void:
 	yard.set_combat_effects(false)
 	yard.guard.position = Vector2(550, 487)
 	yard.tick(STEP, Vector2.ZERO, false)
-	_check("Search" in yard._passage.text and yard.request_interaction(), "Search the square from the interaction prompt")
+	_check(yard._passage.text.begins_with("F ") and "Search" in yard._passage.text,
+		"Show F at an unsearched spot in the square")
+	var interact := InputEventKey.new()
+	interact.physical_keycode = KEY_F
+	interact.pressed = true
+	root.push_input(interact, true)
+	interact.pressed = false
+	root.push_input(interact, true)
 	var stock := 0
 	for item in yard.inventory.pack.items:
 		if item.slot == &"resource":
@@ -83,6 +90,9 @@ func _visit() -> void:
 			break
 	_check(swings.size() >= 3 and yard._gold == 40, "Hit the barrel, crate and urns and walk over all four drops")
 	_check(at_shop > 180 and yard._stage.plan.number == 3, "Visit the merchant and continue east")
+	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
+		_check(yard.inventory.pack.owned_count(id) == 0,
+			"Passing the merchant does not grant autoplay a free %s" % id)
 	yard.free()
 
 

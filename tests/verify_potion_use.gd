@@ -32,7 +32,7 @@ func _advance(frames: int) -> void:
 
 
 func _run() -> void:
-	for scenario in [_manual, _autoplay]:
+	for scenario in [_manual, _mana, _autoplay, _auto_mana]:
 		_yard = MAIN.instantiate()
 		root.add_child(_yard)
 		_yard.set_physics_process(false)
@@ -110,3 +110,56 @@ func _autoplay() -> void:
 	_yard.set_training_health(&"player", 30)
 	_advance(10)
 	_check(_yard.motion.combat_state() != &"drink" and pack.quick_count() == 1, "Do not drink within melee reach")
+
+
+func _brew_mana(count: int) -> void:
+	var pack = _yard.inventory.pack
+	pack.add_resource(&"mint", count)
+	pack.add_resource(&"sage", count)
+	for i in count:
+		_check(pack.craft(pack.MANA_POTION), "Brew a bottle from mint and sage")
+	_check(pack.select_consumable(pack.entry(pack.MANA_POTION).index), "Assign the new stack to Q")
+
+
+func _mana() -> void:
+	var pack = _yard.inventory.pack
+	_brew_mana(2)
+	_yard.learn_lightning()
+	_yard.set_training_health(&"player", 52)
+	_check(not _yard.request_consumable() and pack.quick_count() == 2,
+		"A wounded guard with full mana keeps both blue bottles")
+	_yard.mana = 14
+	_press(KEY_Q)
+	_advance(10)
+	_check(_yard.motion.drink_item() == pack.MANA_POTION and _yard.mana == 14 and pack.quick_count() == 2,
+		"The mana bottle is in hand and unspent before the sip")
+	_yard._open_inventory()
+	pack.select_consumable(pack.entry(pack.POTION).index)
+	_yard.inventory.close()
+	_advance(70)
+	_check(_yard.mana == 14 and _yard.snapshot().player_health == 52 and pack.quick_count() == 2
+		and pack.item_count(pack.MANA_POTION) == 2, "Switching Q during a drink never spends the wrong potion")
+	pack.select_consumable(pack.entry(pack.MANA_POTION).index)
+	_press(KEY_Q)
+	_advance(42)
+	_check(_yard.mana == 44 and _yard._mana_meter._amount == 44 and _yard._health_meter._amount == 52
+		and pack.quick_count() == 1 and pack.item_count(pack.POTION) == 2, "Mana and HP update independently")
+	_advance(40)
+	_yard.mana = 87
+	_yard._quick_slot.pressed.emit()
+	_advance(65)
+	_check(_yard.mana == 90 and pack.quick_count() == 0 and _yard._health_meter._amount == 52,
+		"Tapping the flask caps a partial dose at full mana and frees the last cell")
+
+
+func _auto_mana() -> void:
+	_brew_mana(1)
+	_yard.learn_lightning()
+	_yard.mana = 61
+	_yard.set_autoplay(true)
+	_advance(10)
+	_check(_yard.motion.combat_state() != &"drink", "Autoplay holds the flask until a full dose fits")
+	_yard.mana = 60
+	_advance(46)
+	_check(_yard.mana == 90 and _yard.inventory.pack.quick_count() == 0 and _yard.snapshot().player_health == 100,
+		"Autoplay drinks the selected mana potion safely at full HP")

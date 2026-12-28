@@ -18,7 +18,7 @@ const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const SpellBook := preload("res://game/spell_book.gd")
-const ManaMeter := preload("res://game/mana_meter.gd")
+const VitalMeter := preload("res://game/vital_meter.gd")
 const SpellEffects := preload("res://game/spell_effects.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
 const LootChest := preload("res://game/loot_chest.gd")
@@ -154,7 +154,8 @@ const REACTION_KEYS := {
 @onready var opponent: EmberGuard = $TrainingOpponent
 @onready var boss_chest: LootChest = $BossChest
 @onready var _ammo: Label = %Ammo
-@onready var _mana_meter: ManaMeter = %Mana
+@onready var _health_meter: VitalMeter = %Health
+@onready var _mana_meter: VitalMeter = %Mana
 @onready var _loot_notice: Label = %LootNotice
 @onready var _boss_ability: Label = %BossAbility
 @onready var chest: LootChest = $TrainingYard/LootChest
@@ -338,6 +339,7 @@ func _ready() -> void:
 	if show_controls and (DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")):
 		_enable_touch()
 	_on_equipment_changed(&"near", guard.held_item(&"near"))
+	_refresh_training_state(motion.snapshot())
 	_refresh_stand()
 	_refresh_passage()
 
@@ -391,6 +393,7 @@ func _enable_touch() -> void:
 	for line: Label in [_training_state, _equipment, _room_status, _room_detail, _ammo]:
 		line.add_theme_font_size_override(&"font_size", 22)
 	_refresh_mana()
+	_refresh_training_state(motion.snapshot())
 	_refresh_controls()
 	_refresh_passage()
 
@@ -460,6 +463,12 @@ func _exit_tree() -> void:
 		Input.set_custom_mouse_cursor(null)
 
 
+func _block_action() -> StringName:
+	# A shield normally leaves the primary button for the off-hand weapon.
+	# A staff always casts on the off-hand button, so guard with the other one.
+	return &"yard_far_attack" if guard.ruby_staff_hand().is_empty() else &"yard_attack"
+
+
 func _input(event: InputEvent) -> void:
 	if show_controls and _auto_button == null and event is InputEventScreenTouch and event.pressed:
 		_enable_touch()
@@ -473,16 +482,14 @@ func _input(event: InputEvent) -> void:
 		if command.held and event.is_action_released(command.action):
 			command.held = false
 	# Releases must reach the trigger even over UI that consumes mouse events.
-	if event.is_action_released(&"yard_cast"):
-		_end_lightning()
+	if guard.has_shield() and event.is_action_released(_block_action()):
+		motion.set_blocking(false)
 	elif event.is_action_released(&"yard_attack"):
 		_release_trigger(guard.primary_weapon_hand())
 	elif event.is_action_released(&"yard_main_attack"):
 		_release_trigger(&"near")
 	elif event.is_action_released(&"yard_far_attack"):
-		motion.set_blocking(false)
-		if not guard.has_shield():
-			_release_trigger(&"far")
+		_release_trigger(&"far")
 	if event is InputEventJoypadButton and event.pressed:
 		_set_controls_hint(true)
 	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
@@ -538,30 +545,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			and _debug_panel.get_global_rect().has_point(event.position):
 		return
 	var direction := Vector2.ZERO if _menu_navigation else Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
-	if event is InputEventMouseButton and event.pressed and guard.has_firearm():
+	if event is InputEventMouseButton and event.pressed and (guard.has_firearm() \
+			or (event.is_action_pressed(&"yard_far_attack") and not guard.ruby_staff_hand().is_empty())):
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
 	if event.is_action_pressed(&"yard_dash"):
 		_submit(&"dash", &"", direction)
 	elif event.is_action_pressed(&"yard_consume"):
 		request_consumable()
-	elif event.is_action_pressed(&"yard_cast") and lightning_available():
-		if is_physics_processing() and not _pointer_over_menu():
-			motion.aim_at(get_global_mouse_position())
-		_submit(&"yard_cast", &"lightning")
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		request_jump(direction, _run_requested())
+	elif guard.has_shield() and event.is_action_pressed(_block_action()):
+		_inputs.clear()
+		_cancel_triggers()
+		_end_lightning()
+		motion.set_blocking(true)
 	elif event.is_action_pressed(&"yard_attack"):
 		_submit(&"yard_attack", &"", direction)
 	elif event.is_action_pressed(&"yard_main_attack"):
 		_submit(&"yard_main_attack", &"near", direction)
 	elif event.is_action_pressed(&"yard_far_attack"):
-		if guard.has_shield():
-			_inputs.clear()
-			_cancel_triggers()
-			_end_lightning()
-			motion.set_blocking(true)
-		else:
-			_submit(&"yard_far_attack", &"far", direction)
+		_submit(&"yard_far_attack", &"far", direction)
 	elif event.is_action_pressed(&"yard_thrust"):
 		_submit(&"thrust", &"", direction)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -626,8 +629,7 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 			_inputs.pop_back()
 	if _inputs.size() >= 3 or _health[&"player"] == 0:
 		return
-	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"] \
-		or (action == &"yard_cast" and item == &"lightning")
+	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"]
 	_inputs.append({&"action": action, &"item": item, &"axis": axis, &"left": input_buffer_time, &"held": held})
 	_drain_inputs(0.0)
 
@@ -656,16 +658,16 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 			_trail.clear()
 			_feedback_event(&"dash", guard.global_position, axis if not axis.is_zero_approx() else Vector2(motion.facing(), 0))
 			return true
-		&"yard_cast":
-			# A dry cast must not block the next weapon input in the buffer.
-			if not motion.cast_hand().is_empty() or not _can_afford_spell(item):
-				return true
-			return _cast(item, held)
 		&"equip":
 			return not _owns_loadout(item) or set_loadout(item)
 		&"thrust":
 			return not motion.attack_available(&"thrust") or request_attack(action, &"", axis.x)
 		&"yard_far_attack":
+			if not guard.ruby_staff_hand().is_empty():
+				# An empty staff must not delay the next main-hand attack.
+				if not motion.cast_hand().is_empty() or not _can_afford_spell(&"lightning"):
+					return true
+				return request_selected_attack(&"far")
 			if not guard.two_handed_item().is_empty():
 				return guard.is_firearm(&"near") or request_attack(&"heavy", &"near", axis.x)
 	# Invalid hand presses and repeats after Motion has already accepted a
@@ -765,21 +767,42 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 func request_consumable() -> bool:
 	if inventory.visible or trade.visible or equipment_stand.is_open() or _menu_navigation or _stage.falling:
 		return false
-	return _potion_healing() > 0 and motion.request_drink()
+	return _potion_amount() > 0 and motion.request_drink(inventory.pack.quick_item)
 
 
-func _potion_healing() -> int:
+func _potion_amount(automatic := false) -> int:
 	var pack := inventory.pack
-	if _health.player <= 0 or pack.quick_item != pack.POTION or pack.quick_count() == 0:
+	if _health.player <= 0 or pack.quick_count() == 0:
 		return 0
-	return mini(MAX_HEALTH - _health.player, pack.entry(pack.quick_item).heal)
+	var missing: int
+	var dose: int
+	match pack.quick_item:
+		pack.POTION:
+			missing = MAX_HEALTH - _health.player
+			dose = pack.entry(pack.POTION).heal
+		pack.MANA_POTION:
+			if automatic and not lightning_available():
+				return 0
+			missing = MAX_MANA - mana
+			dose = pack.entry(pack.MANA_POTION).mana
+		_:
+			return 0
+	return 0 if automatic and missing < dose else mini(missing, dose)
 
 
 func _on_potion_drunk() -> void:
-	# The inventory can be opened during the windup. Resolve both the cost
-	# and the effect on the sip, using the current slot and missing HP.
-	var amount := _potion_healing()
-	if amount > 0 and inventory.pack.consume_quick():
+	# A slot change in the paused inventory must never consume a different bottle.
+	var pack := inventory.pack
+	var item := motion.drink_item()
+	if item != pack.quick_item:
+		return
+	var amount := _potion_amount()
+	if amount <= 0 or not pack.consume_quick():
+		return
+	if item == pack.MANA_POTION:
+		mana += amount
+		_show_loot("%d mana" % amount)
+	else:
 		_health.player += amount
 		_encounter.update_player_health(_health.player)
 		_show_loot("%d HP" % amount)
@@ -811,7 +834,7 @@ func lightning_available() -> bool:
 func _refresh_mana() -> void:
 	_mana_meter.visible = lightning_available()
 	if _mana_meter.visible:
-		_mana_meter.display(mana, MAX_MANA, _spell_cost(&"lightning"), _auto_button != null,
+		_mana_meter.display(mana, MAX_MANA, _auto_button != null, _spell_cost(&"lightning"),
 			not guard.ruby_staff_hand().is_empty())
 
 
@@ -886,14 +909,27 @@ func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
 	return obstacles
 
 
-func _lightning_target(cursor: Vector2, staff := false) -> Dictionary:
+func _staff_target() -> Dictionary:
+	# Acquire on release, after movement. A crate, the cursor or another body
+	# on the painted line must never divert a bolt from a living enemy.
+	if _in_crypt:
+		var first := _encounter.next_lightning_target(guard.global_position, [])
+		if first >= 0:
+			return {&"target": first, &"point": _encounter.aim_point(first)}
+	elif _training_target == &"straw":
+		return {&"target": 0, &"point": practice_target.contact_center()}
+	elif _health.opponent > 0:
+		var torso := opponent.get_part(&"torso")
+		return {&"target": 0, &"point": torso.to_global(torso.get_rect().get_center())}
+	return {}
+
+
+func _lightning_target(cursor: Vector2, staff: bool) -> Dictionary:
 	if not cursor.is_finite():
 		return {}
 	if _in_crypt:
-		var selected := _encounter.lightning_target(cursor)
-		return _props.lightning_target(cursor) if staff and selected.is_empty() else selected
-	if staff and _training_target == &"straw" and cursor.distance_to(practice_target.contact_center()) <= Target.TARGET_RADIUS:
-		return {&"target": 0, &"point": cursor, &"feet": practice_target.global_position}
+		# The staff can still break scenery after the last enemy dies.
+		return _props.lightning_target(cursor) if staff else _encounter.lightning_target(cursor)
 	if _training_target == &"opponent" and _health[&"opponent"] > 0:
 		var point := Sweep.lightning_contact(opponent, cursor)
 		if point.is_finite():
@@ -909,15 +945,6 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false) -> Dictionary:
 	var blockers := _spell_blockers(&"lightning", source)
 	var obstructed := false
 	var selected := _lightning_target(motion.aim_target(), staff)
-	if staff and selected.is_empty() and not motion.has_aim():
-		# Without a pointer, acquire a forward target at chest height.
-		# A horizontal ray at the raised ruby would pass above the patrol.
-		var chest := feet - Vector2(0.0, 95.0)
-		var far := chest + axis * Flight.ray_exit(feet, axis, bounds, blockers)
-		var ahead := _spell_contact(95.0, chest, far, radius)
-		if is_finite(ahead.fraction):
-			var point := chest.lerp(far, ahead.fraction)
-			selected = {&"target": ahead.target, &"point": point, &"feet": Vector2(point.x, feet.y)}
 	# A hovered body supplies the depth independently of the height of the
 	# body part under the pointer. Another demon cannot steal this selection.
 	var base := Vector2(source.x, feet.y)
@@ -965,30 +992,41 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false) -> Dictionary:
 
 
 func _release_chain(source: Vector2, direction: Vector2) -> void:
-	# Resolve the complete bolt now. Kills and knockdowns must not move the
-	# previous contact point or cause the same target to be hit again.
-	var ray := _arc_path(source, direction, true)
-	_magic.muzzle_flash(&"lightning", source, ray.direction)
-	var struck: Array[int] = []
-	var point: Vector2 = ray.end
-	var target: int = ray.target
-	direction = ray.direction
-	for hop in SpellBook.CHAIN_TARGETS:
-		_magic.show_lightning(source, point, true)
+	var locked := _staff_target()
+	if locked.is_empty():
+		var ray := _arc_path(source, direction, true)
 		if not ray.hit:
+			_magic.muzzle_flash(&"lightning", source, ray.direction)
+			_magic.show_lightning(source, ray.end, true)
 			return
+		locked = {&"target": ray.target, &"point": ray.end}
+
+	var target: int = locked.target
+	var point: Vector2 = locked.point
+	var struck: Array[int] = []
+	for hop in SpellBook.CHAIN_TARGETS:
+		# Cache the next search origin before a lethal impact changes the rig.
+		var enemy := _in_crypt and target >= 0
+		var feet := _encounter.target_position(target) if enemy else Vector2.ZERO
+		if source != point:
+			direction = source.direction_to(point)
+		if hop == 0:
+			_magic.muzzle_flash(&"lightning", source, direction)
+			sound_event.emit(&"staff_thunder", point)
+			if effects_enabled:
+				$StaffThunder.play()
+		_magic.show_lightning(source, point, true)
 		_magic.channel_impact(point)
-		if not _on_spell_struck(target, &"lightning", point, direction, {}, false, true):
-			return
-		if not _in_crypt or target < 0 or hop + 1 == SpellBook.CHAIN_TARGETS:
+		# A ward can absorb its own hit without grounding the rest of the chain.
+		_on_spell_struck(target, &"lightning", point, direction, {}, false, true)
+		if not enemy or hop + 1 == SpellBook.CHAIN_TARGETS:
 			return
 		struck.append(target)
-		target = _encounter.next_lightning_target(point, struck, SpellBook.CHAIN_REACH)
+		target = _encounter.next_lightning_target(feet, struck)
 		if target < 0:
 			return
 		source = point
 		point = _encounter.aim_point(target)
-		direction = source.direction_to(point)
 
 
 func _update_lightning(delta: float) -> void:
@@ -1214,7 +1252,7 @@ func _take_chest_loot() -> void:
 	if not box.in_reach(guard.global_position) or not box.take_loot():
 		return
 	if box.has_grimoire and learn_lightning():
-		_show_loot("Блискавку вивчено · E" if _auto_button == null else "Блискавку вивчено")
+		_show_loot("Блискавку вивчено")
 	inventory.pack.collect(box.reward())
 	if _autoplay == null or (not _inventory_hands and guard.ruby_staff_hand().is_empty()):
 		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
@@ -1386,7 +1424,7 @@ func _next_room() -> void:
 	var plan := _stage.plan
 	_crypt_floor = WalkableArea.new(plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_floor = _crypt_floor
-	_place_player(CRYPT_DOOR, 1)
+	_place_player(_stage.plan.entry, 1)
 	_reset_room_props(true)
 	_start_street()
 	_refresh_passage()
@@ -1406,7 +1444,7 @@ func restart_encounter() -> bool:
 	motion.reset_ammo()
 	refill_mana()
 	_stage.configure(true)
-	_place_player(CRYPT_DOOR, 1)
+	_place_player(_stage.plan.entry, 1)
 	_reset_room_props(true)
 	_encounter.reset()
 	_health[&"player"] = MAX_HEALTH
@@ -1441,7 +1479,7 @@ func _set_room(crypt: bool) -> void:
 		_encounter.setup(guard, motion, _stage.plan.bounds, _stage.plan.pits)
 		opponent.hide()
 		practice_target.hide()
-	_place_player(CRYPT_DOOR if crypt else YARD_DOOR, 1 if crypt else -1)
+	_place_player(_stage.plan.entry if crypt else YARD_DOOR, 1 if crypt else -1)
 	_reset_room_props(crypt)
 	if crypt and not _stage.plan.indoors and not _street_started:
 		_start_street()
@@ -1506,7 +1544,7 @@ func _refresh_passage() -> void:
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
 		and _health.player > 0 and _can_equip() and (passage or search or trading) \
 		and not (_active_chest().has_loot() and _active_chest().in_reach(guard.global_position) and _chest_unlocked())
-	var key := "RT" if _last_input_was_gamepad else "Enter"
+	var key := "RT" if _last_input_was_gamepad else "F"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	var label := "Return to Market Square" if _in_crypt else "Enter Lantern Row"
 	if trading:
@@ -1592,6 +1630,8 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 
 
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, held := false) -> bool:
+	if side == &"far" and not guard.ruby_staff_hand().is_empty():
+		return request_spell()
 	var selected_side := side
 	if side.is_empty():
 		selected_side = guard.primary_weapon_hand()
@@ -1907,6 +1947,7 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 	var heavy := _heavy_only()
 	(%MainAttack as Button).text = "Heavy attack" if heavy else "Main attack"
 	(%FarAttack as Button).visible = not heavy
+	(%FarAttack as Button).text = "Far attack" if guard.ruby_staff_hand().is_empty() else "Chain lightning"
 	for i in _attack_picker.item_count:
 		_attack_picker.set_item_disabled(i, (ATTACK_LABELS.keys()[i] == &"heavy") != heavy)
 	if heavy or _attack_selection == &"heavy":
@@ -2183,7 +2224,11 @@ func _refresh_action_hint() -> void:
 		var buttons := "A %s" % main if _last_input_was_gamepad else "LMB %s" % main
 		if guard.held_profile(guard.primary_weapon_hand()) == &"none":
 			buttons = ""
-		if guard.has_shield():
+		if not guard.ruby_staff_hand().is_empty():
+			if guard.has_shield():
+				buttons = "Hold A Block" if _last_input_was_gamepad else "Hold LMB Block"
+			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + "Chain Lightning (2s)"
+		elif guard.has_shield():
 			buttons += "   Hold X Block" if _last_input_was_gamepad else "   Hold RMB Block"
 		elif guard.held_profile(&"far") != &"none":
 			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + off
@@ -2194,11 +2239,6 @@ func _refresh_action_hint() -> void:
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 	_actions.text = actions
-	if lightning_available():
-		if guard.ruby_staff_hand().is_empty():
-			_actions.text += "   Hold E · " + SpellBook.SPELLS.lightning.label
-		else:
-			_actions.text += "   E · Chain Lightning (2s)"
 	if _in_crypt and not _last_input_was_gamepad:
 		var shortcuts := PackedStringArray(["Wheel Weapons"])
 		for i in HOTBAR.size():
@@ -2262,10 +2302,9 @@ func _refresh_ammo(state: Dictionary) -> void:
 
 func _refresh_training_state(state: Dictionary) -> void:
 	_refresh_ammo(state)
-	var player_state: StringName = state.state
-	var status := "Player  %d HP · %s · %s" % [
-		_health[&"player"], str(player_state).replace("_", " "), str(motion.get_stance()).capitalize(),
-	]
+	_health_meter.display(_health.player, MAX_HEALTH, _auto_button != null)
+	var action := str(state.state).replace("_", " ").capitalize()
+	var status := "Player  %s · %s" % [action, str(motion.get_stance()).capitalize()]
 	if state.get(&"airborne_attack", false):
 		status = "%s air attack · %s" % ["Main" if state.attack_side == &"near" else "Off", status]
 	if not _last_input_was_gamepad:
@@ -2277,9 +2316,9 @@ func _refresh_training_state(state: Dictionary) -> void:
 		var opponent_state: StringName = opponent_motion.combat_state()
 		guard_grounded = opponent_state == &"grounded"
 		status += "    Guard  %d HP · %s" % [_health[&"opponent"], str(opponent_state).replace("_", " ")]
-	_get_up_button.disabled = player_state != &"grounded" and not guard_grounded
+	_get_up_button.disabled = state.state != &"grounded" and not guard_grounded
 	if _auto_button != null:
-		status = "%d HP · %s" % [_health[&"player"], str(player_state).replace("_", " ").capitalize()]
+		status = action
 	if _training_state.text != status:
 		_training_state.text = status
 

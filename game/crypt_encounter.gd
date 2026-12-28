@@ -1297,14 +1297,19 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 	return best
 
 
-func next_lightning_target(from: Vector2, struck: Array[int], reach: float) -> int:
+# Range is measured on the floor, independently of body size and pose.
+# A leaping enemy's chest is still the visual endpoint of the bolt.
+func next_lightning_target(from: Vector2, struck: Array[int]) -> int:
+	if not _active:
+		return -1
 	var target := -1
-	var closest := reach * reach
+	var closest := INF
 	for index in _enemies.size():
 		if index == _reserved or index in struck or _enemies[index].health <= 0:
 			continue
-		var distance := from.distance_squared_to(aim_point(index))
-		if distance <= closest:
+		var offset := (target_position(index) - from) / WalkableArea.GROUND_PROJECTION
+		var distance := offset.length_squared()
+		if distance < closest:
 			closest = distance
 			target = index
 	return target

@@ -116,6 +116,13 @@ func _check_numbers() -> void:
 
 
 func _check_input() -> void:
+	var interact := InputEventKey.new()
+	interact.physical_keycode = KEY_F
+	_expect(interact.is_action(&"yard_passage") and not interact.is_action(&"yard_hit_opponent"),
+		"F interacts without triggering a training hit")
+	var test_hit := InputEventKey.new()
+	test_hit.physical_keycode = KEY_Y
+	_expect(test_hit.is_action(&"yard_hit_opponent"), "Y triggers the training hit")
 	_expect(is_equal_approx(_yard.motion.combo_kick_chance, 0.05), "Player has a 5% combo finisher chance")
 	_expect(_yard._run_requested(), "Run is the initial movement mode")
 	_key(KEY_CAPSLOCK)
@@ -164,6 +171,7 @@ func _check_input() -> void:
 	for i in 10:
 		_key(KEY_1 + i if i < 9 else KEY_0)
 		_expect(_yard.snapshot().loadout == _yard.HOTBAR[i], "Arena hotbar slot %d" % (i + 1))
+	_yard.guard.position = Vector2(640, 548)
 	_key(KEY_F)
 	_expect(not InputMap.has_action(&"yard_execute") and not "Execute" in _yard._actions.text
 		and _yard.snapshot().buffered_inputs == 0, "No manual finisher binding, prompt or queued input")
@@ -186,6 +194,7 @@ func _check_buffer() -> void:
 	_expect(_yard.snapshot().loadout == &"rifle" and _shots == [&"rifle"],
 		"A released buffered trigger fires once and never starts an endless burst")
 	_key(KEY_E)
+	_expect(_yard.motion.cast_hand().is_empty() and _yard.request_spell(), "E stays unbound while an API cast can still start")
 	_step(3)
 	_key(KEY_SHIFT)
 	_step(24)
@@ -382,7 +391,7 @@ func _check_reward() -> void:
 		and _yard.guard.position.distance_to(center) < 0.01, "Landing at the center never displaces a player underneath")
 	_yard.guard.position = center + Vector2(-66, 4)
 	var drop: StringName = chest.reward()
-	_key(KEY_ENTER)
+	_key(KEY_F)
 	_step(39)
 	_expect(chest.is_open() and chest._lift > 0.95 and chest.has_loot(),
 		"The lid opens and reveals the item before the handoff")
@@ -390,9 +399,9 @@ func _check_reward() -> void:
 	_expect(drop in chest.REWARDS and _yard.guard.held_item(&"near") == drop
 		and not chest.has_loot() and not _yard.request_chest(), "The boss reward equips once")
 	_yard.guard.position = _yard.CRYPT_DOOR
-	_key(KEY_ENTER)
+	_key(KEY_F)
 	_expect(not chest.visible and _yard.chest.has_loot(), "The training chest is independent of the arena reward")
-	_key(KEY_ENTER)
+	_key(KEY_F)
 	_step(3)
 	_expect(chest.landed() and chest.is_open() and not chest.has_loot(), "A return trip cannot duplicate boss loot")
 	_key(KEY_BACKSPACE)

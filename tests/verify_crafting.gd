@@ -70,7 +70,7 @@ func _run() -> void:
 		"Changing panels keeps the same selected potion")
 	_check(not shop.transact() and not book.craft(), "No shopping in the book and no free potions")
 	pack.add_resource(&"casings",6)
-	_click(book,book.tab(1).get_center())
+	_click(book,book.tab(2).get_center())
 	_click(book,book.CRAFT.get_center())
 	_check(book.product == &"light" and pack.item_count(&"casings") == 6 and not pack.item_count(&"light"),
 		"Missing powder leaves all six casings intact")
@@ -78,6 +78,16 @@ func _run() -> void:
 	_click(book,book.CRAFT.get_center())
 	_check(pack.item_count(&"light") == 6 and not pack.item_count(&"powder") and not pack.item_count(&"casings"),
 		"Clicking the recipe spends once and adds to the live reserve")
+	_key(KEY_UP)
+	_check(book.product == Pack.MANA_POTION, "Mana sits next to the healing potion")
+	pack.add_resource(&"sage",1)
+	_key(KEY_ENTER)
+	_check(not pack.item_count(Pack.MANA_POTION) and pack.item_count(&"sage") == 1,
+		"Missing mint preserves the sage")
+	pack.add_resource(&"mint",1)
+	_key(KEY_ENTER)
+	_check(pack.item_count(Pack.MANA_POTION) == 1 and pack.item_count(&"sage") == 0
+		and pack.item_count(&"mint") == 0, "A complete recipe adds one mana potion")
 	_key(KEY_UP)
 	pack.add_resource(&"yarrow",1)
 	pack.add_resource(&"sage",1)
@@ -158,7 +168,7 @@ func _check_staff_recipe(inv: Inventory) -> void:
 	_key(KEY_TAB)
 	_click(inv, Inventory.BOOK.get_center())
 	var book := inv.book
-	_click(book, book.tab(5).get_center())
+	_click(book, book.tab(6).get_center())
 	pack.add_resource(&"ingot", 2)
 	_click(book, book.CRAFT.get_center())
 	_check(book.product == &"ruby_staff" and pack.item_count(&"ingot") == 2

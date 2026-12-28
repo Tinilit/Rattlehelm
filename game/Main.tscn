@@ -15,7 +15,9 @@
 
 [ext_resource type="PackedScene" path="res://game/LootChest.tscn" id="13"]
 [ext_resource type="FontFile" path="res://ui/fonts/DisplaySerif.ttf" id="14"]
-[ext_resource type="Script" path="res://game/mana_meter.gd" id="15"]
+[ext_resource type="Script" path="res://game/vital_meter.gd" id="15"]
+
+[ext_resource type="AudioStream" path="res://content/audio/staff_thunder.wav" id="16"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restart"]
 bg_color = Color(0.21, 0.092, 0.068, 0.98)
@@ -159,6 +161,10 @@ volume_db = -16.0
 stream = ExtResource("6")
 volume_db = -13.0
 
+[node name="StaffThunder" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("16")
+volume_db = -13.0
+
 [node name="CraftSound" type="AudioStreamPlayer2D" parent="."]
 stream = ExtResource("12")
 volume_db = -7.0
@@ -205,6 +211,12 @@ text = "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
 theme_override_font_sizes/font_size = 13
+
+[node name="Health" type="Control" parent="Overlay/Controls/Panel/Lines"]
+unique_name_in_owner = true
+mouse_filter = 2
+script = ExtResource("15")
+health = true
 
 [node name="Mana" type="Control" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true
@@ -284,7 +296,7 @@ offset_bottom = -25.0
 grow_horizontal = 2
 grow_vertical = 0
 focus_mode = 0
-text = "Enter   Watch Crypt"
+text = "F   Enter Lantern Row"
 
 [node name="Restart" type="Button" parent="Overlay/Controls"]
 unique_name_in_owner = true
@@ -413,7 +425,7 @@ theme_override_constants/separation = 5
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 26)
 size_flags_horizontal = 3
-text = "Hit guard · F"
+text = "Hit guard · Y"
 
 [node name="PlayerHit" type="Button" parent="Overlay/Controls/DebugPanel/Content/DamageCommands"]
 unique_name_in_owner = true

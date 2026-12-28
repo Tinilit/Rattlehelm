@@ -69,7 +69,7 @@ yard_jump={
 }
 yard_passage={
 "deadzone": 0.55,
-"events": [Object(InputEventKey,"physical_keycode":4194309), Object(InputEventJoypadMotion,"axis":5,"axis_value":1.0)]
+"events": [Object(InputEventKey,"physical_keycode":70), Object(InputEventJoypadMotion,"axis":5,"axis_value":1.0)]
 }
 yard_main_attack={
 "deadzone": 0.2,
@@ -117,7 +117,7 @@ yard_target={
 }
 yard_hit_opponent={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":70)]
+"events": [Object(InputEventKey,"physical_keycode":89)]
 }
 yard_hit_player={
 "deadzone": 0.2,
@@ -138,10 +138,6 @@ yard_get_up={
 yard_craft={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":74)]
-}
-yard_cast={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":69)]
 }
 yard_equipment={
 "deadzone": 0.2,

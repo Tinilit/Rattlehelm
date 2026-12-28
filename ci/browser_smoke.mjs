@@ -99,9 +99,9 @@ async function exerciseYard(page, output) {
   const potion = await page.screenshot({ clip: left });
   assert.ok(!potion.equals(gearPanel), 'Recipes replace the paper doll');
   assert.ok((await page.screenshot({ clip: backpack })).equals(bagPixels), 'Recipes keep the exact inventory grid and detail panel');
-  await page.mouse.click(270, 220);
+  await page.mouse.click(241, 220);
   await page.waitForTimeout(240);
-  assert.ok(!(await page.screenshot({ clip: left })).equals(potion), 'The recipe book changes from potions to light rounds');
+  assert.ok(!(await page.screenshot({ clip: left })).equals(potion), 'The recipe book changes from healing to mana potions');
   await page.screenshot({ path: join(output, 'yard-recipes.png') });
   await page.keyboard.press('KeyJ', { delay: 85 });
   await page.waitForTimeout(220);
@@ -128,7 +128,7 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('KeyE', { delay: 90 });
   await page.waitForTimeout(700);
   const beforeLearning = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-before-learning.png') });
-  assert.ok(fresh.equals(beforeLearning), 'A fresh character cannot cast before finding a book or equipping a staff');
+  assert.ok(fresh.equals(beforeLearning), 'Tapping E does not trigger an attack');
   await page.keyboard.press('Space', { delay: 60 });
   await page.waitForTimeout(210);
   const jumping = await capture('yard-jump');
@@ -231,7 +231,7 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('BracketLeft', { delay: 90 });
   await page.waitForTimeout(180);
   const standing = await capture('yard-opponent');
-  await page.keyboard.press('KeyF', { delay: 90 });
+  await page.keyboard.press('KeyY', { delay: 90 });
   await page.waitForTimeout(900);
   const fallen = await capture('yard-knockdown');
   assert.ok(!fallen.equals(standing), 'A knockdown changes the painted opponent');
@@ -239,11 +239,11 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(940);
   const recovered = await capture('yard-get-up');
   assert.ok(!recovered.equals(fallen), 'The fallen opponent recovers');
-  // Palm lightning still requires a book after visiting the Workshop.
+  // Changing weapons in the Workshop must not reactivate the old spell key.
   const locked = await page.screenshot({ clip: hitCounter });
   await hold(page, ['KeyE'], 630);
   const untrained = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-untrained.png') });
-  assert.ok(locked.equals(untrained), 'No palm spell hits without the book');
+  assert.ok(locked.equals(untrained), 'Holding E after leaving the Workshop has no effect');
   await page.mouse.move(1050, 400);
   await hold(page, ['KeyA'], 320);
   await page.waitForTimeout(450);
@@ -268,7 +268,7 @@ async function exerciseYard(page, output) {
   await hold(page, ['KeyD'], 3800);
   await page.keyboard.press('CapsLock', { delay: 70 });
   const gate = await capture('yard-east-passage');
-  await page.keyboard.press('Enter', { delay: 90 });
+  await page.keyboard.press('KeyF', { delay: 90 });
   await page.waitForTimeout(260);
   const crypt = await capture('watch-crypt');
   assert.ok(!crypt.equals(gate), 'The east passage opens the demon arena');
@@ -329,7 +329,7 @@ async function exerciseYard(page, output) {
   await page.mouse.up();
   await page.keyboard.press('Backspace', { delay: 90 });
   await page.waitForTimeout(160);
-  await page.keyboard.press('Enter', { delay: 90 });
+  await page.keyboard.press('KeyF', { delay: 90 });
   await page.waitForTimeout(130);
   const returned = await capture('yard-return');
   assert.ok(!returned.equals(crypt), 'The west passage returns to the Training Yard');

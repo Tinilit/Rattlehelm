@@ -114,6 +114,18 @@ func _run() -> void:
 	_advance(70)
 	_check(yard.request_interaction() and yard._stage.plan.merchant and yard._stage.merchant.visible,
 		"The coin door opens the shop")
+	var havel := yard._stage.merchant.get_node("Havel") as MeshInstance2D
+	_check(havel.is_processing() and is_equal_approx(havel.scale.y * havel.mesh.size.y, 176.0),
+		"Havel animates at the height of a town resident, independent of texture import size")
+	var skin := havel.material as ShaderMaterial
+	havel._process(0.88)
+	var expression: Vector4 = skin.get_shader_parameter(&"expression")
+	_check(expression.w > 0.95, "Havel blinks as he raises his hand")
+	havel._process(0.65)
+	expression = skin.get_shader_parameter(&"expression")
+	var pose: Vector4 = skin.get_shader_parameter(&"stance")
+	_check(expression.x > 0.9 and expression.w < 0.01 and pose.z > 0.9,
+		"Havel opens his eyes and looks down at the raised scales")
 	_advance(75)
 	_check(not yard._can_trade() and yard._encounter.living_count() == 0 and yard._encounter.cleared(),
 		"Safe interior, approach to trade")
@@ -131,6 +143,12 @@ func _run() -> void:
 	_approach_merchant()
 	yard._passage.pressed.emit()
 	_check(shop.visible and paused and not yard.inventory.visible, "Trade pauses play")
+	var portrait := shop.get_node("Portrait/Havel")
+	_check(portrait.can_process() and portrait.is_processing(), "Shop portrait moves during trade")
+	_check(_offer(&"ember_guard", &"armor") < 0 and _offer(&"ember_guard", &"legs") < 0,
+		"The built-in outfit is never for sale")
+	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
+		_check(_count(id) == 0 and _offer(id) >= 0, "Buy %s instead of receiving it at spawn" % id)
 	for id: StringName in Pack.Supply.TYPES:
 		var rounds := pack.entry(id)
 		_check(rounds.count * Trade.price(rounds, true) <= Trade.price(rounds, false),
@@ -173,6 +191,7 @@ func _run() -> void:
 	_check(_count(&"battery") == ammunition+7 and yard._gold == 27, "Selling a single Tesla cell earns one coin")
 	_click(Trade.EXIT.get_center())
 	_check(not paused and not shop.visible and not shop.transact(), "Close resumes play and disables transactions")
+	_check(not portrait.is_processing(), "Hidden portrait stops animating")
 	yard.guard.position = yard._stage.plan.exit
 	_check(yard.request_passage() and yard.request_passage(), "A trader can be visited again")
 	yard.guard.position = site
@@ -185,6 +204,15 @@ func _run() -> void:
 	_check(pack.quick_count() == doses + 1 and yard._gold == 15, "Purchased potions join the Q stack")
 	_drag(_bag_point(pack.entry(Pack.POTION)), Trade.LEFT.get_center())
 	_check(pack.quick_count() == doses and yard._gold == 21, "Selling one potion preserves the Q selection")
+	_click(_offer_point(Pack.MANA_POTION, &"consumable"), true)
+	_check(pack.item_count(Pack.MANA_POTION) == 1 and pack.quick_count() == doses
+		and pack.quick_item == Pack.POTION and yard._gold == 9, "Mana potions have a separate stack")
+	_drag(_bag_point(pack.entry(Pack.MANA_POTION)), Trade.LEFT.get_center())
+	_check(pack.item_count(Pack.MANA_POTION) == 0 and pack.quick_count() == doses
+		and yard._gold == 15, "Selling the mana potion leaves healing potions untouched")
+	_click(_offer_point(&"oak_buckler"), true)
+	_check(pack.owns_weapons(&"oak_buckler", &"falchion") and _count(&"oak_buckler") == 1
+		and yard._gold == 3, "A bought shield unlocks the shield and sword loadout")
 	shop.close()
 	yard.set_autoplay(true)
 	_advance(2)

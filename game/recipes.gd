@@ -4,11 +4,17 @@ extends RefCounted
 
 const Spells := preload("res://game/spell_book.gd")
 const POTION_HEAL := 40
+const POTION_MANA := Spells.MAX_MANA / 3
 const ALL := {
 	&"healing_potion": {
 		description = "Drink to restore %d HP." % POTION_HEAL,
 		count = 1,
 		ingredients = {&"sage": 1, &"yarrow": 1},
+	},
+	&"mana_potion": {
+		description = "Drink to restore %d mana." % POTION_MANA,
+		count = 1,
+		ingredients = {&"mint": 1, &"sage": 1},
 	},
 	&"light": {
 		description = "Ammunition for the Ember Pistol and SMG.",

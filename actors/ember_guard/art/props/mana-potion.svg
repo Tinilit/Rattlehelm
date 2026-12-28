@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
+  <!-- Cut glass flask with a wide, bevelled foot. -->
+  <path fill="#566584" stroke="#19131c" stroke-width="6" stroke-linejoin="round"
+        d="M32 16H64V39L83 50L92 75L84 98L65 115H31L12 98L4 75L13 50L32 39Z"/>
+  <path fill="#a3d6e9" d="M35 17L52 22L47 42L66 49L42 52L21 65L10 69L16 52L35 41Z"/>
+  <path fill="#363b5b" d="M57 23L61 25V42L81 53L86 68L64 57L54 45Z"/>
+  <path fill="#ddfdff" d="M8 77L21 91L35 108L64 109L57 112H32L15 97Z"/>
+  <!-- Cobalt draught, bright meniscus and refracted corners. -->
+  <path fill="#15338c" stroke="#1a234d" stroke-width="3" stroke-linejoin="round"
+        d="M14 64Q27 53 51 58Q68 62 81 59L87 76L79 96L63 109H33L17 95L9 75Z"/>
+  <path fill="#1377e2" d="M16 66L35 60L66 65L76 62L77 81L61 102H34L19 94L11 75Z"/>
+  <path fill="#13b7f4" d="M17 64Q27 54 51 59T81 60L76 67Q66 71 42 66L22 70L17 83L12 75Z"/>
+  <path fill="#65edff" d="M16 62Q28 54 49 59L29 61L15 67ZM29 98L38 103L60 101L55 106H36Z"/>
+  <!-- Brass collar and open lip centered on the drinking rig. -->
+  <g stroke="#25171e" stroke-width="4.5" stroke-linejoin="round">
+    <path fill="#a65628" d="M27 35L32 30H64L69 35L67 42Q48 48 29 42Z"/>
+    <path fill="#b45d28" d="M25 9Q27 3 48 3Q69 3 71 9L70 19Q49 26 26 19Z"/>
+    <path fill="#301f26" stroke="#edac50" stroke-width="3" d="M29 9Q46 2 67 9Q47 15 29 9Z"/>
+  </g>
+  <path fill="#ffd277" d="M29 13L50 16L48 20L29 17ZM31 34H56L49 40L31 38Z"/>
+  <path fill="#fff0bc" d="M32 13L39 14L38 18L31 17ZM33 34H41L37 38H31Z"/>
+  <!-- Brass lightning inlay. -->
+  <path fill="#ffc95a" stroke="#172043" stroke-width="4" stroke-linejoin="round"
+        d="M46 56H67L52 73H69L34 105L43 84H29Z"/>
+  <path fill="#fff7d1" d="M47 58H62L46 75L33 81Z"/>
+  <path fill="#d58033" d="M50 79L63 76L40 97Z"/>
+  <path fill="#f4ffff" d="M18 54L32 46L30 51L16 59ZM16 70L21 67L19 78L16 76ZM37 24H43L41 29H37ZM68 96L81 79L77 91Z"/>
+</svg>

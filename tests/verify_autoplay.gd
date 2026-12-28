@@ -209,6 +209,8 @@ func _touch_pack() -> void:
 	yard.set_autoplay(true)
 	var auto = yard._autoplay
 	var bag = yard.inventory
+	_check(not bag.pack.owns_weapons(&"oak_buckler", &"falchion"), "Autoplay starts without a shield")
+	bag.pack.collect(&"oak_buckler")
 	_check(yard.request_attack(), "Start swinging before opening the pack")
 	yard._inventory_button.pressed.emit()
 	var origin: Vector2 = yard.guard.position
@@ -241,7 +243,7 @@ func _touch_pack() -> void:
 	_check(attacks == [&"far"], "Advance into combat with a shield and swing the off-hand sword")
 	yard._inventory_button.pressed.emit()
 	for item in bag.pack.items.duplicate():
-		if item.slot != &"ammo":
+		if item.slot != &"ammo" and item.id != &"ember_guard":
 			bag.pack.collect(item.id, item.slot)
 	_tap(bag, bag.TOUCH_NEXT.get_center())
 	var items: Array = bag._touch_items()
@@ -250,8 +252,11 @@ func _touch_pack() -> void:
 	var piece: Dictionary = items[index]
 	_tap(bag, bag.TOUCH_MAIN.get_center())
 	_check(bag._page == 1 and bag.pack.worn.get(piece.slot) == piece.index, "Equip armor from another page")
+	_check(not bag._touch_items().any(func(item): return item.id == &"ember_guard"),
+		"The base outfit never occupies a touch inventory card")
 	_tap(bag, bag.TOUCH_SLOTS[piece.slot].get_center())
 	_tap(bag, bag.TOUCH_MAIN.get_center())
-	_check(bag.pack.worn.get(piece.slot) != piece.index, "Remove a worn armor piece")
+	_check(bag.pack.worn.get(piece.slot) != piece.index and piece.available == 1
+		and yard.guard.armor_id() == &"ember_guard", "Removing plate restores the built-in outfit")
 	bag.close()
 	yard.free()

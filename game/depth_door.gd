@@ -6,6 +6,7 @@ const DURATION := 0.62
 var lift := 0.0
 var _time := 0.0
 var _entry := false
+var _indoors := false
 var _lights := Node2D.new()
 
 
@@ -14,11 +15,12 @@ func _ready() -> void:
 	_lights.draw.connect(_draw_lights)
 
 
-func setup(x: float, entry: bool) -> void:
+func setup(x: float, entry: bool, indoors := false) -> void:
 	position = Vector2(x, 475)
 	_entry = entry
+	_indoors = indoors
 	lift = 1.0 if entry else 0.0
-	visible = entry
+	visible = entry or indoors
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	queue_redraw()
 	_lights.queue_redraw()
@@ -66,10 +68,13 @@ func _draw_lights() -> void:
 			_lights.draw_circle(lamp, i * 7, Color(1, 0.55, 0.1, pulse))
 	if smoothstep(0.0, 1.0, lift) > 0.8:
 		var glow := Color("f1a351") if _entry else Color("69eed4")
+		if _indoors:
+			# Indicate a return through the back wall, above the player's head.
+			_lights.draw_set_transform(Vector2(0,-161), -PI * 0.5)
 		var sign_x := -1 if _entry else 1
 		var x := sign_x * sin(3*_time) * 4
 		for offset in [-9,10]:
-			var base := Vector2(x + sign_x*offset,-86)
+			var base := Vector2(x + sign_x*offset,0 if _indoors else -86)
 			var arrow := PackedVector2Array([base+Vector2(-8*sign_x,-14),
 				base+Vector2(6*sign_x,0),base+Vector2(-8*sign_x,14)])
 			_lights.draw_polyline(arrow,INK,8,true)

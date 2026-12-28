@@ -1,6 +1,6 @@
 # Rattlehelm
 
-Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a falchion in the main hand and the off hand free. Learn lightning from a book or equip a Ruby Staff to cast with **E**. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
+Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a falchion in the main hand and the off hand free. Equip a Ruby Staff in the off hand and right-click to cast chain lightning. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
 
 ## Controls
 
@@ -24,7 +24,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
 | Direct main-hand attack | Left click opens with the main hand when equipped | R3 |
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
-| Block with an equipped shield | Hold right click | Hold X |
+| Block with an equipped shield | Hold right click (left click with staff) | Hold X (A with staff) |
 | Thrust with a compatible weapon | Middle click | Y |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
@@ -32,10 +32,10 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Open or close the recipe book | J or **Recipes** in the inventory | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
-| Cast lightning with a staff or after learning it | Tap or hold E | — |
+| Cast chain lightning with the Ruby Staff | Right click | X |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
-| Search, trade, loot, drink or use a door | Enter | RT |
+| Search, trade, loot, drink or use a door | F | RT |
 | Restart the current arena room | Backspace or click **Restart** after defeat | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
@@ -43,15 +43,15 @@ The Training Tools button also opens the panel with the mouse. The panel selects
 
 **Learning magic.** The staff grants chain lightning while equipped. Casting from the palm requires the lightning book. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, search the equipment chest on Lantern Row or claim a later reward. The reusable practice chest only supplies equipment and ammunition. Taking the loot teaches **Блискавка** (lightning) for the rest of the run, including room restarts.
 
-With the staff stowed and the spell learned, tap **E** to cast from the palm. While one hand swings a blade or fires a one-handed gun, **E** casts with the other hand and the attack continues. Hold **E** for a continuous arc while moving. Hover another demon to redirect the arc, even across lanes or behind another demon. Release **E** to stop. Without a hovered target, the arc follows the palm's aiming direction and stops at the first obstacle or target.
+**E** is currently unbound. Autoplay can still channel lightning from the palm after learning the spell from the book.
 
-The **Ruby Staff** fits only in the off hand. Craft one from two iron ingots and a ruby or buy one from the trader for 36 gold. It has no melee attack. Tap **E** to raise the staff and fire a single thick bolt from the ruby. It jumps to up to two more enemies within 300 pixels of the previous target and knocks victims down. Each target takes 32 base damage. The entire chain costs 30 mana and has a two-second cooldown. A full meter allows three casts.
+The **Ruby Staff** fits only in the off hand. Craft one from two iron ingots and a ruby or buy one from the trader for 36 gold. It has no melee attack. Press **RMB** or **X** once to raise the staff and fire a single thick bolt from the ruby. At release the bolt strikes the nearest living enemy in the room, even behind you or in another lane. Each jump selects the closest remaining enemy to the last one, for up to three distinct targets. Each hit deals 160 base damage and knocks survivors down. A summoner’s barrier can absorb its own hit, but the bolt keeps jumping. Thunder sounds once at the first impact. The entire chain costs 30 mana and has a two-second cooldown. A full meter allows three casts.
 
-**Mana** starts at 90. Lightning from the palm costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
+The red **HP** meter shows current and maximum health from the start. The blue **Mana** meter appears below it when you learn lightning or equip the Ruby Staff. You start with 90 mana. Lightning from the palm costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off hand. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and lightning, including diagonally across the arena. Bullets travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The staff chooses targets automatically. Bullets travel at their release height until they hit a target, an obstacle or the edge of the arena. Lightning resolves the same path immediately.
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
@@ -67,17 +67,20 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 
 Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
-Hold a **Tesla Gun** trigger for continuous lightning. One pulse uses one cell every 0.2 seconds. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Casting with **E** is independent of battery charge. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
+Hold a **Tesla Gun** trigger for continuous lightning. One pulse uses one cell every 0.2 seconds. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
 ### Potions and recipes
 
-Two healing potions start assigned to **Q**. Tap the flask or press **Q** to recover up to **40 HP**. At full health the guard keeps the potion. A hit before the sip at 0.5 seconds interrupts the one-second animation without spending it. Autoplay waits for at least 40 missing HP, a clear engagement radius and no incoming special attack. In the inventory select a potion, then choose **Set Q** or **Clear Q**. The quick slot remembers the type when the stack runs out.
+You start with two healing potions assigned to **Q**. Choose a stack in the inventory and use **Set Q** or **Clear Q** to change the shortcut. It remembers the potion type even when the stack runs out. Press **Q** or tap the flask to restore up to **40 HP** with the red potion or **30 mana** with the blue one.
 
-Press **J** to open recipes directly, or open **Tab** and choose **Recipe book** (**Recipes** on touch). The book replaces the character and worn equipment on the left. The backpack keeps its layout, selected item and current page. Choose a recipe using the illustrated tabs. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **Enter** or **RT** to gather materials. You can read the book during combat. Crafting requires a safe room or a finished encounter, including all portal waves and the boss. In Market Square, switch the sparring opponent back to the straw target to craft.
+The guard drinks once during the one-second animation. A hit or a change of quick item before the sip at 0.5 seconds saves the potion. A full health or mana meter also prevents spending the corresponding bottle. Autoplay uses the assigned potion when a full dose fits and the guard is clear of nearby enemies and incoming special attacks. It saves mana potions until lightning is available.
+
+Press **J** to open recipes directly, or open **Tab** and choose **Recipe book** (**Recipes** on touch). The book replaces the character and worn equipment on the left. The backpack keeps its layout, selected item and current page. Choose a recipe using the illustrated tabs. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **F** or **RT** to gather materials. You can read the book during combat. Crafting requires a safe room or a finished encounter, including all portal waves and the boss. In Market Square, switch the sparring opponent back to the straw target to craft.
 
 | Recipe | Yield | Cost per batch |
 | --- | ---: | --- |
 | Healing potion | 1 | 1 sage, 1 yarrow |
+| Mana potion | 1 | 1 mint, 1 sage |
 | Light rounds | 6 | 6 brass casings, 1 gunpowder |
 | Rifle rounds | 3 | 3 brass casings, 1 gunpowder, 1 iron ingot |
 | Shotgun shells | 2 | 2 brass casings, 2 gunpowder |
@@ -92,17 +95,17 @@ With mouse input the guard faces the cursor and backpedals when moving away from
 
 The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. The Ruby Staff fits only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle and Ember Shotgun equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Find the closed chest by the back wall to the left of the Workshop. Press **Enter** or **RT** nearby to kneel and pick up a random weapon. Each cycle of nine openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle and Ember Shotgun. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
+Find the closed chest by the back wall to the left of the Workshop. Press **F** or **RT** nearby to kneel and pick up a random weapon. Each cycle of nine openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle and Ember Shotgun. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
 
 ## Town streets and houses
 
-Walk east from Market Square and press **Enter** or **RT** at the passage to reach **Lantern Row**. The first four streets have patrols. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
+Walk east from Market Square and press **F** or **RT** at the passage to reach **Lantern Row**. The first four streets have patrols. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
 - **Phase 1**. The Sovereign lowers his shoulder and sprints along the arrows. Sidestep the charge to avoid 27 damage and knockback. In melee, a filling gold ring warns of **Whirlwind**. He winds up for **0.5 seconds** and spins in place. The blade throws you backward and knocks you down. A partial block reduces the damage, and a full block stops the knockdown as well. Hits still deal damage, but cannot stun him during the windup or spin.
 - **Phase 2** begins at **400 HP**. He bounds backward up to 200 pixels, drawing heat into his mouth. He aims at your lane as he lands. Sidestep the glowing line or dash across it before the jet reaches you. Each breath reaches up to 430 pixels from his mouth and deals 24 damage once. Walls and barrels shorten his retreat. Whirlwind now sends him charging twice, even if the first pass connects. Watch the new arrows when he turns. Each pass deals **16 damage** at most once. Counterattack during his **1.25-second** recovery. Whirlwind then goes on cooldown for **7 seconds**.
 - **Phase 3** begins at **200 HP**. He keeps the double Whirlwind. If his regular shoulder charge misses and he has room to turn, he can brace again, aim a second charge at your new position and sprint back. Watch the new arrows before sidestepping again.
 
-When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **Enter** or **RT** to take a random weapon from the same nine-weapon pool. Continue east past the portal and press **Enter** or **RT** at the exit to advance.
+When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **F** or **RT** to take a random weapon from the same nine-weapon pool. Continue east past the portal and press **F** or **RT** at the exit to advance.
 
 Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
@@ -124,13 +127,13 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Barrier** costs 15 mana. A hit from at least 180 pixels away triggers a 1.5-second ward against ranged attacks, including the triggering shot. Close-range shots and melee strikes get through. The ward has a 5-second cooldown.
 - **Teleport** costs 20 mana. Within 145 pixels, the summoner can interrupt a ritual and blink away every 3 seconds. He can teleport between spells but keeps running once he starts a retreat.
 
-- **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
-- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each combat house opens only once.
+- **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **F** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
+- **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **F** or **RT** at the door. Inside, a single central door serves as both entrance and exit. Defeat the four guards and any reinforcements to unlock the equipment chest and reopen the door. Loot the chest before returning outside. Each combat house opens only once.
 
-- **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. Approach Havel and use **Enter** or **RT**. His wares appear on the left, your backpack on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Havel sells weapons, shields, armor, healing potions and ammo bundles. Sell one spare item or loose round per transaction. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
-- **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **Enter** or **RT**. Each site gives iron ingots, gunpowder, brass casings, sage, mint, yarrow or a rare ruby (2.5%). Returning or restarting keeps the site searched.
+- **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. His wares appear on the left, your backpack on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Havel sells weapons, shields, armor, both types of potions and ammo bundles. Sell one spare item or loose round per transaction. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
+- **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **F** or **RT**. Each site gives iron ingots, gunpowder, brass casings, sage, mint, yarrow or a rare ruby (2.5%). Returning or restarting keeps the site searched.
 
-After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
 
 Break wooden barrels for a **28%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **45%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
@@ -140,7 +143,7 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Weapon | Falchion | Axe | Pistol | Rifle | Shotgun | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
 
-The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. After you find the book, **E** casts lightning while moving. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
+The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers and the HUD lists only available loadouts. A short input buffer accepts a swap followed by a strike during recovery. Dash cancels immediately. Switching away and back preserves weapon cooldowns.
 
 **Critical hits** deal **double damage** to any enemy, including the Sovereign, and display **CRIT!**. Each hit from a blade, gun or spell has a **10%** chance per enemy. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
 
@@ -152,9 +155,9 @@ Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo ki
 
 ## Inventory
 
-Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Weapons occupy separate cells. Ammunition, potions and materials stack by type. Additional 10 × 6 pages appear as needed. Click an item in the backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
+Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Weapons occupy separate cells. Ammunition, potions and materials stack by type. Additional 10 × 6 pages appear as needed. Click an item in the backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. The base tunic and trousers take no backpack space. Removing other armor or trousers restores the matching base piece and leaves the other slot alone. Outside autoplay, finish your current action before changing equipment.
 
-You start with a falchion and the Ember Guard outfit equipped. The backpack contains two **Healing potions**, an **Oak Buckler**, a **Griffin Shield** and a **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+You start with a falchion and the Ember Guard outfit equipped. The backpack starts with only two **Healing potions**. Buy an **Oak Buckler**, **Griffin Shield** or **Ram Shield** from Havel. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and Ruby Staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
 
 Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. A raised buckler adds 60 percentage points, a Griffin Shield 65 and a Ram Shield 70 against frontal weapon hits. At 100% a block prevents all damage. Spells and fire bypass the shield.
 
@@ -181,7 +184,7 @@ The rifle, SMGs and Tesla Gun can begin or continue firing during a jump. The gu
 | 1 / 2 / 3 / 4 / 5 / 6 | Main falchion / off-hand falchion / two falchions / main dagger / two daggers / falchion and dagger |
 | 7 / 8 / 9 / 0 / [ / ] | Light hit / stagger / ground knockback / airborne knockback / knockdown / fatal hit |
 | T | Switch between straw and the sparring guard |
-| F / G | Apply the selected hit to the sparring guard / the player |
+| Y / G | Apply the selected hit to the sparring guard / the player |
 | U | Reverse the direction of direct hits |
 | H / Backspace | Heal living combatants in place / reset the training session and revive |
 | B / N / M | Toggle hitboxes / skeleton / combat effects and sound |

@@ -15,7 +15,7 @@ const SITES := {
 	"ink": [Vector2(403, 410), Vector2(1517, 398), Vector2(362, 371), Vector2(1203, 411)],
 	"hops": [Vector2(386, 349), Vector2(1364, 423), Vector2(725, 367), Vector2(1321, 347)],
 	"roots": [Vector2(588, 327), Vector2(1276, 412), Vector2(390, 388), Vector2(1262, 252)],
-	"staves": [Vector2(809, 360), Vector2(1433, 386), Vector2(638, 394), Vector2(1035, 380)],
+	"staves": [Vector2(809, 360), Vector2(1433, 386), Vector2(638, 394), Vector2(1234, 392)],
 	"fiddle": [Vector2(629, 363), Vector2(1628, 359), Vector2(663, 369), Vector2(1296, 369)],
 	"thicket": [Vector2(425, 328), Vector2(1293, 339), Vector2(467, 292), Vector2(1584, 410)],
 }

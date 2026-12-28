@@ -49,8 +49,10 @@ func _run() -> void:
 func _check_controls() -> void:
 	var guard: EmberGuard = _yard.guard
 	var motion = _yard.motion
+	_check(not _yard._owns_loadout(&"oak_buckler"), "No shield loadout before acquisition")
+	_yard.inventory.pack.collect(&"oak_buckler")
 	_check(_yard.set_loadout(&"oak_buckler") and _yard.set_training_stance(&"combat"),
-		"Starter shield in main hand and sword in off hand")
+		"Acquired shield in main hand and sword in off hand")
 	_step(30)
 	var carry: Vector2 = guard.diagnostics().hands.near.grip
 	_yard.set_training_stance(&"relaxed")

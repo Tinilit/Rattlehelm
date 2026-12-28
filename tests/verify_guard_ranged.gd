@@ -539,7 +539,7 @@ func _check_tesla(rig: EmberGuard) -> void:
 			_check(not _yard._magic.channel_active(side), "Trigger release immediately ends the Tesla arc")
 			_yard.tick(0.5, Vector2.ZERO, false)
 			_check(_released.size() == 5 and _yard.request_spell()
-				and _yard.motion.snapshot().spell == &"lightning", "Tesla ticks stop on release and preserve the E spell")
+				and _yard.motion.snapshot().spell == &"lightning", "Tesla ticks stop on release and preserve the learned palm spell")
 	_reset()
 	_yard.set_loadout(&"tesla")
 	rig.equip_hand(&"far", &"tesla")
@@ -596,18 +596,22 @@ func _check_chest(rig: EmberGuard) -> void:
 		_yard.set_loadout(&"near")
 		_check(not _yard.request_chest(), "Out of reach the chest stays closed")
 		rig.position = chest.global_position + Vector2(-66 * facing, 4)
-		var enter := InputEventAction.new()
-		enter.action = &"yard_passage"
-		enter.pressed = true
-		root.push_input(enter, true)
-		enter.pressed = false
-		root.push_input(enter, true)
+		chest.update_context(rig.position, true, true)
+		_check(chest._hint.text.begins_with("RT "), "Gamepad chest hint uses the right trigger")
+		chest.update_context(rig.position, true)
+		_check(chest._hint.text.begins_with("F "), "Keyboard chest hint uses F")
+		var interact := InputEventKey.new()
+		interact.physical_keycode = KEY_F
+		interact.pressed = true
+		root.push_input(interact, true)
+		interact.pressed = false
+		root.push_input(interact, true)
 		_yard.tick(0.40, Vector2.ZERO, false)
 		_check(not _yard.equipment_stand.get_node(^"Interaction").visible,
 			"The Workshop prompt stays clear of the chest animation")
 		_check(_yard.motion.snapshot().state == &"loot" and _yard.motion.facing() == facing and not chest.is_open()
 			and rig.diagnostics().joints.near_shin.y > -16.0 and not _yard.request_spell()
-			and not _yard.request_attack() and not _yard.request_chest(), "Enter kneels before opening, facing %d" % facing)
+			and not _yard.request_attack() and not _yard.request_chest(), "F kneels before opening, facing %d" % facing)
 		_yard.tick(0.19, Vector2.ZERO, false)
 		_check(chest.is_open() and chest.has_loot() and rig.held_item(&"far").is_empty(), "The lid opens before the weapon leaves")
 		var reward: StringName = chest.reward()

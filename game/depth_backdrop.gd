@@ -64,7 +64,7 @@ func _draw() -> void:
 	if _plan == null:
 		_smithy(Plan.YARD_HOUSE.x, 1280, Color("cbbdbb"))
 	elif _plan.indoors:
-		# Keep both dining areas clear of the spawn point and exit arch.
+		# Keep the dining areas on either side of the central threshold.
 		var corner := Vector2(0, CURB) - HALL_ORIGIN * HALL_SCALE
 		draw_texture_rect(HOME, Rect2(corner, HOME.get_size() * HALL_SCALE), false, Color("c8bdbd"))
 	elif _plan.theme % 2 != 0:

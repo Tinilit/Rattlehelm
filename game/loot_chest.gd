@@ -103,7 +103,7 @@ func update_context(player_position: Vector2, show_hint: bool, gamepad := false)
 		_item_facing = -1.0 if player_position.x > global_position.x else 1.0
 	_hint.visible = show_hint and nearby and has_loot()
 	if _hint.visible:
-		var key := "RT" if gamepad else "Enter"
+		var key := "RT" if gamepad else "F"
 		var label: String = LOOT.item(_reward).get(&"label", str(_reward).capitalize()) if _open else "Open chest"
 		_hint.text = "%s   %s" % [key, label]
 

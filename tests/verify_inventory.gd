@@ -33,9 +33,9 @@ func _run() -> void:
 	_check_modal()
 	_check_shields()
 	_check_weapon_shortcuts()
-	# Leave one spare helmet out so the potion stack still leaves room for a grid drag.
+	# Keep the starting potion stack and leave space for a multi-cell grid drag.
 	for item in _pack.items.duplicate():
-		if item.slot == &"resource" or item.id == &"plate_helmet":
+		if item.slot in [&"resource", &"consumable"] or item.id == &"plate_helmet":
 			continue
 		var pairs: bool = item.id == &"dagger"
 		if item.stock == 0:
@@ -53,12 +53,12 @@ func _run() -> void:
 	quit(1 if _failures > 0 else 0)
 
 
-func _starter_bag() -> bool:
+func _starter_bag(with_shields := false) -> bool:
 	if _pack.owned_count(&"ruby_staff") != 0:
 		return false
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
-		var expected := 1 if shield else 0
+		var expected := 1 if shield and with_shields else 0
 		if item.id == PACK.POTION:
 			expected = 2
 		if item.available != expected:
@@ -71,7 +71,7 @@ func _check_modal() -> void:
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
 	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far").is_empty(),
-		"The first Tab shows three shields, two potions and a sword with an empty off hand")
+		"The first Tab shows only two potions in the bag and the main-hand sword equipped")
 	_click(INVENTORY.SORT.get_center())
 	_expect(_starter_bag(), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
@@ -80,7 +80,7 @@ func _check_modal() -> void:
 	_key(KEY_SPACE)
 	_key(KEY_E)
 	_key(KEY_I)
-	_key(KEY_ENTER)
+	_key(KEY_F)
 	_click(Vector2(554, 619))
 	_yard.tick(.4, Vector2.RIGHT, true)
 	var frozen: Dictionary = _yard.snapshot()
@@ -109,9 +109,15 @@ func _check_modal() -> void:
 
 func _check_shields() -> void:
 	_key(KEY_TAB)
-	_expect(_guard.held_item(&"far").is_empty() and _starter_bag(), "Reopening the bag grants no staff")
+	_expect(_guard.held_item(&"far").is_empty() and _starter_bag(), "Reopening the bag grants no staff or shields")
+	_key(KEY_TAB)
+	_click(Vector2(905,430), MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(_yard.snapshot().loadout == &"near" and _starter_bag(), "Cycling cannot grant a starter shield")
+	_key(KEY_TAB)
 	for id: StringName in SHIELDS:
 		var item := _item(&"weapon", id)
+		_expect(item.stock == 0 and not _pack.owns_weapons(id, &"falchion"), "Acquire %s before use" % id)
+		_pack.collect(id)
 		var before := _guard.held_item(&"near")
 		_drag(_item_point(item), _slot_center(&"far"))
 		_expect(not _guard.equip_hand(&"far", id) and not _pack.can_equip(item.index, &"far")
@@ -134,7 +140,7 @@ func _check_shields() -> void:
 		and _yard.motion.snapshot().attack_side == &"far", "Default attack uses the sword beside the shield")
 	_yard.tick(1.0, Vector2.ZERO, false)
 	_key(KEY_1)
-	_expect(_starter_bag(), "Changing back to the sword returns all three shields to the backpack")
+	_expect(_starter_bag(true), "Changing back to the sword returns all three acquired shields to the backpack")
 
 
 func _check_weapon_shortcuts() -> void:
@@ -146,7 +152,7 @@ func _check_weapon_shortcuts() -> void:
 		and _valid_grid(), "The wheel pairs an owned shield with the off-hand sword")
 	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
 	_expect(_yard.snapshot().loadout == &"near" and _yard.snapshot().buffered_inputs == 0
-		and _starter_bag(), "The Yard keys and wheel never grant unowned weapons")
+		and _starter_bag(true), "The Yard keys and wheel never grant unowned weapons")
 	_pack.collect(&"shotgun")
 	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
 	_expect(_guard.two_handed_item() == &"shotgun" and _item(&"weapon", &"falchion").available == 1,
@@ -167,6 +173,9 @@ func _check_armor_slots() -> void:
 	var cap := _item(&"helmet", &"leather_cap")
 	var body := _item(&"armor", &"plate")
 	var legs := _item(&"legs", &"chainmail")
+	var base_body := _item(&"armor", &"ember_guard")
+	var base_legs := _item(&"legs", &"ember_guard")
+	_expect(not _pack.remove(&"armor") and not _pack.remove(&"legs"), "Built-in garments stay on the paper doll")
 	_click(_item_point(legs), MOUSE_BUTTON_RIGHT)
 	_click(_item_point(body), MOUSE_BUTTON_RIGHT)
 	_drag(_item_point(cap), _slot_center(&"helmet"))
@@ -176,13 +185,20 @@ func _check_armor_slots() -> void:
 		"Head, body and leg gear equip independently through grid and paper-doll input")
 	_expect(cap.available == 0 and body.available == 0 and legs.available == 0 and _valid_grid(),
 		"Single-copy worn pieces leave their backpack cells available")
+	_click(INVENTORY.SORT.get_center())
+	_expect(base_body.stock == 0 and base_legs.stock == 0 and not _pack.sell(base_body.index)
+		and not _pack.sell(base_legs.index) and not _inventory._touch_items().has(base_body)
+		and not _inventory._touch_items().has(base_legs) and _valid_grid(),
+		"Replacing body and legs leaves no basic garments in the desktop or touch backpack")
 	_click(_slot_center(&"helmet"), MOUSE_BUTTON_RIGHT)
 	_click(_slot_center(&"armor"), MOUSE_BUTTON_RIGHT)
 	_expect(_guard.helmet_id().is_empty() and _guard.armor_id() == &"ember_guard"
-		and _guard.equipped_leg_set() == &"chainmail" and cap.available == 1 and body.available == 1,
+		and _guard.equipped_leg_set() == &"chainmail" and cap.available == 1 and body.available == 1
+		and _pack.worn.armor == base_body.index and base_body.available == 0 and base_legs.stock == 0,
 		"Removing the cap and plate returns them to stock and restores base body clothing")
 	_click(_slot_center(&"legs"), MOUSE_BUTTON_RIGHT)
-	_expect(_guard.equipped_leg_set() == &"ember_guard" and legs.available == 1 and _valid_grid(),
+	_expect(_guard.equipped_leg_set() == &"ember_guard" and legs.available == 1 and _valid_grid()
+		and _pack.worn.legs == base_legs.index and base_legs.available == 0,
 		"Removing legwear restores the base trousers and boots independently")
 	_click(INVENTORY.EXIT.get_center())
 	_expect(not paused and not _inventory.visible, "The inventory close button unpauses the room")
@@ -288,11 +304,13 @@ func _check_chest_stock() -> void:
 	var prior_stock := _copies(reward)
 	_guard.position = chest.global_position + Vector2(-66, 4)
 	_key(KEY_ENTER)
+	_expect(_yard.motion.combat_state() != &"loot" and chest.has_loot(), "Enter does not start a chest interaction")
+	_key(KEY_F)
 	for frame in 210:
 		_yard.tick(STEP, Vector2.ZERO, false)
 	_expect(not chest.has_loot() and _guard.held_item(&"near") == reward and _copies(reward) == prior_stock + 1,
 		"Collecting the live chest reward adds precisely one copy and equips it")
-	_key(KEY_ENTER)
+	_key(KEY_F)
 	_yard.tick(.2, Vector2.ZERO, false)
 	_key(KEY_TAB)
 	_expect(_copies(reward) == prior_stock + 1 and _copies(reward,true) == prior_stock
@@ -304,6 +322,8 @@ func _check_chest_stock() -> void:
 	_key(KEY_TAB)
 	_guard.position = _yard.YARD_DOOR
 	_key(KEY_ENTER)
+	_expect(not _yard._in_crypt, "Enter does not change rooms")
+	_key(KEY_F)
 	var arrival: Dictionary = _yard.snapshot()
 	_key(KEY_TAB)
 	_yard.tick(.5, Vector2.RIGHT, true)

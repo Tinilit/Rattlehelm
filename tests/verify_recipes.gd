@@ -45,7 +45,7 @@ func _check_quick_slot() -> void:
 
 func _check_batches(ammo: PACK.Ammo) -> void:
 	var size := _bag.items.size()
-	for id: StringName in PACK.Supply.TYPES.keys() + [PACK.POTION]:
+	for id: StringName in PACK.Supply.TYPES.keys() + PACK.CONSUMABLES.keys():
 		var row := _bag.recipe_product(id)
 		var recipe: Dictionary = PACK.Recipes.ALL[id]
 		_check(row.icon is Texture2D and not recipe.description.is_empty()
@@ -65,6 +65,9 @@ func _check_batches(ammo: PACK.Ammo) -> void:
 			"%s stacks on the same row" % id)
 		if id == PACK.POTION:
 			_check(_bag.quick_count() == row.available, "A crafted refill is available on Q again")
+		elif id == PACK.MANA_POTION:
+			_check(recipe.ingredients == {&"mint": 1, &"sage": 1} and recipe.count == 1 and row.mana == 30
+				and _bag.quick_item == PACK.POTION, "Craft mana potions without overriding the chosen bottle")
 		else:
 			_check(ammo.reserve(id) == row.available, "%s goes directly into shared reserves" % id)
 

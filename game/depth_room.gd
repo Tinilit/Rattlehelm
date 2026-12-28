@@ -31,6 +31,8 @@ var scenery: int
 var width: int
 var bounds: Rect2
 var exit: Vector2
+var entry: Vector2:
+	get: return exit if indoors else ENTRY
 var enemies := PackedVector2Array()
 # Hazard simulation stays available for isolated fixtures. Streets and homes
 # deliberately have continuous floors.
@@ -78,11 +80,13 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false) -> void
 			house = Vector2(HOUSE_X, 530)
 	width = BAY * bays
 	bounds = Rect2(94, 472, width - 188, 178)
-	exit = Vector2(width - BAY / 2.0, 530)
+	exit = Vector2(width * 0.5 if indoors else width - BAY / 2.0, 530)
 	if indoors:
 		if merchant:
 			return
-		for x in [540, 827, 1115, 1430]:
+		# Leave the threshold clear. The summoner (second slot) stands
+		# behind the guard to the left, with two more enemies to the right.
+		for x in [570, 315, 1420, 1810]:
 			enemies.append(Vector2(x, rng.randf_range(500, 617)))
 		chest_position = Vector2(1620, 558)
 		chest_reward = Loot.REWARDS[rng.randi_range(0, Loot.REWARDS.size() - 1)]

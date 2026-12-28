@@ -67,7 +67,7 @@ func configure(enabled: bool) -> void:
 		wall.position.x = plan.width * 0.5
 	walls.get_node(^"EastWall").position.x = plan.width - 58
 	_camera.limit_right = plan.width
-	_camera.position.x = 640
+	_camera.position.x = plan.entry.x if plan.indoors else 640
 	_camera.reset_smoothing()
 	_camera.force_update_scroll()
 	_background.setup(plan)
@@ -78,10 +78,14 @@ func configure(enabled: bool) -> void:
 	marker.place(plan.house, plan.merchant_house)
 	marker.visible = not plan.house.is_zero_approx() and (not plan.house_cleared or plan.merchant_house)
 	marker.unlocked = false
-	_entry.setup(Plan.BAY * 0.5, true)
-	_entry.visible = not plan.indoors
-	gate.setup(plan.exit.x, false)
-	safe = Plan.ENTRY
+	if plan.indoors:
+		_entry.hide()
+	else:
+		_entry.setup(Plan.BAY * 0.5, true)
+	gate.setup(plan.exit.x, false, plan.indoors)
+	if plan.merchant:
+		gate.advance(1.0, true)
+	safe = plan.entry
 	var rng := RandomNumberGenerator.new()
 	rng.seed = plan.room_seed
 	for i in plan.spikes.size():
@@ -119,7 +123,7 @@ func next() -> void:
 
 
 func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool) -> void:
-	var target := clampf(player.position.x + 90.0, 640.0, plan.width - 640.0)
+	var target := clampf(player.position.x + (0.0 if plan.indoors else 90.0), 640.0, plan.width - 640.0)
 	if _camera.position.x != target:
 		var next_x := lerpf(_camera.position.x, target, 1.0 - exp(-10.0 * delta))
 		_camera.position.x = target if absf(next_x - target) < 0.01 else next_x
@@ -128,7 +132,8 @@ func advance(delta: float, player: EmberGuard, height: float, encounter: Encount
 	var center := _camera.position.x
 	_entry.visible = not plan.indoors and absf(_entry.position.x - center) < 840
 	gate.visible = absf(gate.position.x - center) < 840
-	_entry.advance(delta, true)
+	if not plan.indoors:
+		_entry.advance(delta, true)
 	gate.advance(delta, encounter.cleared())
 	marker.unlocked = encounter.cleared()
 	if encounter.cleared() and not plan.indoors:

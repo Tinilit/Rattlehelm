@@ -10,11 +10,14 @@ const MOUTH := Vector2(17.0, -9.0)
 const PALM_PX := Vector2(48, 62)
 const LIP_PX := Vector2(48, 8)
 const SIZE := 0.23
+const FLASKS := {
+	&"healing_potion": preload("res://actors/ember_guard/art/props/healing-potion.svg"),
+	&"mana_potion": preload("res://actors/ember_guard/art/props/mana-potion.svg"),
+}
 
 
 func _init() -> void:
-	name = "HealingPotion"
-	texture = preload("res://actors/ember_guard/art/props/healing-potion.svg")
+	name = "DrinkFlask"
 	centered = false
 	offset = -PALM_PX
 
@@ -60,6 +63,7 @@ func fit(rig: Node2D, pose: Dictionary) -> void:
 	var time: float = pose.get(&"drink_time", 0.0)
 	visible = time > 0.10 and time < 0.78
 	if visible:
+		texture = FLASKS[pose.drink_item]
 		var palm: Vector2 = rig.to_local(rig.get_grip_point(&"near").global_position)
 		global_transform = rig.global_transform * Transform2D(_roll(time), palm).scaled_local(Vector2.ONE * SIZE)
 		modulate.a = smoothstep(0.10, 0.16, time) * (1.0 - smoothstep(0.73, 0.78, time))

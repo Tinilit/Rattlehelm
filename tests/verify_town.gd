@@ -3,6 +3,7 @@ extends SceneTree
 const MAIN := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
+const Door := preload("res://game/depth_door.gd")
 const FINISH := {&"damage": 1000, &"reaction": &"hit_reaction"}
 var yard
 var failures := 0
@@ -23,6 +24,15 @@ func _check(ok: bool, message: String) -> void:
 func _step(frames: int) -> void:
 	for i in frames:
 		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
+
+
+func _interact() -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_F
+	key.pressed = true
+	root.push_input(key, true)
+	key.pressed = false
+	root.push_input(key, true)
 
 
 func _clear() -> void:
@@ -50,6 +60,11 @@ func _scenery_cycle() -> void:
 			_check(depth % 2 == 0 and not doors.has(id), "One entrance per pair of visits at %d" % depth)
 			doors[id] = true
 		var home := Plan.new(0, street.room_seed, street.scenery)
+		var shop := Plan.new(0, street.room_seed, street.scenery, true)
+		_check(home.entry == home.exit and home.bounds.has_point(home.exit) and is_equal_approx(home.exit.x, home.width * 0.5)
+			and shop.entry == shop.exit and shop.exit == home.exit
+			and street.entry == Plan.ENTRY and street.exit.x > street.width * 0.5,
+			"Only interiors share a central doorway in district %d" % id)
 		var original := Plan.new(0, street.room_seed)
 		_check(home.scenery == id and home.indoors and home.bounds == original.bounds and home.exit == original.exit
 			and home.enemies == original.enemies and home.chest_position == original.chest_position
@@ -79,6 +94,36 @@ func _scenery_cycle() -> void:
 	background.free()
 
 
+func _check_single_door() -> void:
+	var inside: Plan = yard._stage.plan
+	var doors: Array = yard._stage.get_children().filter(func(node): return node is Door and node.is_visible_in_tree())
+	_check(inside.indoors and doors.size() == 1 and is_equal_approx(doors[0].position.x, inside.exit.x),
+		"One visible door matches the interaction point in %s" % inside.location_name())
+
+
+func _check_arrival() -> void:
+	_check_single_door()
+	_check(yard._near_exit() and is_equal_approx(yard.guard.position.x, yard._stage.plan.exit.x)
+		and is_equal_approx(yard._camera.position.x, yard._stage.plan.exit.x),
+		"Player and camera arrive at the same central door")
+
+
+func _return_through_door(spawn: Vector2) -> void:
+	var inside: Plan = yard._stage.plan
+	for side in [Plan.ENTRY, Vector2(inside.width - Plan.BAY * 0.5, inside.exit.y)]:
+		yard.guard.position = side
+		# Pan far enough to reveal a second door if it was just off screen.
+		_step(20)
+		_check_single_door()
+		_check(not yard.request_passage(), "No hidden exit at an old side doorway")
+	yard.guard.position = spawn
+	_step(1)
+	_check(yard._passage.visible and yard._passage.text.begins_with("F ") and "Return" in yard._passage.text,
+		"F offers a return at the original spawn point")
+	_interact()
+	_check(not yard._stage.plan.indoors, "F leaves through the centered door")
+
+
 func _house() -> void:
 	var street = yard._stage
 	var encounter = yard._encounter
@@ -88,7 +133,9 @@ func _house() -> void:
 	var street_path := _art_path(street._background)
 	var remaining: int = yard.mana
 	_check(yard.request_passage(), "Enter the marked house")
+	var spawn: Vector2 = yard.guard.position
 	_step(15)
+	_check_arrival()
 	var inside: Plan = yard._stage.plan
 	var home := [_art_path(yard._stage._background), inside.location_name()]
 	_check(inside.scenery == id and home == homes.get(id, ["", "Hearth Hall"])
@@ -97,7 +144,8 @@ func _house() -> void:
 		and not yard._encounter._portal.visible and not street.visible, "A fresh indoor patrol replaces the street")
 	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "A summoner guards the house")
 	_check(yard._props.footprints().is_empty(), "No street props block the house")
-	_check(not yard.request_passage(), "No shortcut through the indoor spawn")
+	_interact()
+	_check(yard._stage.plan == inside and not yard.request_passage(), "The patrol locks the arrival door")
 	var learned: bool = yard.knows_lightning
 	var box = yard._active_chest()
 	yard.guard.position = box.position + Vector2(-65, 0)
@@ -111,8 +159,7 @@ func _house() -> void:
 	_check(box.has_grimoire != learned, "The first house offers the book without repeats")
 	_step(81)
 	_check(not box.has_loot() and yard.knows_lightning, "The house gives its reward and teaches lightning")
-	yard.guard.position = yard._stage.plan.exit
-	_check(yard.request_passage(), "Return through the open gate")
+	_return_through_door(spawn)
 	_step(2)
 	_check(yard.knows_lightning and yard._stage == street and yard._encounter == encounter and not box.visible,
 		"Return to the same street with the interior and its chest retired")
@@ -169,9 +216,11 @@ func _run() -> void:
 	_check(outside.has_loot() and not props.is_empty() and yard._stage.marker.unlocked, "Outside loot and house available")
 	_check(yard.request_passage() and yard._stage.plan.merchant and yard._stage.merchant.visible
 		and yard._encounter.cleared() and yard._encounter.living_count() == 0, "The trader has a safe house")
-	_step(60)
-	yard.guard.position = yard._stage.plan.exit
-	_check(yard.request_passage(), "Leave the safe house")
+	var spawn: Vector2 = yard.guard.position
+	_check(yard._near_passage(), "The trader's door is usable immediately")
+	_step(1)
+	_check_arrival()
+	_return_through_door(spawn)
 	_check(yard._encounter.cleared() and yard._stage.plan.number == 2 and yard._stage.gate.lift == 1.0
 		and yard._props.footprints() == props and outside.has_loot(), "Street props, unclaimed loot and open exit preserved")
 	yard.guard.position = yard._stage.plan.exit
@@ -221,4 +270,9 @@ func _touch_route() -> void:
 			break
 	_check(yard._stage.plan.indoors and yard._stage.plan.scenery == -1 and yard._stage._background._art == null
 		and yard._autoplay._arena == yard._encounter, "The square's touch route still targets the original Hearth Hall patrol")
+	yard.set_autoplay(false)
+	yard.guard.position = Plan.ENTRY
+	_check(yard.restart_encounter(), "Restart inside Hearth Hall")
+	_step(1)
+	_check_arrival()
 	yard.free()

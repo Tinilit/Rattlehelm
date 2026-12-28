@@ -6,10 +6,14 @@ const Ammo := preload("res://actors/ember_guard/guard_ammo.gd")
 const Supply := preload("res://game/ammo_drop.gd")
 const Recipes := preload("res://game/recipes.gd")
 const POTION := &"healing_potion"
+const MANA_POTION := &"mana_potion"
 const CONSUMABLES := {
 	POTION: {label = "Healing potion", heal = Recipes.POTION_HEAL,
 		description = Recipes.ALL[POTION].description,
 		icon = preload("res://actors/ember_guard/art/props/healing-potion.svg")},
+	MANA_POTION: {label = "Mana potion", mana = Recipes.POTION_MANA,
+		description = Recipes.ALL[MANA_POTION].description,
+		icon = preload("res://actors/ember_guard/art/props/mana-potion.svg")},
 }
 const MATERIALS := {
 	&"ingot": {label = "Iron ingot", value = 5, icon = preload("res://content/salvage/ingot.svg")},
@@ -23,6 +27,10 @@ const MATERIALS := {
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
 const SLOTS := [&"helmet", &"armor", &"legs", &"near", &"far"]
+const BASE_OUTFIT := {
+	&"armor": EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID,
+	&"legs": EmberGuard.LEG_EQUIPMENT.DEFAULT_ID,
+}
 
 var items: Array[Dictionary] = []
 var catalog_size := 0
@@ -43,8 +51,6 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		var info := actor.held_item_info(id)
 		var width := 4 if info.two_handed else (3 if id in [&"falchion", &"ruby_staff"] else 2)
 		_add(&"weapon", id, info, Vector2i.ONE if info.shield else Vector2i(width, 1))
-		if info.shield:
-			items.back().stock = 1
 	for id in actor.helmet_ids():
 		_add(&"helmet", id, actor.helmet_info(id))
 	for id in actor.leg_set_ids():
@@ -179,11 +185,15 @@ func add_resource(id: StringName, count: int) -> void:
 	collect(id, &"resource", count)
 
 
+static func is_base_outfit(item: Dictionary) -> bool:
+	return BASE_OUTFIT.get(item.slot) == item.id
+
+
 func sell(index: int) -> bool:
 	if index < 0 or index >= items.size():
 		return false
 	var item := items[index]
-	if item.available <= 0 or item.id == &"ember_guard":
+	if item.available <= 0 or is_base_outfit(item):
 		return false
 	if item.slot == &"ammo":
 		return _ammo.take_one(item.id)
@@ -196,7 +206,7 @@ func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
 	var gear: Array[Dictionary] = []
 	var missing: Array[Dictionary] = []
 	for item in items:
-		if item.slot in [&"armor", &"legs", &"helmet"] and item.id != &"ember_guard":
+		if item.slot in [&"armor", &"legs", &"helmet"] and not is_base_outfit(item):
 			gear.append(item)
 			if item.stock == 0:
 				missing.append(item)
@@ -214,6 +224,10 @@ func sync() -> void:
 	for item in items:
 		if item.slot == &"ammo":
 			item.stock = _ammo.reserve(item.id)
+		elif is_base_outfit(item):
+			# A built-in garment exists only on the paper doll. Its sole
+			# copy is reserved below whenever that slot uses the fallback.
+			item.stock = int(equipped[item.slot] == item.id)
 		item.available = item.stock
 	# Reserve unchanged hands first, even when the other hand now holds
 	# the same weapon. Workshop choices can grant missing copies.
@@ -287,19 +301,16 @@ func equip(index: int, slot: StringName) -> bool:
 
 
 func remove(slot: StringName) -> bool:
-	if not worn.has(slot):
+	if not worn.has(slot) or is_base_outfit(items[worn[slot]]):
 		return false
 	if slot in HANDS:
 		_actor.equip_hand(slot, &"")
 	elif slot == &"helmet":
 		_actor.equip_helmet(&"")
-	else:
-		# Torso and leg sprites always need an outfit.
-		var base: StringName = _actor.armor_ids()[0] if slot == &"armor" else _actor.leg_set_ids()[0]
-		for item in items:
-			if item.slot == slot and item.id == base:
-				return equip(item.index, slot)
-		return false
+	elif slot == &"armor":
+		_actor.equip_armor(&"")
+	elif slot == &"legs":
+		_actor.equip_leg_set(&"")
 	sync()
 	return true
 

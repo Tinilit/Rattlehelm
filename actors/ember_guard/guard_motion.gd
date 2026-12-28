@@ -157,6 +157,7 @@ var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
 var _prop_pose: Dictionary
+var _drink_item: StringName
 var _craft_item := -1
 var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
@@ -699,9 +700,14 @@ func _start_prop_action(state: StringName, gather: float) -> void:
 	_prop_pose = _rig.motion_base_pose(true)
 
 
-func request_drink() -> bool:
-	if is_blocking() or not can_switch_stance():
+func drink_item() -> StringName:
+	return _drink_item if _state == &"drink" else &""
+
+
+func request_drink(item: StringName = &"healing_potion") -> bool:
+	if not DRINK.FLASKS.has(item) or is_blocking() or not can_switch_stance():
 		return false
+	_drink_item = item
 	_start_prop_action(&"drink", DRINK.GATHER)
 	return true
 
@@ -1482,7 +1488,9 @@ func _step_prop_action(step: float) -> void:
 		_set_pose(_prop_pose)
 		return
 	var pose := DRINK.sample(_prop_pose, _state_time) if drinking else CRAFT.sample(_prop_pose, _state_time)
-	if not drinking:
+	if drinking:
+		pose.drink_item = _drink_item
+	else:
 		pose.craft_item = _craft_item
 	pose[&"hands_free"] = true
 	_apply_pose(pose, step)
@@ -2570,7 +2578,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		var field: String = key
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
 		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
-		if key in [&"hands_free", &"craft_weight", &"craft_item", &"drink_time"]:
+		if key in [&"hands_free", &"craft_weight", &"craft_item", &"drink_time", &"drink_item"]:
 			if not target.has(key):
 				result.erase(key)
 		elif field == "layers" or field == "attack_side":

@@ -39,6 +39,9 @@ func _run() -> void:
 		for kind: StringName in BOOK.SPELLS:
 			_ready_case(yard, kind, facing, Vector2(155.0, 0.0))
 			_press(KEY_E)
+			_check(yard.motion.cast_hand().is_empty() and yard._inputs.is_empty() and "Hold E" not in yard._actions.text,
+				"E cannot cast, even after learning lightning")
+			_check(yard.request_spell(), "A learned palm cast is available to autoplay")
 			for frame in 7:
 				yard.tick(0.17, Vector2.ZERO, false)
 				_press(KEY_E, true)
@@ -192,16 +195,16 @@ func _check_parallel_casts(yard: Node) -> void:
 		mouse.position = yard.get_canvas_transform() * target
 		mouse.pressed = true
 		if not melee:
-			_press(KEY_E)
+			yard.request_spell()
 		root.push_input(mouse, true)
 		if melee:
-			_press(KEY_E)
+			yard.request_spell()
 		mouse.pressed = false
 		root.push_input(mouse, true)
 		for i in 60:
 			yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 		_check(_count(&"lightning") == 1 and yard.snapshot().opponent_health == (72 if melee else 65),
-			"LMB and E both damage the same opponent once with %s" % loadout)
+			"LMB and a palm cast both damage the same opponent once with %s" % loadout)
 
 	for facing in [1, -1]:
 		for first in [true, false]:
@@ -234,7 +237,7 @@ func _check_parallel_casts(yard: Node) -> void:
 				"%s pistol and %s launch once from independent grips in one long frame" % [hand, spell])
 
 		_ready_pair(yard, &"mixed", &"lightning", facing)
-		_hold_cast(true)
+		yard._cast(&"lightning", true)
 		yard.tick(0.29, Vector2.ZERO, false)
 		yard.motion.combo_kick_chance = 1.0
 		var queued: bool = yard.request_attack() and yard.request_attack()
@@ -251,7 +254,7 @@ func _check_parallel_casts(yard: Node) -> void:
 		yard.motion.combo_kick_chance = yard.combo_kick_chance
 		_check(queued and steady and _count(&"lightning") == 1 and _strikes == [&"near", &"near", &"near"]
 			and yard.motion.facing() == -facing, "Held lightning tracks across a full combo and a turn facing %d" % facing)
-		_hold_cast(false)
+		yard._end_lightning()
 		yard.tick(0.76, Vector2.ZERO, false)
 		_check(not yard._magic.channel_active() and rig.get_part(&"far_item").global_position.distance_to(
 			rig.get_grip_point(&"far").global_position) < 0.05, "The stowed dagger regrips after the combo and key release")
@@ -260,29 +263,29 @@ func _check_parallel_casts(yard: Node) -> void:
 		yard.motion.set_trigger(&"near", true)
 		yard.motion.set_trigger(&"far", true)
 		yard.tick(0.11, Vector2.ZERO, false)
-		_hold_cast(true)
+		yard._cast(&"lightning", true)
 		yard.tick(0.55, Vector2.RIGHT, false)
 		var dual: Dictionary = yard.snapshot()
 		_check(dual.channeling and dual.ammo.near.loaded == 7 and dual.ammo.far.loaded == 12
 			and _count(&"smg") == 9 and not yard.motion.set_trigger(&"far", true),
 			"Only the casting gun is stowed and its ammo stays put during a sustained burst")
-		_hold_cast(false)
+		yard._end_lightning()
 		yard.tick(0.48, Vector2.ZERO, false)
 		_check(yard.snapshot().ammo.near.loaded < 7 and yard.snapshot().ammo.far.loaded == 12
-			and not yard._magic.channel_active(), "Releasing E does not stop the other gun or restart the holstered one")
+			and not yard._magic.channel_active(), "Ending the channel does not stop the other gun or restart the holstered one")
 
 	for long_gun: StringName in [&"rifle", &"shotgun"]:
 		_ready_pair(yard, long_gun, &"lightning", 1)
-		_hold_cast(true)
+		yard._cast(&"lightning", true)
 		yard.tick(0.34, Vector2.ZERO, false)
 		var reserved: bool = yard.snapshot().channeling and not yard.request_pistol() and not yard.request_attack()
-		_hold_cast(false)
+		yard._end_lightning()
 		yard.tick(0.6, Vector2.ZERO, false)
 		_check(reserved and _count(long_gun) == 0 and _count(&"lightning") == 1 and yard.request_pistol(),
 			"%s needs both hands and can fire again after lightning ends" % long_gun)
 
 	_ready_pair(yard, &"tesla", &"lightning", 1)
-	_hold_cast(true)
+	yard._cast(&"lightning", true)
 	yard.tick(0.34, Vector2.ZERO, false)
 	yard.motion.set_trigger(&"near", true)
 	yard.tick(0.46, Vector2.ZERO, false)
@@ -291,8 +294,8 @@ func _check_parallel_casts(yard: Node) -> void:
 	yard.motion.set_trigger(&"near", false)
 	yard.tick(STEP, Vector2.ZERO, false)
 	_check(both and yard._magic.channel_active() and not yard._magic.channel_active(&"near"),
-		"Tesla and lightning sustain independent arcs, letting go of the trigger leaves E active")
-	_hold_cast(false)
+		"Tesla and lightning sustain independent arcs, letting go of the trigger leaves palm lightning active")
+	yard._end_lightning()
 	_ready_pair(yard, &"near", &"lightning", 1)
 	yard.request_attack()
 	yard.request_spell()
@@ -303,17 +306,10 @@ func _check_parallel_casts(yard: Node) -> void:
 		and not yard.snapshot().attacking, "A dash cuts both windups without ghost damage")
 
 
-func _hold_cast(down: bool) -> void:
-	var event := InputEventKey.new()
-	event.physical_keycode = KEY_E
-	event.pressed = down
-	root.push_input(event)
-
-
 func _check_channel(yard: Node) -> void:
 	for facing: int in [1, -1]:
 		_ready_case(yard, &"lightning", facing, Vector2(235, 0))
-		_hold_cast(true)
+		yard._cast(&"lightning", true)
 		var start: Vector2 = yard.guard.position
 		var follows := true
 		for i in 63:
@@ -326,15 +322,15 @@ func _check_channel(yard: Node) -> void:
 		var health: int = yard.snapshot().opponent_health
 		_check(follows and (start.x - yard.guard.position.x) * facing > 35.0 and health == 60
 			and _releases.size() == 1 and _impacts.size() == 4,
-			"Held E tracks the moving palm past cooldown and pulses four times facing %d" % facing)
-		_hold_cast(false)
-		_check(not yard._magic.channel_active() and not yard.snapshot().channeling, "Key up cuts the arc immediately")
+			"Channeled lightning tracks the moving palm past cooldown and pulses four times facing %d" % facing)
+		yard._end_lightning()
+		_check(not yard._magic.channel_active() and not yard.snapshot().channeling, "Ending the channel cuts the arc immediately")
 		yard.tick(0.65, Vector2.ZERO, false)
 		_check(yard.snapshot().opponent_health == health and yard.snapshot().state == &"idle",
 			"Release restores the stance with no trailing damage")
 	for interrupt: StringName in [&"focus", &"dash", &"damage", &"menu", &"reset"]:
 		_ready_case(yard, &"lightning", 1, Vector2(185, 0))
-		_hold_cast(true)
+		yard._cast(&"lightning", true)
 		yard.tick(0.35, Vector2.ZERO, false)
 		match interrupt:
 			&"focus": yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -345,7 +341,7 @@ func _check_channel(yard: Node) -> void:
 		yard.tick(0.45, Vector2.ZERO, false)
 		_check(not yard._magic.channel_active() and not yard.snapshot().channeling and _impacts.size() == 1,
 			"%s stops a live arc" % interrupt)
-		_hold_cast(false)
+		yard._end_lightning()
 		yard.set_debug_panel_visible(false)
 
 
@@ -363,7 +359,7 @@ func _check_retarget(yard: Node) -> void:
 	var second := yard.get_node(^"Demon2") as EmberGuard
 	first.position = Vector2(752, 547)
 	second.position = Vector2(918, 581)
-	_hold_cast(true)
+	yard._cast(&"lightning", true)
 	for i in 19:
 		yard.motion.aim_at(second.position - Vector2(0, 102))
 		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
@@ -378,8 +374,8 @@ func _check_retarget(yard: Node) -> void:
 	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max - 16
 		and yard.motion.facing() == -1 and yard.guard.position.x > 576
 		and yard._magic.arc().end.distance_to(first.position) < 120.0,
-		"Switch across the player while running without restarting E or adding a free pulse")
-	_hold_cast(false)
+		"Switch across the player while running without restarting the channel or adding a free pulse")
+	yard._end_lightning()
 
 
 func _check_arc_cover(yard: Node) -> void:
@@ -391,7 +387,7 @@ func _check_arc_cover(yard: Node) -> void:
 	yard.guard.position = barrel - Vector2(130, 0)
 	target.position = barrel + Vector2(175, 0)
 	var initial: int = yard.snapshot().breakables
-	_hold_cast(true)
+	yard._cast(&"lightning", true)
 	for i in 80:
 		yard.motion.aim_at(target.position - Vector2(0, 95))
 		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
@@ -400,7 +396,7 @@ func _check_arc_cover(yard: Node) -> void:
 				"A barrel intercepts the first pulse directed at a hovered demon")
 		if i == 33:
 			_check(arena.snapshot()[0].health == arena.HEALTH[0] - 8, "The next pulse reaches the demon through the cleared path")
-	_hold_cast(false)
+	yard._end_lightning()
 
 
 func _check_tesla_retarget(yard: Node) -> void:

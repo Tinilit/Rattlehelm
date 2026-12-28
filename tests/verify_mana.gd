@@ -28,14 +28,24 @@ func _run() -> void:
 	_yard.set_combat_effects(false)
 	_check(_yard.snapshot().mana == 90, "New runs start with a full pool")
 	_yard.set_loadout(&"near")
-	_yard._submit(&"yard_cast", &"lightning")
 	_check(not _yard.knows_lightning and _yard.snapshot().selected_spell.is_empty()
 		and not _yard._mana_meter.visible and not _yard.request_spell() and _yard._inputs.is_empty(),
 		"Without a staff or grimoire there is no queued magic or mana bar")
+	var hp = _yard._health_meter
+	_check(hp.visible and hp.health and hp._amount == 100 and hp.get_index() + 1 == _yard._mana_meter.get_index(),
+		"Health stays above the mana row even before magic unlocks")
+	_yard.set_training_health(&"player", 42)
+	_check(hp._amount == 42 and hp._capacity == 100 and _yard.mana == 90,
+		"The health row tracks actual HP without changing mana")
+	_yard.reset_training()
+	_check(hp._amount == 100, "Restart restores the health row")
 	_firearms()
 	_casts()
 	_channel()
 	_finishers()
+	_yard._enable_touch()
+	_check(hp._touch and _yard._mana_meter._touch and hp.custom_minimum_size == _yard._mana_meter.custom_minimum_size,
+		"Both meters scale together on touch")
 	_yard.free()
 	print("Mana failures: %d" % _failed)
 	quit(int(_failed != 0))
@@ -55,7 +65,6 @@ func _casts() -> void:
 	_tick(0.06)
 	_check(_yard.mana == 0, "Spend exactly one lightning cost on release")
 	_tick(3.0)
-	_yard._submit(&"yard_cast", &"lightning")
 	_check(not _yard.request_spell() and _yard._inputs.is_empty() and _yard.mana == 0,
 		"An empty pool never recharges or blocks the next weapon command")
 	_yard.refill_mana()
@@ -70,7 +79,7 @@ func _casts() -> void:
 func _channel() -> void:
 	_yard.reset_training()
 	_yard.mana = 20
-	_yard._submit(&"yard_cast", &"lightning")
+	_yard._cast(&"lightning", true)
 	_tick(CAST.RELEASE + 0.01)
 	_check(_yard.motion.channel_active() and _yard.mana == 14, "Opening pulse charges once")
 	_tick(_yard.ARC_INTERVAL)
@@ -81,7 +90,7 @@ func _channel() -> void:
 	_tick(1.0)
 	_check(_yard.mana == 2 and not _yard.request_spell(), "Keep the remainder below one pulse")
 	_yard.refill_mana()
-	_yard._submit(&"yard_cast", &"lightning")
+	_yard._cast(&"lightning", true)
 	_tick(1.0)
 	_yard.get_window().focus_exited.emit()
 	_tick(0.7)

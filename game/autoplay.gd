@@ -6,7 +6,6 @@ const Route := preload("res://game/autoplay_route.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Chest := preload("res://game/loot_chest.gd")
-const Recipes := preload("res://game/recipes.gd")
 const THINK_TIME := 0.10
 const CROWD_RANGE := 180.0
 const PURSUIT_RANGE := 225.0
@@ -92,9 +91,9 @@ func resume() -> void:
 func _decide() -> void:
 	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"drink", &"finisher", &"dash", &"dying", &"dead"]:
 		return
-	# Save the bottle until all its healing is useful. Stay mobile while
+	# Save the bottle until the full dose is useful. Stay mobile while
 	# engaged or dodging a telegraphed special, even just after the hit.
-	var can_drink: bool = _yard._potion_healing() == Recipes.POTION_HEAL
+	var can_drink: bool = _yard._potion_amount(true) > 0
 	if not _yard._in_crypt:
 		if can_drink and _yard.request_consumable():
 			return
