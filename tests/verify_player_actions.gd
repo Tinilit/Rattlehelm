@@ -114,7 +114,6 @@ func _check_sprint() -> void:
 	_setup(&"falchion")
 	_rig.equip_hand(&"far", EmberGuard.CRYSTAL_STAFF)
 	_motion.charge_lightning_sprint()
-	_motion.sprint_held = true
 	_motion.advance_2d(0.25, Vector2.RIGHT, false, area)
 	_check(_motion.request_attack(), "Start a slash during sprint")
 	_motion.advance_2d(0.2, Vector2.RIGHT, false, area)
@@ -133,7 +132,6 @@ func _check_sprint() -> void:
 		"Takeoff preserves sprint momentum")
 	_motion.reset()
 	_motion.charge_lightning_sprint()
-	_motion.sprint_held = true
 	_motion.advance(3.55, 0, true)
 	_motion.advance(0.20, 1, true)
 	_motion.request_jump(Vector2.RIGHT, true)

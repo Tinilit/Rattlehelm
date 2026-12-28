@@ -17,7 +17,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Move | WASD or arrow keys | Left stick or D-pad |
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
 | Toggle unlimited HP, ammunition and mana | L | — |
-| Sprint at triple run speed for 4 s after a Crystal Staff hit | Hold Shift | — |
+| Sprint at triple run speed for 4 s after a Crystal Staff hit | Automatic | Automatic |
 | Dash through enemies | Tap Shift | LT |
 | Cycle owned weapon loadouts | Mouse wheel | — |
 | Equip an owned arena loadout | 1–0 | — |
@@ -58,7 +58,7 @@ Press **L** during play to toggle cheats. While **Cheats ON** is visible, the pl
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it.
 
-When the **Crystal Staff** hits an enemy or the practice target with chain lightning, a four-second countdown starts. Hold **Shift** during that window to sprint at three times normal run speed with a short blue trail. Release Shift to resume your selected pace. Each successful cast refreshes the timer once. Stowing the staff ends the effect. Misses, scenery hits and fully blocked bolts grant no sprint. You can still attack, take damage and collide with enemies during a sprint.
+When the **Crystal Staff** hits an enemy or the practice target with chain lightning, you automatically move at three times normal run speed for four seconds, leaving a short blue trail. The timer runs even while standing still. Each successful cast refreshes it once. Stowing the staff or letting the timer expire restores your selected pace. Misses, scenery hits and fully blocked bolts grant no sprint. You can still attack, take damage and collide with enemies during a sprint.
 
 A quick tap of **Shift** or a press of **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 

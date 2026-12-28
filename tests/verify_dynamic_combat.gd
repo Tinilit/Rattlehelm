@@ -137,34 +137,41 @@ func _check_sprint() -> void:
 		"Shift alone cannot boost a sword user")
 	_shift(false)
 	_yard.set_loadout(&"falchion_crystal_staff")
-	_shift(true)
 	for i in 20:
 		_yard.tick(STEP, Vector2.LEFT, true)
 	_expect(not _yard.motion.snapshot().sprinting and _yard._sprint_trail.visible_count() == 0,
 		"Carrying the crystal without landing a bolt grants no sprint")
-	_shift(false)
+	var start: Vector2 = _yard.guard.position
 	_expect(_yard.request_spell(), "Cast a bolt at the practice target")
 	_step(45)
+	_expect(_yard.guard.position.is_equal_approx(start) and _yard.motion.snapshot().lightning_sprint_left > 0.0
+		and _yard._sprint_trail.visible_count() == 0, "A hit starts the clock without moving an idle player")
 	_key(KEY_CAPSLOCK)
-	_shift(true)
 	for i in 24:
 		_yard.tick(STEP, Vector2.RIGHT, _yard._run_requested())
 	var state: Dictionary = _yard.motion.snapshot()
 	_expect(state.sprinting and run_speed > 0 and absf(state.plane_velocity.x / run_speed - 3.0) < 0.01
 		and is_zero_approx(state.dash_cooldown) and _yard._sprint_trail.visible_count() > 0,
-		"A bolt unlocks triple speed and the trail even in walk mode")
+		"A hit automatically triples run speed and leaves a trail without Shift even in walk mode")
 	for i in 6:
 		_yard.tick(STEP, Vector2.LEFT, _yard._run_requested())
-	_expect(_yard.motion.snapshot().plane_velocity.x < 0, "Sprint follows a reversal while Shift stays held")
-	_shift(false)
+	_expect(_yard.motion.snapshot().plane_velocity.x < 0, "Automatic sprint follows a reversal")
+	# Wait out most of the four seconds in place to stay clear of the walls.
+	_step(156)
+	for i in 18:
+		_yard.tick(STEP, Vector2.LEFT, _yard._run_requested())
+	_expect(_yard.motion.snapshot().sprinting, "Moving again resumes the boost just before expiry")
 	for i in 18:
 		_yard.tick(STEP, Vector2.LEFT, _yard._run_requested())
 	state = _yard.motion.snapshot()
-	_expect(not state.sprinting and state.locomotion_state == &"walk" and is_zero_approx(state.dash_cooldown)
-		and _yard._sprint_trail.visible_count() == 0, "Release restores Caps Lock pace and fades the trail without a dash")
+	_expect(not state.sprinting and is_zero_approx(state.lightning_sprint_left) and state.locomotion_state == &"walk"
+		and is_zero_approx(state.dash_cooldown) and _yard._sprint_trail.visible_count() == 0,
+		"Expiry restores Caps Lock pace and clears the trail without a dash")
 	_key(KEY_CAPSLOCK)
 
-	_shift(true)
+	_yard.reset_training()
+	_yard.request_spell()
+	_step(45)
 	for i in 20:
 		_yard.tick(STEP, Vector2.LEFT, true)
 	_expect(_yard.motion.snapshot().sprinting and _yard.set_loadout(&"near")
@@ -172,11 +179,9 @@ func _check_sprint() -> void:
 	_yard.set_loadout(&"falchion_crystal_staff")
 	_yard.tick(STEP, Vector2.LEFT, true)
 	_expect(not _yard.motion.snapshot().sprinting, "Re-equipping the crystal never restores an old charge")
-	_shift(false)
 	_yard.reset_training()
 	_yard.request_spell()
 	_step(45)
-	_shift(true)
 	for i in 20:
 		_yard.tick(STEP, Vector2.LEFT, true)
 	_yard.set_combat_effects(false)
@@ -188,8 +193,14 @@ func _check_sprint() -> void:
 	for i in 15:
 		_yard.tick(STEP, Vector2.LEFT, true)
 	_expect(not _yard.motion.snapshot().sprinting and _yard._sprint_trail.visible_count() == 0,
-		"Reset cancels a held sprint")
-	_shift(false)
+		"Reset cancels the lightning boost")
+	_yard.set_training_target(&"opponent")
+	_yard.set_training_health(&"opponent", 1)
+	_yard.apply_training_hit(&"opponent", &"stagger")
+	_expect(_yard.request_spell(), "Fire a bolt after the last opponent dies")
+	_step(45)
+	_expect(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left), "A missed bolt grants no sprint")
+	_yard.set_training_target(&"straw")
 	_shift(true)
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_shift(false)

@@ -91,7 +91,6 @@ enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 ## Seconds of simulation time. Zero keeps AI and preview stances under explicit control.
 var auto_relax_after := 0.0
 var movement_multiplier := 1.0
-var sprint_held := false
 var _lightning_sprint_left := 0.0
 # Crowds may sample locomotion less often without skipping attack boundaries.
 var simulation_step := STEP
@@ -584,12 +583,12 @@ func _tick_lightning_sprint(delta: float) -> void:
 		_lightning_sprint_left -= delta
 
 
-func _sprint_requested() -> bool:
-	return sprint_held and _lightning_sprint_left > 0.0 and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF
+func _lightning_sprint_active() -> bool:
+	return _lightning_sprint_left > 0.0 and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF
 
 
 func _travel_speed(running: bool) -> float:
-	if _sprint_requested() and not _looting():
+	if _lightning_sprint_active() and not _looting():
 		return LOCOMOTION.RUN_SPEED * movement_multiplier * SPRINT_MULTIPLIER
 	return LOCOMOTION.speed(running) * movement_multiplier
 
@@ -1297,7 +1296,6 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
-	sprint_held = false
 	_lightning_sprint_left = 0.0
 	_block_held = false
 	_shield_lift = 0.0
@@ -1389,7 +1387,7 @@ func snapshot() -> Dictionary:
 		locomotion = (&"run" if _action_running else &"walk") if _moving_action else &"idle"
 	elif attacking:
 		locomotion = &"idle"
-	var sprinting := _sprint_requested() and not reacting and not is_dashing() \
+	var sprinting := _lightning_sprint_active() and not reacting and not is_dashing() \
 		and (jumping or _state == &"run" or _moving_action) \
 		and (_plane_velocity / GROUND_PROJECTION).length() > LOCOMOTION.RUN_SPEED * movement_multiplier * _body_scale() + EPSILON
 	return {
@@ -1441,7 +1439,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 	var axis := move_axis.limit_length()
 	var remaining := delta
 	while remaining > EPSILON:
-		running = normal_run or _sprint_requested()
+		running = normal_run or _lightning_sprint_active()
 		if _state == &"dead":
 			_plane_velocity = Vector2.ZERO
 			return

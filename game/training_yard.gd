@@ -46,7 +46,7 @@ const SPELL_AUDIO := {
 		preload("res://content/audio/spell_lightning_impact.wav")],
 }
 const FOOTPRINT_HALF_EXTENT := Vector2(14.0, 7.0)
-const SHIFT_HOLD := 0.14
+const DASH_TAP_WINDOW := 0.14
 const IMPACT_LENGTH := 0.14
 const TRAIL_LENGTH := 0.095
 const HIT_FLASH_LENGTH := 0.085
@@ -488,8 +488,6 @@ func _run_requested() -> bool:
 
 func _cancel_shift() -> void:
 	_shift_age = -1.0
-	if motion != null:
-		motion.sprint_held = false
 
 
 func _pointer_over_menu() -> bool:
@@ -522,7 +520,7 @@ func _input(event: InputEvent) -> void:
 	# Resolve keyboard taps on release so holding Shift never starts a dash
 	# or cancels a shot. The gamepad trigger still dodges on press.
 	if _shift_age >= 0.0 and event is InputEventKey and event.is_action_released(&"yard_dash"):
-		var tap := _shift_age < SHIFT_HOLD
+		var tap := _shift_age < DASH_TAP_WINDOW
 		_cancel_shift()
 		if tap:
 			_submit(&"dash", &"", _shift_axis)
@@ -764,9 +762,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if trade.visible or inventory.visible:
 		return
 	if _shift_age >= 0.0:
-		# Training slow motion must not change the keyboard hold threshold.
+		# Training slow motion must not change the dash tap window.
 		_shift_age += delta
-		motion.sprint_held = _shift_age >= SHIFT_HOLD
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
 	for i in range(_remains.size() - 1, -1, -1):
@@ -2523,8 +2520,6 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
-		if guard.held_item(&"far") == EmberGuard.CRYSTAL_STAFF:
-			actions = actions.replace("Tap Shift Dash", "Tap Shift Dash   Hold Shift after bolt")
 	_actions.text = actions
 	if _in_crypt and not _last_input_was_gamepad:
 		var shortcuts := PackedStringArray(["Wheel Weapons"])
@@ -2612,8 +2607,8 @@ func _refresh_training_state(state: Dictionary) -> void:
 	_get_up_button.disabled = state.state != &"grounded" and not guard_grounded
 	if _auto_button != null:
 		status = action
-	if state.lightning_sprint_left > 0.0 and not _last_input_was_gamepad and _auto_button == null:
-		status += "    Shift · 3× Sprint %.1fs" % (ceilf(state.lightning_sprint_left * 10.0) / 10.0)
+	if state.lightning_sprint_left > 0.0:
+		status += "    3× Speed %.1fs" % (ceilf(state.lightning_sprint_left * 10.0) / 10.0)
 	if motion.cheats_enabled:
 		status = "L · Cheats ON    " + status
 	if _training_state.text != status:
