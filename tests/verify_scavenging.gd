@@ -257,6 +257,9 @@ func _displays() -> void:
 				break
 		_check(home.stand_items.is_empty() and yard._loot_popups.active_count() == goods.size()
 			and sounds.count(&"loot_pickup") == 1, "One sound and a popup per item at pickup")
+		var color: Color = yard._loot_popups._live[0].name_color
+		_check(color == (yard.inventory.Grid.STAFF_GREEN if home.herbalist else yard.LootPopups.PAPER),
+			"Only staff names are green in the pickup card")
 		yard.tick(Loot.DURATION, Vector2.ZERO, false)
 		_check(not yard._near_display() and not yard.request_interaction()
 			and yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far").is_empty(),

@@ -141,7 +141,13 @@ func _special_house() -> void:
 	_return_through_door(yard.guard.position)
 
 
-func _house() -> void:
+func _check_patrol(summoners: int, brutes: int) -> void:
+	var roster: Array = yard._encounter.snapshot().map(func(enemy): return enemy.outfit)
+	_check(roster.size() == yard._stage.plan.enemies.size() and roster.count(&"summoner") == summoners
+		and roster.count(&"brute") == brutes, "Unexpected patrol in %s: %s" % [yard._stage.plan.location_name(), roster])
+
+
+func _house(summoners: int) -> void:
 	var street = yard._stage
 	var encounter = yard._encounter
 	var outside: Plan = street.plan
@@ -159,7 +165,7 @@ func _house() -> void:
 		and yard._room_status.text.contains(inside.location_name()), "The door opens its own named interior")
 	_check(yard._stage.plan.indoors and yard._encounter.living_count() == 4
 		and not yard._encounter._portal.visible and not street.visible, "A fresh indoor patrol replaces the street")
-	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "A summoner guards the house")
+	_check_patrol(summoners, 0)
 	_check(yard._props.footprints().is_empty(), "No street props block the house")
 	_interact()
 	_check(yard._stage.plan == inside and not yard.request_passage(), "The patrol locks the arrival door")
@@ -197,10 +203,11 @@ func _run() -> void:
 	yard.guard.position = Plan.YARD_HOUSE
 	_check(yard._room_status.text.contains("Market Square") and yard._yard_marker.visible,
 		"The original square still leads to Hearth Hall")
-	_house()
+	_house(0)
 	_check(not yard._in_crypt and not yard._yard_marker.visible, "Outside the workshop again")
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage() and not yard._encounter.progress().portal_room, "Opening street has a patrol")
+	_check_patrol(0, 0)
 	_check(yard._stage.plan.scenery == -1 and yard._stage.plan.location_name() == "Lantern Row"
 		and yard._stage._background._art == null, "Lantern Row retains its original art and name")
 	var well = yard._stage.well
@@ -223,7 +230,7 @@ func _run() -> void:
 	var street: Plan = yard._stage.plan
 	_check(streets[0] == [_art_path(yard._stage._background), street.location_name()]
 		and yard._room_status.text.contains(street.location_name()), "The first new street displays its own painting and name")
-	_check(yard._encounter.snapshot()[1].outfit == &"summoner", "Street patrols include a summoner")
+	_check_patrol(0, 0)
 	yard.guard.position = yard._stage.plan.house
 	_check(yard._stage.marker.position == Vector2(yard.guard.position.x, Backdrop.DOOR_CROWN),
 		"Street marker sits above the actual entrance")
@@ -245,6 +252,7 @@ func _run() -> void:
 	_check(yard.request_passage() and yard._stage.plan.number == 3 and not yard.snapshot().exit_open
 		and streets[1] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
 		"The prepared next street changes the painting and relocks the gate")
+	_check_patrol(1, 1)
 	_special_house()
 	# Reuse the home stage for a second themed house, including a restart.
 	yard._next_room()
@@ -253,7 +261,7 @@ func _run() -> void:
 		"Restart keeps the fourth street and its artwork")
 	_clear()
 	yard.guard.position = yard._stage.plan.house
-	_house()
+	_house(1)
 	yard.free()
 	_touch_route()
 	print("Town failures: %d" % failures)
@@ -269,8 +277,9 @@ func _touch_route() -> void:
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the first street before returning to the square")
 	yard._next_room()
-	_check(yard.request_passage() and not yard._in_crypt and yard._stage.plan.scenery == 0,
-		"Return west with a custom street saved")
+	yard._next_room()
+	_check(yard.request_passage() and not yard._in_crypt and yard._stage.plan.number == 3,
+		"Return west with a third-street patrol saved")
 	yard._enable_touch()
 	var marker = yard._yard_marker
 	var sill := Vector2(Plan.YARD_HOUSE.x, Backdrop.CURB)
@@ -292,6 +301,7 @@ func _touch_route() -> void:
 	yard.set_autoplay(false)
 	yard.guard.position = Plan.ENTRY
 	_check(yard.restart_encounter(), "Restart inside Hearth Hall")
+	_check_patrol(0, 0)
 	_step(1)
 	_check_arrival()
 	yard.free()

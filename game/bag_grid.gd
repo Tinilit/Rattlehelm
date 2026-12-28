@@ -6,6 +6,23 @@ const SANS := preload("res://ui/fonts/InterfaceSans.ttf")
 const CELL := 54
 const INK := Color("0f0d10")
 const GOLD := Color("ecbc74")
+const STAFF_GREEN := Color("72e68b")
+
+
+static func name_color(id: StringName, fallback: Color, parchment := false) -> Color:
+	if id not in EmberGuard.STAFFS:
+		return fallback
+	return Color("175f32") if parchment else STAFF_GREEN
+
+
+static func highlight_staff(button: Button, active: bool) -> void:
+	if button.has_theme_color_override(&"font_color") == active:
+		return
+	for key in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		if active:
+			button.add_theme_color_override(key, STAFF_GREEN)
+		else:
+			button.remove_theme_color_override(key)
 
 
 static func cell_at(point: Vector2, origin: Vector2, page: int) -> Vector2i:

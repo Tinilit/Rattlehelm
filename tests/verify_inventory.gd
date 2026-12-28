@@ -249,6 +249,15 @@ func _check_hands() -> void:
 	var dagger := _item(&"weapon", &"dagger")
 	var greatsword := _item(&"weapon", &"greatsword")
 	var spare := _pack.items.filter(func(i): return i.id == &"dagger" and i.index != dagger.index)[0] as Dictionary
+	var sword := _item(&"weapon", &"falchion")
+	_double_click(_item_point(dagger))
+	_expect(_guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far") == &"dagger"
+		and _pack.worn.far == dagger.index and _valid_grid(), "Double-click fills the free off hand and keeps the sword")
+	_double_click(_slot_center(&"near"))
+	_double_click(_item_point(sword))
+	_expect(_guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far") == &"dagger"
+		and _pack.worn.near == sword.index and _valid_grid(), "Double-click fills the free main hand and keeps the dagger")
+	_double_click(_slot_center(&"far"))
 	_click(_item_point(dagger), MOUSE_BUTTON_RIGHT)
 	_drag(_item_point(spare), _slot_center(&"far"))
 	_expect(_guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far") == &"dagger"
@@ -259,6 +268,10 @@ func _check_hands() -> void:
 	_expect(_guard.two_handed_item() == &"greatsword" and not _pack.worn.has(&"far")
 		and greatsword.available == 0 and dagger.available == 1 and spare.available == 1,
 		"A two-handed weapon reserves both hands and returns the two daggers")
+	_double_click(_item_point(dagger))
+	_expect(_guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far").is_empty()
+		and greatsword.available == 1, "A two-handed grip has no free off hand")
+	_double_click(_item_point(greatsword))
 	_drag(_item_point(dagger), _slot_center(&"far"))
 	_expect(_guard.held_item(&"near").is_empty() and _guard.held_item(&"far") == &"dagger"
 		and greatsword.available == 1 and dagger.available == 0 and spare.available == 1,
@@ -513,6 +526,12 @@ func _click(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	_mouse(at, button, false)
 
 
+func _double_click(at: Vector2) -> void:
+	_click(at)
+	_mouse(at, MOUSE_BUTTON_LEFT, true, true)
+	_mouse(at, MOUSE_BUTTON_LEFT, false)
+
+
 func _drag(from: Vector2, to: Vector2) -> void:
 	_pointer(from)
 	_mouse(from, MOUSE_BUTTON_LEFT, true)
@@ -529,13 +548,14 @@ func _pointer(at: Vector2, buttons: int = 0) -> void:
 	root.push_input(event, true)
 
 
-func _mouse(at: Vector2, button: MouseButton, pressed: bool) -> void:
+func _mouse(at: Vector2, button: MouseButton, pressed: bool, double_click := false) -> void:
 	var point := _inventory.get_global_transform_with_canvas() * at
 	var event := InputEventMouseButton.new()
 	event.position = point
 	event.global_position = point
 	event.button_index = button
 	event.pressed = pressed
+	event.double_click = double_click
 	root.push_input(event, true)
 
 

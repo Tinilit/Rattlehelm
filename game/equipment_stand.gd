@@ -8,6 +8,7 @@ signal equipment_changed(slot: StringName, item: StringName)
 const SOLID_FOOTPRINT := Rect2(-51.0, -20.0, 102.0, 20.0)
 const REACH := Vector2(108.0, 60.0)
 const ICON_SIZE := 22
+const Grid := preload("res://game/bag_grid.gd")
 const Preview := preload("res://game/workshop_preview.gd")
 const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 
@@ -285,6 +286,8 @@ func _equipped(slot: StringName) -> StringName:
 func _update_selection(slot: StringName) -> void:
 	var picker := _pickers[slot]
 	var equipped := _equipped(slot)
+	if slot == &"far":
+		Grid.highlight_staff(picker, equipped in EmberGuard.STAFFS)
 	for index in picker.item_count:
 		if picker.get_item_metadata(index) == equipped:
 			picker.select(index)

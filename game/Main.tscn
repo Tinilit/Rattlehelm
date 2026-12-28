@@ -207,11 +207,16 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_controls")
 mouse_filter = 2
 theme_override_constants/separation = 3
 
-[node name="Equipment" type="Label" parent="Overlay/Controls/Panel/Lines"]
+[node name="Equipment" type="RichTextLabel" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true
-theme_override_colors/font_color = Color(0.96, 0.83, 0.67, 1)
-theme_override_fonts/font = ExtResource("5")
-theme_override_font_sizes/font_size = 15
+mouse_filter = 2
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+autowrap_mode = 0
+theme_override_colors/default_color = Color(0.96, 0.83, 0.67, 1)
+theme_override_fonts/normal_font = ExtResource("5")
+theme_override_font_sizes/normal_font_size = 15
 
 [node name="Actions" type="Label" parent="Overlay/Controls/Panel/Lines"]
 unique_name_in_owner = true

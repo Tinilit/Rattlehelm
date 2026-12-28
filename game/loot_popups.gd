@@ -20,6 +20,7 @@ class Pickup:
 	var point: Vector2
 	var icon: Texture2D
 	var label: String
+	var name_color: Color
 	var count: int
 	var age := 0.0
 	var title := TextLine.new()
@@ -42,13 +43,14 @@ func active_count() -> int:
 	return _live.size()
 
 
-func show_item(point: Vector2, icon: Texture2D, label: String, count := 1) -> void:
+func show_item(point: Vector2, icon: Texture2D, label: String, count := 1, name_color := PAPER) -> void:
 	if count < 1 or label.is_empty() or not point.is_finite():
 		return
 	var item := Pickup.new()
 	item.point = point
 	item.icon = icon
 	item.label = label
+	item.name_color = name_color
 	item.count = count
 	item.title.add_string(label, FONT, 20)
 	item.amount.add_string("×%d" % count, FONT, 21)
@@ -134,6 +136,6 @@ func _card(item: Pickup, a: float) -> void:
 	else:
 		draw_colored_polygon(PackedVector2Array([Vector2(29, 9), Vector2(40, 22), Vector2(29, 35), Vector2(18, 22)]), Color(GOLD, a))
 	var canvas := get_canvas_item()
-	item.title.draw(canvas, Vector2(64, (HEIGHT - item.title.get_size().y) * 0.5), Color(PAPER, a))
+	item.title.draw(canvas, Vector2(64, (HEIGHT - item.title.get_size().y) * 0.5), Color(item.name_color, a))
 	item.amount.draw(canvas, Vector2(item.width - 13 - item.amount.get_size().x,
 		(HEIGHT - item.amount.get_size().y) * 0.5), Color(GOLD, a))

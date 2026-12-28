@@ -233,6 +233,7 @@ func _run() -> void:
 	_check_automatics(rig)
 	_check_shotgun(rig)
 	_check_tesla(rig)
+	_check_gunshots()
 	_check_chest(rig)
 	_reset()
 	_yard.set_debug_panel_visible(true)
@@ -349,6 +350,24 @@ func _holds_long_gun(rig: EmberGuard, weapon: StringName = &"rifle") -> bool:
 		if rig.get_grip_point(side).global_position.distance_to(rig.two_hand_socket(side)) > 0.05:
 			return false
 	return true
+
+
+func _check_gunshots() -> void:
+	_reset()
+	_yard.set_combat_effects(true)
+	var clips := {}
+	var muzzle: Vector2 = _yard.guard.global_position + Vector2(80, -90)
+	for kind: StringName in [&"pistol", &"smg", &"rifle", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
+		_yard._play_spell(kind, 1, muzzle)
+		_yard._play_spell(kind, 2, muzzle + Vector2.RIGHT * 120)
+	for voice: AudioStreamPlayer2D in _yard._shot_voices:
+		if voice.playing and voice.global_position == muzzle:
+			clips[voice.stream] = true
+	_check(clips.size() == 6, "Six distinct gunshots overlap at the muzzle independently of impacts")
+	_yard.set_combat_effects(false)
+	_yard._play_spell(&"smg", 1, muzzle)
+	_check(not _yard._shot_voices.any(func(voice): return voice.playing),
+		"Muting effects stops every report and suppresses new shots")
 
 
 func _check_shotgun(rig: EmberGuard) -> void:

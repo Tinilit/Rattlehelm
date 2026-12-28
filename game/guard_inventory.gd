@@ -190,6 +190,15 @@ func _offhand_only() -> bool:
 	return _into_offhand() and not pack.can_equip(_selected, &"near")
 
 
+func _free_hand() -> StringName:
+	# A two-handed weapon occupies both hands but only has one worn entry.
+	if _guard.two_handed_item().is_empty():
+		for hand: StringName in Backpack.HANDS:
+			if not pack.worn.has(hand) and pack.can_equip(_selected, hand):
+				return hand
+	return &""
+
+
 func _apply(target: StringName = &"") -> void:
 	if _selected < 0:
 		return
@@ -279,7 +288,7 @@ func _gui_input(event: InputEvent) -> void:
 	_slot = place
 	_selected = index
 	if event.double_click or event.button_index == MOUSE_BUTTON_RIGHT:
-		_apply()
+		_apply(_free_hand() if event.button_index == MOUSE_BUTTON_LEFT and place.is_empty() else &"")
 		return
 	_pressed = _pointer
 	_holding = _editable and not Backpack.is_base_outfit(pack.items[index])
@@ -387,7 +396,7 @@ func _details() -> void:
 		_label("Ammunition   /   " + item.fits,Vector2(596,585),14,MUTED)
 		_label("%d in reserve" % item.available,Vector2(944,570),16,PAPER,155)
 		return
-	_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
+	_label(item.label,Vector2(596,556),21,Grid.name_color(item.id,GOLD),0,SERIF)
 	_label(_description(item),Vector2(596,585),13,MUTED)
 	if not _editable:
 		_label("Finish action to equip",Vector2(913,571),15,MUTED)
@@ -460,7 +469,7 @@ func _hover_item() -> void:
 		origin.x = GRID_ORIGIN.x
 	origin.x = minf(origin.x, size.x - width - 12)
 	_frame(Rect2(origin, Vector2(width,65)), INK, BRASS)
-	_label(item.label, origin+Vector2(14,26), 17, GOLD, 0, SERIF)
+	_label(item.label, origin+Vector2(14,26), 17, Grid.name_color(item.id, GOLD), 0, SERIF)
 	_label(hint, origin+Vector2(14,49), 13, MUTED)
 
 
@@ -605,7 +614,7 @@ func _draw_touch() -> void:
 		_label("Backpack empty" if items.is_empty() else "Select an item", Vector2(553, 624), 30, GOLD, 0, SERIF)
 		return
 	var selected := pack.items[_selected]
-	_label(selected.label, Vector2(548, 604), 28, GOLD, 0, SERIF)
+	_label(selected.label, Vector2(548, 604), 28, Grid.name_color(selected.id, GOLD), 0, SERIF)
 	_label(_description(selected), Vector2(548, 646), 23, MUTED)
 	if selected.slot == &"consumable":
 		_touch_button(TOUCH_MAIN,"Clear Q" if pack.quick_item == selected.id else "Set Q",true)

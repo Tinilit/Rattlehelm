@@ -117,9 +117,9 @@ func _check_selection() -> void:
 				weapons += 1
 			elif item.slot == &"ammo":
 				supplies[item.id] = true
-		_check(offers.size() == 6 + EmberGuard.STAFFS.size() and armor == 1 and weapons == 1
+		_check(offers.size() == 6 and armor == 1 and weapons == 1
 			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
-			and ids.has_all(EmberGuard.STAFFS.keys()), "Each shop offers the full mix, seed %d" % room_seed)
+			and not ids.has(EmberGuard.RUBY_STAFF) and not ids.has(EmberGuard.CRYSTAL_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
 	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
 		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
 		"Different houses can sell every ammo type, shields, armor, blades and firearms")
@@ -193,7 +193,7 @@ func _run() -> void:
 	_check(_offer(&"ember_guard", &"armor") < 0 and _offer(&"ember_guard", &"legs") < 0,
 		"The built-in outfit is never for sale")
 	var selection := shop._offers.map(func(item): return item.index)
-	_check(selection.size() == 8 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
+	_check(selection.size() == 6 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
 		and _offer(&"grenade", &"ammo") >= 0, "The house seed selects the displayed stock")
 	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
 		_check(_count(id) == 0, "No free shield at spawn")
@@ -201,11 +201,12 @@ func _run() -> void:
 		var rounds := pack.entry(id)
 		_check(rounds.count * Trade.price(rounds, true) <= Trade.price(rounds, false),
 			"Selling the entire %s bundle cannot generate money" % id)
-	for id in [&"ruby_staff", &"crystal_staff"]:
-		_check(_offer(id) >= 0 and not shop.transact() and _count(id) == 0,
-			"An unaffordable %s stays with the merchant" % id)
-		_drag(_offer_point(id), Trade.RIGHT.get_center())
-		_check(_count(id) == 0 and yard._gold == 0, "Dragging cannot bypass the price")
+	for id: StringName in EmberGuard.STAFFS:
+		_check(_offer(id) < 0 and Trade.Grid.name_color(id, Trade.GOLD) == Trade.Grid.STAFF_GREEN,
+			"%s is a green item outside the shop's stock" % id)
+	_check(_offer(&"oak_buckler") >= 0 and not shop.transact(), "An unaffordable shield stays with the merchant")
+	_drag(_offer_point(&"oak_buckler"), Trade.RIGHT.get_center())
+	_check(_count(&"oak_buckler") == 0 and yard._gold == 0, "Dragging cannot bypass the price")
 	_check(pack.items[pack.worn.near].available == 0 and not pack.sell(pack.worn.near), "Worn items are protected")
 	var ruby := pack.entry(&"ruby")
 	var before := _count(&"ruby")
@@ -226,8 +227,11 @@ func _run() -> void:
 	_check(_count(&"ruby") == before-2 and yard._gold == 60, "A double-click sells one ruby")
 	_drag(_bag_point(ruby), Trade.LEFT.get_center())
 	_check(_count(&"ruby") == before-3 and yard._gold == 90, "Dropping on the merchant sells one ruby")
-	_click(_offer_point(&"ruby_staff"), true)
-	_check(_count(&"ruby_staff") == 1 and yard._gold == 54, "A double-click buys the first staff")
+	var potions := pack.quick_count()
+	for i in 3:
+		_click(_offer_point(Pack.POTION, &"consumable"), true)
+	_check(pack.quick_count() == potions + 3 and yard._gold == 54, "Each double-click buys one potion")
+	pack.collect(&"ruby_staff")
 	var staff := _spare(&"ruby_staff")
 	var spot := Vector2i(5,5)
 	_drag(_cell_point(staff.cell + Vector2i.RIGHT), _cell_point(spot + Vector2i.RIGHT))
@@ -286,11 +290,11 @@ func _run() -> void:
 	_click(_bag_point(crystal), true)
 	_drag(_bag_point(crystal), Trade.LEFT.get_center())
 	_check(_count(&"crystal") == crystals - 2 and yard._gold == 63, "Crystals sell for 30 like rubies")
-	_click(_offer_point(&"crystal_staff"), true)
-	_check(_count(&"crystal_staff") == 1 and yard._gold == 27, "A Crystal Staff also costs 36")
+	pack.collect(&"crystal_staff")
 	_drag(_bag_point(_spare(&"crystal_staff")), Trade.LEFT.get_center())
-	_check(_count(&"crystal_staff") == 0 and _count(&"ruby_staff") == 1 and yard._gold == 45,
-		"Selling the Crystal Staff leaves the Ruby Staff in the bag")
+	_check(_count(&"crystal_staff") == 0 and _count(&"ruby_staff") == 1 and yard._gold == 81
+		and _offer(&"crystal_staff") < 0 and shop._notice_color == Trade.Grid.STAFF_GREEN,
+		"Selling a found staff earns 18 gold without adding it to the shop")
 	shop.close()
 	yard.set_autoplay(true)
 	_advance(2)

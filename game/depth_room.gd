@@ -53,6 +53,8 @@ var stand_items: Array[StringName] = []
 var _special_plan: RefCounted
 var has_portal: bool:
 	get: return number == PORTAL_STREET
+var allows_elite_patrol: bool:
+	get: return number >= 3
 var merchant_house: bool:
 	get: return number % 4 == 2
 var watchman_house: bool:
@@ -126,7 +128,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		if watchman:
 			stand_items.assign([&"oak_buckler", &"falchion", &"pistol"])
 			return
-		# The summoner (second slot) stands behind the guard on the left.
+		# The second sentry (a summoner on later streets) stands behind the guard on the left.
 		# The other pair flank the chest outside its pickup area.
 		for x in [285, 145, 670, 940]:
 			enemies.append(Vector2(x, rng.randf_range(500, 617)))

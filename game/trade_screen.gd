@@ -24,7 +24,8 @@ const BAG_PREV := Rect2(1022,119,55,46)
 const BAG_NEXT := Rect2(1158,119,55,46)
 const ORIGIN := Vector2(685,180)
 const DEAL := Rect2(1020,536,202,67)
-const COUNT := 8
+const COLUMNS := 3
+const COUNT := 2 * COLUMNS
 
 var gold := 0
 var _pack: Pack
@@ -34,6 +35,7 @@ var _bag_page := 0
 var _selected := -1
 var _bag_index := -1
 var _notice := ""
+var _notice_color := GOLD
 var _pointer := Vector2(-1,-1)
 var _pressed := Vector2.ZERO
 var _holding := false
@@ -71,7 +73,6 @@ static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
 	rng.seed = room_seed
 	var armor: Array[Dictionary] = []
 	var weapons: Array[Dictionary] = []
-	var staves: Array[Dictionary] = []
 	var ammo: Array[Dictionary] = []
 	for index in pack.catalog_size:
 		var item := pack.items[index]
@@ -82,9 +83,7 @@ static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
 			&"weapon":
 				if item.shield:
 					armor.append(item)
-				elif item.id in EmberGuard.STAFFS:
-					staves.append(item)
-				else:
+				elif item.id not in EmberGuard.STAFFS:
 					weapons.append(item)
 			&"ammo":
 				ammo.append(item)
@@ -92,7 +91,6 @@ static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
 		armor[rng.randi_range(0, armor.size() - 1)],
 		weapons[rng.randi_range(0, weapons.size() - 1)],
 	]
-	offers.append_array(staves)
 	for i in 2:
 		offers.append(ammo.pop_at(rng.randi_range(0, ammo.size() - 1)))
 	offers.append(pack.entry(Pack.POTION))
@@ -163,6 +161,7 @@ func transact() -> bool:
 	var item := _current()
 	var selling := _bag_index >= 0
 	var amount := price(item,selling)
+	_notice_color = GOLD
 	if selling:
 		if Pack.is_base_outfit(item):
 			_notice = "Your base outfit stays with you."
@@ -182,6 +181,7 @@ func transact() -> bool:
 		_pack.collect(item.id,item.slot,item.get(&"count",1))
 		gold -= amount
 	_notice = ("Sold " if selling else "Bought ") + item.label
+	_notice_color = Grid.name_color(item.id, GOLD)
 	balance_changed.emit(gold)
 	queue_redraw()
 	return true
@@ -233,7 +233,7 @@ func _input(event: InputEvent) -> void:
 		var step := 0
 		for key in [&"ui_left",&"ui_right",&"ui_down",&"ui_up"]:
 			if event.is_action_pressed(key):
-				step = {&"ui_left":-1,&"ui_right":1,&"ui_down":4,&"ui_up":-4}[key]
+				step = {&"ui_left":-1,&"ui_right":1,&"ui_down":COLUMNS,&"ui_up":-COLUMNS}[key]
 		if step == 0:
 			return
 		if _bag_index >= 0:
@@ -244,7 +244,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _row(i: int) -> Rect2:
-	return Rect2(42+143*(i%4),139+265*(i/4),136,252)
+	return Rect2(42+191*(i%COLUMNS),139+265*(i/COLUMNS),183,252)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -391,33 +391,32 @@ func _shop() -> void:
 		var item := _offers[index]
 		var rect := _row(i)
 		var p := rect.position
+		var width := int(rect.size.x)
 		var focus := index == _selected or rect.has_point(_pointer)
 		draw_rect(rect,Color("493323") if focus else Color("30282a"))
 		draw_rect(rect,GOLD if focus else Color("634c3e"),false,2)
 		var category := String(item.slot).capitalize()
 		if item.get(&"shield", false):
 			category = "Shield"
-		elif item.id in EmberGuard.STAFFS:
-			category = "Staff"
 		elif item.slot == &"consumable":
 			category = "Potion"
-		_text(category, p.x, p.y+29, 16, MUTED, 136)
+		_text(category, p.x, p.y+29, 16, MUTED, width)
 		# Long handles fill a square card better on the diagonal.
 		var art: Texture2D = item.icon
 		if item.slot == &"weapon" and art.get_width() >= 3 * art.get_height():
-			draw_set_transform(p+Vector2(68,99), -PI/4)
-			Grid.icon(self,item,Rect2(-76,-60,152,120))
+			draw_set_transform(p+Vector2(width * 0.5,99), -PI/4)
+			Grid.icon(self,item,Rect2(-85,-60,170,120))
 			draw_set_transform(Vector2.ZERO)
 		else:
-			Grid.icon(self,item,Rect2(p+Vector2(5,36),Vector2(126,125)))
+			Grid.icon(self,item,Rect2(p+Vector2(5,36),Vector2(width-10,125)))
 		var title: String = item.label
 		if item.slot == &"ammo":
 			title += " ×%d" % item.count
-		var h := mini(17,int(127.0 * 17 / SANS.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))
-		_text(title,p.x,p.y+182,h,BONE,136)
+		var h := mini(17,int((width-10) * 17.0 / SANS.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x))
+		_text(title,p.x,p.y+182,h,BONE,width)
 		var amount := price(item,false)
-		draw_line(p+Vector2(14,196),p+Vector2(122,196),BRASS)
-		_text("%d gold" % amount,p.x,p.y+229,19,GOLD if amount <= gold else Color("ef9d82"),136)
+		draw_line(p+Vector2(14,196),p+Vector2(width-14,196),BRASS)
+		_text("%d gold" % amount,p.x,p.y+229,19,GOLD if amount <= gold else Color("ef9d82"),width)
 
 
 func _backpack() -> void:
@@ -435,7 +434,7 @@ func _backpack() -> void:
 	if not item.is_empty():
 		Grid.icon(self,item,Rect2(674,526,92,85))
 		var title_size := mini(22,int(238.0*22/SERIF.get_string_size(item.label,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x))
-		_text(item.label,773,563,title_size,GOLD,-1,SERIF)
+		_text(item.label,773,563,title_size,Grid.name_color(item.id,GOLD),-1,SERIF)
 		_text(_hint(item),773,592,16,MUTED)
 		if Pack.is_base_outfit(item):
 			_text("Base outfit",1020,578,20,MUTED,202)
@@ -447,7 +446,7 @@ func _backpack() -> void:
 		_text("Select an item to trade.",685,576,22,GOLD,-1,SERIF)
 	draw_line(Vector2(684,621),Vector2(1225,621),BRASS)
 	var tip := "Drag to sort. Double-click or drag across to trade."
-	_text(_notice if _notice else tip,666,660,18,GOLD if _notice else MUTED,578)
+	_text(_notice if _notice else tip,666,660,18,_notice_color if _notice else MUTED,578)
 
 
 func _draw() -> void:

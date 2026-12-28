@@ -132,7 +132,7 @@ var _bounds: Rect2
 var _portal_room := true
 var _room_positions := PackedVector2Array()
 var _room_slots := 0
-var _with_summoner := false
+var _with_elites := false
 var _vitals: Vitals
 var _mage: Demon
 var _magic: Magic
@@ -186,9 +186,9 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2, pits: Array[Rec
 # The scrolling camera does not move the floor. All layout and trap geometry
 # is in the actors' shared parent space, including when the scene is translated.
 func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = [],
-		with_summoner := false) -> void:
+		with_elites := false) -> void:
 	_portal_room = false
-	_with_summoner = with_summoner
+	_with_elites = with_elites
 	_room_positions = positions.duplicate()
 	_set_floor(bounds, pits)
 	reset()
@@ -196,7 +196,7 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 
 func start_portal_room(bounds: Rect2, pits: Array[Rect2] = []) -> void:
 	_portal_room = true
-	_with_summoner = false
+	_with_elites = false
 	_room_positions.clear()
 	_set_floor(bounds, pits)
 	reset()
@@ -357,12 +357,12 @@ func _place_patrol() -> void:
 	for point in _room_positions:
 		if kinds.is_empty() or not area.contains(point) or _inside_any(point, _pits):
 			continue
-		# One mage behind the first sentry. Portal waves keep their own roster.
-		var kind := SUMMONER if _with_summoner and _spawned == 1 else kinds[_spawned % kinds.size()]
-		# The fifth sentry guards the outer streets. The four-person
-		# cottage patrol and the introductory portal keep their rosters.
-		if _with_summoner and _spawned == 4:
-			kind = BRUTE
+		var kind := kinds[_spawned % kinds.size()]
+		if _with_elites:
+			if _spawned == 1:
+				kind = SUMMONER
+			elif _spawned == 4:  # Only street patrols have a fifth sentry.
+				kind = BRUTE
 		if _spawn(point, kind) >= 0:
 			_spawned += 1
 	# Invalid layout points must never leave an unreachable objective.

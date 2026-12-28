@@ -25,9 +25,15 @@ const SpellEffects := preload("res://game/spell_effects.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
 const LootChest := preload("res://game/loot_chest.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
-const PISTOL_SHOT := preload("res://content/audio/pistol_shot.wav")
+const GUNSHOTS := {
+	Guns.PISTOL.ID: {clip = preload("res://content/audio/pistol_shot.wav"), event = &"pistol_shot", db = -8.0},
+	Guns.SMG: {clip = preload("res://content/audio/smg_shot.wav"), event = &"smg_shot", db = -10.5},
+	Guns.RIFLE: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -9.0},
+	Guns.SHOTGUN: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
+	Guns.LAUNCHER: {clip = preload("res://content/audio/launcher_shot.wav"), event = &"grenade_launch", db = -9.0},
+	Guns.HAND_LAUNCHER: {clip = preload("res://content/audio/hand_launcher_shot.wav"), event = &"grenade_launch", db = -9.0},
+}
 const PISTOL_IMPACT := preload("res://content/audio/pistol_impact.wav")
-const SHOTGUN_SHOT := preload("res://content/audio/shotgun_shot.wav")
 const SHOTGUN_RELOAD := preload("res://content/audio/shotgun_reload.wav")
 const RETICLE := preload("res://ui/ranged-reticle.png")
 const Feedback := preload("res://game/combat_feedback.gd")
@@ -184,7 +190,7 @@ const REACTION_KEYS := {
 @onready var _camera: Camera2D = $TrainingYard/Camera
 @onready var _effects: Node2D = $Effects
 @onready var _diagnostics: Diagnostics = $TrainingDiagnostics
-@onready var _equipment: Label = %Equipment
+@onready var _equipment: RichTextLabel = %Equipment
 @onready var _actions: Label = %Actions
 @onready var _sounds: AudioStreamPlayer2D = $SwingSound
 @onready var _impact_sound: AudioStreamPlayer2D = $ImpactSound
@@ -250,6 +256,9 @@ var _sprint_trail := SprintTrail.new()
 var _breath := RubyBreath.new()
 var _stream := Flame.new()
 var _burner := AudioStreamPlayer.new()
+var _shot_voices: Array[AudioStreamPlayer2D] = []
+var _next_shot_voice := 0
+var _shot_random := RandomNumberGenerator.new()
 var _loot_popups := LootPopups.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
@@ -296,6 +305,13 @@ func _ready() -> void:
 	_burner.volume_db = -16
 	_burner.pitch_scale = 1.22
 	add_child(_burner)
+	# Two SMGs can fire together every 100 ms. Keep four reports per hand
+	# so the 304 ms samples decay independently of swings and impacts.
+	for i in 8:
+		var voice := AudioStreamPlayer2D.new()
+		voice.bus = &"SFX"
+		add_child(voice)
+		_shot_voices.append(voice)
 	_effects.add_child(_feedback)
 	add_child(_sprint_trail)
 	add_child(_loot_popups)
@@ -429,7 +445,8 @@ func _enable_touch() -> void:
 	_restart.custom_minimum_size = Vector2(260, 96)
 	_passage.custom_minimum_size = Vector2(290, 80)
 	_passage.add_theme_font_size_override(&"font_size", 23)
-	for line: Label in [_training_state, _equipment, _room_status, _room_detail, _ammo]:
+	_equipment.add_theme_font_size_override(&"normal_font_size", 22)
+	for line: Label in [_training_state, _room_status, _room_detail, _ammo]:
 		line.add_theme_font_size_override(&"font_size", 22)
 	_refresh_mana()
 	_refresh_training_state(motion.snapshot())
@@ -1322,32 +1339,38 @@ func _on_detonation(point: Vector2, target: int) -> void:
 
 
 func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
-	var pistol := Guns.ITEMS.has(kind)
-	if Guns.is_launcher(kind):
-		sound_event.emit(&"explosion" if phase == 2 else &"grenade_launch", point)
-		if phase == 1 and effects_enabled:
-			_sounds.global_position = point
-			_sounds.stream = SHOTGUN_SHOT
-			_sounds.pitch_scale = 0.68
-			_sounds.play()
-		return
-	if kind == Guns.SHOTGUN:
-		# Pellets each paint a contact. Use a single discharge sound for the volley.
-		if phase == 2:
-			return
-		sound_event.emit(&"shotgun_reload" if phase == 0 else &"shotgun_shot", point)
+	if phase == 1 and GUNSHOTS.has(kind):
+		var shot: Dictionary = GUNSHOTS[kind]
+		sound_event.emit(shot.event, point)
 		if effects_enabled:
-			_sounds.global_position = point
-			_sounds.stream = SHOTGUN_RELOAD if phase == 0 else SHOTGUN_SHOT
-			_sounds.pitch_scale = randf_range(.97, 1.03)
-			_sounds.play()
+			var voice := _shot_voices[_next_shot_voice]
+			_next_shot_voice = (_next_shot_voice + 1) % _shot_voices.size()
+			voice.global_position = point
+			voice.stream = shot.clip
+			voice.volume_db = shot.db
+			voice.pitch_scale = _shot_random.randf_range(0.96, 1.04)
+			voice.play()
 		return
-	var ids := [&"", &"pistol_shot", &"pistol_impact"] if pistol else [&"spell_charge", &"spell_release", &"spell_impact"]
-	sound_event.emit(ids[phase], point)
+	if Guns.is_launcher(kind):
+		# CombatFeedback already supplies the explosion at the point of impact.
+		sound_event.emit(&"explosion", point)
+		return
+	var clip: AudioStream
+	if kind == Guns.SHOTGUN:
+		if phase == 2:  # No extra discharge for each pellet.
+			return
+		sound_event.emit(&"shotgun_reload", point)
+		clip = SHOTGUN_RELOAD
+	elif Guns.ITEMS.has(kind):
+		sound_event.emit(&"pistol_impact", point)
+		clip = PISTOL_IMPACT
+	else:
+		sound_event.emit([&"spell_charge", &"spell_release", &"spell_impact"][phase], point)
+		clip = SPELL_AUDIO[kind][phase]
 	if effects_enabled:
 		var speaker := _impact_sound if phase == 2 else _sounds
 		speaker.global_position = point
-		speaker.stream = (PISTOL_IMPACT if phase == 2 else PISTOL_SHOT) if pistol else SPELL_AUDIO[kind][phase]
+		speaker.stream = clip
 		speaker.pitch_scale = randf_range(0.94, 1.06)
 		speaker.play()
 
@@ -1476,7 +1499,7 @@ func _take_display_loot() -> void:
 	# Leave both hands as chosen by the player, including on autoplay.
 	for id in _stage.display.take():
 		inventory.pack.collect(id)
-		_item_popup(guard.held_item_info(id))
+		_item_popup(guard.held_item_info(id), 1, Inventory.Grid.name_color(id, LootPopups.PAPER))
 	_play_pickup()
 
 
@@ -1498,8 +1521,8 @@ func _collect_ammo(kind: StringName, from_chest := false) -> void:
 		_play_pickup()
 
 
-func _item_popup(item: Dictionary, count := 1) -> void:
-	_loot_popups.show_item(guard.global_position, item.icon, item.label, count)
+func _item_popup(item: Dictionary, count := 1, name_color := LootPopups.PAPER) -> void:
+	_loot_popups.show_item(guard.global_position, item.icon, item.label, count, name_color)
 
 
 func _play_pickup() -> void:
@@ -1608,7 +1631,8 @@ func _enter_house() -> void:
 	else:
 		_stage.plan = Stage.Plan.new(0, seed_id, scenery)
 	_encounter = _home_encounter
-	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], true)
+	# Market Square can still have a later street parked behind it.
+	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], not _from_yard and street.allows_elite_patrol)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_set_room(true)
 
@@ -1640,7 +1664,7 @@ func _start_street() -> void:
 	if plan.has_portal:
 		_encounter.start_portal_room(plan.bounds, plan.pits)
 	else:
-		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.number > 1)
+		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.allows_elite_patrol)
 	_street_started = true
 
 
@@ -1797,6 +1821,7 @@ func _refresh_passage() -> void:
 		label = "Return outside"
 	elif _near_exit():
 		label = "Enter street %d" % (_stage.plan.number + 1)
+	Inventory.Grid.highlight_staff(_passage, display and _stage.plan.herbalist)
 	_passage.text = label if _auto_button != null else "%s   %s" % [key, label]
 	if not _in_crypt:
 		_boss_health.hide()
@@ -2002,6 +2027,8 @@ func set_combat_effects(enabled: bool) -> void:
 	_ground_age = GROUND_EFFECT_LENGTH
 	_camera.offset = Vector2.ZERO
 	_sounds.stop()
+	for voice in _shot_voices:
+		voice.stop()
 	_impact_sound.stop()
 	$RubyBreathSound.stop()
 	_burner.stop()
@@ -2216,6 +2243,7 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 func _refresh_loadout_picker() -> void:
 	var index := LOADOUTS.keys().find(_loadout)
 	_loadout_picker.select(LOADOUTS.size() if index < 0 else index)
+	Inventory.Grid.highlight_staff(_loadout_picker, index >= 0 and not guard.staff_hand().is_empty())
 
 
 func _receive_training_damage(target: StringName, kind: StringName, direction: Vector2,
@@ -2522,7 +2550,10 @@ func _refresh_controls() -> void:
 func _item_label(id: StringName) -> String:
 	if id.is_empty():
 		return "Empty"
-	return str(guard.held_item_info(id).get(&"label", str(id).capitalize()))
+	var title := str(guard.held_item_info(id).get(&"label", str(id).capitalize()))
+	if id in EmberGuard.STAFFS:
+		return "[color=#%s]%s[/color]" % [Inventory.Grid.STAFF_GREEN.to_html(false), title]
+	return title
 
 
 func _refresh_ammo(state: Dictionary) -> void:
