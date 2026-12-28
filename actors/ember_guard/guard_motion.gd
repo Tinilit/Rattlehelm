@@ -330,8 +330,8 @@ func blocks(direction: Vector2) -> bool:
 
 func protection(blocked: bool) -> int:
 	var amount := _rig.armor_rating()
-	if blocked:
-		amount += EmberGuard.shield_value(_rig.held_item(&"near"))
+	if blocked and _rig.has_shield():
+		amount += EmberGuard.SHIELD_BLOCK
 	return mini(100, amount)
 
 

@@ -113,7 +113,7 @@ func _run() -> void:
 	group._recover_leader(group.RESPAWN)
 	_expect(yard._health.player == 100 and yard._encounter._player_health == 100,
 		"A surviving teammate brings the leader back into the same fight")
-	_check_breath_audio()
+	await _check_breath_audio()
 	# Allow the dummy mixer to release the just-stopped WAV.
 	await create_timer(0.18).timeout
 	yard.queue_free()
@@ -135,5 +135,7 @@ func _check_breath_audio() -> void:
 	_step(3)
 	_expect(breaths == 1 and ability.breath_voice.stream == yard.get_node("RubyBreathSound").stream
 		and ability.breath_voice.playing, "One Ruby Staff sound per boss exhale with two players")
+	# Let the audio thread process play before asking it to stop.
+	await create_timer(0.12).timeout
 	yard.set_combat_effects(false)
 	_expect(not ability.breath_voice.playing, "Muting effects also silences an active boss breath")

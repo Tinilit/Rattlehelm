@@ -9,6 +9,7 @@ const Supply := preload("res://game/ammo_drop.gd")
 const Recipes := preload("res://game/recipes.gd")
 const POTION := &"healing_potion"
 const MANA_POTION := &"mana_potion"
+const SHIELD_STATS := "+%d%% armor · +%d%% block" % [EmberGuard.SHIELD_ARMOR, EmberGuard.SHIELD_BLOCK]
 const MANA_AMULET := EmberGuard.MANA_AMULET
 const CONSUMABLES := {
 	POTION: {label = "Healing potion", heal = Recipes.POTION_HEAL,

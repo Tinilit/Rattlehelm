@@ -430,7 +430,7 @@ func _description(item: Dictionary) -> String:
 	if item.id == &"crystal_staff":
 		return "Lightning · %d×%d · %d MP" % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST]
 	if item.get(&"shield", false):
-		return "Shield   /   %d%% block" % EmberGuard.shield_value(item.id)
+		return Backpack.SHIELD_STATS
 	var kind: String
 	if item.slot == &"weapon":
 		kind = "Two-handed" if item.two_handed else "One-handed"

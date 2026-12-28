@@ -114,26 +114,40 @@ func _check_protection() -> void:
 	guard.equip_helmet(&"")
 	guard.equip_leg_set(&"ember_guard")
 	guard.equip_armor(&"ember_guard")
+	for shield: StringName in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
+		_check(_yard.set_loadout(shield) and guard.armor_rating() == 20 and motion.protection(false) == 20,
+			"%s grants 20 armor while carried" % shield)
+		var passive := Combat.apply_damage(motion, 100, &"hit_reaction", Vector2.LEFT, 20)
+		_check(passive.amount == 16 and not passive.get(&"blocked", false), "Passive armor works before raising")
+		motion.reset(1)
+		motion.set_blocking(true)
+		_check(motion.is_blocking() and motion.protection(true) == 50, "Raising adds another 30 points")
+		motion.set_blocking(false)
+		_check(_yard.set_loadout(&"near") and guard.armor_rating() == 0 and motion.protection(true) == 0,
+			"No bonus when stowed")
 	_yard.set_loadout(&"oak_buckler")
 	for direction in [-1, 1]:
 		motion.reset(direction)
 		motion.set_blocking(true)
 		var hit := Combat.apply_damage(motion, 100, &"knockdown", Vector2(-direction, 0), 20)
-		_check(hit.get(&"blocked", false) and hit.amount == 8 and motion.is_blocking(),
+		_check(hit.get(&"blocked", false) and hit.amount == 10 and motion.is_blocking(),
 			"Frontal hit reduced to chip damage without knockdown, facing %d" % direction)
 		hit = Combat.apply_damage(motion, 100, &"knockdown", Vector2(direction, 0), 20)
-		_check(not hit.get(&"blocked", false) and hit.amount == 20 and not motion.is_blocking(),
-			"A rear attack bypasses the shield, facing %d" % direction)
+		_check(not hit.get(&"blocked", false) and hit.amount == 16 and not motion.is_blocking(),
+			"Rear attacks face only passive armor, facing %d" % direction)
 	guard.equip_armor(&"plate")
 	guard.equip_leg_set(&"plate")
+	_check(guard.armor_rating() == 60 and motion.protection(true) == 90, "Plate without helmet leaves ten percent")
+	guard.equip_helmet(&"plate_helmet")
 	motion.reset(1)
 	motion.set_blocking(true)
 	var saved := Combat.apply_damage(motion, 100, &"knockdown", Vector2.LEFT, 20)
 	_check(saved.get(&"blocked", false) and saved.amount == 0 and motion.is_blocking(),
 		"Sufficient plate and an active shield negate the full blow")
 	var fire := Combat.apply_damage(motion, 100, &"stagger", Vector2.LEFT, 20, 0.0, false, Combat.Guard.BYPASS)
-	_check(fire.amount == 12 and not fire.get(&"blocked", false), "Fire bypasses the shield but respects armor")
+	_check(fire.amount == 6 and not fire.get(&"blocked", false), "Fire bypasses active block and respects all passive armor")
 	motion.reset(1)
+	guard.equip_helmet(&"")
 	guard.equip_armor(&"ember_guard")
 	guard.equip_leg_set(&"ember_guard")
 

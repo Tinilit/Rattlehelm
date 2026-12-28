@@ -38,6 +38,8 @@ const RITUAL_STAFF := &"ritual_staff"
 const RUBY_STAFF := &"ruby_staff"
 const CRYSTAL_STAFF := &"crystal_staff"
 const EMERALD_STAFF := &"emerald_staff"
+const SHIELD_ARMOR := 20
+const SHIELD_BLOCK := 30
 const MANA_AMULET := &"mana_amulet"
 const STAFFS := {RUBY_STAFF: &"fire_breath", CRYSTAL_STAFF: &"lightning", EMERALD_STAFF: &"renewal"}
 const CLOSED_STYLE := &"closed"
@@ -536,15 +538,7 @@ func has_shield() -> bool:
 	return GRIP_ART.SHIELDS.has(_held_items[&"near"])
 
 
-static func shield_value(id: StringName) -> int:
-	match id:
-		&"oak_buckler": return 60
-		&"griffin_shield": return 65
-		&"ram_shield": return 70
-	return 0
-
-
-# Percentages of the original hit. The three slots stack independently.
+# Each value is a percentage of the original hit.
 static func armor_value(slot: StringName, id: StringName) -> int:
 	match slot:
 		&"torso": return {&"leather": 10, &"chainmail": 20, &"plate": 30}.get(id, 0)
@@ -555,7 +549,8 @@ static func armor_value(slot: StringName, id: StringName) -> int:
 
 
 func armor_rating() -> int:
-	return armor_value(&"torso", _armor) + armor_value(&"legs", _leg_set) + armor_value(&"helmet", _helmet_id)
+	var gear := armor_value(&"torso", _armor) + armor_value(&"legs", _leg_set) + armor_value(&"helmet", _helmet_id)
+	return gear + (SHIELD_ARMOR if has_shield() else 0)
 
 
 func has_firearm() -> bool:

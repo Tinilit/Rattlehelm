@@ -492,6 +492,8 @@ func _check_spin_defense(yard: Node2D, arena: Node) -> void:
 	var center := Vector2(765, 535)
 	var original: StringName = yard.guard.held_item(&"near")
 	var torso: StringName = yard.guard.armor_id()
+	var legs: StringName = yard.guard.equipped_leg_set()
+	var helmet: StringName = yard.guard.helmet_id()
 	for setup: StringName in [&"stagger", &"partial", &"full"]:
 		_summon(yard, arena, center - Vector2(110, 0), center)
 		var boss = arena._enemies[0]
@@ -505,6 +507,8 @@ func _check_spin_defense(yard: Node2D, arena: Node) -> void:
 		else:
 			if setup == &"full":
 				yard.guard.equip_armor(&"plate")
+				yard.guard.equip_leg_set(&"plate")
+				yard.guard.equip_helmet(&"plate_helmet")
 			yard.guard.equip_hand(&"near", &"ram_shield" if setup == &"full" else &"oak_buckler")
 			yard.motion.set_blocking(true)
 		var before: int = yard.snapshot().player_health
@@ -516,12 +520,14 @@ func _check_spin_defense(yard: Node2D, arena: Node) -> void:
 			_check(warned and ready and loss == 0 and yard.motion.is_blocking()
 				and is_equal_approx(yard.guard.position.x, center.x - 110), "Full plate guard stops whirlwind")
 		else:
-			_check(warned and ready and loss == (2 if setup == &"partial" else 12)
+			_check(warned and ready and loss == (4 if setup == &"partial" else 12)
 				and yard.motion.combat_state() == &"grounded" and yard.guard.position.x < center.x - 145,
 				"Whirlwind knockdown overrides %s" % setup)
 		yard.motion.set_blocking(false)
 		yard.guard.equip_hand(&"near", original)
 		yard.guard.equip_armor(torso)
+		yard.guard.equip_leg_set(legs)
+		yard.guard.equip_helmet(helmet)
 
 
 func _check_breath_leap(yard: Node2D, arena: Node) -> void:

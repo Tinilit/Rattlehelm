@@ -273,6 +273,7 @@ var _burner := AudioStreamPlayer.new()
 var _shot_voices: Array[AudioStreamPlayer2D] = []
 var _next_shot_voice := 0
 var _shot_random := RandomNumberGenerator.new()
+var _recent_reports: Array[int] = []
 var _loot_popups := LootPopups.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
@@ -319,13 +320,8 @@ func _ready() -> void:
 	_burner.volume_db = -16
 	_burner.pitch_scale = 1.22
 	add_child(_burner)
-	# Two SMGs can fire together every 100 ms. Keep four reports per hand
-	# so the 304 ms samples decay independently of swings and impacts.
-	for i in 8:
-		var voice := AudioStreamPlayer2D.new()
-		voice.bus = &"SFX"
-		add_child(voice)
-		_shot_voices.append(voice)
+	# Leave room for the tail of each report at the slowest pitch.
+	_add_shot_voices(10)
 	_effects.add_child(_feedback)
 	add_child(_sprint_trail)
 	add_child(_loot_popups)
@@ -421,6 +417,7 @@ func _ready() -> void:
 func start_coop(bridge = null) -> void:
 	if party == null:
 		party = Party.new()
+		_add_shot_voices(9) # Three guest pistols, up to three voices each.
 		add_child(party)
 		party.setup(self, bridge)
 
@@ -1425,6 +1422,23 @@ func _on_detonation(point: Vector2, target: int) -> void:
 	_refresh_controls()
 
 
+func _add_shot_voices(count: int) -> void:
+	for i in count:
+		var voice := AudioStreamPlayer2D.new()
+		voice.bus = &"SFX"
+		add_child(voice)
+		_shot_voices.append(voice)
+
+
+# Shots mixed within the same pressure peak can add coherently, especially
+# for dual pistols and three guests. Preserve the first two at full level.
+func _report_gain_db(now_ms: int) -> float:
+	while not _recent_reports.is_empty() and now_ms - _recent_reports.front() >= 25:
+		_recent_reports.pop_front()
+	_recent_reports.append(now_ms)
+	return -linear_to_db(maxi(1, _recent_reports.size() - 1))
+
+
 func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 	if phase == 1 and GUNSHOTS.has(kind):
 		var shot: Dictionary = GUNSHOTS[kind]
@@ -1434,7 +1448,7 @@ func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 			_next_shot_voice = (_next_shot_voice + 1) % _shot_voices.size()
 			voice.global_position = point
 			voice.stream = shot.clip
-			voice.volume_db = shot.db
+			voice.volume_db = shot.db + _report_gain_db(Time.get_ticks_msec())
 			voice.pitch_scale = _shot_random.randf_range(0.96, 1.04)
 			voice.play()
 		return
@@ -2124,6 +2138,7 @@ func set_combat_effects(enabled: bool) -> void:
 	_ground_age = GROUND_EFFECT_LENGTH
 	_camera.offset = Vector2.ZERO
 	_sounds.stop()
+	_recent_reports.clear()
 	for voice in _shot_voices:
 		voice.stop()
 	_impact_sound.stop()

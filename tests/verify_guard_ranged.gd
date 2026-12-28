@@ -355,6 +355,14 @@ func _holds_long_gun(rig: EmberGuard, weapon: StringName = &"rifle") -> bool:
 func _check_gunshots() -> void:
 	_reset()
 	_yard.set_combat_effects(true)
+	_yard._recent_reports.clear()
+	var gain := 0.0
+	for i in 5:
+		var level: float = _yard._report_gain_db(100 + i)
+		gain += db_to_linear(level)
+		_check(is_zero_approx(level) if i < 2 else level < 0.0, "Only overlapping extra shots are ducked")
+	_check(gain < 3.2 and is_zero_approx(_yard._report_gain_db(129)),
+		"Five synchronized pistols stay below peak and the next shot plays at full volume")
 	var clips := {}
 	var muzzle: Vector2 = _yard.guard.global_position + Vector2(80, -90)
 	for kind: StringName in [&"pistol", &"smg", &"rifle", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
