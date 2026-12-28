@@ -1,9 +1,11 @@
 extends SceneTree
-## Exercise the actual cast event, painted ruby, mana clock and demon reactions.
+## Exercise both off-hand staff spells, their painted origins and combat clocks.
 
 const MAIN := preload("res://game/Main.tscn")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
-const STAFF := &"ruby_staff"
+const CRYSTAL := &"crystal_staff"
+const RUBY := &"ruby_staff"
+var _exhales: Array[Vector2] = []
 var _thunder: Array[Vector2] = []
 var _failed := 0
 var _yard
@@ -43,24 +45,15 @@ func _run() -> void:
 	_yard.set_combat_effects(false)
 	_yard.sound_event.connect(func(id: StringName, point: Vector2) -> void:
 		if id == &"staff_thunder":
-			_thunder.append(point))
+			_thunder.append(point)
+		elif id == &"ruby_breath":
+			_exhales.append(point))
 	var pack = _yard.inventory.pack
 	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far").is_empty()
-		and not pack.owns_weapons(&"", STAFF) and not _yard._mana_meter.visible and _yard.mana == 90
+		and not pack.owns_weapons(&"", CRYSTAL) and not pack.owns_weapons(&"", RUBY)
+		and _yard.guard.staff_spell().is_empty() and not _yard._mana_meter.visible and _yard.mana == 90
 		and _yard.snapshot().selected_spell.is_empty() and not _yard.request_spell(), "No staff or spell at spawn")
-	pack.add_resource(&"ingot", 2)
-	pack.add_resource(&"ruby", 1)
-	_check(pack.craft(STAFF) and pack.owns_weapons(&"falchion", STAFF)
-		and not _yard.lightning_available(), "Crafting the staff alone does not unlock lightning")
-	var index: int = pack.recipe_product(STAFF).index
-	_check(not pack.can_equip(index, &"near") and not pack.equip(index, &"near")
-		and not _yard.guard.equip_hand(&"near", STAFF) and not pack.owns_weapons(STAFF, &""),
-		"Neither inventory nor direct equipment accepts the staff in the main hand")
-	_check(pack.equip(index, &"far") and not pack.swap_hands(), "Only the off hand holds a crafted staff")
-	_yard.inventory.equipment_changed.emit(&"far", STAFF)
-	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far") == STAFF
-		and _yard._mana_meter.visible and _yard.snapshot().selected_spell == &"lightning",
-		"Equipping the staff unlocks its bolt without displacing the sword")
+	_craft(CRYSTAL, &"crystal", &"lightning")
 	var press := InputEventKey.new()
 	press.physical_keycode = KEY_E
 	press.pressed = true
@@ -78,21 +71,44 @@ func _run() -> void:
 	_yard.tick(2.0, Vector2.ZERO, false)
 	_check(_yard.set_loadout(&"near") and not _yard.request_spell() and not _yard._mana_meter.visible,
 		"Stowing the staff leaves the unlearned palm spell locked")
-	_check(_yard.set_loadout(&"falchion_staff") and _yard.lightning_available() and _yard._mana_meter.visible,
-		"Re-equipping the pair restores staff casting")
+	_craft(RUBY, &"ruby", &"fire_breath")
+	_breath()
 	_yard.learn_lightning()
-	_low_mana()
+	for staff in [CRYSTAL, RUBY]:
+		_low_mana(staff)
+		_shield(staff)
 	for facing: int in [-1, 1]:
-		_cast(facing)
+		_bolt(facing)
 	_practice()
-	_shield()
+	_interrupted_breath()
 	_chain()
+	_cone()
 	_yard.free()
-	print("Ruby Staff failures: %d" % _failed)
+	print("Crystal and Ruby Staff failures: %d" % _failed)
 	quit(int(_failed != 0))
 
 
-func _low_mana() -> void:
+func _craft(staff: StringName, stone: StringName, spell: StringName) -> void:
+	var pack = _yard.inventory.pack
+	pack.add_resource(&"ingot", 2)
+	pack.add_resource(stone, 1)
+	_check(pack.craft(staff) and pack.owns_weapons(&"falchion", staff)
+		and not _yard.lightning_available(), "Crafting %s alone does not unlock lightning" % staff)
+	var index: int = pack.recipe_product(staff).index
+	_check(not pack.can_equip(index, &"near") and not pack.equip(index, &"near")
+		and not _yard.guard.equip_hand(&"near", staff) and not pack.owns_weapons(staff, &""),
+		"Neither inventory nor direct equipment accepts %s in the main hand" % staff)
+	_check(pack.equip(index, &"far") and not pack.swap_hands(), "Only the off hand holds %s" % staff)
+	_yard.inventory.equipment_changed.emit(&"far", staff)
+	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far") == staff
+		and _yard.guard.staff_hand() == &"far" and _yard.guard.staff_spell() == spell
+		and _yard._mana_meter.visible and _yard.snapshot().selected_spell == spell,
+		"Equipping %s grants %s without displacing the sword" % [staff, spell])
+
+
+func _low_mana(staff: StringName) -> void:
+	_yard.reset_training()
+	_check(_yard.set_loadout(staff) and _yard._mana_meter.visible, "Re-equip " + staff)
 	_yard.mana = 29
 	_button(true, true)
 	_button(true, false)
@@ -111,15 +127,15 @@ func _low_mana() -> void:
 		"The next pulse costs six more and deals eight")
 
 
-func _cast(facing: int) -> void:
+func _bolt(facing: int) -> void:
 	_yard.reset_training()
-	_check(_yard.set_loadout(&"falchion_staff"), "Return to the crafted staff and sword")
+	_check(_yard.set_loadout(&"falchion_crystal_staff"), "Return to the crafted staff and sword")
 	_yard.set_training_target(&"opponent")
 	var rig: EmberGuard = _yard.guard
 	rig.position = Vector2(600, 548)
 	_yard.opponent.position = rig.position + Vector2(210 * facing, 0)
 	_yard.motion.reset(facing)
-	_check(rig.ruby_staff_hand() == &"far" and rig.weapon_segment(&"far").is_empty()
+	_check(rig.staff_hand() == &"far" and rig.weapon_segment(&"far").is_empty()
 		and not _yard.request_attack(&"horizontal", &"far"), "There is no staff melee attack or damage sweep")
 	var grip := rig.get_grip_point(&"far")
 	var resting := grip.global_position
@@ -127,13 +143,13 @@ func _cast(facing: int) -> void:
 	var away := rig.position - Vector2(210 * facing, 105)
 	_button(true, true, false, away)
 	var staff := rig.get_part(&"far_item")
-	var ruby := staff.offset + Vector2(988, 120)
+	var crystal := staff.offset + Vector2(988, 120)
 	_yard.tick(CAST.RELEASE * 0.5, Vector2.ZERO, false)
-	_check(_yard._magic._palm.distance_to(staff.to_global(ruby)) < 0.1 and _yard.mana == mana,
-		"The charge tracks the painted ruby without spending before release")
+	_check(_yard._magic._palm.distance_to(staff.to_global(crystal)) < 0.1 and _yard.mana == mana,
+		"The charge tracks the painted crystal without spending before release")
 	_yard.tick(CAST.RELEASE * 0.5, Vector2.ZERO, false)
 	var beams: Array = _yard._magic._beams
-	var tip := staff.to_global(ruby)
+	var tip := staff.to_global(crystal)
 	var hands: Dictionary = rig.diagnostics().hands
 	_check(_yard.motion.cast_hand() == &"far" and hands.far.pose == &"weapon_grip" and hands.near.pose == &"weapon_grip"
 		and staff.visible and grip.global_position.y < resting.y - 30.0,
@@ -141,7 +157,7 @@ func _cast(facing: int) -> void:
 	_check(beams.size() == 1 and beams[0].chained and beams[0].start.distance_to(tip) < 0.1
 		and beams[0].end.distance_to(_yard.opponent.global_position - Vector2(0, 105)) < 45
 		and _yard.snapshot().opponent_health == 0 and not _yard.motion.channel_active(),
-		"One bolt from the ruby hits the sparring guard despite aiming the other way")
+		"One bolt from the crystal hits the sparring guard despite aiming the other way")
 	_check(_yard._magic._bursts.any(func(b): return b.flash and b.position.distance_to(tip) < 0.1),
 		"The release flash shares the painted tip")
 	_yard.tick(1.99 - CAST.RELEASE, Vector2.ZERO, false)
@@ -156,7 +172,7 @@ func _cast(facing: int) -> void:
 func _practice() -> void:
 	_yard.reset_training()
 	_yard.set_training_target(&"straw")
-	_yard.set_loadout(STAFF)
+	_yard.set_loadout(CRYSTAL)
 	_yard.guard.position = _yard.practice_target.global_position - Vector2(180, 0)
 	_yard.motion.aim_at(_yard.practice_target.contact_center())
 	_yard.mana = 30
@@ -169,12 +185,68 @@ func _practice() -> void:
 	_check(_yard.practice_target.hits == 1 and _yard.mana == 0, "The last bolt reaches the low practice target")
 
 
-func _shield() -> void:
+func _breath() -> void:
+	var rig: EmberGuard = _yard.guard
+	_yard.reset_training()
+	_yard.set_training_target(&"straw")
+	rig.position = _yard.practice_target.global_position - Vector2(180, 0)
+	_exhales.clear()
+	_thunder.clear()
+	_check("RMB Fire Breath" in _yard._actions.text and not _yard.knows_lightning
+		and rig.weapon_segment(&"far").is_empty() and not _yard.request_attack(&"horizontal", &"far"),
+		"The crafted ruby grants fire before learning lightning and cannot strike as a club")
+	_button(true, true)
+	_yard.tick(CAST.RELEASE - 0.005, Vector2.ZERO, false)
+	_check(_yard.motion.cast_hand() == &"far" and _yard.mana == 90 and _exhales.is_empty()
+		and _yard.practice_target.hits == 0, "No breath, damage or payment during the windup")
+	_yard.tick(0.005, Vector2.ZERO, false)
+	var staff := rig.get_part(&"far_item")
+	var head := rig.get_part(&"head")
+	for pulse in range(1, 5):
+		var flame = _yard._breath
+		_check(flame.visible and flame.mouth.distance_to(rig.breath_origin()) < 0.1
+			and head.get_rect().has_point(head.to_local(flame.mouth))
+			and flame.gem.distance_to(rig.ruby_center()) < 0.1
+			and flame.gem.distance_to(staff.to_global(staff.offset + Vector2(888, 120))) < 0.1
+			and flame.mouth.distance_to(flame.gem) > 20,
+			"Pulse %d follows the mouth while the raised ruby glows separately" % pulse)
+		_check(_yard.mana == 60 and _exhales.size() == 1 and _thunder.is_empty()
+			and _yard._magic._beams.is_empty() and _yard.practice_target.hits == pulse,
+			"Pulse %d shares the same payment and breath sound" % pulse)
+		_yard.tick(0.235, Vector2.ZERO, false)
+		_check(_yard._breath.visible and _yard.practice_target.hits == pulse, "No early pulse after %d" % pulse)
+		_yard.tick(0.005, Vector2.ZERO, false)
+	_check(not _yard._breath.visible and _yard.practice_target.hits == 4,
+		"The breath ends after 0.96 s without a fifth hit")
+	_yard.tick(1.99 - CAST.RELEASE - 0.96, Vector2.ZERO, false)
+	_check(not _yard.request_spell(), "Fire Breath is cooling down until two seconds")
+	_yard.tick(0.02, Vector2.ZERO, false)
+	_button(true, false)
+	_check(_yard.mana == 60 and _exhales.size() == 1 and _yard.request_spell(),
+		"Holding RMB spends only once and a new cast is available after cooldown")
+
+
+func _interrupted_breath() -> void:
+	for released in [false, true]:
+		_yard.reset_training()
+		_exhales.clear()
+		_check(_yard.set_loadout(&"falchion_staff") and _yard.request_spell(),
+			"Ruby fire takes priority over learned palm lightning")
+		_yard.tick(CAST.RELEASE + (0.04 if released else -0.04), Vector2.ZERO, false)
+		_check(_yard.apply_training_hit(&"player", &"stagger"), "A stagger interrupts the ruby cast")
+		_yard.tick(1.3, Vector2.ZERO, false)
+		_check(not _yard._breath.visible and _yard.motion.cast_hand().is_empty()
+			and _yard.mana == (60 if released else 90) and _exhales.size() == int(released)
+			and _yard.practice_target.hits == int(released),
+			"Interruption cancels only the remaining damage (released: %s)" % released)
+
+
+func _shield(staff: StringName) -> void:
 	_yard.reset_training()
 	_yard.set_loadout(&"oak_buckler")
 	var pack = _yard.inventory.pack
-	_check(pack.equip(pack.recipe_product(STAFF).index, &"far") and _yard.guard.has_shield(), "Equip shield and staff")
-	_yard.inventory.equipment_changed.emit(&"far", STAFF)
+	_check(pack.equip(pack.recipe_product(staff).index, &"far") and _yard.guard.has_shield(), "Equip shield and staff")
+	_yard.inventory.equipment_changed.emit(&"far", staff)
 	for pad in [false, true]:
 		_yard.reset_training()
 		_button(false, true, pad)
@@ -186,14 +258,15 @@ func _shield() -> void:
 		_button(true, true, pad)
 		_button(true, false, pad)
 		_yard.tick(CAST.RELEASE, Vector2.ZERO, false)
-		var hint := "Hold A Block   X Chain Lightning" if pad else "Hold LMB Block   RMB Chain Lightning"
+		var hint := "Hold A Block   X " if pad else "Hold LMB Block   RMB "
+		hint += "Chain Lightning" if staff == CRYSTAL else "Fire Breath"
 		_check(hint in _yard._actions.text and not _yard.motion.is_blocking() and _yard.mana == 60,
 			"Shield and staff use separate inputs on mouse and gamepad: " + hint)
 
 
 func _chain() -> void:
 	_yard.reset_training()
-	_yard.set_loadout(STAFF)
+	_yard.set_loadout(CRYSTAL)
 	_yard.guard.position = Vector2(600, 548)
 	var arena = _yard._encounter
 	arena.critical_chance = 0.0
@@ -255,6 +328,38 @@ func _chain() -> void:
 	_check(_thunder.is_empty(), "No thunder when the staff misses in an empty room")
 
 
+func _cone() -> void:
+	_yard.motion.reset(1)
+	_check(_yard.set_loadout(RUBY), "Equip the ruby alone")
+	var arena = _yard._encounter
+	# Freeze pursuit and recoil to measure the same points on all four
+	# pulses. A fiend at 162 HP survives the entire breath.
+	arena.health_multiplier = 3.0
+	arena.pursuit_multiplier = 0.0
+	arena.knockback_multiplier = 0.0
+	for side: int in [-1, 1]:
+		var origin: Vector2 = _yard.guard.position
+		_patrol(PackedVector2Array([
+			origin + Vector2(68 * side, 0), origin + Vector2(350 * side, 35),
+			origin - Vector2(106 * side, 0), origin + Vector2(530 * side, 0),
+			origin + Vector2(180 * side, -110)]))
+		for enemy in arena._enemies:
+			enemy.cooldown = 2.0
+		_yard.motion.reset(side)
+		_yard.motion.aim_at(origin + Vector2(230 * side, -100))
+		_check(_yard.request_spell(), "Breathe into a patrol facing %d" % side)
+		for pulse in range(1, 5):
+			_yard.tick(CAST.RELEASE if pulse == 1 else 0.24, Vector2.ZERO, false)
+			for i in 5:
+				var demon = arena._enemies[i]
+				var expected := 40 * pulse if i < 2 else 0
+				_check(demon.health == demon.health_max - expected,
+					"Fire facing %d, pulse %d, target %d should have lost %d HP" % [side, pulse, i, expected])
+		_check(_yard.mana == 60 and _exhales.size() == 1 and _thunder.is_empty(),
+			"One breath hits all enemies in the cone with one mana payment")
+		_yard.tick(0.25, Vector2.ZERO, false)
+
+
 func _patrol(positions: PackedVector2Array, summoner := false) -> void:
 	var arena = _yard._encounter
 	_yard.motion.reset(1)
@@ -262,6 +367,7 @@ func _patrol(positions: PackedVector2Array, summoner := false) -> void:
 	_yard.refill_mana()
 	_yard._magic.clear()
 	_thunder.clear()
+	_exhales.clear()
 	var pits: Array[Rect2] = []
 	arena.start_room(Rect2(-1000, 350, 3200, 450), positions, pits, summoner)
 	arena.set_active(true, 100)

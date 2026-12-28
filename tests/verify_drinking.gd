@@ -25,10 +25,10 @@ func _run() -> void:
 	var items := rig.held_item_ids()
 	items.append(&"")
 	for item in items:
-		var near := &"falchion" if item == EmberGuard.RUBY_STAFF else item
+		var near := &"falchion" if item in EmberGuard.STAFFS else item
 		rig.equip_hand(&"near", near)
 		var far := &"falchion" if rig.two_handed_item().is_empty() and not item.is_empty() else &""
-		if item == EmberGuard.RUBY_STAFF:
+		if item in EmberGuard.STAFFS:
 			far = item
 		rig.equip_hand(&"far", far)
 		for facing in [-1, 1]:

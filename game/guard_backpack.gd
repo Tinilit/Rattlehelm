@@ -23,6 +23,7 @@ const MATERIALS := {
 	&"mint": {label = "Mint", value = 2, icon = preload("res://content/salvage/mint.svg")},
 	&"yarrow": {label = "Yarrow", value = 3, icon = preload("res://content/salvage/yarrow.svg")},
 	&"ruby": {label = "Ruby", value = 30, icon = preload("res://content/salvage/ruby.svg")},
+	&"crystal": {label = "Crystal", value = 30, icon = preload("res://content/salvage/crystal.svg")},
 }
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
@@ -49,7 +50,7 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	_ammo.reserves_changed.connect(reconcile)
 	for id in actor.held_item_ids():
 		var info := actor.held_item_info(id)
-		var width := 4 if info.two_handed else (3 if id in [&"falchion", &"ruby_staff"] else 2)
+		var width := 4 if info.two_handed else (3 if id == &"falchion" or id in EmberGuard.STAFFS else 2)
 		_add(&"weapon", id, info, Vector2i.ONE if info.shield else Vector2i(width, 1))
 	for id in actor.helmet_ids():
 		_add(&"helmet", id, actor.helmet_info(id))

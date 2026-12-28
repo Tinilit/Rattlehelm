@@ -2,10 +2,13 @@ extends RefCounted
 ## A single palm thrust for the guard and an offhand ritual for the summoner.
 
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+const Spells := preload("res://game/spell_book.gd")
 const RELEASE := 0.255
 const HOLD := 0.30
 const DURATION := 0.60
 const COOLDOWN := 0.80
+const EXHALE_END := RELEASE + Spells.BREATH_LENGTH
+const BREATH_END := EXHALE_END + 0.225
 const STAFF_COOLDOWN := 2.0
 const SUMMON_RELEASE := 1.25
 const SUMMON_DURATION := 1.75
@@ -61,3 +64,19 @@ static func sample(pose: Dictionary, time: float, relaxed: bool) -> Dictionary:
 		var lowered := GUNS.PISTOL.GRIP_ANGLE + 20.0 if GUNS.ITEMS.has(pose.near_item) else -16.0
 		pose[&"near_weapon_deg"] = lerpf(pose.near_weapon_deg, lowered, separation)
 	return pose
+
+
+# Keep both grips available. Draw breath first, pitch into the stream and
+# settle back to the underlying gait or strike when the last embers die.
+static func breathe(pose: Dictionary, time: float) -> void:
+	var inhale := smoothstep(0.0, 0.16, time)
+	var blow := smoothstep(0.14, RELEASE + 0.04, time)
+	var recover := 1.0 - smoothstep(EXHALE_END, BREATH_END, time)
+	var lift := inhale * recover
+	var pressure := (1.0 + 0.05 * sin(time * 24.0)) * blow
+	pose.staff_lift = (0.74 - 0.3 * blow) * lift
+	pose.torso_deg += (-9.0 + 22.0 * pressure) * lift
+	pose.neck_deg += (-5.0 + 10.0 * blow) * lift
+	pose.head_deg += (-12.0 + 19.0 * pressure) * lift
+	if time > 0.13 and time < EXHALE_END + 0.08:
+		pose.expression = &"effort"

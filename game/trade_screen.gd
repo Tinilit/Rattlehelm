@@ -106,7 +106,7 @@ static func price(item: Dictionary, sell: bool) -> int:
 		&"consumable": amount = 12
 		&"weapon":
 			amount = 16
-			if item.id == &"ruby_staff":
+			if item.id in EmberGuard.STAFFS:
 				amount = 36
 			elif item.shield:
 				amount = 12 + EmberGuard.shield_value(item.id) - 60
@@ -295,6 +295,8 @@ func _hint(item: Dictionary) -> String:
 	if item.shield:
 		return "Main hand   ·   %d%% block" % EmberGuard.shield_value(item.id)
 	if item.id == &"ruby_staff":
+		return "Off hand   ·   Fire breath"
+	if item.id == &"crystal_staff":
 		return "Off hand   ·   Chain lightning"
 	return "Two hands" if item.two_handed else "One hand"
 

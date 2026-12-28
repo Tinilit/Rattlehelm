@@ -53,5 +53,5 @@ func _draw() -> void:
 			draw_rect(Rect2(fill.position, Vector2(fill.size.x, fill.size.y * 0.6)), palette[1])
 			draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1)), palette[2])
 	if not health and not _touch:
-		var price := ("%d / bolt" if _staff else "%d / pulse") % _cost
+		var price := ("%d / cast" if _staff else "%d / pulse") % _cost
 		draw_string(FONT, Vector2(left + 135, baseline), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tint)

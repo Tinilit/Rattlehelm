@@ -165,10 +165,11 @@ func _run() -> void:
 		var rounds := pack.entry(id)
 		_check(rounds.count * Trade.price(rounds, true) <= Trade.price(rounds, false),
 			"Selling the entire %s bundle cannot generate money" % id)
-	_check(_offer(&"ruby_staff") >= 0 and not shop.transact() and _count(&"ruby_staff") == 0,
-		"An unaffordable item stays with the merchant")
-	_drag(_offer_point(&"ruby_staff"), Trade.RIGHT.get_center())
-	_check(_count(&"ruby_staff") == 0 and yard._gold == 0, "Dragging cannot bypass the price")
+	for id in [&"ruby_staff", &"crystal_staff"]:
+		_check(_offer(id) >= 0 and not shop.transact() and _count(id) == 0,
+			"An unaffordable %s stays with the merchant" % id)
+		_drag(_offer_point(id), Trade.RIGHT.get_center())
+		_check(_count(id) == 0 and yard._gold == 0, "Dragging cannot bypass the price")
 	_check(pack.items[pack.worn.near].available == 0 and not pack.sell(pack.worn.near), "Worn items are protected")
 	var ruby := pack.entry(&"ruby")
 	var before := _count(&"ruby")
@@ -225,6 +226,16 @@ func _run() -> void:
 	_click(_offer_point(&"oak_buckler"), true)
 	_check(pack.owns_weapons(&"oak_buckler", &"falchion") and _count(&"oak_buckler") == 1
 		and yard._gold == 3, "A bought shield unlocks the shield and sword loadout")
+	var crystal := pack.entry(&"crystal")
+	var crystals := _count(&"crystal")
+	_click(_bag_point(crystal), true)
+	_drag(_bag_point(crystal), Trade.LEFT.get_center())
+	_check(_count(&"crystal") == crystals - 2 and yard._gold == 63, "Crystals sell for 30 like rubies")
+	_click(_offer_point(&"crystal_staff"), true)
+	_check(_count(&"crystal_staff") == 1 and yard._gold == 27, "A Crystal Staff also costs 36")
+	_drag(_bag_point(_spare(&"crystal_staff")), Trade.LEFT.get_center())
+	_check(_count(&"crystal_staff") == 0 and _count(&"ruby_staff") == 1 and yard._gold == 45,
+		"Selling the Crystal Staff leaves the Ruby Staff in the bag")
 	shop.close()
 	yard.set_autoplay(true)
 	_advance(2)

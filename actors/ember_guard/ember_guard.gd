@@ -34,6 +34,8 @@ const ANATOMICAL_HANDS := {&"near": &"right", &"far": &"left"}
 const GRIP_STYLE := &"weapon_grip"
 const RITUAL_STAFF := &"ritual_staff"
 const RUBY_STAFF := &"ruby_staff"
+const CRYSTAL_STAFF := &"crystal_staff"
+const STAFFS := {RUBY_STAFF: &"fire_breath", CRYSTAL_STAFF: &"lightning"}
 const CLOSED_STYLE := &"closed"
 const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
 const THUMB_BEHIND := &"behind_item"
@@ -302,7 +304,7 @@ func item_fits_hand(side: StringName, item_id: StringName) -> bool:
 	if side not in SIDES or (not item_id.is_empty() and not _item_specs.has(item_id)):
 		return false
 	if side == &"near":
-		return item_id != RUBY_STAFF
+		return item_id not in STAFFS
 	return not GRIP_ART.SHIELDS.has(item_id) and not _item_specs.get(item_id, {}).has(&"grip_px")
 
 
@@ -363,8 +365,12 @@ func primary_weapon_hand() -> StringName:
 	return &"far" if held_profile(&"near") == &"none" else &"near"
 
 
-func ruby_staff_hand() -> StringName:
-	return &"far" if held_item(&"far") == RUBY_STAFF else &""
+func staff_hand() -> StringName:
+	return &"far" if held_item(&"far") in STAFFS else &""
+
+
+func staff_spell() -> StringName:
+	return STAFFS.get(held_item(&"far"), &"")
 
 
 func two_handed_item() -> StringName:
@@ -458,13 +464,25 @@ func kick_segment(side: StringName) -> PackedVector2Array:
 	return PackedVector2Array()
 
 
+func ruby_center() -> Vector2:
+	var staff := _sprites[&"far_item"]
+	return staff.to_global(staff.offset + Vector2(888, 120))
+
+
+func breath_origin() -> Vector2:
+	# The upper lip follows each head's own expression registration.
+	var head := _sprites[&"head"]
+	var lip := FACIAL_HAIR.anchor_px(&"moustache", _head_id, _expression)
+	return head.to_global(head.offset + lip + Vector2(20, 24))
+
+
 func spell_origin(side: StringName = &"") -> Vector2:
 	if side.is_empty():
 		side = _pose.get(&"cast_side", &"far")
-	if held_item(side) == RUBY_STAFF:
+	if held_item(side) in STAFFS:
 		var staff := _sprites[_side_id(side, "item")]
 		if staff.visible:
-			return staff.to_global(staff.offset + _item_specs[RUBY_STAFF].end_px)
+			return staff.to_global(staff.offset + _item_specs[held_item(side)].end_px)
 	# The hand bone runs from the wrist to the painted palm center.
 	return _bones[_side_id(side, "hand")].to_global(Vector2(HAND + 2.5, 0.0))
 
@@ -1620,8 +1638,8 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		var lift: float = pose.get(&"shield_lift", 0.0)
 		grip = shoulder + Vector2(35, 21).lerp(Vector2(49, 5), lift).rotated(turn)
 		alignment = 1.0
-	if held_item(side) == RUBY_STAFF and not pose.has(&"hands_free"):
-		# Lift the ruby on the summoner's arc, clear of the face.
+	if held_item(side) in STAFFS and not pose.has(&"hands_free"):
+		# Lift the staff on the summoner's arc, clear of the face.
 		var lift := float(pose.get(&"staff_lift", 0.0))
 		var arc := 6.0 * sin(PI * lift)
 		grip = shoulder + Vector2(29 + arc - 14 * lift, 16 - 51 * lift)

@@ -120,14 +120,15 @@ func _run() -> void:
 	yard._restart.pressed.emit()
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0, "Restart waits for a new tap")
 	yard.free()
-	_crafted_staff()
+	_crafted_staff(&"crystal", &"crystal_staff", &"falchion_crystal_staff", &"lightning")
+	_crafted_staff(&"ruby", &"ruby_staff", &"falchion_staff", &"fire_breath")
 	_magic()
 	_touch_pack()
 	print("Autoplay failures: %d" % _failed)
 	quit(int(_failed != 0))
 
 
-func _crafted_staff() -> void:
+func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell: StringName) -> void:
 	var yard := MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
@@ -135,8 +136,8 @@ func _crafted_staff() -> void:
 	yard._enable_touch()
 	var pack = yard.inventory.pack
 	pack.add_resource(&"ingot", 2)
-	pack.add_resource(&"ruby", 1)
-	_check(pack.craft(&"ruby_staff") and yard.set_loadout(&"falchion_staff"),
+	pack.add_resource(stone, 1)
+	_check(pack.craft(staff) and yard.set_loadout(kit),
 		"Equip a crafted staff alongside the starting sword")
 	# A lethal critical can refill the entire cost on the release frame.
 	yard._encounter.critical_chance = 0.0
@@ -146,13 +147,13 @@ func _crafted_staff() -> void:
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
 	for frame in 60 * 15:
 		yard.tick(STEP, Vector2.ZERO, false)
-		if released.has(&"lightning"):
+		if released.has(spell):
 			break
 	_check(yard._yard_supplies_checked and yard.inventory.pack.owns_weapons(&"greatsword", &""),
 		"The starter chest adds its weapon to the backpack")
-	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"ruby_staff",
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == staff,
 		"Autoplay keeps the sword and crafted staff through the first chest")
-	_check(yard._in_crypt and not yard.knows_lightning and released.has(&"lightning") and yard.mana == 60,
+	_check(yard._in_crypt and not yard.knows_lightning and released.has(spell) and yard.mana == 60,
 		"Autoplay pays 30 mana on the first patrol before finding a book (street %s, learned %s, spells %s, mana %d)"
 		% [yard._in_crypt, yard.knows_lightning, released, yard.mana])
 	yard.free()

@@ -157,34 +157,62 @@ func _run() -> void:
 	_key(KEY_J)
 	_check(not paused, "Direct J shortcut toggles the window")
 	_advance(120)
-	_check_staff_recipe(yard.inventory)
+	_check_staff_recipe(yard.inventory, &"ruby_staff", &"ruby", false)
+	_check_staff_recipe(yard.inventory, &"crystal_staff", &"crystal", true)
 	_check_pages(yard.inventory)
 	yard.free()
 	print("Crafting interface failures: ",_failures)
 	quit(int(_failures > 0))
 
 
-func _check_staff_recipe(inv: Inventory) -> void:
+func _check_tabs(book: Inventory.Book, touch: bool) -> void:
+	var keys := Pack.Recipes.ALL.keys()
+	_check(keys.size() == 8, "The book has eight recipes")
+	for i in keys.size():
+		var tab := book.tab(i)
+		_check(Rect2(Vector2.ZERO,book.size).encloses(tab) and (i == 0 or not tab.intersects(book.tab(i-1)))
+			and tab.size.x * book.scale.x >= (44 if touch else 40), "Visible and distinct recipe tab %s" % keys[i])
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = (book.get_global_transform_with_canvas() * tab.get_center()).round()
+		event.global_position = event.position
+		event.pressed = true
+		root.push_input(event, true)
+		event.pressed = false
+		root.push_input(event, true)
+		_check(book.product == keys[i], "Select %s at %s through the viewport" % [keys[i], event.position])
+
+
+func _check_staff_recipe(inv: Inventory, id: StringName, gem: StringName, touch: bool) -> void:
+	inv.touch_mode = touch
 	_key(KEY_TAB)
-	_click(inv, Inventory.BOOK.get_center())
+	_click(inv, (Inventory.TOUCH_BOOK if touch else Inventory.BOOK).get_center())
 	var book := inv.book
-	_click(book, book.tab(6).get_center())
+	_check_tabs(book, touch)
+	_click(book, book.tab(Pack.Recipes.ALL.keys().find(id)).get_center())
 	pack.add_resource(&"ingot", 2)
 	_click(book, book.CRAFT.get_center())
-	_check(book.product == &"ruby_staff" and pack.item_count(&"ingot") == 2
-		and not pack.owned_count(book.product), "The staff tab requires a ruby before it can spend ingots")
-	pack.add_resource(&"ruby", 1)
+	_check(book.product == id and pack.item_count(&"ingot") == 2
+		and not pack.owned_count(id), "The staff tab requires a %s before it can spend ingots" % gem)
+	pack.add_resource(gem, 1)
 	_click(book, book.CRAFT.get_center())
-	var staff := pack.recipe_product(book.product)
-	_check(pack.owned_count(book.product) == 1 and staff.available == 1
-		and not pack.item_count(&"ingot") and not pack.item_count(&"ruby"), "The book creates one physical staff")
-	_click(inv, Inventory.GRID_ORIGIN + (Vector2(staff.cell) + Vector2(0.5,0.5)) * 54)
-	_click(inv, Inventory.MAIN.get_center())
-	_check(inv._offhand_only() and yard.guard.ruby_staff_hand().is_empty(), "No hidden main-hand button")
-	_click(inv, Inventory.OFF.get_center())
-	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.ruby_staff_hand() == &"far"
-		and yard._mana_meter.visible and yard._mana_meter._cost == 30, "Equip the crafted staff and show its bolt cost")
+	var staff := pack.recipe_product(id)
+	_check(pack.owned_count(id) == 1 and staff.available == 1
+		and not pack.item_count(&"ingot") and not pack.item_count(gem), "The book creates one physical staff")
+	if touch:
+		_click(inv, inv._card(inv._touch_items().find(staff)).get_center())
+	else:
+		_click(inv, Inventory.GRID_ORIGIN + (Vector2(staff.cell) + Vector2(0.5,0.5)) * 54)
+	var main := (Inventory.TOUCH_MAIN if touch else Inventory.MAIN).get_center()
+	_click(inv, main)
+	_check(inv._offhand_only() and yard.guard.staff_hand().is_empty(), "No hidden main-hand button")
+	_click(inv, (Inventory.TOUCH_OFF if touch else Inventory.OFF).get_center())
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == id
+		and yard._mana_meter.visible and yard._mana_meter._cost == 30, "Equip %s and show its spell cost" % id)
+	_click(inv, main)
+	_check(yard.guard.staff_hand().is_empty() and staff.available == 1, "Return the staff to the backpack")
 	_key(KEY_TAB)
+	_advance(120)
 
 
 func _check_pages(inv: Inventory) -> void:

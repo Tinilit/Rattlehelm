@@ -49,6 +49,7 @@ func _sites() -> void:
 				_check(search.take(Vector2(site.x, 492)).is_empty(), "No rerolls on return")
 	for id in Search.RESOURCES:
 		_check(found.has(id), "Missing material %s" % id)
+	_check(found.get(&"crystal", 0) in range(1, 60), "Crystals are rare")
 	_check(found.get(&"ruby", 0) in range(1, 60), "Rubies are rare")
 	search.free()
 
@@ -183,8 +184,8 @@ func _caster() -> void:
 	yard.set_combat_effects(false)
 	var pack = yard.inventory.pack
 	pack.add_resource(&"ingot", 2)
-	pack.add_resource(&"ruby", 1)
-	_check(pack.craft(&"ruby_staff") and yard.set_loadout(&"ruby_staff"),
+	pack.add_resource(&"crystal", 1)
+	_check(pack.craft(&"crystal_staff") and yard.set_loadout(&"crystal_staff"),
 		"Craft and equip the off-hand staff before leaving the square")
 	yard.learn_lightning()
 	var plan := Plan.new(1, 15)

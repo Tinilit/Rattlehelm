@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240" viewBox="0 0 1000 240">
+  <!-- Stormglass set between two hammered gold prongs. Grip on the y=120 axis. -->
+  <g stroke="#141728" stroke-width="10" stroke-linejoin="round">
+    <path fill="#502c26" d="M38 101L688 94L715 146L38 139Z"/>
+    <path fill="#a8562d" stroke="none" d="M52 108L680 99L680 120L542 114L565 124L52 125Z"/>
+    <path fill="#efab54" stroke="none" d="M536 105L660 101L614 111L549 112Z"/>
+    <path fill="#33455e" d="M8 120L34 87L79 93L95 120L79 147L34 153Z"/>
+    <path fill="#91afcb" stroke="none" d="M17 118L36 93L69 97L49 107L35 122Z"/>
+    <path fill="#67efff" stroke-width="6" d="M32 120L53 105L71 120L53 135Z"/>
+    <path fill="#372537" d="M108 98L527 95L527 145L108 142Z"/>
+    <path fill="#79505a" stroke="none" d="M112 104L521 101L521 120L118 122Z"/>
+    <path fill="none" stroke="#201826" stroke-width="7" d="M130 141L160 98M168 141L198 98M206 141L236 98M244 141L274 98M282 141L312 98M320 141L350 98M358 141L388 98M396 141L426 98M434 141L464 98M472 141L502 98"/>
+    <path fill="#ae6328" d="M74 92L123 89V151L74 148ZM503 89L548 93V147L503 151ZM595 91H623V149H595Z"/>
+    <path fill="#ffdc72" stroke="none" d="M80 98L116 96V118H80ZM510 96L542 99V116H510ZM601 97H617V116H601Z"/>
+    <path fill="#29314c" d="M650 88L722 85L792 50L819 87V153L792 190L722 155L650 152Z"/>
+    <path fill="#7894b1" stroke="none" d="M659 95L724 90L787 61L761 89L698 114L658 114Z"/>
+    <path fill="#c88335" d="M643 85L675 83L704 120L675 157L643 155L661 120ZM724 80L795 19L854 22L889 46L811 47L770 96L757 120L770 144L811 193L889 194L854 218L795 221L724 160Z"/>
+    <path fill="#ffdf89" stroke="none" d="M653 90L673 89L692 117L671 109ZM732 82L797 26L858 29L800 35L749 91ZM741 158L802 207L861 204L847 213L796 214Z"/>
+    <path fill="#155199" d="M744 121L807 56L900 61L991 120L900 179L807 184Z"/>
+    <g stroke="none">
+      <path fill="#229cd6" d="M753 120L810 61L898 67L980 120L893 147L814 148Z"/>
+      <path fill="#88fbff" d="M754 120L823 94L899 66L980 120L880 137L807 131Z"/>
+      <path fill="#edfaff" d="M756 117L810 61L896 67L834 79L795 109ZM911 90L980 120L929 112Z"/>
+      <path fill="#3264bf" d="M755 122L816 140L892 145L815 177Z"/>
+      <path fill="#38dbff" d="M820 177L892 144L980 121L896 172Z"/>
+    </g>
+    <path fill="#f6b442" d="M707 94L756 69L803 94L827 120L803 146L756 171L707 146L728 120Z"/>
+    <path fill="#283453" stroke-width="7" d="M733 120L758 88L792 120L758 152Z"/>
+    <path fill="#b6fbff" stroke="none" d="M742 120L758 99L770 114L754 118L765 124L755 140Z"/>
+  </g>
+</svg>

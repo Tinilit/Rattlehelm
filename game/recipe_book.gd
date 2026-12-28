@@ -57,11 +57,11 @@ func craft() -> bool:
 
 func tab(i: int) -> Rect2:
 	var pitch := 342.0 / Recipes.ALL.size()
-	return Rect2(35 + roundf(pitch * i), 62, roundf(pitch) - 5, 60)
+	return Rect2(35 + roundf(pitch * i), 62, roundf(pitch) - 3, 60)
 
 
 func _product_icon(item: Dictionary, rect: Rect2) -> void:
-	if item.id != &"ruby_staff":
+	if item.id not in EmberGuard.STAFFS:
 		Grid.icon(self, item, rect)
 		return
 	var extent := Vector2(rect.size.x * 1.32 + 6, rect.size.y)
@@ -151,7 +151,7 @@ func _draw() -> void:
 		draw_rect(rect,FADED if active else RULE,false,1)
 		if active:
 			draw_rect(rect.grow(-3),GOLD,false,1)
-		_product_icon(_pack.recipe_product(id), rect.grow(-2))
+		_product_icon(_pack.recipe_product(id), rect)
 		if _pack.can_craft(id):
 			draw_circle(rect.end-Vector2(7,7),6,INK)
 			draw_circle(rect.end-Vector2(7,7),4,Color("86c16c"))

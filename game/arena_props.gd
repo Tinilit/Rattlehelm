@@ -4,6 +4,7 @@ extends RefCounted
 signal ammo_collected(kind: StringName)
 signal broken(material: StringName, at: Vector2, direction: Vector2)
 
+const RubyBreath := preload("res://game/ruby_breath.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
 const Plan := preload("res://game/depth_room.gd")
@@ -197,6 +198,12 @@ func contact(height: float, start: Vector2, end: Vector2, radius: float, end_hei
 			# Non-negative hit indices belong to the encounter.
 			target = -1 - i
 	return {&"fraction": best, &"target": target}
+
+
+func scorch(origin: Vector2, facing: int) -> void:
+	for i in _items.size():
+		if _items[i].visible and RubyBreath.covers(_items[i].global_position - origin, facing):
+			break_object(i, Vector2(facing, 0))
 
 
 func crash(point: Vector2, direction: Vector2) -> void:

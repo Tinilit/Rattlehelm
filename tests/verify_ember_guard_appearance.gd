@@ -378,13 +378,15 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"pistol", &"smg", &"tesla"]
+	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla"]
 	var main_items := [&""] + guard.held_item_ids()
 	main_items.erase(&"ruby_staff")
+	main_items.erase(&"crystal_staff")
 	_expect(_picker_items(main) == main_items and _picker_items(off) == single_hand,
-		"The Workshop offers the Ruby Staff only in the off hand and the rifle only in the main hand")
+		"The Workshop offers both staves only in the off hand and the rifle only in the main hand")
 	var main_single := single_hand.duplicate()
 	main_single.erase(&"ruby_staff")
+	main_single.erase(&"crystal_staff")
 	for near: StringName in main_single:
 		for far: StringName in single_hand:
 			var equipped: bool = stand.select_item(&"near", near) and not off.disabled and stand.select_item(&"far", far)
@@ -394,7 +396,7 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 				"Workshop slots, player and preview agree for main '%s' and off '%s'" % [near, far])
 	_expect(stand.select_item(&"near", &"falchion") and stand.select_item(&"far", &"ruby_staff")
 		and not stand.select_item(&"near", &"ruby_staff") and main.get_selected_metadata() == &"falchion"
-		and guard.ruby_staff_hand() == &"far" and figure.ruby_staff_hand() == &"far",
+		and guard.staff_hand() == &"far" and figure.staff_hand() == &"far",
 		"A rejected main-hand staff leaves the player, Workshop and preview in sync")
 	stand.select_item(&"far", &"falchion")
 	stand.select_item(&"near", &"pistol")

@@ -412,7 +412,9 @@ func _description(item: Dictionary) -> String:
 	if item.slot == &"resource":
 		return "Material   /   %d gold each" % item.value
 	if item.id == &"ruby_staff":
-		return "Off hand  /  %d dmg × %d  /  %d MP" % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST]
+		return "Fire breath · %d×%d · %d MP" % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST]
+	if item.id == &"crystal_staff":
+		return "Lightning · %d×%d · %d MP" % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST]
 	if item.get(&"shield", false):
 		return "Shield   /   %d%% block" % EmberGuard.shield_value(item.id)
 	var kind: String
@@ -433,7 +435,7 @@ func _hover_item() -> void:
 	var hint: String
 	if item.slot == &"ammo":
 		hint = "%s   /   ×%d" % [item.fits, item.available]
-	elif item.slot != &"weapon" or item.id == &"ruby_staff" or item.get(&"shield", false):
+	elif item.slot != &"weapon" or item.id in EmberGuard.STAFFS or item.get(&"shield", false):
 		hint = _description(item)
 	elif item.id == Guns.TESLA:
 		hint = "Continuous arc   /   %d cells" % Guns.AMMUNITION[item.id].x

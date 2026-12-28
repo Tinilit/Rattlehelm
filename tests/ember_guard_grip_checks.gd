@@ -43,14 +43,15 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 		func(id: StringName) -> bool:
 			var info: Dictionary = rig.call(&"held_item_info", id)
 			return not info.two_handed and not info.shield)
-	check.call(catalog == [&"falchion", &"dagger", &"ruby_staff", &"pistol", &"smg", &"tesla"],
-		"One-handed weapons include the off-hand Ruby Staff", catalog)
+	check.call(catalog == [&"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla"],
+		"One-handed weapons include the two off-hand staves", catalog)
 	var before: StringName = rig.call(&"held_item", &"near")
 	check.call(not rig.call(&"equip_hand", &"near", &"ruby_staff") and rig.call(&"held_item", &"near") == before,
 		"The rig rejects a main-hand Ruby Staff without replacing existing equipment", before)
 	var off_choices := [&""] + catalog
 	var main_choices := off_choices.duplicate()
 	main_choices.erase(&"ruby_staff")
+	main_choices.erase(&"crystal_staff")
 	var spans := {}
 	var errors := []
 	for near: StringName in main_choices:

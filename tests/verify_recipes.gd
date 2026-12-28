@@ -19,7 +19,11 @@ func _run() -> void:
 	_bag.bind(guard, ammo)
 	_check_quick_slot()
 	_check_batches(ammo)
-	_check_staff(guard)
+	_check_staff(guard, &"ruby_staff", &"ruby")
+	_check_staff(guard, &"crystal_staff", &"crystal")
+	_check(_bag.entry(&"ruby").icon != _bag.entry(&"crystal").icon
+		and _bag.recipe_product(&"ruby_staff").icon != _bag.recipe_product(&"crystal_staff").icon,
+		"Both the gems and the crafted weapons have distinct artwork")
 	_check_reload(guard, ammo)
 	guard.free()
 	print("Recipe failures: ", _failures)
@@ -72,24 +76,27 @@ func _check_batches(ammo: PACK.Ammo) -> void:
 			_check(ammo.reserve(id) == row.available, "%s goes directly into shared reserves" % id)
 
 
-func _check_staff(guard: EmberGuard) -> void:
-	var id := EmberGuard.RUBY_STAFF
+func _check_staff(guard: EmberGuard, id: StringName, gem: StringName) -> void:
+	var recipe: Dictionary = PACK.Recipes.ALL[id]
+	_check(recipe.count == 1 and recipe.ingredients == {&"ingot": 2, gem: 1}
+		and _bag.entry(gem).icon is Texture2D, "Exactly two ingots and one %s make %s" % [gem, id])
 	var first := _bag.recipe_product(id)
-	var size := _bag.catalog_size
+	var catalog := _bag.catalog_size
+	var size := _bag.items.size()
 	_check(first.slot == &"weapon" and first.icon is Texture2D and _bag.owned_count(id) == 0
 		and not _bag.owns_weapons(&"falchion", id), "A staff in the recipe book grants no equipment")
 	_bag.add_resource(&"ingot", 4)
-	_check(not _bag.craft(id) and _bag.item_count(&"ingot") == 4, "A missing ruby costs no iron")
-	_bag.add_resource(&"ruby", 2)
-	_check(_bag.craft(id) and _bag.item_count(&"ingot") == 2 and _bag.item_count(&"ruby") == 1
-		and _bag.owned_count(id) == 1 and first.available == 1, "Two ingots and one ruby produce one staff")
+	_check(not _bag.craft(id) and _bag.item_count(&"ingot") == 4, "A missing %s costs no iron" % gem)
+	_bag.add_resource(gem, 2)
+	_check(_bag.craft(id) and _bag.item_count(&"ingot") == 2 and _bag.item_count(gem) == 1
+		and _bag.owned_count(id) == 1 and first.available == 1, "Spend one %s on one staff" % gem)
 	_check(not _bag.can_equip(first.index, &"near") and not _bag.equip(first.index, &"near")
 		and not _bag.owns_weapons(id, &"") and _bag.owns_weapons(&"falchion", id)
 		and _bag.equip(first.index, &"far"), "Staff loadouts and manual equipping require the off hand")
-	_check(not _bag.swap_hands() and guard.ruby_staff_hand() == &"far" and first.available == 0
+	_check(not _bag.swap_hands() and guard.staff_hand() == &"far" and guard.held_item(&"far") == id and first.available == 0
 		and _bag.owned_count(id) == 1, "An equipped staff counts as owned and cannot switch hands")
 	_check(_bag.craft(id) and not _bag.craft(id) and _bag.owned_count(id) == 2
-		and _bag.catalog_size == size and _bag.items.size() == size + 1,
+		and _bag.catalog_size == catalog and _bag.items.size() == size + 1,
 		"Repeat crafting adds a copy without growing the catalogue")
 	var other := _bag.items.back() as Dictionary
 	_check(_bag.remove(&"far"), "Return the equipped staff")
@@ -101,7 +108,7 @@ func _check_staff(guard: EmberGuard) -> void:
 		and is_same(first, _bag.recipe_product(id)), "A sale preserves the original product artwork")
 	_check(_bag.sell(other.index) and _bag.owned_count(id) == 0, "No staff is granted after the last sale")
 	_bag.add_resource(&"ingot", 2)
-	_bag.add_resource(&"ruby", 1)
+	_bag.add_resource(gem, 1)
 	_check(_bag.craft(id) and first.stock == 1 and _bag.items.size() == size + 1,
 		"Crafting after a sale reuses the empty catalogue row")
 

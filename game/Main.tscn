@@ -21,6 +21,8 @@
 
 [ext_resource type="AudioStream" path="res://content/audio/loot_pickup.wav" id="17"]
 
+[ext_resource type="AudioStream" path="res://content/audio/ruby_breath.wav" id="18"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restart"]
 bg_color = Color(0.21, 0.092, 0.068, 0.98)
 border_width_left = 2
@@ -162,6 +164,10 @@ volume_db = -16.0
 [node name="ImpactSound" type="AudioStreamPlayer2D" parent="."]
 stream = ExtResource("6")
 volume_db = -13.0
+
+[node name="RubyBreathSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("18")
+volume_db = -16.0
 
 [node name="StaffThunder" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("16")

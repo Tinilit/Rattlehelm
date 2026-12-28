@@ -33,9 +33,10 @@ func _run() -> void:
 	_check_modal()
 	_check_shields()
 	_check_weapon_shortcuts()
-	# Keep the starting potion stack and leave space for a multi-cell grid drag.
+	# Reserve room for the drag and chest tests by collecting only the outfit under test.
+	var outfit := {&"helmet": &"leather_cap", &"armor": &"plate", &"legs": &"chainmail"}
 	for item in _pack.items.duplicate():
-		if item.slot in [&"resource", &"consumable"] or item.id == &"plate_helmet":
+		if item.slot not in [&"weapon", &"ammo"] and outfit.get(item.slot) != item.id:
 			continue
 		var pairs: bool = item.id == &"dagger"
 		if item.stock == 0:
@@ -54,7 +55,7 @@ func _run() -> void:
 
 
 func _starter_bag(with_shields := false) -> bool:
-	if _pack.owned_count(&"ruby_staff") != 0:
+	if _pack.owned_count(&"ruby_staff") or _pack.owned_count(&"crystal_staff"):
 		return false
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
@@ -206,17 +207,18 @@ func _check_armor_slots() -> void:
 
 func _check_hands() -> void:
 	_key(KEY_TAB)
-	var staff := _item(&"weapon", &"ruby_staff")
-	_drag(_item_point(staff), _slot_center(&"near"))
-	_expect(_guard.held_item(&"near") == &"falchion" and staff.available == 1,
-		"Dropping a staff on the main hand leaves the equipped sword in place")
-	_click(_item_point(staff), MOUSE_BUTTON_RIGHT)
-	_drag(_slot_center(&"far"), _slot_center(&"near"))
-	_expect(_guard.held_item(&"near") == &"falchion" and _guard.ruby_staff_hand() == &"far"
-		and staff.available == 0, "A quick equip uses the off hand and a drag cannot swap the staff")
-	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
-	_expect(_guard.held_item(&"far").is_empty() and staff.available == 1 and _valid_grid(),
-		"Stowing a staff restores its own backpack cell")
+	for id in [&"ruby_staff", &"crystal_staff"]:
+		var staff := _item(&"weapon", id)
+		_drag(_item_point(staff), _slot_center(&"near"))
+		_expect(_guard.held_item(&"near") == &"falchion" and staff.available == 1,
+			"Dropping a staff on the main hand leaves the equipped sword in place")
+		_click(_item_point(staff), MOUSE_BUTTON_RIGHT)
+		_drag(_slot_center(&"far"), _slot_center(&"near"))
+		_expect(_guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far") == id
+			and staff.available == 0, "A quick equip uses the off hand and a drag cannot swap the staff")
+		_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
+		_expect(_guard.held_item(&"far").is_empty() and staff.available == 1 and _valid_grid(),
+			"Stowing a staff restores its own backpack cell")
 	var dagger := _item(&"weapon", &"dagger")
 	var greatsword := _item(&"weapon", &"greatsword")
 	var spare := _pack.items.filter(func(i): return i.id == &"dagger" and i.index != dagger.index)[0] as Dictionary

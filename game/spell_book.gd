@@ -4,6 +4,13 @@ const MAX_MANA := 90
 const CHAIN_COST := MAX_MANA / 3
 const CHAIN_DAMAGE := 160
 const CHAIN_TARGETS := 3
+const BREATH_COST := MAX_MANA / 3
+const BREATH_DAMAGE := 40
+const BREATH_PULSES := 4
+const BREATH_INTERVAL := 0.24
+const BREATH_LENGTH := BREATH_PULSES * BREATH_INTERVAL
+const BREATH_RANGE := 390.0
+const BREATH_HIT := {&"damage": BREATH_DAMAGE, &"reaction": &"hit_reaction", &"pause": 0.0}
 const SPELLS := {
 	&"lightning": {&"label": "Блискавка", &"mana": 6, &"speed": 0.0, &"radius": 2.0,
 		&"damage": 16, &"reaction": &"stagger", &"color": Color("588fff"), &"light": Color("99ecff")},
@@ -20,6 +27,8 @@ static var _shotgun_pellet := BULLET.merged(
 
 
 static func projectile(kind: StringName) -> Dictionary:
+	if kind == &"fire_breath":
+		return BREATH_HIT
 	if kind == GUNS.RIFLE:
 		return _rifle_round
 	if kind == GUNS.SMG:

@@ -212,7 +212,7 @@ func _scavenge() -> bool:
 			break
 	if hand.is_empty():
 		hand = _prepare_weapon()
-	var magic: bool = hand.is_empty() and not _motion.is_reloading() and _yard._can_afford_spell(&"lightning")
+	var magic: bool = hand.is_empty() and not _motion.is_reloading() and _yard._can_afford_spell(_yard.selected_spell())
 	if hand.is_empty() and not magic:
 		return true
 	var ranged := magic or _hero.is_firearm(hand)
@@ -308,6 +308,14 @@ func _escape_crowd(foes: Dictionary[int, Vector2]) -> bool:
 	return true
 
 
+func _try_magic(offset: Vector2) -> void:
+	if _motion.is_reloading() or not _motion.cast_hand().is_empty():
+		return
+	if _hero.staff_spell() == &"fire_breath" and not _yard.RubyBreath.covers(offset, 1 if offset.x >= 0 else -1):
+		return
+	_yard.request_spell(true)
+
+
 func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var feet := foes[index]
 	_target = index
@@ -342,8 +350,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	elif boss and _evade_boss(offset, facing, ranged or _motion.is_reloading()):
 		return
 	if hand.is_empty():
-		if _yard.lightning_available() and not _motion.is_reloading() and _motion.cast_hand().is_empty():
-			_yard._cast(&"lightning", true)
+		_try_magic(offset)
 		var retreat := feet - Vector2(244.0 * facing, 0)
 		if _motion.is_reloading():
 			# Reload while changing lanes when the back wall cuts off
@@ -361,6 +368,8 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 		space = 165.0
 	elif ranged:
 		space = 410.0 if boss else 213.0
+	if _hero.staff_spell() == &"fire_breath" and _yard._can_afford_spell(&"fire_breath"):
+		space = minf(space, 300.0)
 	var goal := feet - Vector2(facing * space, 0)
 	# Do not run straight back into the group between evasive dashes.
 	var move := goal - _hero.position
@@ -374,8 +383,8 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	if not _hero.two_handed_item().is_empty() and (fire or swing or _motion.combat_state() == &"attack"):
 		if _motion.channel_active():
 			_yard._end_lightning()
-	elif _yard.lightning_available() and _motion.cast_hand().is_empty():
-		_yard._cast(&"lightning", true)
+	else:
+		_try_magic(offset)
 	if ranged:
 		if fire:
 			if not _motion.trigger_held(hand):
@@ -411,9 +420,9 @@ func _prepare_weapon() -> StringName:
 		return &""
 	if not blade.is_empty():
 		return blade
-	# A lone staff casts from its ruby. Keep it equipped until
+	# A lone staff can cast without a main-hand weapon. Keep it equipped until
 	# the player needs a physical attack again.
-	if not _hero.ruby_staff_hand().is_empty() and _yard._can_afford_spell(&"lightning"):
+	if not _hero.staff_hand().is_empty() and _yard._can_afford_spell(_yard.selected_spell()):
 		return &""
 	# Keep the player's shield when the other hand needs a replacement.
 	var main := _hero.held_item(&"near")

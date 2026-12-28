@@ -37,8 +37,13 @@ const ALL := {
 		ingredients = {&"ingot": 1, &"mint": 1},
 	},
 	&"ruby_staff": {
-		description = "Off-hand chain lightning.\n%d damage for %d mana." % [Spells.CHAIN_DAMAGE, Spells.CHAIN_COST],
+		description = "Off-hand fire breath.\n%d × %d pulses for %d mana." % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST],
 		count = 1,
 		ingredients = {&"ingot": 2, &"ruby": 1},
+	},
+	&"crystal_staff": {
+		description = "Off-hand chain lightning.\n%d × %d targets for %d mana." % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST],
+		count = 1,
+		ingredients = {&"ingot": 2, &"crystal": 1},
 	},
 }

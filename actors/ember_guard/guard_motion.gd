@@ -12,6 +12,8 @@ signal loot_opened
 signal loot_taken
 signal search_taken
 signal potion_drunk
+signal breath_pulsed
+signal breath_stopped
 signal spell_released(spell: StringName, palm: Vector2, facing: int, frame_remaining: float)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
@@ -166,6 +168,7 @@ var _loot_facing := 1
 var _loot_reward: StringName
 var _spell := &""
 var _cast_time := 0.0
+var _breath_pulses := 0
 var _cast_side := &""
 var _holding_lightning := false
 var _cast_cooldown := 0.0
@@ -774,7 +777,14 @@ func _can_pair_cast(side: StringName) -> bool:
 	return _player and not _spell.is_empty() and _cast_side != side and _rig.two_handed_item().is_empty()
 
 
+func _cast_duration() -> float:
+	return CAST.BREATH_END if _spell == &"fire_breath" else CAST.DURATION
+
+
 func _clear_cast() -> void:
+	if _spell == &"fire_breath":
+		breath_stopped.emit()
+	_breath_pulses = 0
 	_spell = &""
 	_holding_lightning = false
 	_cast_side = &""
@@ -802,10 +812,11 @@ func summon_time() -> float:
 func request_cast(spell: StringName, held := false) -> bool:
 	if is_blocking():
 		return false
-	if spell != &"lightning" or _cast_cooldown > EPSILON or not _spell.is_empty():
+	var staff := _rig.staff_hand()
+	var available := &"lightning" if staff.is_empty() else _rig.staff_spell()
+	if spell != available or _cast_cooldown > EPSILON or not _spell.is_empty():
 		return false
 	var striking := _state == &"attack" and _front_kick == null and not _air_attack
-	var staff := _rig.ruby_staff_hand()
 	var paired := _player and _rig.two_handed_item().is_empty() and (striking or _free_on_ground())
 	var hand := staff if not staff.is_empty() else &"far"
 	if paired:
@@ -879,7 +890,7 @@ func clear_aim() -> void:
 func ranged_direction(kind: StringName) -> Vector2:
 	if GUNS.ITEMS.has(kind):
 		return _rig.pistol_direction(_firing_side)
-	if not _cast_side.is_empty() and _rig.held_item(_cast_side) == EmberGuard.RUBY_STAFF and has_aim():
+	if not _cast_side.is_empty() and _rig.held_item(_cast_side) in EmberGuard.STAFFS and has_aim():
 		var axis := _rig.spell_origin(_cast_side).direction_to(_aim_world)
 		return Vector2(_facing, 0) if axis.is_zero_approx() else axis
 	return _rig.spell_direction() if _aim_world.is_finite() else Vector2(_facing, 0)
@@ -1282,7 +1293,7 @@ func snapshot() -> Dictionary:
 		duration = PLANTED_DURATION[_state]
 		phase = _state_time / duration
 	elif _state == &"cast":
-		duration = CAST.DURATION
+		duration = _cast_duration()
 		state_time = _cast_time
 		phase = state_time / duration
 	var locomotion := _state
@@ -1399,7 +1410,9 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		# first tick of a chained attack. Split on both clocks' boundaries.
 		var release_spell := false
 		if not _spell.is_empty():
-			var boundary := CAST.RELEASE if _cast_time < CAST.RELEASE - EPSILON else CAST.DURATION
+			var boundary := CAST.RELEASE if _cast_time < CAST.RELEASE - EPSILON else _cast_duration()
+			if _spell == &"fire_breath" and _breath_pulses < CAST.Spells.BREATH_PULSES:
+				boundary = CAST.RELEASE + _breath_pulses * CAST.Spells.BREATH_INTERVAL
 			step = minf(step, boundary - _cast_time)
 			release_spell = _advance_cast(step)
 		if _player:
@@ -1440,7 +1453,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_loot(step)
 		elif _state == &"cast":
 			var base := _idle_pose(_rig.motion_base_pose())
-			var pose := CAST.sample(base, _cast_time, _stance == RELAXED_STANCE)
+			var pose := base if _spell == &"fire_breath" else CAST.sample(base, _cast_time, _stance == RELAXED_STANCE)
 			_step_ground_action(pose, step, axis, running, bounds, area)
 		elif _state == &"attack":
 			_step_attack(step, axis, running, bounds, area)
@@ -1448,7 +1461,14 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_movement(step, axis, running, bounds, area)
 		if release_spell and not _spell.is_empty():
 			flush_paint()
-			spell_released.emit(_spell, _rig.spell_origin(), _facing, remaining - step)
+			var source := _rig.breath_origin() if _spell == &"fire_breath" else _rig.spell_origin()
+			spell_released.emit(_spell, source, _facing, remaining - step)
+		# Resolve pulses on the animation clock even if one frame spans two hits.
+		if _spell == &"fire_breath" and _breath_pulses < CAST.Spells.BREATH_PULSES \
+				and _cast_time >= CAST.RELEASE + _breath_pulses * CAST.Spells.BREATH_INTERVAL - EPSILON:
+			_breath_pulses += 1
+			flush_paint()
+			breath_pulsed.emit()
 		# Count the firing tick before the shot queue clears, even for guns with no recoil.
 		_advance_auto_relax(step)
 		if not can_fire:
@@ -1470,7 +1490,7 @@ func _finish_motion_step(previous_position: Vector2, step: float) -> void:
 
 
 func _resolve_state(axis: Vector2) -> void:
-	if _cast_time >= CAST.DURATION - EPSILON:
+	if _cast_time >= _cast_duration() - EPSILON:
 		cancel_cast()
 	if _damage != null:
 		_resolve_reaction()
@@ -1549,7 +1569,7 @@ func _step_loot(step: float) -> void:
 
 
 func _advance_cast(step: float) -> bool:
-	if has_aim() and (_holding_lightning or (_rig.has_firearm() and _can_pair_cast(&""))):
+	if has_aim() and (_holding_lightning or _spell == &"fire_breath" or (_rig.has_firearm() and _can_pair_cast(&""))):
 		_face_aim()
 	_track_aim(step)
 	var before := _cast_time
@@ -2503,10 +2523,13 @@ func _set_pose(pose: Dictionary) -> void:
 		# neither bend the extended casting arm nor restart its wind-up.
 		pose = pose.duplicate()
 		pose[&"cast_side"] = _cast_side
-		if _rig.held_item(_cast_side) == EmberGuard.RUBY_STAFF:
+		if _rig.held_item(_cast_side) in EmberGuard.STAFFS:
 			# Keep the staff grip closed and the opposite gear in hand.
 			pose[&"cast_weight"] = 0.0
-			pose[&"staff_lift"] = smoothstep(0.0, CAST.RELEASE, _cast_time) * (1.0 - smoothstep(CAST.HOLD, CAST.DURATION, _cast_time))
+			if _spell == &"fire_breath":
+				CAST.breathe(pose, _cast_time)
+			else:
+				pose[&"staff_lift"] = smoothstep(0.0, CAST.RELEASE, _cast_time) * (1.0 - smoothstep(CAST.HOLD, CAST.DURATION, _cast_time))
 		else:
 			pose[&"cast_weight"] = CAST.reach(_cast_time)
 	_pose = pose

@@ -95,8 +95,9 @@ func take(feet: Vector2) -> Dictionary:
 	# Local rolls keep room generation and combat crits independent of visits.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(_square_seed if _plan == null else _plan.room_seed, i))
-	if rng.randf() < 0.025:
-		return {"id": &"ruby", "amount": 1}
+	var gem := rng.randf()
+	if gem < 0.05:
+		return {"id": &"ruby" if gem < 0.025 else &"crystal", "amount": 1}
 	var id: StringName = RESOURCES[rng.randi_range(0, RESOURCES.size() - 1)]
 	return {"id": id, "amount": rng.randi_range(1, 4 if id == &"casings" else 2)}
 

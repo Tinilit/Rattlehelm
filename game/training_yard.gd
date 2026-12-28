@@ -17,6 +17,7 @@ const Diagnostics := preload("res://game/training_diagnostics.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
+const RubyBreath := preload("res://game/ruby_breath.gd")
 const SpellBook := preload("res://game/spell_book.gd")
 const VitalMeter := preload("res://game/vital_meter.gd")
 const SpellEffects := preload("res://game/spell_effects.gd")
@@ -77,6 +78,8 @@ const LOADOUTS := {
 	&"ram_shield": [&"ram_shield", &"falchion"],
 	&"ruby_staff": [&"", &"ruby_staff"],
 	&"falchion_staff": [&"falchion", EmberGuard.RUBY_STAFF],
+	&"crystal_staff": [&"", EmberGuard.CRYSTAL_STAFF],
+	&"falchion_crystal_staff": [&"falchion", EmberGuard.CRYSTAL_STAFF],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -100,6 +103,8 @@ const LOADOUT_LABELS := {
 	&"ram_shield": "Ram Shield and falchion",
 	&"ruby_staff": "Ruby Staff",
 	&"falchion_staff": "Falchion and Ruby Staff",
+	&"crystal_staff": "Crystal Staff",
+	&"falchion_crystal_staff": "Falchion and Crystal Staff",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -227,6 +232,7 @@ var mana := MAX_MANA:
 var _magic := SpellEffects.new()
 var _next_arc := 0.0
 var _feedback := Feedback.new()
+var _breath := RubyBreath.new()
 var _loot_popups := LootPopups.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
@@ -268,6 +274,7 @@ func _ready() -> void:
 	$Overlay.visible = show_controls
 	_effects.draw.connect(_draw_effects)
 	_effects.add_child(_magic)
+	_effects.add_child(_breath)
 	_effects.add_child(_feedback)
 	add_child(_loot_popups)
 	_props.setup(self)
@@ -298,6 +305,8 @@ func _ready() -> void:
 	_spawn = {&"player": guard.position, &"opponent": opponent.position}
 	motion.strike_sampled.connect(_on_strike_sampled)
 	motion.spell_released.connect(_on_spell_released)
+	motion.breath_pulsed.connect(_breath_pulse)
+	motion.breath_stopped.connect(_stop_breath)
 	motion.reaction_started.connect(func(_kind: StringName, _direction: Vector2, _fatal: bool) -> void:
 		_inputs.clear()
 		_craft_sound.stop())
@@ -470,7 +479,7 @@ func _exit_tree() -> void:
 func _block_action() -> StringName:
 	# A shield normally leaves the primary button for the off-hand weapon.
 	# A staff always casts on the off-hand button, so guard with the other one.
-	return &"yard_far_attack" if guard.ruby_staff_hand().is_empty() else &"yard_attack"
+	return &"yard_far_attack" if guard.staff_hand().is_empty() else &"yard_attack"
 
 
 func _input(event: InputEvent) -> void:
@@ -550,7 +559,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var direction := Vector2.ZERO if _menu_navigation else Input.get_vector(&"yard_left", &"yard_right", &"yard_up", &"yard_down")
 	if event is InputEventMouseButton and event.pressed and (guard.has_firearm() \
-			or (event.is_action_pressed(&"yard_far_attack") and not guard.ruby_staff_hand().is_empty())):
+			or (event.is_action_pressed(&"yard_far_attack") and not guard.staff_hand().is_empty())):
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
 	if event.is_action_pressed(&"yard_dash"):
 		_submit(&"dash", &"", direction)
@@ -667,9 +676,9 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 		&"thrust":
 			return not motion.attack_available(&"thrust") or request_attack(action, &"", axis.x)
 		&"yard_far_attack":
-			if not guard.ruby_staff_hand().is_empty():
+			if not guard.staff_hand().is_empty():
 				# An empty staff must not delay the next main-hand attack.
-				if not motion.cast_hand().is_empty() or not _can_afford_spell(&"lightning"):
+				if not motion.cast_hand().is_empty() or not _can_afford_spell(guard.staff_spell()):
 					return true
 				return request_selected_attack(&"far")
 			if not guard.two_handed_item().is_empty():
@@ -752,10 +761,12 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_props.search.advance(delta, guard.position, show_controls and _health.player > 0 and not _stage.falling)
 	_active_chest().update_context(guard.global_position, show_controls and _autoplay == null and state.can_switch_stance
 		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
-	if state.spell.is_empty():
+	if state.spell == &"fire_breath":
+		_breath.present(guard, motion.facing(), state.cast_time)
+	if state.spell.is_empty() or state.spell == &"fire_breath":
 		_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
 	else:
-		var offset := motion.ranged_direction(state.spell) if guard.ruby_staff_hand().is_empty() else Vector2.ZERO
+		var offset := motion.ranged_direction(state.spell) if guard.staff_hand().is_empty() else Vector2.ZERO
 		_magic.show_charge(state.spell, guard.spell_origin(), offset, state.cast_time)
 	if state.channeling:
 		_update_lightning(delta)
@@ -791,7 +802,7 @@ func _potion_amount(automatic := false) -> int:
 			missing = MAX_HEALTH - _health.player
 			dose = pack.entry(pack.POTION).heal
 		pack.MANA_POTION:
-			if automatic and not lightning_available():
+			if automatic and selected_spell().is_empty():
 				return 0
 			missing = MAX_MANA - mana
 			dose = pack.entry(pack.MANA_POTION).mana
@@ -828,34 +839,44 @@ func request_craft() -> bool:
 	return true
 
 
-func request_spell() -> bool:
-	return _cast(&"lightning")
+func request_spell(held := false) -> bool:
+	return _cast(selected_spell(), held)
 
 
 func refill_mana() -> void:
 	mana = MAX_MANA
 
 
-# A staff powers its own bolt. The book still teaches the free-hand spell.
+# An equipped staff takes precedence over the book, even on an empty meter.
+func selected_spell() -> StringName:
+	var bound := guard.staff_spell()
+	if bound.is_empty() and knows_lightning:
+		return &"lightning"
+	return bound
+
+
 func lightning_available() -> bool:
-	return knows_lightning or not guard.ruby_staff_hand().is_empty()
+	return selected_spell() == &"lightning"
 
 
 func _refresh_mana() -> void:
-	_mana_meter.visible = lightning_available()
+	var kind := selected_spell()
+	_mana_meter.visible = not kind.is_empty()
 	if _mana_meter.visible:
-		_mana_meter.display(mana, MAX_MANA, _auto_button != null, _spell_cost(&"lightning"),
-			not guard.ruby_staff_hand().is_empty())
+		_mana_meter.display(mana, MAX_MANA, _auto_button != null, _spell_cost(kind),
+			not guard.staff_hand().is_empty())
 
 
 func _spell_cost(kind: StringName) -> int:
-	if kind == &"lightning" and not guard.ruby_staff_hand().is_empty():
+	if kind == &"fire_breath":
+		return SpellBook.BREATH_COST
+	if kind == &"lightning" and not guard.staff_hand().is_empty():
 		return SpellBook.CHAIN_COST
 	return SpellBook.SPELLS[kind].mana
 
 
 func _can_afford_spell(kind: StringName) -> bool:
-	return lightning_available() and SpellBook.SPELLS.has(kind) and mana >= _spell_cost(kind)
+	return not kind.is_empty() and kind == selected_spell() and mana >= _spell_cost(kind)
 
 
 func _cast(kind: StringName, held := false) -> bool:
@@ -865,7 +886,8 @@ func _cast(kind: StringName, held := false) -> bool:
 		return false
 	var hand := motion.cast_hand()
 	_magic.stop_channel(hand)
-	_play_spell(kind, 0, guard.spell_origin(hand))
+	if kind != &"fire_breath":
+		_play_spell(kind, 0, guard.spell_origin(hand))
 	return true
 
 
@@ -884,6 +906,15 @@ func learn_lightning() -> bool:
 
 
 func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_remaining: float) -> void:
+	if kind == &"fire_breath":
+		if not _can_afford_spell(kind):
+			motion.cancel_cast()
+			return
+		mana -= SpellBook.BREATH_COST
+		sound_event.emit(&"ruby_breath", source)
+		if effects_enabled:
+			$RubyBreathSound.play()
+		return
 	var direction := motion.ranged_direction(kind)
 	if kind == &"lightning" and motion.channel_active():
 		_next_arc = -frame_remaining
@@ -892,7 +923,7 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 	if kind == Guns.TESLA:
 		_tesla_pulse(motion.firing_side(), source, direction)
 		return
-	# Pay on release from the palm or the ruby. The channel pays per pulse
+	# Pay on release from the palm or the crystal. The channel pays per pulse
 	# below, including its first one. Firearms already paid from their magazines.
 	if SpellBook.SPELLS.has(kind):
 		var cost := _spell_cost(kind)
@@ -900,11 +931,36 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 			return
 		mana -= cost
 	_play_spell(kind, 1, source)
-	if kind == &"lightning" and not guard.ruby_staff_hand().is_empty():
+	if kind == &"lightning" and not guard.staff_hand().is_empty():
 		_release_chain(source, direction)
 		return
 	_magic.release(kind, source, direction, guard.global_position, global_transform * _floor.world_rect(),
 		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
+
+
+func _stop_breath() -> void:
+	_breath.hide()
+	$RubyBreathSound.stop()
+
+
+func _breath_pulse() -> void:
+	var feet := guard.global_position
+	var facing := motion.facing()
+	var away := Vector2(facing, 0)
+	if _in_crypt:
+		# One damage sample per enemy per pulse, independently of cursor and FPS.
+		for id in _encounter.live_positions():
+			if RubyBreath.covers(_encounter.target_position(id) - feet, facing):
+				_on_spell_struck(id, &"fire_breath", _encounter.aim_point(id), away, {})
+		_props.scorch(feet, facing)
+		return
+	var straw := _training_target == &"straw"
+	if not straw and _health.opponent <= 0:
+		return
+	var target := practice_target.global_position if straw else opponent.global_position
+	if RubyBreath.covers(target - feet, facing):
+		var point := practice_target.contact_center() if straw else target - Vector2(0, 95)
+		_on_spell_struck(0, &"fire_breath", point, away, {})
 
 
 func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
@@ -1115,7 +1171,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		shell_rolls: Dictionary, sustained := false, chained := false) -> bool:
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
-	spec.pause = firearm_pause if firearm else spell_pause
+	spec.pause = spec.get(&"pause", firearm_pause if firearm else spell_pause)
 	if sustained:
 		spec.damage = ARC_DAMAGE
 		spec.pause = 0.0
@@ -1145,7 +1201,8 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 	if not motion.channel_active():
 		motion.hitstop(spec.pause)
 	if not sustained:
-		_feedback_event(&"bullet" if firearm else kind, point, direction)
+		var effect := &"fire" if kind == &"fire_breath" else kind
+		_feedback_event(&"bullet" if firearm else effect, point, direction)
 	_refresh_controls()
 	return true
 
@@ -1266,7 +1323,7 @@ func _take_chest_loot() -> void:
 	inventory.pack.collect(box.reward())
 	_item_popup(guard.held_item_info(box.reward()))
 	_play_pickup()
-	if _autoplay == null or (not _inventory_hands and guard.ruby_staff_hand().is_empty()):
+	if _autoplay == null or (not _inventory_hands and guard.staff_hand().is_empty()):
 		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
 		guard.equip_hand(side, box.reward())
 		_on_equipment_changed(side, box.reward())
@@ -1661,7 +1718,7 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 
 
 func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, held := false) -> bool:
-	if side == &"far" and not guard.ruby_staff_hand().is_empty():
+	if side == &"far" and not guard.staff_hand().is_empty():
 		return request_spell()
 	var selected_side := side
 	if side.is_empty():
@@ -1789,6 +1846,7 @@ func set_combat_effects(enabled: bool) -> void:
 	_camera.offset = Vector2.ZERO
 	_sounds.stop()
 	_impact_sound.stop()
+	$RubyBreathSound.stop()
 	$StaffThunder.stop()
 	$LootPickup.stop()
 	_ground_sound.stop()
@@ -1892,7 +1950,7 @@ func snapshot() -> Dictionary:
 		&"buffered_inputs": _inputs.size(),
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
-		&"selected_spell": &"lightning" if lightning_available() else &"",
+		&"selected_spell": selected_spell(),
 		&"mana": mana,
 		&"leg_set": guard.equipped_leg_set(),
 		&"equipment_open": equipment_stand.is_open(),
@@ -1981,7 +2039,8 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 	var heavy := _heavy_only()
 	(%MainAttack as Button).text = "Heavy attack" if heavy else "Main attack"
 	(%FarAttack as Button).visible = not heavy
-	(%FarAttack as Button).text = "Far attack" if guard.ruby_staff_hand().is_empty() else "Chain lightning"
+	(%FarAttack as Button).text = {&"lightning": "Chain lightning", &"fire_breath": "Fire breath"}.get(
+		guard.staff_spell(), "Far attack")
 	for i in _attack_picker.item_count:
 		_attack_picker.set_item_disabled(i, (ATTACK_LABELS.keys()[i] == &"heavy") != heavy)
 	if heavy or _attack_selection == &"heavy":
@@ -2252,16 +2311,17 @@ func _refresh_action_hint() -> void:
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
-	elif guard.has_firearm() or guard.has_shield() or not guard.ruby_staff_hand().is_empty():
+	elif guard.has_firearm() or guard.has_shield() or not guard.staff_hand().is_empty():
 		var main := _firearm_hint(guard.primary_weapon_hand())
 		var off := _firearm_hint(&"far")
 		var buttons := "A %s" % main if _last_input_was_gamepad else "LMB %s" % main
 		if guard.held_profile(guard.primary_weapon_hand()) == &"none":
 			buttons = ""
-		if not guard.ruby_staff_hand().is_empty():
+		if not guard.staff_hand().is_empty():
 			if guard.has_shield():
 				buttons = "Hold A Block" if _last_input_was_gamepad else "Hold LMB Block"
-			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + "Chain Lightning (2s)"
+			var name := "Fire Breath" if guard.staff_spell() == &"fire_breath" else "Chain Lightning"
+			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + name + " (2s)"
 		elif guard.has_shield():
 			buttons += "   Hold X Block" if _last_input_was_gamepad else "   Hold RMB Block"
 		elif guard.held_profile(&"far") != &"none":
