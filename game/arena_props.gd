@@ -18,6 +18,14 @@ const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Ve
 const HALF_SIZE := Vector2(32, 13)
 const HEIGHT := 123.0
 const HITBOX := Rect2(-33, -HEIGHT, 66, HEIGHT)
+# Painted bodies relative to the floor anchor, excluding the ground shadows.
+# The hoops and staves extend past the narrower footprint used for movement.
+const SHOT_ZONES := {
+	CASK: [Rect2(-44, -93, 88, 65), Rect2(-39, -115, 78, 110), Rect2(-26, -123, 52, 123)],
+	URN: [Rect2(-39, -81, 78, 40), Rect2(-31, -88, 62, 59), Rect2(-24, -122, 48, 116)],
+	CRATE: [Rect2(-45, -101, 76, 101), Rect2(-29, -118, 73, 105)],
+}
+const SPELL_ZONES := [HITBOX]
 
 var search := Search.new()
 var _room: Node2D
@@ -215,23 +223,33 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 	return {}
 
 
-func contact(height: float, start: Vector2, end: Vector2, radius: float, end_height := INF) -> Dictionary:
+func contact(height: float, start: Vector2, end: Vector2, radius: float,
+		end_height := INF, firearm := false) -> Dictionary:
 	var best := INF
 	var target := 0
 	var lane_end := end + Vector2(0, end_height - height) if is_finite(end_height) else end
+	var travel := end - start
+	# Only test the detailed silhouette of props within this tick's sweep.
+	var sweep_bounds := Rect2(start, travel).abs().grow(radius)
 	for i in _items.size():
 		var item := _items[i]
 		if not item.visible:
 			continue
 		var origin := item.global_position
-		var span := Flight.depth_span(start, lane_end, height, origin.y, 28.0)
-		var rect := Rect2(origin + HITBOX.position, HITBOX.size).grow(radius)
-		var edge := Flight.ray_interval(start, end - start, rect)
-		var t := maxf(edge.x, span.x)
-		if t <= minf(edge.y, span.y) and t < best:
-			best = t
-			# Non-negative hit indices belong to the encounter.
-			target = -1 - i
+		if not sweep_bounds.intersects(Rect2(origin - Vector2(50, HEIGHT), Vector2(100, HEIGHT)), true):
+			continue
+		# Like shots against actors, gunfire follows the visible segment across lanes.
+		var span := Vector2(0, 1) if firearm else Flight.depth_span(start, lane_end, height, origin.y, 28.0)
+		if span.x > span.y:
+			continue
+		var zones: Array = SHOT_ZONES[item.texture] if firearm else SPELL_ZONES
+		for zone: Rect2 in zones:
+			var edge := Flight.ray_interval(start - origin, travel, zone.grow(radius))
+			var t := maxf(edge.x, span.x)
+			if t <= minf(edge.y, span.y) and t < best:
+				best = t
+				# Non-negative hit indices belong to the encounter.
+				target = -1 - i
 	return {&"fraction": best, &"target": target}
 
 

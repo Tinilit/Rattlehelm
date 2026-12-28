@@ -1370,7 +1370,7 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, 
 func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
 	if _in_crypt:
 		var enemy := _encounter.spell_contact(height, start, end, radius, firearm)
-		var prop := _props.contact(height, start, end, radius)
+		var prop := _props.contact(height, start, end, radius, INF, firearm)
 		return prop if prop.fraction < enemy.fraction else enemy
 	var fraction := INF
 	if _training_target == &"opponent":

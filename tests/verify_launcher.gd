@@ -41,6 +41,7 @@ func _run() -> void:
 	_automatic_launcher()
 	_yard_blast()
 	_crowd()
+	_cross_lane_cask()
 	yard.free()
 	print("Launcher and jumping fire failures: %d" % failed)
 	quit(int(failed > 0))
@@ -179,6 +180,47 @@ func _crowd() -> void:
 	_check(arena.cleared(), "Blast kills count towards the exit")
 	yard.restart_encounter()
 	_check(yard._remains.is_empty() and arena.living_count() == 4, "Restart clears pieces and reuses intact rigs")
+
+
+func _cross_lane_cask() -> void:
+	var cask := Vector2(620, 499)
+	var plan := Plan.new(1, 303)
+	plan.enemies.clear()
+	plan.props = PackedVector2Array([cask])
+	yard._stage.plan = plan
+	if yard._in_crypt:
+		yard._start_street()
+	else:
+		yard.guard.position = yard.YARD_DOOR
+		_check(yard.request_passage(), "Enter the street with the cask")
+	var targets: Array[int] = []
+	yard._magic.detonated.connect(func(_point: Vector2, target: int): targets.append(target))
+	for facing in [-1, 1]:
+		_check(yard.restart_encounter() and yard.snapshot().breakables == 1, "Reset the cask")
+		var launcher := Guns.HAND_LAUNCHER if facing == -1 else Guns.LAUNCHER
+		_check(yard.set_loadout(launcher), "Equip %s" % launcher)
+		# Shoot diagonally from the foreground through the wood on the back row.
+		yard.guard.position = cask + Vector2(-172 * facing, 116)
+		yard.motion.aim_at(cask + Vector2(100 * facing, -90))
+		yard.set_training_stance(&"combat")
+		_step(16)
+		blasts.clear()
+		targets.clear()
+		_check(yard.request_pistol(), "Shoot across lanes facing %d" % facing)
+		_step(45)
+		_check(targets == [-1] and blasts.size() == 1 and (blasts[0].x - cask.x) * facing < -39
+			and yard.snapshot().breakables == 0 and yard._magic._shots.is_empty(),
+			"One direct detonation on the incoming side of the cask: %s at %s" % [targets, blasts])
+	yard.restart_encounter()
+	var start := cask + Vector2(110, -60)
+	var end := cask + Vector2(-110, -60)
+	var hit: Dictionary = yard._world_contact(130.0, start, end, 2.0, true)
+	_check(hit.target == -1 and is_equal_approx(start.lerp(end, hit.fraction).x, cask.x + 46),
+		"A fast round crossing the entire cask stops at the outer staves")
+	_check(is_inf(yard._world_contact(130.0, start, end, 2.0).fraction), "Magic retains its floor lane")
+	var above := Vector2(0, 70)
+	_check(is_inf(yard._world_contact(130.0, start - above, end - above, 2.0, true).fraction),
+		"Shots above the lid pass freely")
 
 
 func _hand_launcher() -> void:
