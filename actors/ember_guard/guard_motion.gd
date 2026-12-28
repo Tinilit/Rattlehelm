@@ -105,6 +105,23 @@ var preserve_two_handed_patterns := false
 
 # Player-only action rules. Reviews and AI keep the original animation clock.
 var _player := false
+var cheats_enabled := false:
+	set(enabled):
+		if not _player or cheats_enabled == enabled:
+			return
+		cheats_enabled = enabled
+		_ammo.unlimited = enabled
+		if enabled:
+			if is_reloading():
+				_resume_gait()
+			_held_triggers.merge(_dry_triggers)
+			_dry_triggers.clear()
+		else:
+			# Recheck any trigger held over the toggle against the real magazine.
+			for side: StringName in SIDES:
+				if _held_triggers.has(side) and not _ammo.loaded(side, _rig.held_item(side)):
+					_held_triggers.erase(side)
+					set_trigger(side, true)
 var _block_held := false
 var _shield_lift := 0.0
 var _painted_lift := 0.0

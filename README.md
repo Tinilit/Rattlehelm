@@ -16,6 +16,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | --- | --- | --- |
 | Move | WASD or arrow keys | Left stick or D-pad |
 | Run by default, switch pace | Caps Lock | Hold RB to switch temporarily |
+| Toggle unlimited HP, ammunition and mana | L | — |
 | Dash through enemies | Shift | LT |
 | Cycle owned weapon loadouts | Mouse wheel | — |
 | Equip an owned arena loadout | 1–0 | — |
@@ -51,6 +52,8 @@ The Training Tools button also opens the panel with the mouse. The panel selects
 - **Crystal Staff** — A single thick bolt fires from the blue crystal. At release the bolt strikes the nearest living enemy in the room, even behind you or in another lane. Each jump selects the closest remaining enemy to the last one, for up to three distinct targets. Each hit deals 160 base damage and knocks survivors down. A summoner’s barrier can absorb its own hit, but the bolt keeps jumping. Thunder sounds once at the first impact.
 
 The red **HP** meter shows current and maximum health from the start. The blue **Mana** meter appears below it when you learn lightning or equip either staff. You start with 90 mana. Lightning from the palm costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
+
+Press **L** during play to toggle cheats. While **Cheats ON** is visible, the player has full HP and mana and can fire any gun, including the Tesla Gun, without reloading. The mode lasts across rooms and restarts. Press **L** again to return to the actual magazine counts and normal resource use. Casting still requires a spell or staff and respects cooldowns.
 
 Running is on by default. **Caps Lock** toggles walking and running. The HUD shows the current setting. Holding **RB** temporarily reverses it. **Shift** or **LT** cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation.
 

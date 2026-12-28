@@ -69,7 +69,7 @@ static func mitigated(receiver: Motion, damage: int, blocked: bool) -> int:
 
 static func apply_damage(receiver: Motion, health: int, kind: StringName, direction: Vector2,
 		damage: int, weapon_pause: float = 0.0, sustained := false, guard := Guard.BLOCKABLE) -> Dictionary:
-	if health <= 0 or damage <= 0 or not direction.is_finite():
+	if receiver.cheats_enabled or health <= 0 or damage <= 0 or not direction.is_finite():
 		return {}
 	var profile := Damage.preset(&"knockdown" if kind == &"death" else kind)
 	if profile == null:

@@ -6,6 +6,9 @@ signal reserves_changed
 
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 
+# Give the gun a virtual full magazine. Backpack stacks and actual rounds
+# stay finite so trading and switching back to normal play remain reversible.
+var unlimited := false
 var _rig: EmberGuard
 var _magazines: Dictionary[StringName, int] = {}
 var _hands: Dictionary[StringName, StringName] = {}
@@ -81,17 +84,20 @@ func snapshot(side: StringName, gun: StringName) -> Dictionary:
 		return {}
 	var slot := _magazine(side, gun)
 	var kind: StringName = GUNS.AMMO_TYPE[gun]
-	return {&"weapon": gun, &"loaded": _magazines[slot], &"capacity": GUNS.AMMUNITION[gun].x,
+	var capacity: int = GUNS.AMMUNITION[gun].x
+	return {&"weapon": gun, &"loaded": capacity if unlimited else _magazines[slot], &"capacity": capacity,
 		&"type": kind, &"reserve": reserve(kind)}
 
 
 func loaded(side: StringName, gun: StringName) -> bool:
-	return GUNS.AMMUNITION.has(gun) and _magazines[_magazine(side, gun)] > 0
+	return GUNS.AMMUNITION.has(gun) and (unlimited or _magazines[_magazine(side, gun)] > 0)
 
 
 func consume(side: StringName, gun: StringName) -> bool:
 	if not GUNS.AMMUNITION.has(gun):
 		return false
+	if unlimited:
+		return true
 	var slot := _magazine(side, gun)
 	if _magazines[slot] == 0:
 		return false
@@ -100,7 +106,7 @@ func consume(side: StringName, gun: StringName) -> bool:
 
 
 func can_reload(side: StringName, gun: StringName) -> bool:
-	if not GUNS.AMMUNITION.has(gun):
+	if unlimited or not GUNS.AMMUNITION.has(gun):
 		return false
 	var slot := _magazine(side, gun)
 	return _magazines[slot] < GUNS.AMMUNITION[gun].x and reserve(GUNS.AMMO_TYPE[gun]) > 0

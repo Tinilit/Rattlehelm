@@ -42,6 +42,7 @@ func _run() -> void:
 	_firearms()
 	_casts()
 	_channel()
+	_cheats()
 	_finishers()
 	_yard._enable_touch()
 	_check(hp._touch and _yard._mana_meter._touch and hp.custom_minimum_size == _yard._mana_meter.custom_minimum_size,
@@ -49,6 +50,65 @@ func _run() -> void:
 	_yard.free()
 	print("Mana failures: %d" % _failed)
 	quit(int(_failed != 0))
+
+
+func _toggle_cheats() -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_L
+	key.pressed = true
+	root.push_input(key)
+	key.echo = true
+	root.push_input(key)
+	key.echo = false
+	key.pressed = false
+	root.push_input(key)
+
+
+func _cheats() -> void:
+	_yard.reset_training()
+	var motion = _yard.motion
+	_yard.set_loadout(&"dual_smgs")
+	_yard.set_training_health(&"player", 5)
+	_yard.mana = 0
+	for i in motion.ammo(&"near").capacity:
+		motion.consume_round(&"near")
+	motion.consume_round(&"far")
+	var real_ammo: Dictionary = motion.snapshot().ammo
+	_check(not motion.cheats_enabled and motion.request_reload(), "An empty SMG needs a reload by default")
+	_toggle_cheats()
+	_check(motion.cheats_enabled and not motion.is_reloading() and not motion.request_reload()
+		and _yard.snapshot().player_health == 100 and _yard.mana == 90 and "Cheats ON" in _yard._training_state.text,
+		"One L press including repeat and release restores HP, mana and usable magazines")
+	_check(not _yard.apply_training_hit(&"player", &"death") and _yard.apply_training_hit(&"opponent")
+		and _yard.snapshot().opponent_health < 100, "Only the player is protected against lethal damage")
+	_yard.set_training_target(&"straw")
+	_check(motion.set_trigger(&"near", true) and motion.set_trigger(&"far", true), "Both triggers work immediately")
+	_tick(2.1)
+	_check(motion.trigger_held(&"near") and motion.trigger_held(&"far") and motion.ammo(&"near").loaded == 14,
+		"Both guns fire past a normal magazine")
+	_toggle_cheats()
+	_check(not motion.cheats_enabled and motion.snapshot().ammo == real_ammo and not motion.trigger_held(&"near")
+		and not _yard.request_pistol(), "Switching off restores distinct magazines and the real shared reserve")
+	_yard.reset_training()
+	_toggle_cheats()
+	for gun in [&"pistol", &"tesla", &"shotgun", &"rifle"]:
+		_yard.set_loadout(gun)
+		var before: Dictionary = motion.ammo(&"near")
+		_check(before.weapon == gun and motion.consume_round(&"near") and motion.ammo(&"near") == before,
+			"Unlimited rounds including cells for %s" % gun)
+	for staff in [&"ruby_staff", &"crystal_staff"]:
+		_yard.reset_training()
+		_check(_yard.set_loadout(staff) and _yard.request_spell(), "Cast with %s" % staff)
+		_tick(1.0)
+		_check(_yard.mana == 90 and not _yard.request_spell(), "Free staff cast still respects the cooldown")
+	_yard.reset_training()
+	_yard.set_loadout(&"near")
+	_check(_yard.request_spell(true), "Lightning starts under cheats")
+	_tick(4.5)
+	_check(motion.channel_active() and _yard.mana == 90, "Lightning lasts past one full mana pool")
+	_toggle_cheats()
+	_tick(_yard.ARC_INTERVAL)
+	_check(_yard.mana == 84, "The next pulse costs mana again")
 
 
 func _casts() -> void:
@@ -146,3 +206,13 @@ func _finishers() -> void:
 		_check(_yard.mana == mini(start + 30, _yard.MAX_MANA) and _yard._encounter.living_count() == living - 1
 			and _yard._encounter._enemies[0].health == 0,
 			"A lethal critical restores a third once, capped at full")
+	_toggle_cheats()
+	_yard._next_room()
+	_check(_yard.motion.cheats_enabled and not _yard._encounter.trap_hit(-1, 500),
+		"Entering the next street keeps the player protected")
+	_yard.restart_encounter()
+	_check(not _yard._encounter.trap_hit(-1, 500) and _yard._encounter._player_health == 100
+		and _yard.snapshot().player_health == 100, "Cheats survive restart and protect both HP counters")
+	_toggle_cheats()
+	_check(_yard._encounter.trap_hit(-1, 20) and _yard.snapshot().player_health == 80,
+		"Encounter damage resumes with cheats off")

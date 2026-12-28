@@ -226,7 +226,7 @@ var _attack_selection: StringName = &""
 var knows_lightning := false
 var mana := MAX_MANA:
 	set(value):
-		mana = clampi(value, 0, MAX_MANA)
+		mana = MAX_MANA if motion != null and motion.cheats_enabled else clampi(value, 0, MAX_MANA)
 		if is_node_ready():
 			_refresh_mana()
 var _magic := SpellEffects.new()
@@ -484,6 +484,15 @@ func _block_action() -> StringName:
 
 
 func _input(event: InputEvent) -> void:
+	if event.is_action(&"yard_cheats", true):
+		if event.is_action_pressed(&"yard_cheats") and show_controls and _health.player > 0 \
+				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
+				and not inventory.visible and not trade.visible:
+			motion.cheats_enabled = not motion.cheats_enabled
+			refill_mana()
+			set_training_health(&"player", MAX_HEALTH)
+			get_viewport().set_input_as_handled()
+		return
 	if show_controls and _auto_button == null and event is InputEventScreenTouch and event.pressed:
 		_enable_touch()
 	if _autoplay != null and not event.is_action_pressed(&"yard_inventory") and not event.is_action_pressed(&"yard_craft"):
@@ -864,7 +873,7 @@ func _refresh_mana() -> void:
 	var kind := selected_spell()
 	_mana_meter.visible = not kind.is_empty()
 	if _mana_meter.visible:
-		_mana_meter.display(mana, MAX_MANA, _auto_button != null, _spell_cost(kind),
+		_mana_meter.display(mana, MAX_MANA, _auto_button != null, 0 if motion.cheats_enabled else _spell_cost(kind),
 			not guard.staff_hand().is_empty())
 
 
@@ -1822,6 +1831,8 @@ func set_reaction_preset(kind: StringName) -> bool:
 func set_training_health(target: StringName, hit_points: int) -> bool:
 	if target not in COMBATANTS or _health[target] == 0 or hit_points < 1 or hit_points > MAX_HEALTH:
 		return false
+	if target == &"player" and motion.cheats_enabled and hit_points < MAX_HEALTH:
+		return false
 	_health[target] = hit_points
 	if _in_crypt and target == &"player":
 		_encounter.update_player_health(hit_points)
@@ -2396,6 +2407,10 @@ func _item_label(id: StringName) -> String:
 
 
 func _refresh_ammo(state: Dictionary) -> void:
+	if motion.cheats_enabled:
+		_ammo.visible = guard.has_firearm()
+		_ammo.text = "Unlimited ammo"
+		return
 	var labels := PackedStringArray()
 	var can_reload := false
 	var shared: bool = not state.ammo.near.is_empty() and state.ammo.near.type == state.ammo.far.get(&"type")
@@ -2444,6 +2459,8 @@ func _refresh_training_state(state: Dictionary) -> void:
 	_get_up_button.disabled = state.state != &"grounded" and not guard_grounded
 	if _auto_button != null:
 		status = action
+	if motion.cheats_enabled:
+		status = "L · Cheats ON    " + status
 	if _training_state.text != status:
 		_training_state.text = status
 
