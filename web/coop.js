@@ -3,7 +3,7 @@
 (() => {
     "use strict";
 
-    const PROTOCOL = "rattlehelm-1";
+    const PROTOCOL = "rattlehelm-2";
     const MAX_GUESTS = 3;
     const MAX_PACKET = 8192;
     const MAX_INPUTS_PER_SECOND = 240;
@@ -19,6 +19,17 @@
         },
         send(data) {
             if (current?.host === false && current.online) send(current.data, data);
+        },
+        // Inventory snapshots are private. Large inventories may span
+        // multiple reliable packets, unlike lossy movement updates.
+        exchange(id, state) {
+            const guest = current?.host && current.guests.get(id);
+            if (!guest?.ready || !guest.data.open) return;
+            const size = 4000;
+            for (let i = 0; i < state.length; i += size) {
+                guest.data.send(JSON.stringify({ exchange: state.slice(i, i + size),
+                    start: !i, end: i + size >= state.length }));
+            }
         },
         broadcast(data) {
             if (!current?.host) return;
@@ -77,12 +88,37 @@
 
     function capture(s) {
         if (s.stream) return s.stream;
-        s.stream = s.canvas.captureStream(30);
+        s.stream = s.canvas.captureStream(60);
         const video = s.stream.getVideoTracks()[0];
         if (!video) throw new Error("Game canvas unavailable");
         video.contentHint = "motion";
         if (s.audio) s.stream.addTrack(s.audio.stream.getAudioTracks()[0]);
         return s.stream;
+    }
+
+    // Keep text and outlines sharp when bandwidth drops. The browser can
+    // lower frame rate instead of reducing the resolution of the entire HUD.
+    async function tuneVideo(call) {
+        const pc = call?.peerConnection;
+        const sender = pc?.getSenders?.().find(item => item.track?.kind === "video");
+        if (!sender?.getParameters || !sender.setParameters) return;
+        const params = sender.getParameters();
+        if (!params.encodings?.length) return;
+        const encoding = params.encodings[0];
+        encoding.maxBitrate = sender.track.getSettings().height > 720 ? 12000000 : 7500000;
+        encoding.maxFramerate = 60;
+        encoding.scaleResolutionDownBy = 1;
+        params.degradationPreference = "maintain-resolution";
+        try {
+            await sender.setParameters(params);
+        } catch {
+            // Some mobile browsers support bitrate but not degradationPreference.
+            if (pc.connectionState === "closed") return;
+            const fallback = sender.getParameters();
+            if (!fallback.encodings?.length) return;
+            fallback.encodings[0].maxBitrate = encoding.maxBitrate;
+            await sender.setParameters(fallback).catch(() => {});
+        }
     }
 
     function stopCapture(s) {
@@ -163,6 +199,7 @@
                 if (packet !== "ready") return;
                 clearTimeout(guest.timer);
                 guest.ready = true;
+                tuneVideo(guest.call);
                 net.onJoin(id);
             });
             try {

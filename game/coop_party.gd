@@ -1,15 +1,27 @@
 extends Node
-## A single authoritative world. Peer input contains buttons and an aim point
-## only. Movement, weapon timing, healing and damage run on the host's clock.
+## One host owns movement, weapon timing, inventories and damage.
 
+signal roster_changed
+signal exchange_requested(slot: int, event: Array)
+
+const Doors := preload("res://game/party_doors.gd")
+const Menus := preload("res://game/party_menus.gd")
+const Controls := preload("res://game/party_controls.gd")
+const PartyAuto := preload("res://game/party_autoplay.gd")
+const Exchange := preload("res://game/party_exchange.gd")
 const HERO := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
+const Feedback := preload("res://game/combat_feedback.gd")
+const SprintTrail := preload("res://game/sprint_trail.gd")
 const Effects := preload("res://game/spell_effects.gd")
 const Book := preload("res://game/spell_book.gd")
 const Grenade := preload("res://game/grenade.gd")
 const Flame := preload("res://game/flame_stream.gd")
+const Breath := preload("res://game/ruby_breath.gd")
+const Backpack := preload("res://game/guard_backpack.gd")
+const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const FF := 0.25
 const PLAYER_TARGET := -100
 const ATTACK := 1
@@ -22,20 +34,36 @@ const RESPAWN := 5.0
 
 var yard
 var bridge
+var exchange: Exchange
+var menus: Menus
+var doors: Doors
+var controls: Controls
 var guests := {}
 var _host := {}
 var _arena
 var _status_left := 0.0
 var _host_down := 0.0
+var _previous_center := INF
 
 
 func setup(game, browser = null) -> void:
 	yard = game
+	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	bridge = browser
+	doors = Doors.new(self)
+	menus = Menus.new(self)
+	controls = Controls.new(self)
+	exchange = Exchange.new(self)
 	_host = {slot = 1, rig = yard.guard, motion = yard.motion, serial = -1, touched = {}}
 	yard.motion.strike_sampled.connect(_swing.bind(_host))
 	yard.renewal_cast.connect(_renew)
 	_sync_arena()
+
+
+# Still accept roster changes and E while P1 is in the paused backpack.
+# During play the yard calls poll() itself, before stepping the simulation.
+func _physics_process(_delta: float) -> void:
+	poll()
 
 
 func _sync_arena() -> void:
@@ -63,24 +91,50 @@ func join(slot: int) -> void:
 	motion.auto_relax_after = 1.0
 	var effects := Effects.new()
 	yard._effects.add_child(effects)
+	motion.combo_kick_chance = yard.combo_kick_chance
 	var hero := {rig = rig, motion = motion, slot = slot, effects = effects, serial = -1, touched = {},
+		inputs = [], trail = [], sprint = SprintTrail.new(), feedback = Feedback.new(),
+		gold = 0, running = true, attack = &"", auto = null, next_arc = 0.0,
+		max_mana = yard.MAX_MANA, stream = Flame.new(), breath = Breath.new(), voice = AudioStreamPlayer.new(),
 		health = yard.MAX_HEALTH, mana = yard.MAX_MANA, respawn = 0.0, axis = Vector2.ZERO,
 		aim = Vector2(0.8, 0.55), held = 0, pressed = 0, idle = 0.0}
+	effects.add_child(hero.feedback)
+	yard.add_child(hero.sprint)
+	effects.add_child(hero.stream)
+	effects.add_child(hero.breath)
+	effects.add_child(hero.voice)
 	guests[slot] = hero
+	menus.bind_guest(hero)
+	hero.pack.collect(&"pistol")
+	motion.ammunition().register_gun(&"pistol")
+	yard.bind_guest_interactions(hero)
+	motion.potion_drunk.connect(_sip.bind(hero))
+	motion.ground_impact.connect(yard._on_ground_impact.bind(StringName("p%d" % slot)))
+	effects.impacted.connect(func(kind: StringName, point: Vector2) -> void: yard._play_spell(kind, 2, point))
+	rig.mana_multiplier_changed.connect(_resize_mana.bind(hero))
 	motion.strike_sampled.connect(_swing.bind(hero))
 	motion.spell_released.connect(_release.bind(hero))
+	motion.breath_pulsed.connect(_breath_pulse.bind(hero))
+	motion.breath_stopped.connect(hero.breath.hide)
+	motion.breath_stopped.connect(hero.voice.stop)
 	effects.contact_query = _guest_trace.bind(slot)
 	effects.struck.connect(_shot.bind(hero))
+	effects.detonated.connect(yard._on_detonation.bind(slot))
 	_spawn(hero)
 	_sync_arena()
+	roster_changed.emit()
 
 
 func leave(slot: int) -> void:
 	if not guests.has(slot):
 		return
 	var hero: Dictionary = guests[slot]
+	doors.ready.clear()
+	menus.leave(slot)
 	guests.erase(slot)
+	roster_changed.emit()
 	_sync_arena()
+	hero.sprint.queue_free()
 	hero.effects.queue_free()
 	hero.rig.queue_free()
 	hero.clear()
@@ -94,26 +148,155 @@ func _exit_tree() -> void:
 
 
 func relocate(restart := false) -> void:
+	_previous_center = INF
+	doors.ready.clear()
 	_host_down = 0.0
 	_sync_arena()
 	for hero in guests.values():
 		if restart or hero.health == 0:
 			hero.health = yard.MAX_HEALTH
-			hero.mana = yard.MAX_MANA
-			hero.motion.reset_ammo()
+			hero.mana = hero.max_mana
+			# A teammate's death cannot mint replacement ammunition for trade.
+			if restart:
+				hero.motion.reset_ammo()
 		_spawn(hero)
 
 
 func _spawn(hero: Dictionary) -> void:
+	_previous_center = INF
 	var offset: Vector2 = [Vector2(88, 16), Vector2(-82, 16), Vector2(30, -52)][hero.slot - 2]
 	hero.rig.position = yard._floor.move(yard.guard.position + offset, Vector2.ZERO)
 	hero.motion.reset(yard.motion.facing())
 	hero.rig.reset_physics_interpolation()
 	hero.effects.clear()
+	hero.sprint.clear()
+	hero.feedback.clear()
+	hero.trail.clear()
+	hero.stream.hide()
+	hero.breath.hide()
+	hero.voice.stop()
+	reset_input(hero)
+	hero.respawn = 0.0
+
+
+func reset_input(hero: Dictionary) -> void:
 	hero.axis = Vector2.ZERO
 	hero.held = 0
 	hero.pressed = 0
-	hero.respawn = 0.0
+	hero.inputs.clear()
+	end_palm(hero)
+	hero.motion.cancel_triggers()
+	hero.motion.set_blocking(false)
+
+
+func refresh_gear(hero: Dictionary) -> void:
+	# A gear change interrupts the action but keeps the input edge latch.
+	hero.inputs.clear()
+	hero.trail.clear()
+	hero.motion.cancel_for_equipment()
+	hero.motion.set_blocking(false)
+	hero.effects.stop_channel()
+	hero.effects.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
+	hero.stream.hide()
+	hero.breath.hide()
+	hero.voice.stop()
+	if hero.rig.held_item(&"far") != EmberGuard.CRYSTAL_STAFF:
+		hero.motion.clear_lightning_sprint()
+		hero.sprint.clear()
+	for side in EmberGuard.SIDES:
+		hero.motion.ammunition().register_gun(hero.rig.held_item(side))
+		hero.effects.stop_channel(side)
+	hero.pack.reconcile()
+
+
+func _resize_mana(previous: int, hero: Dictionary) -> void:
+	var multiplier: int = hero.rig.mana_multiplier()
+	hero.max_mana = yard.MAX_MANA * multiplier
+	hero.mana = hero.mana * multiplier / previous
+
+
+func equip(hero: Dictionary, id: StringName, training := false) -> bool:
+	if not yard.LOADOUTS.has(id) or hero.health <= 0:
+		return false
+	var items: Array = yard.LOADOUTS[id]
+	var rig: EmberGuard = hero.rig
+	var main := rig.held_item(&"near")
+	var off := rig.held_item(&"far")
+	if items == [main, off]:
+		return true
+	if (not training or yard._in_crypt) and not hero.pack.owns_weapons(items[0], items[1]):
+		return false
+	if not rig.equip_hand(&"near", items[0]):
+		return false
+	if not rig.equip_hand(&"far", items[1]):
+		rig.equip_hand(&"near", main)
+		rig.equip_hand(&"far", off)
+		return false
+	refresh_gear(hero)
+	return true
+
+
+func toggle_auto(hero: Dictionary) -> void:
+	reset_input(hero)
+	hero.auto = PartyAuto.new(self, hero) if hero.auto == null else null
+
+
+func use_potion(hero: Dictionary) -> bool:
+	var pack: Backpack = hero.pack
+	if hero.health <= 0 or not pack.quick_count():
+		return false
+	var mana := pack.quick_item == Backpack.MANA_POTION
+	if (hero.mana >= hero.max_mana if mana else hero.health >= yard.MAX_HEALTH):
+		return false
+	return hero.motion.request_drink(pack.quick_item)
+
+
+func _sip(hero: Dictionary) -> void:
+	var pack: Backpack = hero.pack
+	var item := pack.quick_item
+	if hero.motion.drink_item() != item or hero.health <= 0:
+		return
+	var mana := item == Backpack.MANA_POTION
+	var amount := mini(hero.max_mana - hero.mana, pack.entry(item).mana) if mana else mini(
+		yard.MAX_HEALTH - hero.health, pack.entry(item).heal)
+	if amount <= 0 or not pack.consume_quick():
+		return
+	if mana:
+		hero.mana += amount
+	else:
+		hero.health += amount
+	yard._loot_popups.show_item(hero.rig.global_position, pack.entry(item).icon, "Mana" if mana else "HP", amount)
+
+
+func cast_palm(hero: Dictionary) -> bool:
+	if not yard.knows_lightning or not hero.rig.staff_hand().is_empty() or hero.mana < Book.SPELLS.lightning.mana:
+		return false
+	if not hero.motion.request_cast(&"lightning", true):
+		return false
+	hero.effects.stop_channel(hero.motion.cast_hand())
+	yard._play_spell(&"lightning", 0, hero.rig.spell_origin(hero.motion.cast_hand()))
+	return true
+
+
+func end_palm(hero: Dictionary) -> void:
+	hero.motion.release_channel()
+	hero.effects.stop_channel()
+
+
+func training_hit(hero: Dictionary) -> void:
+	var hit := Combat.apply_hit(hero.motion, hero.health, yard._reaction_preset, yard._debug_direction)
+	if not hit.is_empty():
+		hero.health -= hit.amount
+		_hurt(hero.rig, yard._reaction_preset, yard._debug_direction, hit.amount, hit.fatal)
+
+
+func _swap(hero: Dictionary) -> void:
+	# X is a shortcut for real spare equipment. A traded copy stays gone.
+	var wanted := &"pistol" if hero.rig.held_item(&"near") == &"falchion" else &"falchion"
+	for item in hero.pack.items:
+		if item.slot == &"weapon" and item.id == wanted and hero.pack.equip(item.index, &"near"):
+			refresh_gear(hero)
+			return
 
 
 # Host JS assigns the slot from the authenticated connection, never the payload.
@@ -124,6 +307,7 @@ func poll() -> void:
 	if not batch.is_empty():
 		for event in JSON.parse_string(batch):
 			command(event)
+	controls.sync_menu()
 
 
 func command(event: Array) -> void:
@@ -131,11 +315,15 @@ func command(event: Array) -> void:
 	match event[1]:
 		"join": join(slot)
 		"leave": leave(slot)
+		"exchange": exchange_requested.emit(slot, event)
+		"action": controls.action(slot, event)
 		"input":
-			if not guests.has(slot) or event.size() != 7:
+			if exchange.active() or menus.owner or yard.get_tree().paused or not guests.has(slot) or event.size() != 7:
 				return
 			var hero: Dictionary = guests[slot]
 			var buttons := int(event[6]) & 63
+			if hero.auto != null and (buttons or event[2] or event[3]):
+				toggle_auto(hero)
 			hero.pressed |= buttons & ~int(hero.held)
 			hero.held = buttons
 			hero.axis = Vector2(event[2], event[3]).limit_length()
@@ -146,8 +334,9 @@ func command(event: Array) -> void:
 func _report() -> void:
 	var stats := {}
 	for hero in guests.values():
-		var ammo: Dictionary = hero.motion.ammo(&"near")
-		stats[hero.slot] = [hero.health, hero.mana, ammo.get(&"loaded", -1), ammo.get(&"reserve", 0)]
+		var ammo: Dictionary = hero.motion.ammo(hero.rig.primary_weapon_hand())
+		stats[hero.slot] = [hero.health, hero.mana, ammo.get(&"loaded", -1), ammo.get(&"reserve", 0),
+			hero.gold, hero.pack.quick_count(), yard.interaction_hint(hero), hero.auto != null, hero.running]
 	bridge.vitals(JSON.stringify(stats))
 
 
@@ -181,16 +370,18 @@ func advance(delta: float) -> void:
 		_report()
 	var viewport: Rect2 = yard.get_viewport_rect()
 	var world: Transform2D = yard.get_canvas_transform().affine_inverse()
-	var visible := world * viewport
 	for hero in guests.values():
 		hero.effects.advance(delta)
+		hero.stream.advance(delta, hero.rig)
+		if hero.voice.playing and (not yard.effects_enabled or (not hero.stream.visible and not hero.breath.visible)):
+			hero.voice.stop()
 		hero.idle += delta
-		if hero.idle > 0.45:
-			hero.held = 0
-			hero.pressed = 0
-			hero.axis = Vector2.ZERO
+		if hero.idle > 0.45 and hero.auto == null:
+			reset_input(hero)
 		if hero.health <= 0:
 			hero.effects.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0)
+			hero.effects.stop_channel(&"near")
+			hero.effects.stop_channel(&"far")
 			hero.respawn += delta
 			hero.motion.advance_2d(delta, Vector2.ZERO, false, yard._floor)
 			if hero.respawn >= RESPAWN and yard._health.player > 0:
@@ -199,53 +390,141 @@ func advance(delta: float) -> void:
 			continue
 		var motion: Motion = hero.motion
 		var rig: EmberGuard = hero.rig
-		motion.aim_at(world * (hero.aim * viewport.size))
-		var pressed: int = hero.pressed
-		hero.pressed = 0
-		var active: int = pressed | hero.held
-		if pressed & SWAP and motion.can_switch_stance():
-			var weapon := &"pistol" if rig.held_item(&"near") == &"falchion" else &"falchion"
-			rig.equip_hand(&"near", weapon)
-			motion.ammunition().register_gun(weapon)
-		if pressed & JUMP:
-			if not motion.request_get_up():
-				motion.request_jump(hero.axis, true)
-		if pressed & DASH:
-			motion.request_dash(hero.axis)
-		if pressed & RELOAD:
-			motion.request_reload()
-		if pressed & HEAL and hero.mana >= Book.RENEWAL_COST:
-			motion.request_cast(&"renewal")
-		if active & ATTACK:
-			if rig.held_item(&"near") == &"pistol":
-				if motion.ammo(&"near").loaded == 0:
-					motion.request_reload()
-				else:
-					motion.request_shot(&"near")
-			elif motion.attack_name().is_empty() or pressed & ATTACK:
-				motion.request_attack(&"", &"near", hero.axis.x)
-		motion.advance_2d(delta, hero.axis, true, yard._floor)
+		if hero.auto != null:
+			hero.axis = Vector2.ZERO if doors.ready.has(hero.slot) else hero.auto.drive(delta)
+		else:
+			motion.aim_at(world * (hero.aim * viewport.size))
+			var pressed: int = hero.pressed
+			hero.pressed = 0
+			if pressed & SWAP:
+				_swap(hero)
+			if pressed & JUMP:
+				if not motion.request_get_up():
+					motion.request_jump(hero.axis, hero.running)
+			if pressed & DASH:
+				queue_action(hero, &"dash")
+			if pressed & RELOAD:
+				motion.request_reload()
+			_actions(hero, pressed)
+			yard._drain_inputs(delta, hero)
+		motion.advance_2d(delta, hero.axis, hero.running, yard._floor)
+		if motion.channel_active():
+			yard._update_lightning(delta, hero)
+		else:
+			hero.effects.stop_channel()
+		if rig.has_firearm():
+			yard._update_tesla(delta, hero)
 		if not motion.cast_hand().is_empty():
 			var state := motion.snapshot()
-			hero.effects.show_charge(state.spell, rig.spell_origin(), Vector2.ZERO, state.cast_time)
+			if state.spell == &"fire_breath":
+				hero.breath.present(rig, motion.facing(), state.cast_time, motion.ranged_direction(state.spell))
+			else:
+				hero.effects.show_charge(state.spell, rig.spell_origin(), Vector2.ZERO, state.cast_time)
 		else:
 			hero.effects.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0)
-		# The party travels together. Keep the guest inside the shared shot.
-		var x := clampf(rig.global_position.x, visible.position.x + 45, visible.end.x - 45)
-		if x != rig.global_position.x:
-			rig.position = yard._floor.move(rig.position, Vector2(x - rig.global_position.x, 0))
+
+
+func _living() -> Array[EmberGuard]:
+	var heroes: Array[EmberGuard] = []
+	if yard._health.player > 0:
+		heroes.append(yard.guard)
+	for hero in guests.values():
+		if hero.health > 0:
+			heroes.append(hero.rig)
+	return heroes
+
+
+func frame_party() -> float:
+	if guests.is_empty():
+		_previous_center = INF
+		return INF
+	var heroes := _living()
+	if heroes.is_empty():
+		return INF
+	var left := INF
+	var right := -INF
+	for rig in heroes:
+		left = minf(left, rig.position.x)
+		right = maxf(right, rig.position.x)
+	var center := (left + right) * 0.5
+	# At the edge stop the outward mover, without dragging a stationary
+	# teammate away from a door. Apply after both movement steps.
+	const HALF_SPAN := 560.0
+	if right - left > 2.0 * HALF_SPAN:
+		if is_finite(_previous_center):
+			center = clampf(_previous_center, left + HALF_SPAN, right - HALF_SPAN)
+		for rig in heroes:
+			var x := clampf(rig.position.x, center - HALF_SPAN, center + HALF_SPAN)
+			if x != rig.position.x:
+				rig.position = yard._floor.move(rig.position, Vector2(x - rig.position.x, 0))
+	_previous_center = center
+	return center
+
+
+func queue_action(hero: Dictionary, action: StringName, side := &"", button := 0) -> void:
+	if action == &"dash":
+		if hero.motion.snapshot().dash_cooldown > yard.input_buffer_time:
+			return
+		hero.inputs.clear()
+	if hero.inputs.size() < 3:
+		hero.inputs.append({action = action, item = side, axis = hero.axis, left = yard.input_buffer_time,
+			held = (int(hero.held) & button) != 0, button = button})
+
+
+func _actions(hero: Dictionary, pressed: int) -> void:
+	var rig: EmberGuard = hero.rig
+	var motion: Motion = hero.motion
+	var held: int = hero.held
+	for command in hero.inputs:
+		if not (held & int(command.button)):
+			command.held = false
+	var main := rig.primary_weapon_hand()
+	for side in EmberGuard.SIDES:
+		if rig.is_automatic(side) and not (held & (ATTACK if side == main else HEAL)):
+			motion.set_trigger(side, false)
+	var block := HEAL if rig.staff_hand().is_empty() else ATTACK
+	var guarding := rig.has_shield() and ((pressed | held) & block) != 0
+	if guarding and not motion.is_blocking():
+		hero.inputs.clear()
+		motion.cancel_triggers()
+		end_palm(hero)
+	motion.set_blocking(guarding)
+	if motion.is_blocking():
+		return
+	if pressed & ATTACK:
+		queue_action(hero, &"yard_attack", &"", ATTACK)
+	if pressed & HEAL:
+		queue_action(hero, &"yard_far_attack", &"far", HEAL)
+
+
+func try_staff(hero: Dictionary, spell: StringName) -> bool:
+	if hero.mana < _cost(spell):
+		return true
+	if not hero.motion.request_cast(spell):
+		return false
+	hero.effects.stop_channel(hero.motion.cast_hand())
+	if spell == &"lightning":
+		yard._play_spell(spell, 0, hero.rig.spell_origin(hero.motion.cast_hand()))
+	return true
+
+
+func _cost(kind: StringName) -> int:
+	match kind:
+		&"lightning": return Book.CHAIN_COST
+		&"fire_breath": return Book.BREATH_COST
+		_: return Book.RENEWAL_COST
 
 
 func needs_mana() -> bool:
 	for hero in guests.values():
-		if hero.mana < yard.MAX_MANA:
+		if hero.mana < hero.max_mana:
 			return true
 	return false
 
 
 func refill() -> void:
 	for hero in guests.values():
-		hero.mana = yard.MAX_MANA
+		hero.mana = hero.max_mana
 
 
 func _renew(origin: Vector2, radius: float) -> void:
@@ -255,13 +534,45 @@ func _renew(origin: Vector2, radius: float) -> void:
 
 
 func _release(kind: StringName, source: Vector2, _facing: int, elapsed: float, hero: Dictionary) -> void:
-	if kind == &"renewal" and hero.mana >= Book.RENEWAL_COST:
-		hero.mana -= Book.RENEWAL_COST
-		yard.release_renewal(hero.rig.position)
-	elif kind == &"pistol":
+	var direction: Vector2 = hero.motion.ranged_direction(kind)
+	if kind == &"lightning" and hero.motion.channel_active():
+		hero.next_arc = -elapsed
 		yard._play_spell(kind, 1, source)
-		hero.effects.release(kind, source, hero.motion.ranged_direction(kind), hero.rig.global_position,
+		return
+	if kind == hero.rig.staff_spell():
+		var cost := _cost(kind)
+		if hero.mana < cost:
+			hero.motion.cancel_cast()
+			return
+		if not hero.motion.cheats_enabled:
+			hero.mana -= cost
+		match kind:
+			&"renewal": yard.release_renewal(hero.rig.position)
+			&"fire_breath":
+				hero.voice.pitch_scale = 1.0
+				yard._play_breath(hero.voice, source)
+			&"lightning": yard._release_chain(source, direction, hero)
+	elif kind == Guns.FLAMETHROWER:
+		if not hero.stream.visible:
+			yard.sound_event.emit(&"flamethrower", source)
+		if yard.effects_enabled and not hero.voice.playing:
+			hero.voice.stream = yard._burner.stream
+			hero.voice.volume_db = yard._burner.volume_db
+			hero.voice.pitch_scale = yard._burner.pitch_scale
+			hero.voice.play()
+		hero.stream.pulse(source, direction)
+		yard._fire_cone(kind, source, direction, Book.FLAME_RANGE, hero)
+	elif kind == Guns.TESLA:
+		yard._tesla_pulse(hero.motion.firing_side(), source, direction, hero)
+	elif Guns.ITEMS.has(kind):
+		yard._play_spell(kind, 1, source)
+		hero.effects.release(kind, source, direction, hero.rig.global_position,
 			yard.global_transform * yard._floor.world_rect(), yard._spell_blockers(kind, source, hero.rig), elapsed, true)
+
+
+func _breath_pulse(hero: Dictionary) -> void:
+	yard._fire_cone(&"fire_breath", hero.rig.breath_origin(), hero.motion.ranged_direction(&"fire_breath"),
+		Breath.reach(hero.rig), hero)
 
 
 func _swing(side: StringName, serial: int, previous: PackedVector2Array, current: PackedVector2Array,
@@ -323,12 +634,7 @@ func trace_shot(slot: int, hit: Dictionary, height: float, start: Vector2, end: 
 
 
 func _shot(target: int, kind: StringName, point: Vector2, direction: Vector2, rolls: Dictionary, hero: Dictionary) -> void:
-	if target < PLAYER_TARGET:
-		shot_friend(target, kind, point, direction)
-	elif target >= 0 and yard._in_crypt:
-		_arena.ally_spell_hit(hero, target, Book.projectile(kind).damage, direction, kind)
-	else:
-		yard._on_spell_struck(target, kind, point, direction, rolls)
+	yard._on_spell_struck(target, kind, point, direction, rolls, false, false, hero)
 
 
 func shot_friend(target: int, kind: StringName, point: Vector2, direction: Vector2) -> bool:
@@ -340,15 +646,15 @@ func shot_friend(target: int, kind: StringName, point: Vector2, direction: Vecto
 	return true
 
 
-func blast(point: Vector2, target: int) -> void:
-	for hero in _others(1):
+func blast(point: Vector2, target: int, shooter := 1) -> void:
+	for hero in _others(shooter):
 		var chest: Sprite2D = hero.rig.get_part(&"torso")
 		var center := chest.to_global(chest.get_rect().get_center())
 		_friendly(hero, Grenade.damage(center.distance_to(point), target == PLAYER_TARGET - hero.slot), point)
 
 
-func flame(kind: StringName, source: Vector2, axis: Vector2, reach: float) -> void:
-	for hero in _others(1):
+func flame(kind: StringName, source: Vector2, axis: Vector2, reach: float, shooter := 1) -> void:
+	for hero in _others(shooter):
 		if Flame.touches(hero.rig, source, axis, reach):
 			_friendly(hero, Book.projectile(kind).damage, source)
 

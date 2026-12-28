@@ -65,6 +65,8 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		_add(&"armor", id, actor.armor_info(id), Vector2i(2, 2))
 	_add(&"amulet", MANA_AMULET, {label = "Mana Amulet", description = "2× max mana and potion mana",
 		icon = preload("res://ui/mana-amulet.svg")})
+	_add(&"amulet", EmberGuard.CRIT_MEDALLION, {label = "Critical Medallion", description = "25% critical hit chance",
+		icon = preload("res://ui/crit-medallion.svg")})
 	for id: StringName in CONSUMABLES:
 		_add(&"consumable", id, CONSUMABLES[id])
 	entry(POTION).stock = 2

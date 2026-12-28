@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#191114">
 <title>$GODOT_PROJECT_NAME</title>
 <link rel="stylesheet" href="party.css">
+<link rel="stylesheet" href="exchange.css">
 $GODOT_HEAD_INCLUDE
 </head>
 <body>
@@ -32,22 +33,33 @@ $GODOT_HEAD_INCLUDE
 <nav id="party" aria-label="Room controls" hidden>
   <strong id="players">P1 · 1/4</strong>
   <span id="vitals" hidden></span>
+  <span id="waiting" hidden></span>
+  <button id="bag" hidden>Bag</button>
+  <button id="assist" hidden>Auto</button>
   <button id="copy" hidden>Copy invite</button>
   <button id="sound" hidden>Enable sound</button>
+  <button id="trade" title="Party trade (E)">Trade · E</button>
   <button id="help" aria-expanded="false">Controls</button>
   <button id="leave">Leave</button>
   <aside id="instructions" hidden>
-    <div id="guestKeys">WASD move · Shift dash · Space jump / stand up<br>Left click attack · Right click heal · X sword / pistol · R reload</div>
+    <div id="guestKeys">WASD / arrows move · Shift dash · Space jump / stand up<br>Left click attack · Right click off hand · Middle thrust<br>Wheel / numbers equip · X sword / pistol · R reload<br>Caps Lock pace · C stance · V training · I Workshop</div>
     <div id="hostKeys">Copy the invite and send it to friends. Keep this tab open.</div>
-    P1 leads the camera, opens doors and manages loot.<br>
+    F interact · Tab inventory · J recipes · Q drink<br>Everyone presses F at the same door to travel together.<br>
+    E opens party trade. Both players confirm.<br>
     Friendly fire deals 25% damage. The green staff restores nearby allies.
   </aside>
 </nav>
+<button id="interaction" hidden></button>
+<dialog id="training" aria-label="Training tools">
+  <form method="dialog"><button>Close</button>Training tools</form>
+  <div id="settings"></div>
+</dialog>
 <div id="touch" hidden>
   <div id="pad" aria-label="Move"><i></i></div>
   <div id="skills">
+    <button data-op="potion">Drink</button><button data-key="KeyR">Reload</button>
     <button data-key="KeyX">Swap</button><button data-key="ShiftLeft">Dash</button>
-    <button data-key="Space">Jump</button><button data-key="Heal">Heal</button>
+    <button data-key="Space">Jump</button><button data-key="Heal">Off hand</button>
     <button data-key="Attack">Attack</button>
   </div>
 </div>
@@ -55,6 +67,8 @@ $GODOT_HEAD_INCLUDE
 <script>window.gameConfig = $GODOT_CONFIG;</script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="coop.js"></script>
+<script src="exchange.js"></script>
+<script src="guest.js"></script>
 <script src="party.js"></script>
 </body>
 </html>

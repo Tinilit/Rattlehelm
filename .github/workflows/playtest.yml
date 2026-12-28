@@ -57,7 +57,7 @@ jobs:
       - name: Verify the Ember Guard and Training Yard
         if: env.QUICK_PUBLISH != 'true'
         run: |
-          for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish verify_guard_plane verify_ember_guard_equipment verify_guard_stances verify_ember_guard_appearance verify_ember_guard_attack_depth verify_guard_armor verify_guard_helmets verify_guard_jump verify_guard_air_attacks verify_guard_close_combat verify_guard_spellcasting verify_guard_ranged verify_guard_reload verify_inventory verify_room_enemies verify_depths verify_skeleton_swordsman verify_watch_crypt verify_party_combat verify_coop verify_player_actions verify_dynamic_combat verify_autoplay verify_autoplay_escape verify_mana verify_town verify_brute verify_shields verify_ruby_staff verify_scavenging verify_trade verify_recipes verify_crafting verify_potion_use verify_drinking verify_blast_remains verify_launcher; do
+          for suite in verify_ember_guard verify_ember_guard_motion verify_ember_guard_reactions verify_ember_guard_polish verify_guard_plane verify_ember_guard_equipment verify_guard_stances verify_ember_guard_appearance verify_ember_guard_attack_depth verify_guard_armor verify_guard_helmets verify_guard_jump verify_guard_air_attacks verify_guard_close_combat verify_guard_spellcasting verify_guard_ranged verify_guard_reload verify_inventory verify_room_enemies verify_depths verify_skeleton_swordsman verify_watch_crypt verify_party_combat verify_coop verify_party_exchange verify_party_menus verify_guest_interaction verify_party_autoplay verify_player_actions verify_dynamic_combat verify_autoplay verify_autoplay_escape verify_mana verify_town verify_brute verify_shields verify_ruby_staff verify_scavenging verify_trade verify_recipes verify_crafting verify_potion_use verify_drinking verify_blast_remains verify_launcher; do
             godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/logs/$suite.log"
             if grep -E '(^ERROR:|SCRIPT ERROR:)' "build/logs/$suite.log"; then exit 1; fi
           done
@@ -255,7 +255,7 @@ jobs:
           "$godot" --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/main-import.log"
           "$godot" --headless --path . --export-release 'Web Playtest' "$RUNNER_TEMP/rattlehelm-pages/index.html" 2>&1 | tee "$RUNNER_TEMP/main-export.log"
           if grep -E '(^ERROR:|SCRIPT ERROR:)' "$RUNNER_TEMP/main-import.log" "$RUNNER_TEMP/main-export.log"; then exit 1; fi
-          ci/stage_web.sh "$RUNNER_TEMP/rattlehelm-pages"
+          GODOT_BIN="$godot" ci/stage_web.sh "$RUNNER_TEMP/rattlehelm-pages"
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: Rattlehelm-Web

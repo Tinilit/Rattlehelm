@@ -2,14 +2,16 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const net = window.RattleNet;
+    const exchange = window.RattleExchange;
+    let serial = 0, revision = 0, incoming = "", paused = false;
     const video = $("game");
     const canvas = $("canvas");
     const slots = new Map();
     const events = [];
-    const keys = new Set();
+    let menuOwner = 0;
     const invite = new URLSearchParams(location.hash.slice(1)).get("join");
     let myId, link, playing = false, timer, slot = 1;
-    let aim = [0.8, 0.55], stick = [0, 0];
+
 
     // One bounded batch per physics tick. Only the host assigns slots.
     window.RattleParty = {
@@ -17,11 +19,73 @@
         vitals(stats) {
             net.broadcast({ stats: JSON.parse(stats) });
         },
+        exchange(target, json) {
+            if (target === 1) showExchange(JSON.parse(json));
+            else for (const [id, assigned] of slots) {
+                if (assigned === target) net.exchange(id, json);
+            }
+        },
+        trading(first, second) {
+            showPause(first, second);
+            net.broadcast({ trading: [first, second] });
+        },
+        menu(owner) {
+            setMenu(owner);
+            net.broadcast({ menu: owner });
+        },
+        tools(target, json) {
+            net.broadcast({ tools: [target, JSON.parse(json)] });
+        },
         drain() {
             return events.length ? JSON.stringify(events.splice(0)) : "";
         }
     };
     const party = window.RattleParty;
+    function setMenu(owner) {
+        menuOwner = owner;
+        video.dataset.menuOwner = String(owner);
+        $("trade").disabled = !!owner;
+        $("waiting").hidden = !owner || owner === slot;
+        $("waiting").textContent = "P" + owner + " · Menu";
+        if (myId) RattleGuest.mode(owner, slot, paused);
+    }
+    // Only the owner of the open game menu can operate the shared viewport.
+    for (const type of ["keydown","mousedown","mouseup","mousemove","wheel","pointerdown","touchstart","touchmove","touchend"]) {
+        addEventListener(type, e => {
+            if (!party.hosting || menuOwner < 2 || (e.target !== canvas && type !== "keydown")) return;
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        }, { capture: true, passive: false });
+    }
+    function showPause(first, second) {
+        paused = !!first;
+        if (myId) RattleGuest.mode(menuOwner, slot, paused);
+        $("trade").textContent = first && ![first, second].includes(slot)
+            ? "Paused · P" + first + " trading" : "Trade · E";
+    }
+    function showExchange(state) {
+        serial = state.session;
+        revision = state.revision;
+        exchange.render(state);
+        if (!exchange.active() && party.hosting) canvas.focus();
+    }
+    function tradeAction(action, index = 0, delta = 0) {
+        const command = [action, index, delta, serial, revision];
+        if (party.hosting) events.push([1, "exchange", ...command]);
+        else if (myId) net.send({ command });
+    }
+    exchange.setup(tradeAction);
+    $("trade").onclick = () => tradeAction("open");
+    addEventListener("keydown", e => {
+        if (!playing || menuOwner || $("training").open || !(party.hosting || myId)) return;
+        if (e.code === "KeyE" || (e.key === "Escape" && exchange.active())) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            if (!e.repeat) tradeAction(exchange.active() ? "cancel" : "open");
+        } else if (paused && !["Tab", "Enter", "Space", "ArrowDown", "ArrowUp"].includes(e.code)) {
+            e.stopImmediatePropagation();
+        }
+    }, true);
     const menu = message => {
         $("options").hidden = false;
         $("loading").hidden = true;
@@ -61,7 +125,7 @@
     };
     function roster() {
         $("players").textContent = "P1 · " + (slots.size + 1) + "/4";
-        net.broadcast({ slots: Object.fromEntries(slots) });
+        net.broadcast({ slots: Object.fromEntries(slots), menu: menuOwner });
     }
     net.onJoin = id => {
         const free = [2, 3, 4].find(n => ![...slots.values()].includes(n));
@@ -78,18 +142,35 @@
     };
     net.onData = (id, packet) => {
         if (!party.hosting) {
-            const values = packet.stats?.[slot];
-            if (Array.isArray(values) && values.length === 4 && values.every(Number.isInteger)) {
-                const [hp, mana, loaded, reserve] = values;
-                $("vitals").hidden = false;
-                $("vitals").textContent = hp > 0 ? hp + " HP · " + mana + " MP" +
-                    (loaded < 0 ? "" : " · " + loaded + "/" + reserve) : "Down";
+            if (typeof packet.exchange === "string") {
+                incoming = (packet.start ? "" : incoming) + packet.exchange;
+                if (incoming.length > 1048576) incoming = "";
+                if (packet.end && incoming) {
+                    try { showExchange(JSON.parse(incoming)); } finally { incoming = ""; }
+                }
+                return;
             }
+            if (Array.isArray(packet.trading)) showPause(...packet.trading);
             const assigned = packet.slots?.[myId];
-            if (![2, 3, 4].includes(assigned)) return;
-            slot = assigned;
+            if ([2, 3, 4].includes(assigned)) slot = assigned;
+            if (Number.isInteger(packet.menu)) setMenu(packet.menu);
+            if (packet.tools?.[0] === slot) RattleGuest.training(packet.tools[1]);
+            const values = packet.stats?.[slot];
+            if (Array.isArray(values)) RattleGuest.stats(values);
+            if (slot === 1 || !assigned) return;
             $("players").textContent = "P" + slot + " · " + (1 + Object.keys(packet.slots).length) + "/4";
             $("players").style.color = ["", "", "#66ebce", "#98c5ff", "#f79ac4"][slot];
+            return;
+        }
+        if (packet.action && events.length < 64 && slots.has(id) && RattleGuest.valid(packet.action)) {
+            events.push([slots.get(id), "action", ...packet.action]);
+            return;
+        }
+        const command = packet.command;
+        if (command && events.length < 64 && slots.has(id) && Array.isArray(command) &&
+            command.length === 5 && ["open","invite","accept","change","confirm","cancel"].includes(command[0])
+            && command.slice(1).every(n => Number.isInteger(n) && Math.abs(n) <= 2147483647)) {
+            events.push([slots.get(id), "exchange", ...command]);
             return;
         }
         const input = packet.input;
@@ -109,7 +190,19 @@
         $("loading").hidden = false;
         $("notice").textContent = "Entering Market Square…";
         try {
-            const engine = new Engine(window.gameConfig);
+            const config = { ...window.gameConfig };
+            if (party.hosting) {
+                // Render the whole playfield independent of the host's window.
+                // Keep the CSS box exactly on the image for Godot pointer input.
+                const mobile = matchMedia("(pointer: coarse)").matches;
+                canvas.width = mobile ? 1280 : 1920;
+                canvas.height = mobile ? 720 : 1080;
+                canvas.style.width = "min(100vw, 177.777778vh)";
+                canvas.style.height = "min(100vh, 56.25vw)";
+                canvas.style.margin = "auto";
+                config.canvasResizePolicy = 0;
+            }
+            const engine = new Engine(config);
             await engine.startGame({ canvas, onProgress(current, total) {
                 if (total > 0 && $("progress")) $("progress").value = current / total;
             }});
@@ -136,9 +229,11 @@
         } else if (state === "joined") {
             myId = info;
             enter();
-            setupInput();
+            timer = RattleGuest.start();
         } else if (state === "error") {
             clearInterval(timer);
+            exchange.render({ phase: "closed" });
+            $("trade").hidden = true;
             if (!playing && !party.hosting) menu(info);
             else {
                 $("instructions").textContent = info;
@@ -156,80 +251,4 @@
     $("host").onclick = () => net.host(canvas);
     $("join").onclick = () => net.join(invite);
 
-    function send() {
-        const down = code => +keys.has(code);
-        const dx = down("KeyD") - down("KeyA") + stick[0];
-        const dy = down("KeyS") - down("KeyW") + stick[1];
-        const buttons = down("Attack") | down("Heal") << 1 | down("Space") << 2 |
-            (down("ShiftLeft") || down("ShiftRight")) << 3 | down("KeyR") << 4 | down("KeyX") << 5;
-        net.send({ input: [dx, dy, ...aim, buttons] });
-    }
-    function point(e) {
-        // Undo the video letterbox and the host's Godot aspect=keep bars.
-        const w = video.videoWidth || 1280, h = video.videoHeight || 720;
-        const scale = Math.min(innerWidth / w, innerHeight / h) * Math.min(w / 1280, h / 720);
-        aim = [(e.clientX - innerWidth / 2) / (1280 * scale) + .5,
-               (e.clientY - innerHeight / 2) / (720 * scale) + .5];
-    }
-    function setupInput() {
-        const pad = $("pad");
-        $("touch").hidden = !matchMedia("(any-pointer:coarse)").matches;
-        timer = setInterval(send, 40);
-        const bind = (el, action) => {
-            const active = new Map();
-            el.onpointerdown = e => {
-                e.preventDefault();
-                el.setPointerCapture(e.pointerId);
-                const key = action || (e.button === 2 ? "Heal" : "Attack");
-                if (!action) point(e);
-                active.set(e.pointerId, key);
-                keys.add(key);
-                send();
-            };
-            el.onlostpointercapture = el.onpointerup = el.onpointercancel = e => {
-                keys.delete(active.get(e.pointerId));
-                active.delete(e.pointerId);
-                send();
-            };
-        };
-        video.oncontextmenu = e => e.preventDefault();
-        video.onpointermove = point;
-
-        bind(video);
-        document.querySelectorAll("[data-key]").forEach(el => bind(el, el.dataset.key));
-        function keyboard(e) {
-            if (!["KeyW","KeyA","KeyS","KeyD","KeyR","KeyX","Space","ShiftLeft","ShiftRight"].includes(e.code)) return;
-            e.preventDefault();
-            if (e.repeat) return;
-            if (e.type === "keydown") keys.add(e.code);
-            else keys.delete(e.code);
-            send();
-        }
-        addEventListener("keydown", keyboard);
-        addEventListener("keyup", keyboard);
-        pad.onpointerdown = e => {
-            pad.setPointerCapture(e.pointerId);
-            pad.onpointermove(e);
-        };
-        pad.onpointermove = e => {
-            if (!pad.hasPointerCapture(e.pointerId)) return;
-            const box = pad.getBoundingClientRect();
-            const dx = e.clientX - box.x - box.width / 2, dy = e.clientY - box.y - box.height / 2;
-            const size = Math.max(box.width / 3, Math.hypot(dx, dy));
-            stick = [dx/size, dy/size];
-            if (Math.abs(stick[0]) > .2) aim = [stick[0] > 0 ? 1 : 0, .58];
-            pad.firstChild.style.transform = "translate(" + stick[0]*60 + "%," + stick[1]*60 + "%)";
-        };
-        pad.onlostpointercapture = () => {
-            stick = [0, 0];
-            pad.firstChild.style.transform = "";
-            send();
-        };
-        function release() {
-            keys.clear();
-            pad.onlostpointercapture();
-        }
-        addEventListener("blur", release);
-        document.addEventListener("visibilitychange", release);
-    }
 })();

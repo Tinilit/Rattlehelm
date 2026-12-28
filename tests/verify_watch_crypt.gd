@@ -519,10 +519,12 @@ func _check_spin_defense(yard: Node2D, arena: Node) -> void:
 		if setup == &"full":
 			_check(warned and ready and loss == 0 and yard.motion.is_blocking()
 				and is_equal_approx(yard.guard.position.x, center.x - 110), "Full plate guard stops whirlwind")
+		elif setup == &"stagger":
+			_check(warned and ready and loss == 12 and yard.motion.combat_state() in MOVEMENT
+				and yard.motion.resists_stun(), "Whirlwind still deals damage without chaining a knockdown onto stagger")
 		else:
-			_check(warned and ready and loss == (4 if setup == &"partial" else 12)
-				and yard.motion.combat_state() == &"grounded" and yard.guard.position.x < center.x - 145,
-				"Whirlwind knockdown overrides %s" % setup)
+			_check(warned and ready and loss == 4 and yard.motion.combat_state() == &"grounded"
+				and yard.guard.position.x < center.x - 145, "Whirlwind breaks a partial guard outside stun protection")
 		yard.motion.set_blocking(false)
 		yard.guard.equip_hand(&"near", original)
 		yard.guard.equip_armor(torso)

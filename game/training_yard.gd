@@ -384,7 +384,7 @@ func _ready() -> void:
 	$Overlay/Controls.add_child(_quick_slot)
 	_quick_slot.pressed.connect(request_consumable)
 	inventory.book.crafted.connect(func(_id: StringName) -> void: _crafted = true)
-	inventory.equipment_changed.connect(_on_equipment_changed)
+	inventory.equipment_changed.connect(_manual_equipment_changed)
 	inventory.closed.connect(func() -> void:
 		if _crafted:
 			_crafted = false
@@ -491,11 +491,15 @@ func crafting_allowed() -> bool:
 func _open_inventory(recipes := false) -> void:
 	if _health.player <= 0 or trade.visible or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
 		return
-	_release_inputs(false)
+	# Release held buttons when the menu takes input. An action already in
+	# progress stays paused until a real equipment change or inventory close.
+	_inputs.clear()
+	motion.set_blocking(false)
+	for side in EmberGuard.SIDES:
+		_release_trigger(side)
+	_end_lightning()
 	$Overlay/Controls.hide()
-	# Autoplay can stay in combat for minutes without an idle input window.
-	# The motion controller drops a changed weapon's swing/reload on resume.
-	inventory.open(_health.player, _gold, _can_equip() or _autoplay != null, recipes)
+	inventory.open(_health.player, _gold, recipes)
 	_update_pointer()
 
 
@@ -551,6 +555,9 @@ func _block_action() -> StringName:
 
 
 func _input(event: InputEvent) -> void:
+	if party and party.exchange.active():
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"yard_cheats", true):
 		if event.is_action_pressed(&"yard_cheats") and show_controls and _health.player > 0 \
 				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
@@ -683,8 +690,6 @@ func _owns_loadout(id: StringName) -> bool:
 
 func _cycle_weapon(step: int) -> void:
 	var previous := _loadout
-	if not _inputs.is_empty() and _inputs.back().action == &"equip":
-		previous = _inputs.back().item
 	# The same lone weapon in the other hand is not another weapon.
 	# Keep explicit off-hand selection on the Yard keys and in inventory.
 	var order := HOTBAR.duplicate()
@@ -705,19 +710,17 @@ func _cycle_weapon(step: int) -> void:
 			return
 
 
-# Keep intent in order (including swap → attack). Dash always takes priority.
+# A successful equipment change immediately supersedes buffered actions.
 # Accepted commands leave this queue immediately, even if Motion queues a combo.
 func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -> void:
+	if action == &"equip":
+		if _owns_loadout(item):
+			set_loadout(item)
+		return
 	if action == &"dash":
 		if motion.snapshot().dash_cooldown > input_buffer_time:
 			return
 		_inputs.clear()
-	if action == &"equip":
-		# Reject missing copies before touching a buffered switch or recovery.
-		if not _owns_loadout(item):
-			return
-		if not _inputs.is_empty() and _inputs.back().action == &"equip":
-			_inputs.pop_back()
 	if _inputs.size() >= 3 or _health[&"player"] == 0:
 		return
 	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"]
@@ -725,53 +728,66 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 	_drain_inputs(0.0)
 
 
-func _drain_inputs(delta: float) -> void:
-	for command: Dictionary in _inputs:
+func _drain_inputs(delta: float, guest := {}) -> void:
+	var queue: Array = guest.get(&"inputs", _inputs)
+	for command: Dictionary in queue:
 		command.left -= delta
-	while not _inputs.is_empty():
-		var first := _inputs[0]
+	while not queue.is_empty():
+		var first: Dictionary = queue[0]
 		if first.left <= 0.0:
-			_inputs.pop_front()
+			queue.pop_front()
 			continue
-		if not _try_command(first.action, first.item, first.axis, first.held):
+		if not _try_command(first.action, first.item, first.axis, first.held, guest):
 			break
-		_inputs.pop_front()
+		queue.pop_front()
 
 
-func _try_command(action: StringName, item: StringName, axis: Vector2, held: bool) -> bool:
+func _try_command(action: StringName, item: StringName, axis: Vector2, held: bool, guest := {}) -> bool:
+	var controller: Motion = guest.get(&"motion", motion)
+	var actor: EmberGuard = guest.get(&"rig", guard)
 	# Discard attacks during guard instead of buffering one for button-up.
-	if motion.is_blocking() and action not in [&"dash", &"equip"]:
+	if controller.is_blocking() and action != &"dash":
 		return true
 	match action:
 		&"dash":
-			if not motion.request_dash(axis):
+			if not controller.request_dash(axis):
 				return false
-			_trail.clear()
-			_feedback_event(&"dash", guard.global_position, axis if not axis.is_zero_approx() else Vector2(motion.facing(), 0))
+			var trail: Array = guest.get(&"trail", _trail)
+			trail.clear()
+			var direction := axis if not axis.is_zero_approx() else Vector2(controller.facing(), 0)
+			if guest.is_empty():
+				_feedback_event(&"dash", actor.global_position, direction)
+			elif effects_enabled:
+				guest.feedback.burst(&"dash", actor.global_position, direction)
 			return true
-		&"equip":
-			return not _owns_loadout(item) or set_loadout(item)
 		&"thrust":
-			return not motion.attack_available(&"thrust") or request_attack(action, &"", axis.x)
+			return not controller.attack_available(&"thrust") or controller.request_attack(action, &"", axis.x)
 		&"yard_far_attack":
-			if not guard.staff_hand().is_empty():
-				# An empty staff must not delay the next main-hand attack.
-				if not motion.cast_hand().is_empty() or not _can_afford_spell(guard.staff_spell()):
+			if not actor.staff_hand().is_empty():
+				var spell := actor.staff_spell()
+				if not controller.cast_hand().is_empty():
 					return true
-				return request_selected_attack(&"far")
-			if not guard.two_handed_item().is_empty():
-				return guard.is_firearm(&"near") or request_attack(&"heavy", &"near", axis.x)
+				if not guest.is_empty():
+					return party.try_staff(guest, spell)
+				return not _can_afford_spell(spell) or request_selected_attack(&"far")
+			if not actor.two_handed_item().is_empty():
+				return actor.is_firearm(&"near") or controller.request_attack(&"heavy", &"near", axis.x)
 	# Invalid hand presses and repeats after Motion has already accepted a
 	# combo must not block the next input or start an unintended fourth hit.
-	var side := item
-	if side.is_empty():
-		side = guard.primary_weapon_hand()
-	if side == motion.cast_hand() or guard.held_profile(side) == &"none" or not motion.snapshot().queued_attack.is_empty():
+	var side := item if not item.is_empty() else actor.primary_weapon_hand()
+	if side == controller.cast_hand() or actor.held_profile(side) == &"none" or not controller.snapshot().queued_attack.is_empty():
 		return true
-	return request_selected_attack(item, axis.x, held)
+	return request_selected_attack(item, axis.x, held, guest)
 
 
-func _reward_critical() -> void:
+func _reward_critical(slot := 1) -> void:
+	if slot != 1:
+		if party and party.guests.has(slot):
+			var hero: Dictionary = party.guests[slot]
+			if hero.health > 0:
+				hero.health = mini(MAX_HEALTH, hero.health + roundi(MAX_HEALTH * execution_heal))
+				hero.mana = mini(hero.max_mana, hero.mana + EXECUTION_MANA)
+		return
 	if _health.player <= 0:
 		return
 	_health.player = mini(MAX_HEALTH, _health.player + roundi(MAX_HEALTH * execution_heal))
@@ -782,6 +798,11 @@ func _reward_critical() -> void:
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if party:
 		party.poll()
+		if party.menus.owner:
+			return
+		if party.exchange.active():
+			party.exchange.advance(delta)
+			return
 	if trade.visible or inventory.visible:
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
@@ -802,7 +823,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_refresh_passage()
 		return
 	if _autoplay != null:
-		axis = _autoplay.drive(delta)
+		axis = Vector2.ZERO if party and party.doors.ready.has(1) else _autoplay.drive(delta)
 		running = true
 	_drain_inputs(delta)
 	if party:
@@ -829,12 +850,13 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
 	if _in_crypt:
-		_stage.advance(delta, guard, state.visual_height, _encounter, _health[&"player"] > 0)
+		_stage.advance(delta, guard, state.visual_height, _encounter, _health[&"player"] > 0,
+			party.frame_party() if party else INF)
 		if _stage.falling:
 			_release_inputs(false)
 		_props.update_visibility(guard.position)
 		var can_collect: bool = _health.player > 0 and state.visual_height <= 0.0 and not _stage.falling
-		var coins := _props.advance_loot(delta, guard.position, can_collect)
+		var coins := _props.advance_loot(delta, guard.position, can_collect, party.guests if party else {}, _guest_pickup)
 		if coins > 0:
 			_gold += coins
 			# The gold pile already plays its own coin jingle.
@@ -845,9 +867,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		if guard.position.x > YARD_DOOR.x - 340.0:
 			_encounter.prepare_slots(1)
 		chest.advance(delta)
-	_props.search.advance(delta, guard.position, show_controls and _health.player > 0 and not _stage.falling)
-	_active_chest().update_context(guard.global_position, show_controls and _autoplay == null and state.can_switch_stance
-		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
+	_update_loot_context(delta, state.can_switch_stance)
 	if state.spell == &"fire_breath":
 		_breath.present(guard, motion.facing(), state.cast_time, motion.ranged_direction(&"fire_breath"))
 	if state.spell.is_empty() or state.spell == &"fire_breath":
@@ -965,7 +985,7 @@ func lightning_available() -> bool:
 
 func _refresh_mana() -> void:
 	var kind := selected_spell()
-	_mana_meter.visible = not kind.is_empty() or not guard.amulet_id().is_empty()
+	_mana_meter.visible = not kind.is_empty() or guard.amulet_id() == EmberGuard.MANA_AMULET
 	if _mana_meter.visible:
 		var cost := 0 if kind.is_empty() or motion.cheats_enabled else _spell_cost(kind)
 		_mana_meter.display(mana, max_mana(), _auto_button != null, cost,
@@ -1024,8 +1044,14 @@ func release_renewal(origin: Vector2) -> void:
 		var offset := opponent.position - origin
 		if offset.length_squared() <= RADIUS * RADIUS:
 			var direction := offset.normalized() if not offset.is_zero_approx() else Vector2(-opponent_motion.facing(), 0)
-			opponent_motion.receive_hit(GuardDamageProfile.preset(&"ground_knockback"), direction)
+			var push := GuardDamageProfile.preset(&"ground_knockback")
+			push.hitstun = SpellBook.RENEWAL_STUN - push.hitstop_duration
+			push.interrupt_priority = 3
+			opponent_motion.receive_hit(push, direction)
 	_magic.show_renewal(to_global(origin), RADIUS)
+	sound_event.emit(&"emerald_wave", origin)
+	if effects_enabled:
+		$EmeraldWave.play()
 	renewal_cast.emit(origin, RADIUS)
 
 
@@ -1091,26 +1117,28 @@ func _breath_pulse() -> void:
 	_fire_cone(&"fire_breath", guard.breath_origin(), motion.ranged_direction(&"fire_breath"), RubyBreath.reach(guard))
 
 
-func _fire_cone(kind: StringName, source: Vector2, axis: Vector2, reach: float) -> void:
+func _fire_cone(kind: StringName, source: Vector2, axis: Vector2, reach: float, guest := {}) -> void:
 	# A long nozzle can pass right through an adjacent enemy. Include the
 	# segment under the barrel without extending the far end of the jet.
 	if kind == Guns.FLAMETHROWER:
-		var back := clampf((source - guard.global_position).x * motion.facing(), 0.0, 65.0)
+		var caster: EmberGuard = guest.get(&"rig", guard)
+		var controller: Motion = guest.get(&"motion", motion)
+		var back := clampf((source - caster.global_position).x * controller.facing(), 0.0, 65.0)
 		source -= axis * back
 		reach += back
 		if party:
-			party.flame(kind, source, axis, reach)
+			party.flame(kind, source, axis, reach, guest.get(&"slot", 1))
 	if _in_crypt:
 		for id in _encounter.flame_contacts(source, axis, reach):
-			_on_spell_struck(id, kind, _encounter.aim_point(id), axis, {})
+			_on_spell_struck(id, kind, _encounter.aim_point(id), axis, {}, false, false, guest)
 		_props.scorch(source, axis, reach)
 		return
 	if _training_target == &"straw":
 		var center := practice_target.contact_center()
 		if Flame.covers(center, Target.TARGET_RADIUS, source, axis, reach):
-			_on_spell_struck(0, kind, center, axis, {})
+			_on_spell_struck(0, kind, center, axis, {}, false, false, guest)
 	elif _health.opponent > 0 and Flame.touches(opponent, source, axis, reach):
-		_on_spell_struck(0, kind, opponent.global_position - Vector2(0, 95), axis, {})
+		_on_spell_struck(0, kind, opponent.global_position - Vector2(0, 95), axis, {}, false, false, guest)
 
 
 func _spell_blockers(kind: StringName, source: Vector2, shooter: EmberGuard = guard) -> Array[Rect2]:
@@ -1125,11 +1153,11 @@ func _spell_blockers(kind: StringName, source: Vector2, shooter: EmberGuard = gu
 	return obstacles
 
 
-func _staff_target() -> Dictionary:
+func _staff_target(caster: EmberGuard = guard) -> Dictionary:
 	# Acquire on release, after movement. A crate, the cursor or another body
 	# on the painted line must never divert a bolt from a living enemy.
 	if _in_crypt:
-		var first := _encounter.next_lightning_target(guard.global_position, [])
+		var first := _encounter.next_lightning_target(caster.global_position, [])
 		if first >= 0:
 			return {&"target": first, &"point": _encounter.aim_point(first)}
 	elif _training_target == &"straw":
@@ -1153,14 +1181,16 @@ func _lightning_target(cursor: Vector2, staff: bool) -> Dictionary:
 	return {}
 
 
-func _arc_path(source: Vector2, axis: Vector2, staff := false) -> Dictionary:
-	var feet := guard.global_position
+func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> Dictionary:
+	var caster: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
+	var feet := caster.global_position
 	var height := feet.y - source.y
 	var radius: float = SpellBook.SPELLS.lightning.radius
 	var bounds := (global_transform * _floor.world_rect()).grow(-radius)
-	var blockers := _spell_blockers(&"lightning", source)
+	var blockers := _spell_blockers(&"lightning", source, caster)
 	var obstructed := false
-	var selected := _lightning_target(motion.aim_target(), staff)
+	var selected := _lightning_target(controller.aim_target(), staff)
 	# A hovered body supplies the depth independently of the height of the
 	# body part under the pointer. Another demon cannot steal this selection.
 	var base := Vector2(source.x, feet.y)
@@ -1207,13 +1237,15 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false) -> Dictionary:
 		&"direction": axis if impulse.is_zero_approx() else impulse}
 
 
-func _release_chain(source: Vector2, direction: Vector2) -> void:
-	var locked := _staff_target()
+func _release_chain(source: Vector2, direction: Vector2, guest := {}) -> void:
+	var controller: Motion = guest.get(&"motion", motion)
+	var effects: SpellEffects = guest.get(&"effects", _magic)
+	var locked := _staff_target(guest.get(&"rig", guard))
 	if locked.is_empty():
-		var ray := _arc_path(source, direction, true)
+		var ray := _arc_path(source, direction, true, guest)
 		if not ray.hit:
-			_magic.muzzle_flash(&"lightning", source, ray.direction)
-			_magic.show_lightning(source, ray.end, true)
+			effects.muzzle_flash(&"lightning", source, ray.direction)
+			effects.show_lightning(source, ray.end, true)
 			return
 		locked = {&"target": ray.target, &"point": ray.end}
 
@@ -1228,16 +1260,16 @@ func _release_chain(source: Vector2, direction: Vector2) -> void:
 		if source != point:
 			direction = source.direction_to(point)
 		if hop == 0:
-			_magic.muzzle_flash(&"lightning", source, direction)
+			effects.muzzle_flash(&"lightning", source, direction)
 			sound_event.emit(&"staff_thunder", point)
 			if effects_enabled:
 				$StaffThunder.play()
-		_magic.show_lightning(source, point, true)
-		_magic.channel_impact(point)
+		effects.show_lightning(source, point, true)
+		effects.channel_impact(point)
 		# A ward can absorb its own hit without grounding the rest of the chain.
-		var hit := _on_spell_struck(target, &"lightning", point, direction, {}, false, true)
+		var hit := _on_spell_struck(target, &"lightning", point, direction, {}, false, true, guest)
 		if hit and target >= 0 and not charged:
-			motion.charge_lightning_sprint()
+			controller.charge_lightning_sprint()
 			charged = true
 		if not enemy or hop + 1 == SpellBook.CHAIN_TARGETS:
 			return
@@ -1249,57 +1281,74 @@ func _release_chain(source: Vector2, direction: Vector2) -> void:
 		point = _encounter.aim_point(target)
 
 
-func _update_lightning(delta: float) -> void:
-	var palm := guard.spell_origin()
-	var ray := _arc_path(palm, motion.ranged_direction(&"lightning"))
-	var first := not _magic.channel_active()
-	_magic.channel(palm, ray.end, delta)
+func _update_lightning(delta: float, guest := {}) -> void:
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
+	var effects: SpellEffects = guest.get(&"effects", _magic)
+	var palm := actor.spell_origin()
+	var ray := _arc_path(palm, controller.ranged_direction(&"lightning"), false, guest)
+	var first := not effects.channel_active()
+	effects.channel(palm, ray.end, delta)
+	var next: float = guest.get(&"next_arc", _next_arc)
 	if not first:
-		_next_arc -= delta
+		next -= delta
 	# Changing targets moves the arc immediately but never resets the damage clock.
-	while _next_arc <= 0.0:
-		mana -= SpellBook.SPELLS.lightning.mana
-		_next_arc += ARC_INTERVAL
+	while next <= 0.0:
+		if guest.is_empty():
+			mana -= SpellBook.SPELLS.lightning.mana
+		elif not controller.cheats_enabled:
+			guest.mana -= SpellBook.SPELLS.lightning.mana
+		next += ARC_INTERVAL
 		if ray.hit:
-			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, not first)
-			_magic.channel_impact(ray.end)
-		if mana < SpellBook.SPELLS.lightning.mana:
-			_end_lightning()
-			_magic.show_lightning(palm, ray.end)
-			return
+			_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, not first, false, guest)
+			effects.channel_impact(ray.end)
+		if guest.get(&"mana", mana) < SpellBook.SPELLS.lightning.mana:
+			controller.release_channel()
+			effects.stop_channel()
+			effects.show_lightning(palm, ray.end)
+			break
 		first = false
+	if guest.is_empty():
+		_next_arc = next
+	else:
+		guest.next_arc = next
 
 
-func _tesla_pulse(side: StringName, source: Vector2, axis: Vector2) -> void:
+func _tesla_pulse(side: StringName, source: Vector2, axis: Vector2, guest := {}) -> void:
+	var controller: Motion = guest.get(&"motion", motion)
+	var effects: SpellEffects = guest.get(&"effects", _magic)
 	# Damage follows the firearm clock. The visible beam tracks the muzzle every tick.
-	var ray := _arc_path(source, axis)
-	if not _magic.channel_active(side):
+	var ray := _arc_path(source, axis, false, guest)
+	if not effects.channel_active(side):
 		_play_spell(&"lightning", 1, source)
 	if ray.obstructed:
-		_magic.stop_channel(side)
-	elif motion.trigger_held(side):
-		_magic.channel(source, ray.end, 0.0, side)
+		effects.stop_channel(side)
+	elif controller.trigger_held(side):
+		effects.channel(source, ray.end, 0.0, side)
 	else:
-		_magic.show_lightning(source, ray.end)
+		effects.show_lightning(source, ray.end)
 	if ray.hit:
-		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, true)
+		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, true, false, guest)
 	if ray.hit or ray.obstructed:
-		_magic.channel_impact(ray.end)
+		effects.channel_impact(ray.end)
 
 
-func _update_tesla(delta: float) -> void:
+func _update_tesla(delta: float, guest := {}) -> void:
+	var caster: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
+	var effects: SpellEffects = guest.get(&"effects", _magic)
 	for side: StringName in EmberGuard.SIDES:
-		if not _magic.channel_active(side):
+		if not effects.channel_active(side):
 			continue
-		if not motion.trigger_held(side) or guard.held_item(side) != Guns.TESLA:
-			_magic.stop_channel(side)
+		if not controller.trigger_held(side) or caster.held_item(side) != Guns.TESLA:
+			effects.stop_channel(side)
 			continue
-		var muzzle := guard.pistol_origin(side)
-		var ray := _arc_path(muzzle, guard.pistol_direction(side))
+		var muzzle := caster.pistol_origin(side)
+		var ray := _arc_path(muzzle, caster.pistol_direction(side), false, guest)
 		if ray.obstructed:
-			_magic.stop_channel(side)
+			effects.stop_channel(side)
 		else:
-			_magic.channel(muzzle, ray.end, delta, side)
+			effects.channel(muzzle, ray.end, delta, side)
 
 
 func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
@@ -1331,7 +1380,7 @@ func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, 
 
 
 func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2,
-		shell_rolls: Dictionary, sustained := false, chained := false) -> bool:
+		shell_rolls: Dictionary, sustained := false, chained := false, guest := {}) -> bool:
 	if party and target < Party.PLAYER_TARGET:
 		return party.shot_friend(target, kind, point, direction)
 	var spec := SpellBook.projectile(kind).duplicate()
@@ -1348,6 +1397,9 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		if target < 0:
 			if not _props.break_object(-target - 1, direction):
 				return false
+		elif not guest.is_empty():
+			if not _encounter.ally_spell_hit(guest, target, spec.damage, direction, kind, chained, shell_rolls):
+				return false
 		elif not _encounter.spell_hit(target, spec, direction, kind, shell_rolls):
 			return false
 	elif _training_target == &"opponent":
@@ -1363,8 +1415,9 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 	else:
 		practice_target.hits += 1
 		_show_straw_damage(spec.damage)
-	if not motion.channel_active():
-		motion.hitstop(spec.pause)
+	var controller: Motion = guest.get(&"motion", motion)
+	if not controller.channel_active():
+		controller.hitstop(spec.pause)
 	if not sustained:
 		var effect := &"bullet" if firearm else kind
 		if kind == &"fire_breath":
@@ -1391,12 +1444,12 @@ func _clear_remains() -> void:
 	_remains.clear()
 
 
-func _on_detonation(point: Vector2, target: int) -> void:
+func _on_detonation(point: Vector2, target: int, shooter := 1) -> void:
 	if party:
-		party.blast(point, target)
+		party.blast(point, target, shooter)
 	_feedback_event(&"explosion", point, Vector2.UP)
 	if _in_crypt:
-		_encounter.detonate(point, target)
+		_encounter.detonate(point, target, shooter)
 		_props.blast(point, SpellBook.BLAST_RADIUS, target)
 		return
 	var straw := _training_target == &"straw"
@@ -1551,28 +1604,72 @@ func _chest_unlocked() -> bool:
 	return not _stage.plan.indoors or _encounter.cleared()
 
 
-func request_chest() -> bool:
+func bind_guest_interactions(hero: Dictionary) -> void:
+	var controller: Motion = hero.motion
+	controller.loot_opened.connect(_open_guest_chest.bind(hero))
+	controller.loot_taken.connect(_take_chest_loot.bind(hero))
+	controller.search_taken.connect(_take_search_loot.bind(hero))
+	controller.display_taken.connect(_take_display_loot.bind(hero))
+
+
+func _update_loot_context(delta: float, ready: bool) -> void:
+	var box := _active_chest()
+	var searcher := guard
+	var opener := guard
+	# A nearby teammate must keep the lid up from the opening frame to
+	# hand contact. A second player's distance cannot close it in between.
+	if party:
+		for hero in party.guests.values():
+			if hero.health <= 0:
+				continue
+			var actor: EmberGuard = hero.rig
+			if box.in_reach(actor.global_position) and (not box.in_reach(opener.global_position) or _health.player <= 0):
+				opener = actor
+			if _props.search.nearby(actor.position) and not _props.search.nearby(searcher.position):
+				searcher = actor
+	_props.search.advance(delta, searcher.position, show_controls and not _stage.falling and (
+		searcher != guard or (_autoplay == null and _health.player > 0)))
+	box.update_context(opener.global_position, show_controls and opener == guard and _autoplay == null and ready
+		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
+
+
+func _open_guest_chest(hero: Dictionary) -> void:
+	var box := _active_chest()
+	if _chest_unlocked() and box.in_reach(hero.rig.global_position):
+		box.open(box != chest and not knows_lightning)
+
+
+func request_chest(guest := {}) -> bool:
 	if not _chest_unlocked():
 		return false
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
 	var box := _active_chest()
-	if _menu_navigation or equipment_stand.is_open() or not box.has_loot() or not box.in_reach(guard.global_position):
+	if _menu_navigation or equipment_stand.is_open() or not box.has_loot() or not box.in_reach(actor.global_position):
 		return false
-	var facing := 1 if guard.global_position.x < box.global_position.x else -1
+	var facing := 1 if actor.global_position.x < box.global_position.x else -1
 	var spot := to_local(box.global_position) + LootChest.LOOT.CHEST_OFFSET * Vector2(-facing, -1)
-	return motion.request_loot(spot, facing, box.reward())
+	return controller.request_loot(spot, facing, box.reward())
 
 
-func _take_chest_loot(equip: bool) -> void:
+func _take_chest_loot(equip: bool, guest := {}) -> void:
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
 	var box := _active_chest()
-	if not box.in_reach(guard.global_position) or not box.take_loot():
+	if not box.in_reach(actor.global_position) or not box.take_loot():
 		return
 	if box.has_grimoire and learn_lightning():
-		_loot_popups.show_item(guard.global_position, LootChest.GRIMOIRE, "Lightning book", 1)
-	inventory.pack.collect(box.reward())
-	_item_popup(guard.held_item_info(box.reward()))
-	_play_pickup()
-	if equip and guard.equip_hand(&"near", box.reward()):
-		_on_equipment_changed(&"near", box.reward())
+		_loot_popups.show_item(actor.global_position, LootChest.GRIMOIRE, "Lightning book", 1)
+	pack.collect(box.reward())
+	_item_popup(actor.held_item_info(box.reward()), 1, LootPopups.PAPER, actor)
+	_play_pickup(actor)
+	if equip and actor.equip_hand(&"near", box.reward()):
+		if guest.is_empty():
+			_on_equipment_changed(&"near", box.reward())
+		else:
+			# Preserve the end of the kneeling animation on automatic equip.
+			guest.motion.ammunition().register_gun(box.reward())
+			pack.reconcile()
 	# The training chest recycles practice weapons. Only its first opening
 	# can give loose rounds. A generated chest also grants an outfit piece.
 	if box == chest and _yard_supplies_checked:
@@ -1582,59 +1679,73 @@ func _take_chest_loot(equip: bool) -> void:
 	if box == chest:
 		_yard_supplies_checked = true
 	if box == _stage.room_chest:
-		var armor := inventory.pack.roll_armor(rng)
-		inventory.pack.collect(armor.id, armor.slot)
-		_item_popup(armor)
-		# One bonus accessory in Lantern Row. Keep the seeded weapon,
-		# armor and ammunition rolls intact and let the player equip it.
+		var armor := pack.roll_armor(rng)
+		pack.collect(armor.id, armor.slot)
+		_item_popup(armor, 1, LootPopups.PAPER, actor)
+		# Both accessories share one slot. Preserve the seeded loot rolls.
 		if _stage.plan.number == 1:
-			var amulet := inventory.pack.entry(EmberGuard.MANA_AMULET)
-			inventory.pack.collect(amulet.id, amulet.slot)
-			_item_popup(amulet)
+			for id in [EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]:
+				var amulet := pack.entry(id)
+				pack.collect(amulet.id, amulet.slot)
+				_item_popup(amulet, 1, LootPopups.PAPER, actor)
 	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
 	if not kind.is_empty():
-		_collect_ammo(kind, true)
+		_collect_ammo(kind, true, guest)
 
 
-func _near_display() -> bool:
-	return _in_crypt and _stage.display.in_reach(guard.position)
+func _near_display(actor: EmberGuard = guard) -> bool:
+	return _in_crypt and _stage.display.in_reach(actor.position)
 
 
-func _take_display_loot() -> void:
-	if not _near_display():
+func _take_display_loot(guest := {}) -> void:
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	if not _near_display(actor):
 		return
+	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
 	# Leave both hands as chosen by the player, including on autoplay.
 	for id in _stage.display.take():
-		inventory.pack.collect(id)
-		_item_popup(guard.held_item_info(id), 1, Inventory.Grid.name_color(id, LootPopups.PAPER))
-	_play_pickup()
+		pack.collect(id)
+		_item_popup(actor.held_item_info(id), 1, Inventory.Grid.name_color(id, LootPopups.PAPER), actor)
+	_play_pickup(actor)
 
 
-func _take_search_loot() -> void:
+func _take_search_loot(guest := {}) -> void:
 	# The search site remains available until the hand closes on the item.
-	var found := _props.search.take(guard.position)
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var found := _props.search.take(actor.position)
 	if found.is_empty():
 		return
-	inventory.pack.add_resource(found.id, found.amount)
-	_item_popup(inventory.pack.entry(found.id), found.amount)
-	_play_pickup()
+	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
+	pack.add_resource(found.id, found.amount)
+	_item_popup(pack.entry(found.id), found.amount, LootPopups.PAPER, actor)
+	_play_pickup(actor)
 
 
-func _collect_ammo(kind: StringName, from_chest := false) -> void:
+func _guest_pickup(hero: Dictionary, kind: StringName, count: int) -> void:
+	if kind == &"gold":
+		hero.gold += count
+		_loot_popups.show_item(hero.rig.global_position, Props.GoldPile.icon(), "Gold", count)
+	else:
+		_collect_ammo(kind, false, hero)
+
+
+func _collect_ammo(kind: StringName, from_chest := false, guest := {}) -> void:
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
 	var supply: Dictionary = AmmoDrop.TYPES[kind]
-	motion.ammunition().collect(kind, supply.count)
-	_item_popup(supply, supply.count)
+	controller.ammunition().collect(kind, supply.count)
+	_item_popup(supply, supply.count, LootPopups.PAPER, actor)
 	if not from_chest:
-		_play_pickup()
+		_play_pickup(actor)
 
 
-func _item_popup(item: Dictionary, count := 1, name_color := LootPopups.PAPER) -> void:
-	_loot_popups.show_item(guard.global_position, item.icon, item.label, count, name_color)
+func _item_popup(item: Dictionary, count := 1, name_color := LootPopups.PAPER, actor: EmberGuard = guard) -> void:
+	_loot_popups.show_item(actor.global_position, item.icon, item.label, count, name_color)
 
 
-func _play_pickup() -> void:
+func _play_pickup(actor: EmberGuard = guard) -> void:
 	# One sound per pickup, even for a chest with several rewards.
-	sound_event.emit(&"loot_pickup", guard.global_position)
+	sound_event.emit(&"loot_pickup", actor.global_position)
 	if effects_enabled:
 		$LootPickup.play()
 
@@ -1646,28 +1757,39 @@ func _show_loot(title: String) -> void:
 	_loot_notice.show()
 
 
-func _can_trade() -> bool:
-	return _in_crypt and _stage.plan.merchant and (_autoplay != null or _stage.merchant.in_reach(guard.position))
+func _can_trade(actor: EmberGuard = guard) -> bool:
+	return _in_crypt and _stage.plan.merchant and ((actor == guard and _autoplay != null)
+		or _stage.merchant.in_reach(actor.position))
 
 
-func request_interaction() -> bool:
-	if trade.visible or inventory.visible or _health.player <= 0 or equipment_stand.is_open() or _menu_navigation:
+func guest_interact(hero: Dictionary) -> bool:
+	if party == null or hero.is_empty() or not is_same(party.guests.get(hero.slot), hero):
 		return false
-	if request_chest():
-		return true
-	if not _can_equip():
+	return request_interaction(hero)
+
+
+func request_interaction(guest := {}) -> bool:
+	if trade.visible or inventory.visible or guest.get(&"health", _health.player) <= 0 or equipment_stand.is_open() or _menu_navigation:
 		return false
-	if _near_display():
-		var facing := 1 if guard.position.x < _stage.display.position.x else -1
-		return motion.request_display(_stage.display.approach(facing), facing)
-	if _autoplay == null and request_passage():
+	if request_chest(guest):
 		return true
-	if _autoplay == null:
-		var facing := _props.search.facing(guard.position, motion.facing())
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
+	if _stage.falling or not controller.can_switch_stance():
+		return false
+	if _near_display(actor):
+		var facing := 1 if actor.position.x < _stage.display.position.x else -1
+		return controller.request_display(_stage.display.approach(facing), facing)
+	if not guest.is_empty() or _autoplay == null or (party and not party.guests.is_empty()):
+		if request_passage(guest):
+			return true
+		var facing := _props.search.facing(actor.position, controller.facing())
 		if facing != 0:
-			return motion.request_search(facing)
-	if not _can_trade():
+			return controller.request_search(facing)
+	if not _can_trade(actor):
 		return false
+	if not guest.is_empty():
+		return party.menus.open_shop(guest)
 	_release_inputs(false)
 	$Overlay/Controls.hide()
 	trade.open(inventory.pack, _gold, _stage.plan.room_seed)
@@ -1675,10 +1797,12 @@ func request_interaction() -> bool:
 	return true
 
 
-func request_passage() -> bool:
-	if _menu_navigation or equipment_stand.is_open() or not _can_equip() or not _near_passage():
+func request_passage(guest := {}) -> bool:
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
+	if _menu_navigation or equipment_stand.is_open() or _stage.falling or not controller.can_switch_stance() or not _near_passage(actor):
 		return false
-	if _near_well():
+	if _near_well(actor):
 		if mana < max_mana() or (party and party.needs_mana()):
 			refill_mana()
 			if party:
@@ -1687,22 +1811,38 @@ func request_passage() -> bool:
 			_stage.well.spent = true
 			_show_loot("Mana restored")
 		return true
-	if _near_house():
+	var door := _door_at(actor)
+	if door.is_empty():
+		return false
+	if party and not party.guests.is_empty() and not party.doors.confirm(guest.get(&"slot", 1), door):
+		_refresh_passage()
+		return true
+	if door == &"house":
 		_enter_house()
-	elif _stage.plan.indoors:
+	elif door == &"outside":
 		_leave_house()
-	elif _near_exit():
+	elif door == &"next":
 		_next_room()
 	else:
 		_set_room(not _in_crypt)
 	return true
 
 
-func _near_well() -> bool:
-	return _in_crypt and _stage.well.in_reach(guard.global_position)
+func _door_at(actor: EmberGuard) -> StringName:
+	if not _near_passage(actor) or _near_well(actor):
+		return &""
+	if _near_house(actor):
+		return &"house"
+	if _stage.plan.indoors:
+		return &"outside"
+	return &"next" if _near_exit(actor) else &"street"
 
 
-func _near_house() -> bool:
+func _near_well(actor: EmberGuard = guard) -> bool:
+	return _in_crypt and _stage.well.in_reach(actor.global_position)
+
+
+func _near_house(actor: EmberGuard = guard) -> bool:
 	if _in_crypt:
 		if _stage.plan.house.is_zero_approx() or not _encounter.cleared():
 			return false
@@ -1711,7 +1851,7 @@ func _near_house() -> bool:
 	elif _yard_house_done:
 		return false
 	var entry := _stage.plan.house if _in_crypt else Stage.Plan.YARD_HOUSE
-	return ((guard.position - entry) / PASSAGE_REACH).length_squared() <= 1.0
+	return ((actor.position - entry) / PASSAGE_REACH).length_squared() <= 1.0
 
 
 func _enter_house() -> void:
@@ -1792,7 +1932,11 @@ func _next_room() -> void:
 
 
 func _reset_room_props(enabled: bool) -> void:
-	_props.reset(enabled, _stage.plan, [guard.held_item(&"near"), guard.held_item(&"far")])
+	var equipped := [guard.held_item(&"near"), guard.held_item(&"far")]
+	if party:
+		for hero in party.guests.values():
+			equipped.append_array([hero.rig.held_item(&"near"), hero.rig.held_item(&"far")])
+	_props.reset(enabled, _stage.plan, equipped)
 	_encounter.set_obstacles(_room_obstacles())
 
 
@@ -1878,22 +2022,57 @@ func _place_player(point: Vector2, facing: int, restart := false) -> void:
 	_ground_age = GROUND_EFFECT_LENGTH
 
 
-func _near_exit() -> bool:
-	return _in_crypt and ((guard.position - _stage.plan.exit) / PASSAGE_REACH).length_squared() <= 1.0
+func _near_exit(actor: EmberGuard = guard) -> bool:
+	return _in_crypt and ((actor.position - _stage.plan.exit) / PASSAGE_REACH).length_squared() <= 1.0
 
 
-func _near_passage() -> bool:
-	if _near_house() or _near_well():
+func _near_passage(actor: EmberGuard = guard) -> bool:
+	if _near_house(actor) or _near_well(actor):
 		return true
-	if _near_exit():
+	if _near_exit(actor):
 		return _encounter.cleared() and _stage.gate.lift >= 1.0
 	if _stage.plan.indoors:
 		return false
 	var door := CRYPT_DOOR if _in_crypt else YARD_DOOR
-	return ((guard.position - door) / PASSAGE_REACH).length_squared() <= 1.0
+	return ((actor.position - door) / PASSAGE_REACH).length_squared() <= 1.0
+
+
+func interaction_hint(hero: Dictionary) -> String:
+	if hero.health <= 0 or _stage.falling or not hero.motion.can_switch_stance() or equipment_stand.is_open():
+		return ""
+	var actor: EmberGuard = hero.rig
+	var box := _active_chest()
+	if _chest_unlocked() and box.has_loot() and box.in_reach(actor.global_position):
+		return "Open chest"
+	return _interaction_label(actor)
+
+
+func _interaction_label(actor: EmberGuard) -> String:
+	var manual := actor != guard or _autoplay == null or (party != null and not party.guests.is_empty())
+	if manual and _near_display(actor):
+		return "Take weapons" if _stage.plan.watchman else "Take " + actor.held_item_info(_stage.plan.stand_items[0]).label
+	if manual and _near_passage(actor):
+		if _near_well(actor):
+			return "Drink · Restore mana" if mana < max_mana() or (party and party.needs_mana()) else "Mana full"
+		if _near_house(actor):
+			if _in_crypt and _stage.plan.merchant_house:
+				return "Visit trader"
+			if _in_crypt and _stage.plan.special_house:
+				return "Enter " + _stage.plan.special_plan().location_name()
+			return "Enter house"
+		if _stage.plan.indoors:
+			return "Return outside"
+		if _near_exit(actor):
+			return "Enter street %d" % (_stage.plan.number + 1)
+		return "Return to Market Square" if _in_crypt else "Enter Lantern Row"
+	if manual and _props.search.nearby(actor.position):
+		return "Search"
+	return "Trade" if _can_trade(actor) else ""
 
 
 func _refresh_passage() -> void:
+	if party and not party.doors.ready.is_empty():
+		party.doors.update()
 	if _autoplay != null and _health[&"player"] <= 0:
 		set_autoplay(false)
 	if _auto_button != null:
@@ -1904,35 +2083,13 @@ func _refresh_passage() -> void:
 	if _quick_slot.visible:
 		_quick_slot.refresh(inventory.pack,25.0 if _inventory_button == null else _inventory_button.offset_right+16)
 	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
-	var passage := _near_passage() and _autoplay == null
-	var display := _near_display() and _autoplay == null
-	var search := not passage and not display and _autoplay == null and _props.search.nearby(guard.position)
-	var trading := _can_trade() and not search and not passage
+	var label := _interaction_label(guard)
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
-		and _health.player > 0 and _can_equip() and (passage or search or display or trading) \
+		and _health.player > 0 and _can_equip() and not label.is_empty() \
 		and not (_active_chest().has_loot() and _active_chest().in_reach(guard.global_position) and _chest_unlocked())
 	var key := "RT" if _last_input_was_gamepad else "F"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
-	var label := "Return to Market Square" if _in_crypt else "Enter Lantern Row"
-	if trading:
-		label = "Trade"
-	elif display:
-		label = "Take weapons" if _stage.plan.watchman else "Take " + guard.held_item_info(_stage.plan.stand_items[0]).label
-	elif search:
-		label = "Search"
-	elif _near_well():
-		label = "Drink · Restore mana" if mana < max_mana() or (party and party.needs_mana()) else "Mana full"
-	elif _near_house():
-		label = "Enter house"
-		if _in_crypt and _stage.plan.merchant_house:
-			label = "Visit trader"
-		elif _in_crypt and _stage.plan.special_house:
-			label = "Enter " + _stage.plan.special_plan().location_name()
-	elif _stage.plan.indoors:
-		label = "Return outside"
-	elif _near_exit():
-		label = "Enter street %d" % (_stage.plan.number + 1)
-	Inventory.Grid.highlight_staff(_passage, display and _stage.plan.herbalist)
+	Inventory.Grid.highlight_staff(_passage, _near_display() and _stage.plan.herbalist)
 	_passage.text = label if _auto_button != null else "%s   %s" % [key, label]
 	if not _in_crypt:
 		_boss_health.hide()
@@ -2007,22 +2164,26 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 	damage_event.emit(&"player", kind, direction, amount, fatal)
 
 
-func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, held := false) -> bool:
-	if side == &"far" and not guard.staff_hand().is_empty():
-		return request_spell()
-	var selected_side := side
-	if side.is_empty():
-		selected_side = guard.primary_weapon_hand()
-	if guard.is_firearm(selected_side):
-		if held and guard.is_automatic(selected_side):
-			return motion.set_trigger(selected_side, true)
-		return request_pistol(selected_side)
-	var attack := &"" if _in_crypt else _attack_selection
-	if _heavy_only():
+func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, held := false, guest := {}) -> bool:
+	var actor: EmberGuard = guest.get(&"rig", guard)
+	var controller: Motion = guest.get(&"motion", motion)
+	if guest.is_empty() and equipment_stand.is_open():
+		return false
+	if side == &"far" and not actor.staff_hand().is_empty():
+		return request_spell() if guest.is_empty() else party.try_staff(guest, actor.staff_spell())
+	var selected_side := actor.primary_weapon_hand() if side.is_empty() else side
+	if actor.is_firearm(selected_side):
+		if held and actor.is_automatic(selected_side):
+			return controller.set_trigger(selected_side, true)
+		return controller.request_shot(selected_side)
+	var attack: StringName = &"" if _in_crypt else guest.get(&"attack", _attack_selection)
+	if not actor.two_handed_item().is_empty() and not actor.is_firearm(&"near"):
 		attack = &"heavy"
+	elif attack == &"heavy":
+		attack = &""
 	if side.is_empty() and attack.is_empty():
 		selected_side = &""
-	return request_attack(attack, selected_side, move_axis)
+	return controller.request_attack(attack, selected_side, move_axis)
 
 
 func set_training_stance(mode: StringName) -> bool:
@@ -2042,16 +2203,20 @@ func set_attack_selection(id: StringName) -> bool:
 
 
 func set_loadout(id: StringName) -> bool:
-	if not LOADOUTS.has(id) or equipment_stand.is_open() or not motion.cancel_recovery():
+	if not LOADOUTS.has(id) or equipment_stand.is_open() or _stage.falling or _health.player <= 0:
 		return false
 	var items: Array = LOADOUTS[id]
 	var previous_near := guard.held_item(&"near")
+	var previous_far := guard.held_item(&"far")
+	if items == [previous_near, previous_far]:
+		return true
 	if not guard.equip_hand(&"near", items[0]):
 		return false
 	if not guard.equip_hand(&"far", items[1]):
 		guard.equip_hand(&"near", previous_near)
+		guard.equip_hand(&"far", previous_far)
 		return false
-	_on_equipment_changed(&"near", items[0])
+	_manual_equipment_changed(&"near", items[0])
 	return true
 
 
@@ -2146,6 +2311,7 @@ func set_combat_effects(enabled: bool) -> void:
 	$RubyBreathSound.stop()
 	_burner.stop()
 	$StaffThunder.stop()
+	$EmeraldWave.stop()
 	$LootPickup.stop()
 	_ground_sound.stop()
 	_craft_sound.stop()
@@ -2323,6 +2489,16 @@ func _can_equip() -> bool:
 func _refresh_stand() -> void:
 	equipment_stand.update_context(guard.global_position, not _in_crypt and _can_equip(),
 		show_controls and _autoplay == null and not _in_crypt and not chest.in_reach(guard.global_position), _last_input_was_gamepad)
+
+
+func _manual_equipment_changed(slot: StringName, item: StringName) -> void:
+	# Automatic chest rewards still finish their pickup animation.
+	_inputs.clear()
+	motion.cancel_for_equipment()
+	_craft_sound.stop()
+	_magic.stop_channel()
+	_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
+	_on_equipment_changed(slot, item)
 
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
@@ -2751,10 +2927,6 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 		_trail.clear()
 		return
 	_effects.visible = true
-	# A turn mirrors the blade instantly. Never bridge the two sides with
-	# a stripe across the player, even if the attack serial is unchanged.
-	if not state.reaction.is_empty() or (not _trail.is_empty() and _trail.back().facing != state.facing):
-		_trail.clear()
 	_impact_age += delta
 	_ground_age += delta
 	_feedback.advance(delta, guard, motion.is_dashing())
@@ -2765,28 +2937,43 @@ func _update_effects(delta: float, state: Dictionary) -> void:
 		_camera.offset = Vector2(sin(_shake_age * 110.0), cos(_shake_age * 93.0) * 0.5) * shake_intensity * _shake_weight * decay
 	elif _camera.offset != Vector2.ZERO:
 		_camera.offset = Vector2.ZERO
-	while not _trail.is_empty() and _trail[0].age >= TRAIL_LENGTH:
-		_trail.pop_front()
-	for sample: Dictionary in _trail:
-		sample.age += delta
-	if state.trail:
-		var segment := guard.weapon_segment(state.attack_side, state.attack)
-		if segment.size() == 2:
-			if not _trail.is_empty() and _trail.back().attack_id != state.attack_id:
-				_trail.clear()
-			if _trail.is_empty() or (_trail.back().tip as Vector2).distance_squared_to(segment[1]) > 0.04:
-				_trail.append({&"root": segment[0], &"tip": segment[1], &"age": 0.0,
-					&"attack_id": state.attack_id, &"facing": state.facing})
+	var has_trail := _advance_trail(delta, guard, state, _trail)
+	if party:
+		for hero in party.guests.values():
+			var pose: Dictionary = hero.motion.snapshot()
+			hero.sprint.advance(delta, hero.rig, pose)
+			hero.feedback.advance(delta, hero.rig, hero.motion.is_dashing())
+			if _advance_trail(delta, hero.rig, pose, hero.trail):
+				has_trail = true
 	# Redraw once after expiry or an interrupted attack to clear the canvas.
-	if _effects_drawn or not _trail.is_empty() or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH:
+	if _effects_drawn or has_trail or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH:
 		_effects.queue_redraw()
 
 
-func _draw_effects() -> void:
-	_effects_drawn = not _trail.is_empty() or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH
-	for index in range(1, _trail.size()):
-		var earlier: Dictionary = _trail[index - 1]
-		var later: Dictionary = _trail[index]
+func _advance_trail(delta: float, actor: EmberGuard, state: Dictionary, trail: Array) -> bool:
+	# A turn mirrors the blade instantly. Never bridge the two sides with
+	# a stripe across the player, even if the attack serial is unchanged.
+	if not state.reaction.is_empty() or (not trail.is_empty() and trail.back().facing != state.facing):
+		trail.clear()
+	while not trail.is_empty() and trail[0].age >= TRAIL_LENGTH:
+		trail.pop_front()
+	for sample: Dictionary in trail:
+		sample.age += delta
+	if state.trail:
+		var segment := actor.weapon_segment(state.attack_side, state.attack)
+		if segment.size() == 2:
+			if not trail.is_empty() and trail.back().attack_id != state.attack_id:
+				trail.clear()
+			if trail.is_empty() or (trail.back().tip as Vector2).distance_squared_to(segment[1]) > 0.04:
+				trail.append({&"root": segment[0], &"tip": segment[1], &"age": 0.0,
+					&"attack_id": state.attack_id, &"facing": state.facing})
+	return not trail.is_empty()
+
+
+func _draw_trail(trail: Array) -> void:
+	for index in range(1, trail.size()):
+		var earlier: Dictionary = trail[index - 1]
+		var later: Dictionary = trail[index]
 		var fade := clampf(1.0 - float(earlier.age) / TRAIL_LENGTH, 0.0, 1.0)
 		var a := _effects.to_local(earlier.tip)
 		var b := _effects.to_local(later.tip)
@@ -2801,6 +2988,16 @@ func _draw_effects() -> void:
 			_effects.draw_polygon(PackedVector2Array([a, c, d]), PackedColorArray([rim, inner, inner]))
 		_effects.draw_line(_effects.to_local(earlier.tip), _effects.to_local(later.tip),
 			Color(0.92, 0.81, 0.65, 0.30 * fade), 0.8 + 2.5 * fade, true)
+
+
+func _draw_effects() -> void:
+	_effects_drawn = not _trail.is_empty() or _impact_age < IMPACT_LENGTH or _ground_age < GROUND_EFFECT_LENGTH
+	_draw_trail(_trail)
+	if party:
+		for hero in party.guests.values():
+			if not hero.trail.is_empty():
+				_effects_drawn = true
+				_draw_trail(hero.trail)
 	if _impact_age < IMPACT_LENGTH:
 		var progress := _impact_age / IMPACT_LENGTH
 		var center := _effects.to_local(_impact_position)

@@ -9,7 +9,7 @@ signal player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool
 signal ally_hit(rig: EmberGuard, kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal enemy_hit(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal damage_number(actor: EmberGuard, amount: int, critical: bool)
-signal critical_kill
+signal critical_kill(slot: int)
 signal shattered(actor: EmberGuard, origin: Vector2)
 signal feedback(kind: StringName, point: Vector2, direction: Vector2)
 signal obstacle_hit(point: Vector2, direction: Vector2)
@@ -83,7 +83,7 @@ const SPAWN_OFFSETS := [
 @export_range(0.25, 3.0, 0.05) var damage_multiplier := 1.0
 @export_range(0.25, 2.0, 0.05) var pursuit_multiplier := 1.0
 @export_range(0.0, 1.0, 0.01) var attack_recovery := 0.10
-@export_range(0.0, 1.0, 0.01) var critical_chance := 0.10
+@export_range(0.0, 1.0, 0.01) var critical_chance := EmberGuard.BASE_CRIT
 @export_range(0.3, 0.6, 0.01) var execution_duration := 0.45
 @export_range(0.001, 0.11, 0.001) var execution_pause := 0.100
 @export_range(0.25, 2.0, 0.05) var knockback_multiplier := 1.0
@@ -141,6 +141,7 @@ class Demon:
 	var last_paint_frame := -1
 	var propelled := false
 	var repel := Vector2.ZERO
+	var stun := 0.0
 	var dispersed := true
 	var prepared := false
 	var summoned := false
@@ -193,7 +194,8 @@ var _killed := 0
 var _boss_index := -1
 var _last_player_position: Vector2
 var _cleared := false
-var _reserved := -1
+# Victim index → owner. Several players can be mid-finisher at the same time.
+var _reserved: Dictionary[int, Hero] = {}
 var _next_cut := &"head"
 var _tick := 0
 
@@ -205,7 +207,6 @@ func setup(actor: EmberGuard, controller: Motion, bounds: Rect2, pits: Array[Rec
 	_player_motion = controller
 	_host = Hero.new({&"rig": actor, &"motion": controller, &"health": _player_health})
 	_party.append(_host)
-	_player_motion.finisher_impact.connect(_finish_critical)
 	_set_floor(bounds, pits)
 	_portal = Portal.new()
 	_portal.name = "DemonPortal"
@@ -225,17 +226,21 @@ func set_allies(allies: Array) -> void:
 		if not is_instance_valid(entry.get(&"rig")) or entry.rig == _player:
 			continue
 		var member := _guest(entry)
-		if member == null:
+		if member == null or member.motion != entry.motion:
 			member = Hero.new(entry)
 		else:
 			member.stats = entry
-			member.motion = entry.motion
 		if not next.has(member):
 			next.append(member)
 	# A long-lived room may see many different guests in the same slot.
 	for old in _party:
 		if next.has(old):
 			continue
+		# The strike already landed. Settle a departing player's victim
+		# without rewarding a future player reusing the slot.
+		var index = _reserved.find_key(old)
+		if index != null:
+			_finish_critical(index, true)
 		for enemy in _enemies:
 			enemy.last_received.erase(old.id)
 			enemy.last_dealt.erase(old.id)
@@ -317,7 +322,7 @@ func reset() -> void:
 	if _vitals != null:
 		_vitals.update_vitals([])
 	_room_slots = 0
-	_reserved = -1
+	_clear_finishers()
 	_spawned = 0
 	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max)) if _portal_room else _room_positions.size()
 	_killed = 0
@@ -352,7 +357,7 @@ func set_active(active: bool, player_health: int) -> void:
 		if not active:
 			_clear_magic()
 			_vitals.update_vitals([])
-			_reserved = -1
+			_clear_finishers()
 			for enemy in _enemies:
 				enemy.health = 0
 				_disperse(enemy)
@@ -566,6 +571,7 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	enemy.flash = 0.0
 	enemy.propelled = false
 	enemy.repel = Vector2.ZERO
+	enemy.stun = 0.0
 	enemy.intent = &"approach"
 	enemy.dispersed = false
 	enemy.emerging = 0.18 if _portal_room or summoned else 0.0
@@ -611,24 +617,30 @@ func _prepare_floor() -> int:
 	return _centers.size()
 
 
-# A healing pulse has no damage, critical roll, or armour check. Committed
-# bosses and fallen enemies keep their animation but still move with the wave.
+# Renewal interrupts even a committed boss move, without a damage roll.
+# The stun outlasts wall rebounds and applies to enemies already getting up.
 func repel_enemies(origin: Vector2, radius: float) -> void:
 	if not _active or radius <= 0 or not origin.is_finite():
 		return
 	var profile := Damage.preset(&"ground_knockback")
 	profile.knockback_velocity = 660.0
 	profile.hitstop_duration = 0.025
-	for enemy in _enemies:
+	profile.hitstun = Book.RENEWAL_STUN - profile.hitstop_duration
+	profile.interrupt_priority = 3
+	for index in _enemies.size():
+		var enemy := _enemies[index]
 		var offset := enemy.rig.position - origin
-		if enemy.health <= 0 or offset.length_squared() > radius * radius:
+		if enemy.health <= 0 or _reserved.has(index) or offset.length_squared() > radius * radius:
 			continue
 		var direction := offset.normalized() if not offset.is_zero_approx() else Vector2(-enemy.motion.facing(), 0)
-		if not _committed(enemy) and enemy.motion.receive_hit(profile, direction):
-			if enemy == _mage:
-				_cancel_ritual()
-			if enemy.special != null:
-				enemy.special.cancel(enemy.rig)
+		enemy.stun = Book.RENEWAL_STUN
+		enemy.block_time = 0.0
+		enemy.motion.set_blocking(false)
+		if enemy == _mage:
+			_cancel_ritual()
+		if enemy.special != null:
+			enemy.special.cancel(enemy.rig)
+		if enemy.motion.receive_hit(profile, direction):
 			enemy.propelled = true
 			enemy.repel = Vector2.ZERO
 		else:
@@ -664,7 +676,7 @@ func tick(delta: float) -> void:
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		enemy.painted_bounds = Rect2()
-		if enemy.dispersed or index == _reserved:
+		if enemy.dispersed or _reserved.has(index):
 			continue
 		enemy.arc_crit_delay = maxf(0.0, enemy.arc_crit_delay - delta)
 		var action := enemy.motion.combat_state()
@@ -739,6 +751,8 @@ func tick(delta: float) -> void:
 		enemy.flash = maxf(enemy.flash - step, 0.0)
 		enemy.emerging = maxf(enemy.emerging - step, 0.0)
 		var tint := Color.WHITE.lerp(Color(1.8, 0.65, 0.45, 0.55), enemy.emerging / 0.18)
+		if enemy.stun > 0.0 and enemy.health > 0:
+			tint = tint.lerp(Color(0.56, 1.4, 0.84), minf(1.0, enemy.stun * 4.0))
 		enemy.rig.modulate = tint.lerp(Color(3.0, 1.7, 1.3), enemy.flash / 0.095)
 	# Wait for all movement and secondary impacts before claiming a spawn
 	# point or reusing a slot from the current floor simulation.
@@ -760,7 +774,7 @@ func _clear_magic() -> void:
 
 
 func _ward_blocks(enemy: Demon, source: EmberGuard) -> bool:
-	if source.position.distance_to(enemy.rig.position) < WARD_RANGE:
+	if enemy.stun > 0.0 or source.position.distance_to(enemy.rig.position) < WARD_RANGE:
 		return false
 	if _magic.ward_active():
 		return true
@@ -1013,6 +1027,12 @@ func _guard_sword(enemy: Demon, offset: Vector2, delta: float, target: Hero) -> 
 
 
 func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Vector2:
+	if enemy.stun > 0.0 and enemy.health > 0:
+		enemy.stun = maxf(0.0, enemy.stun - delta)
+		if enemy.stun < Motion.EPSILON:
+			enemy.stun = 0.0
+		enemy.intent = &"stunned"
+		return Vector2.ZERO
 	if enemy.health <= 0 or target.health <= 0:
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
 		return Vector2.ZERO
@@ -1200,7 +1220,7 @@ func trap_hit(index: int, amount: int, direction := Vector2.UP) -> bool:
 			return false
 		_damage_hero(_host, &"stagger", direction, hit, _player.global_position)
 		return true
-	if index < 0 or index >= _enemies.size() or index == _reserved:
+	if index < 0 or index >= _enemies.size() or _reserved.has(index):
 		return false
 	var enemy := _enemies[index]
 	if enemy.health <= 0 or enemy.motion.visual_height() > 18.0:
@@ -1285,13 +1305,14 @@ func aim_point(index: int) -> Vector2:
 
 # Only actual player contacts roll. Scripted damage, traps and collisions
 # stay deterministic. Bosses use the same rule at every health level.
-func _critical(enemy: Demon, damage: int) -> bool:
-	if _player_health <= 0 or enemy.health <= 0 or damage <= 0 or critical_chance <= 0.0:
+func _critical(enemy: Demon, damage: int, hero: Hero) -> bool:
+	if hero.health <= 0 or enemy.health <= 0 or damage <= 0 or critical_chance <= 0.0:
 		return false
-	return critical_chance >= 1.0 or randf() < critical_chance
+	var chance := hero.rig.critical_rate(critical_chance)
+	return chance >= 1.0 or randf() < chance
 
 
-func _player_hit(index: int, reaction: StringName, direction: Vector2, damage: int,
+func _player_hit(hero: Hero, index: int, reaction: StringName, direction: Vector2, damage: int,
 		pause: float, point: Vector2, critical: bool, melee_hand: StringName = &"", blockable := true) -> bool:
 	var enemy := _enemies[index]
 	var blocked := blockable and enemy.motion.blocks(direction)
@@ -1302,19 +1323,20 @@ func _player_hit(index: int, reaction: StringName, direction: Vector2, damage: i
 		damage = Combat.mitigated(enemy.motion, damage, true)
 	if critical and damage >= enemy.health:
 		if not melee_hand.is_empty():
-			return _critical_melee(index, melee_hand, direction)
-		return _execute(index, direction)
+			return _critical_melee(hero, index, melee_hand, direction)
+		return _execute(index, direction, hero.stats.get(&"slot", 1))
 	return _hit(index, reaction, direction, damage, pause, point, critical, blocked)
 
 
-func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
+func _critical_melee(hero: Hero, index: int, side: StringName, direction: Vector2) -> bool:
 	var enemy := _enemies[index]
-	var facing := 1 if enemy.rig.position.x >= _player.position.x else -1
+	var facing := 1 if enemy.rig.position.x >= hero.rig.position.x else -1
 	# Grounded swings flow into the authored finisher. Preserve flight,
 	# casting and additional contacts in a cleave by resolving those now.
-	if _reserved >= 0 or not _player_motion.request_finisher(facing, execution_duration, side):
-		return _execute(index, direction)
-	_reserved = index
+	if not hero.motion.request_finisher(facing, execution_duration, side):
+		return _execute(index, direction, hero.stats.get(&"slot", 1))
+	_reserved[index] = hero
+	hero.motion.finisher_impact.connect(_finish_critical.bind(index))
 	if enemy == _mage:
 		_clear_magic()
 	if enemy.special != null:
@@ -1323,16 +1345,24 @@ func _critical_melee(index: int, side: StringName, direction: Vector2) -> bool:
 	return true
 
 
-func _finish_critical() -> void:
-	if _reserved < 0 or not _active:
-		return
-	var index := _reserved
-	_reserved = -1
-	if _execute(index, (_enemies[index].rig.position - _player.position).normalized()):
-		_player_motion.hitstop(execution_pause)
+func _clear_finishers() -> void:
+	for index: int in _reserved:
+		_reserved[index].motion.finisher_impact.disconnect(_finish_critical.bind(index))
+	_reserved.clear()
 
 
-func _execute(index: int, direction: Vector2) -> bool:
+func _finish_critical(index: int, departed := false) -> void:
+	var hero := _reserved[index]
+	hero.motion.finisher_impact.disconnect(_finish_critical.bind(index))
+	_reserved.erase(index)
+	var victim := _enemies[index].rig
+	var direction := (victim.position - hero.rig.position).normalized() if is_instance_valid(hero.rig) else Vector2.RIGHT
+	var slot: int = 0 if departed else hero.stats.get(&"slot", 1)
+	if _execute(index, direction, slot) and not departed:
+		hero.motion.hitstop(execution_pause)
+
+
+func _execute(index: int, direction: Vector2, slot := 1) -> bool:
 	var enemy := _enemies[index]
 	var pause := execution_pause
 	var joint := enemy.rig.get_part(&"head" if _next_cut == &"head" else &"near_forearm")
@@ -1344,7 +1374,8 @@ func _execute(index: int, direction: Vector2) -> bool:
 	get_parent().add_child(enemy.execution)
 	var ground := WalkableArea.new(_bounds, _obstacles + _pits, HALF_EXTENT)
 	enemy.execution.launch(enemy.rig, _next_cut, direction, pause, ground)
-	critical_kill.emit()
+	if slot > 0:
+		critical_kill.emit(slot)
 	_next_cut = &"arm" if _next_cut == &"head" else &"head"
 	return true
 
@@ -1387,7 +1418,7 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 	var stop: float = pause if pause > 0 else effect.pause
 	for index in _enemies.size():
 		var enemy := _enemies[index]
-		if enemy.health == 0 or enemy.last_received.get(hero.id, -1) == serial or index == _reserved:
+		if enemy.health == 0 or enemy.last_received.get(hero.id, -1) == serial or _reserved.has(index):
 			continue
 		if not swing_bounds.intersects(_paint_bounds(enemy), true):
 			continue
@@ -1395,7 +1426,8 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 		if not point.is_finite():
 			continue
 		var direction := _away(hero.rig, enemy.rig, current)
-		if not _player_hit(index, effect.kind, direction, damage, stop, point, hero == _host and _critical(enemy, damage), side):
+		if not _player_hit(hero, index, effect.kind, direction, damage, stop, point,
+				_critical(enemy, damage, hero), side):
 			continue
 		enemy.last_received[hero.id] = serial
 		if not first.is_finite():
@@ -1413,7 +1445,7 @@ func spell_contact(height: float, start: Vector2, end: Vector2, radius: float, f
 	var victim := -1
 	for index in _enemies.size():
 		var enemy := _enemies[index]
-		if enemy.health <= 0 or index == _reserved:
+		if enemy.health <= 0 or _reserved.has(index):
 			continue
 		var lane := enemy.rig.global_position.y
 		if not firearm and (lane < min_lane or lane > max_lane):
@@ -1440,7 +1472,7 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 	var front := -INF
 	for index in _enemies.size():
 		var enemy := _enemies[index]
-		if enemy.health <= 0 or index == _reserved or enemy.rig.global_position.y < front:
+		if enemy.health <= 0 or _reserved.has(index) or enemy.rig.global_position.y < front:
 			continue
 		if not _paint_bounds(enemy).grow(50).has_point(cursor):
 			continue
@@ -1459,7 +1491,7 @@ func next_lightning_target(from: Vector2, struck: Array[int]) -> int:
 	var target := -1
 	var closest := INF
 	for index in _enemies.size():
-		if index == _reserved or index in struck or _enemies[index].health <= 0:
+		if _reserved.has(index) or index in struck or _enemies[index].health <= 0:
 			continue
 		var offset := (target_position(index) - from) / WalkableArea.GROUND_PROJECTION
 		var distance := offset.length_squared()
@@ -1474,28 +1506,35 @@ func flame_contacts(source: Vector2, axis: Vector2, reach: float) -> PackedInt32
 	var bounds := Rect2(source, axis * reach).abs().grow(46.0)
 	for i in _enemies.size():
 		var enemy := _enemies[i]
-		if enemy.health > 0 and i != _reserved and bounds.intersects(_paint_bounds(enemy).grow(72.0)) \
+		if enemy.health > 0 and not _reserved.has(i) and bounds.intersects(_paint_bounds(enemy).grow(72.0)) \
 				and Flame.touches(enemy.rig, source, axis, reach):
 			contacts.append(i)
 	return contacts
 
 
-func detonate(origin: Vector2, direct_target: int) -> void:
+func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
 	if not _active:
+		return
+	var hero: Hero
+	for member in _party:
+		if member.stats.get(&"slot", 1) == shooter:
+			hero = member
+			break
+	if hero == null:
 		return
 	for i in _enemies.size():
 		var enemy := _enemies[i]
-		if enemy.health <= 0 or i == _reserved:
+		if enemy.health <= 0 or _reserved.has(i):
 			continue
 		var point := aim_point(i)
 		var offset := point - origin
 		var amount := Grenade.damage(offset.length(), direct_target == i)
-		if amount <= 0 or (enemy == _mage and _ward_blocks(enemy, _player)):
+		if amount <= 0 or (enemy == _mage and _ward_blocks(enemy, hero.rig)):
 			continue
-		var critical := _critical(enemy, amount)
+		var critical := _critical(enemy, amount, hero)
 		var direction := Vector2(offset.x, offset.y * 0.35).normalized()
 		if direction.is_zero_approx():
-			direction = Vector2(_player_motion.facing(), 0)
+			direction = Vector2(hero.motion.facing(), 0)
 		# Keep the normal kill, portal, critical and soul bookkeeping. A
 		# lethal blast always scatters the rig instead of starting a finisher.
 		var reaction := &"stagger" if enemy.kind == BOSS else &"knockdown"
@@ -1503,7 +1542,7 @@ func detonate(origin: Vector2, direct_target: int) -> void:
 			shattered.emit(enemy.rig, origin)
 			_disperse(enemy)
 			if critical:
-				critical_kill.emit()
+				critical_kill.emit(shooter)
 
 
 func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringName = &"",
@@ -1511,19 +1550,22 @@ func spell_hit(index: int, spell: Dictionary, direction: Vector2, kind: StringNa
 	return _hero_spell_hit(_host, index, spell, direction, kind, shell_rolls)
 
 
-func ally_spell_hit(ally: Dictionary, index: int, damage: int, direction: Vector2, kind: StringName = &"") -> bool:
+func ally_spell_hit(ally: Dictionary, index: int, damage: int, direction: Vector2,
+		kind: StringName = &"", chained := false, shell_rolls := {}) -> bool:
 	var hero := _guest(ally)
 	if hero == null or hero.health <= 0 or damage <= 0 or not direction.is_finite():
 		return false
 	var spell := {&"reaction": &"hit_reaction", &"damage": damage}
-	if Guns.AMMUNITION.has(kind) and kind != Guns.TESLA:
+	if chained:
+		spell.reaction = &"knockdown"
+	elif Guns.AMMUNITION.has(kind) and kind != Guns.TESLA:
 		spell.reaction = Book.projectile(kind).reaction
-	return _hero_spell_hit(hero, index, spell, direction, kind, {})
+	return _hero_spell_hit(hero, index, spell, direction, kind, shell_rolls)
 
 
 func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vector2, kind: StringName,
 		shell_rolls: Dictionary) -> bool:
-	if not _active or index < 0 or index >= _enemies.size() or index == _reserved or _enemies[index].health <= 0:
+	if not _active or index < 0 or index >= _enemies.size() or _reserved.has(index) or _enemies[index].health <= 0:
 		return false
 	var point := target_position(index) - Vector2(0, 95)
 	var reaction: StringName = spell.reaction
@@ -1535,17 +1577,17 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 	if enemy == _mage and not kind.is_empty() and spell.damage > 0 and _ward_blocks(enemy, hero.rig):
 		return false
 	var critical := false
-	if hero == _host and kind == Guns.SHOTGUN:
+	if kind == Guns.SHOTGUN:
 		# Every pellet hitting this target inherits the shell's first roll.
 		if not shell_rolls.has(index):
-			shell_rolls[index] = _critical(enemy, spell.damage)
+			shell_rolls[index] = _critical(enemy, spell.damage, hero)
 		critical = shell_rolls[index]
-	elif hero == _host and not kind.is_empty() and (kind != &"lightning" or enemy.arc_crit_delay <= Motion.EPSILON):
+	elif not kind.is_empty() and (kind != &"lightning" or enemy.arc_crit_delay <= Motion.EPSILON):
 		# Both Tesla guns and channelled lightning share this opportunity.
 		if kind == &"lightning":
 			enemy.arc_crit_delay = ARC_CRIT_INTERVAL
-		critical = _critical(enemy, spell.damage)
-	return _player_hit(index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point,
+		critical = _critical(enemy, spell.damage, hero)
+	return _player_hit(hero, index, reaction, direction, spell.damage, spell.get(&"pause", 0.02), point,
 		critical, &"", Guns.AMMUNITION.has(kind))
 
 
@@ -1630,13 +1672,14 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 	var direction := velocity / speed
 	var center := enemy.rig.position + direction * 0.5
 	var body := Rect2(center - HALF_EXTENT, 2.0 * HALF_EXTENT)
-	for other in _enemies:
+	for index in _enemies.size():
+		var other := _enemies[index]
 		if other == enemy or other.health <= 0:
 			continue
 		if not body.intersects(Rect2(other.rig.position - SOLID_HALF_EXTENT, 2.0 * SOLID_HALF_EXTENT)):
 			continue
 		enemy.propelled = false
-		if _reserved >= 0 and other == _enemies[_reserved]:
+		if _reserved.has(index):
 			return
 		var impulse: float = speed * 0.73 * RESISTANCE[other.kind]
 		var hit := Damage.preset(&"knockdown" if impulse >= 172.0 else &"stagger")

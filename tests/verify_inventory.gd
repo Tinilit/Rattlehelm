@@ -33,6 +33,7 @@ func _run() -> void:
 	_check_modal()
 	_check_shields()
 	_check_weapon_shortcuts()
+	_check_active_swaps()
 	# Reserve room for the drag and chest tests by collecting only the outfit under test.
 	var outfit := {&"helmet": &"leather_cap", &"armor": &"plate", &"legs": &"chainmail"}
 	for item in _pack.items.duplicate():
@@ -101,16 +102,96 @@ func _check_modal() -> void:
 	var attack: Dictionary = _yard.snapshot()
 	_key(KEY_TAB)
 	var near_before := _guard.held_item(&"near")
-	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
+	_drag(_slot_center(&"near"), _slot_center(&"helmet"))
 	_yard.tick(.35, Vector2.RIGHT, true)
 	var during: Dictionary = _yard.snapshot()
 	_expect(paused and _inventory.visible and _guard.held_item(&"near") == near_before
 		and during.attack_id == attack.attack_id and is_equal_approx(during.time, attack.time),
-		"The inventory freezes an attack and shows gear without permitting a mid-swing change")
+		"A rejected drop leaves the frozen swing intact")
+	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.held_item(&"near").is_empty() and not _yard.snapshot().attacking,
+		"Removing the blade during a swing ends the attack inside the inventory")
+	_click(_item_point(_item(&"weapon", near_before)), MOUSE_BUTTON_RIGHT)
 	_key(KEY_ESCAPE)
 	_yard.tick(1.0, Vector2.ZERO, false)
 	_expect(not paused and not _inventory.visible and not _yard.snapshot().attacking,
-		"Escape closes the inventory and the frozen action resumes")
+		"Re-equipping never resumes a cancelled swing")
+
+
+func _check_active_swaps() -> void:
+	var motion = _yard.motion
+	_expect(_yard.request_attack(), "Start a swing before switching hands")
+	_yard.tick(.08, Vector2.ZERO, false)
+	_key(KEY_TAB)
+	_drag(_slot_center(&"near"), _slot_center(&"far"))
+	_expect(not _yard.snapshot().attacking and _guard.held_item(&"far") == &"falchion",
+		"Swapping hands cancels a live attack")
+	_key(KEY_TAB)
+	_key(KEY_1)
+	_expect(not _yard.request_attack(), "Re-equipping the same blade cannot skip its original cooldown")
+	_yard.tick(.6, Vector2.ZERO, false)
+	_expect(_yard.request_jump(Vector2.RIGHT, true), "Jump before swapping weapons")
+	_yard.tick(.20, Vector2.RIGHT, true)
+	_expect(_yard.request_attack(), "Start an aerial swing")
+	var airborne: Dictionary = motion.snapshot()
+	_click(Vector2(905,430), MOUSE_BUTTON_WHEEL_DOWN)
+	var changed: Dictionary = motion.snapshot()
+	_expect(airborne.airborne_attack and airborne.visual_height > 0.0 and not changed.attacking
+		and changed.jump_count == 1 and changed.visual_height == airborne.visual_height
+		and changed.vertical_speed == airborne.vertical_speed and _guard.two_handed_item() == &"shotgun",
+		"Wheel switches to a two-handed gun without changing jump height, speed or jump count")
+	_yard.tick(.04, Vector2.RIGHT, true)
+	_expect(_yard.request_jump() and motion.snapshot().jump_count == 2, "Can still use the second jump")
+	_yard.tick(.1, Vector2.ZERO, false)
+	_key(KEY_1)
+	_expect(not _yard.request_jump() and motion.snapshot().jump_count == 2, "A second swap cannot grant a third jump")
+	_yard.tick(1.0, Vector2.ZERO, false)
+	_expect(not motion.is_jumping(), "Land naturally with the new gear")
+	_yard.set_loadout(&"shotgun")
+	_expect(motion.consume_round(&"near") and motion.request_reload(), "Start reloading with one shell missing")
+	var before: Dictionary = motion.ammo(&"near")
+	_yard.tick(.26, Vector2.ZERO, false)
+	_key(KEY_TAB)
+	_click(_item_point(_item(&"weapon", &"falchion")), MOUSE_BUTTON_RIGHT)
+	_expect(not motion.is_reloading() and _guard.held_item(&"near") == &"falchion", "Tab equip interrupts a reload")
+	_key(KEY_TAB)
+	_yard.tick(1.5, Vector2.ZERO, false)
+	_yard.set_loadout(&"shotgun")
+	_expect(motion.ammo(&"near") == before, "Interrupted reload leaves the magazine and reserve unchanged")
+	_yard.set_loadout(&"falchion_emerald_staff")
+	var mana: int = _yard.mana
+	_expect(_yard.request_spell(), "Start raising the staff")
+	_yard.tick(.04, Vector2.ZERO, false)
+	_key(KEY_TAB)
+	_expect(not motion.cast_hand().is_empty(), "Opening the bag alone preserves the cast")
+	_click(_slot_center(&"far"), MOUSE_BUTTON_RIGHT)
+	_expect(motion.cast_hand().is_empty(), "Changing off-hand gear immediately stops the cast")
+	_key(KEY_TAB)
+	_yard.tick(.9, Vector2.ZERO, false)
+	_expect(_yard.mana == mana, "An interrupted wind-up releases no spell")
+	_expect(motion.request_dash(Vector2.RIGHT), "Dash before changing weapons")
+	_yard.tick(.04, Vector2.RIGHT, true)
+	_key(KEY_4)
+	_expect(not motion.is_dashing() and not motion.request_dash(Vector2.RIGHT),
+		"Switching ends the dash without resetting its cooldown")
+	_yard.tick(.8, Vector2.ZERO, false)
+	var impacts := []
+	var record := func() -> void: impacts.append(true)
+	motion.finisher_impact.connect(record)
+	_expect(motion.request_finisher(1, .45), "Start a finisher with a pending lethal contact")
+	_key(KEY_1)
+	_yard.tick(.6, Vector2.ZERO, false)
+	_expect(impacts.size() == 1 and not motion.execution_invulnerable,
+		"Switching during a finisher settles its lethal contact once and ends invulnerability")
+	motion.finisher_impact.disconnect(record)
+	_yard.apply_training_hit(&"player")
+	var hurt: Dictionary = motion.snapshot()
+	_key(KEY_4)
+	_expect(_guard.held_item(&"near") == &"dagger" and not hurt.reaction.is_empty()
+		and motion.snapshot().reaction == hurt.reaction and not _yard.request_attack(),
+		"Gear changes during hitstun cannot cancel incoming damage or recovery")
+	_yard.reset_training()
+	_yard.set_loadout(&"near")
 
 
 func _check_shields() -> void:

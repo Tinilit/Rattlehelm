@@ -22,6 +22,7 @@
 [ext_resource type="AudioStream" path="res://content/audio/loot_pickup.wav" id="17"]
 
 [ext_resource type="AudioStream" path="res://content/audio/ruby_breath.wav" id="18"]
+[ext_resource type="AudioStream" path="res://content/audio/emerald_wave.wav" id="emerald"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restart"]
 bg_color = Color(0.21, 0.092, 0.068, 0.98)
@@ -168,6 +169,11 @@ volume_db = -13.0
 [node name="RubyBreathSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("18")
 volume_db = -16.0
+
+[node name="EmeraldWave" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("emerald")
+volume_db = -11.0
+max_polyphony = 4
 
 [node name="StaffThunder" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("16")

@@ -45,6 +45,7 @@ const SIDES := [&"near", &"far"]
 const GROUND_PROJECTION := WALKABLE_AREA.GROUND_PROJECTION
 const STEP := 1.0 / 120.0
 const EPSILON := 0.0000001
+const STUN_GRACE := 1.0
 const TURN_MARGIN := 14.0
 const AIM_BODY := Rect2(-42.0, -181.0, 84.0, 188.0)
 const AIM_SPEED := 20.0
@@ -143,6 +144,7 @@ var _ready_at: Dictionary[StringName, float] = {}
 # A hit freezes melee animation, but the firing mechanism keeps cycling.
 var _action_clock := 0.0
 var _gun_clock := 0.0
+var _stun_grace_until := 0.0
 
 var _rig: EmberGuard
 var _state := &"idle"
@@ -414,7 +416,7 @@ func request_dash(axis: Vector2) -> bool:
 	if not _player or _dash_cooldown > EPSILON or is_dashing() or not axis.is_finite() \
 			or _damage != null or _looting() or _state in [&"craft", &"drink", &"finisher"]:
 		return false
-	# Only the dash can break startup, active contact or a frozen attack.
+	# Dash can break startup, active contact or a frozen attack.
 	_hitstop = 0.0
 	_clear_attack()
 	_clear_cast()
@@ -461,6 +463,36 @@ func _step_dash(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_dash_remaining = maxf(0.0, _dash_remaining - step)
 	if not is_dashing() and not is_jumping():
 		_change_state(&"idle", 0.065)
+
+
+## Call after a successful equipment change. Preserve any incoming hit,
+## airborne trajectory and action cooldowns, including those of stored guns.
+func cancel_for_equipment() -> void:
+	_block_held = false
+	_shield_lift = 0.0
+	_lower_firearms(_rig.has_firearm())
+	if _damage != null:
+		return
+	if _state == &"finisher":
+		# The lethal strike already reserved this enemy. Resolve it once so
+		# a weapon switch cannot leave an untargetable enemy in the room.
+		if _finisher_time < _finisher_duration * 0.52 - EPSILON:
+			finisher_impact.emit()
+		execution_invulnerable = false
+		_finisher_time = 0.0
+	_hitstop = 0.0
+	_dash_remaining = 0.0
+	_loot_spot = Vector2.INF
+	_clear_attack()
+	_clear_cast()
+	_next_hand = &"near"
+	if is_jumping():
+		# Takeoff and landing normally share one cached grip. Refit the arms
+		# without resetting flight time, vertical speed or the jump count.
+		_jump_base = _standing_pose(_rig.motion_base_pose())
+		_begin_pose_blend(MOVEMENT_BLEND)
+	elif _state not in [&"idle", &"walk", &"run"]:
+		_resume_gait()
 
 
 func cancel_recovery() -> bool:
@@ -1148,9 +1180,10 @@ func _shot_ready(side: StringName) -> bool:
 	return _gun_clock + EPSILON >= _ready_at.get(_gun_slot(side), 0.0)
 
 
-func _lower_firearms() -> void:
+func _lower_firearms(keep_aim := false) -> void:
 	cancel_triggers()
-	_gun_lift = 0.0
+	if not keep_aim:
+		_gun_lift = 0.0
 	for side: StringName in SIDES:
 		_recoil[side] = 0.0
 		_handgun_lift[side] = 0.0
@@ -1308,6 +1341,7 @@ func reset(facing: int = 0) -> void:
 	_finisher_time = 0.0
 	execution_invulnerable = false
 	_action_clock = 0.0
+	_stun_grace_until = 0.0
 	_gun_clock = 0.0
 	_ready_at.clear()
 	_moving_action = false
@@ -2081,7 +2115,16 @@ func _inside(window: Vector2) -> bool:
 	return _attack_time >= window.x - EPSILON and _attack_time <= window.y + EPSILON
 
 
+# Incoming damage can still land during the first reaction and for one
+# playable second after it ends. A dash or execution stays invulnerable.
+func resists_stun() -> bool:
+	return _player and not _fatal and not is_dashing() and not execution_invulnerable \
+		and (_damage != null or _action_clock + EPSILON < _stun_grace_until)
+
+
 func _can_take_hit(profile: GuardDamageProfile) -> bool:
+	if resists_stun():
+		return false
 	if not _attack.is_empty() or _state in [&"cast", &"summon"]:
 		return profile.interrupts_attack
 	if _damage == null:
@@ -2282,6 +2325,8 @@ func _apply_reaction(step: float) -> void:
 
 
 func _finish_reaction() -> void:
+	if _player:
+		_stun_grace_until = _action_clock + STUN_GRACE
 	if _stumble != null:
 		# The Crypt's other actors can change the available space during a
 		# step. Gather any residual foot offsets with the usual settling pose.

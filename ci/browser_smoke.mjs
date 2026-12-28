@@ -83,8 +83,13 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('Digit3', { delay: 90 });
   await page.waitForTimeout(130);
   assert.ok((await readGear()).equals(startingGear), 'A second falchion is required for the Yard dual-wield shortcut');
-  const stanceStatus = { x: 24, y: 75, width: 420, height: 25 };
-  const relaxed = await page.screenshot({ clip: stanceStatus });
+  // Combat auto-relaxes after one second. Capture only the HUD directly
+  // from Chromium so screenshot preparation on software WebGL cannot
+  // consume most of that window before the second C press.
+  const cdp = await page.context().newCDPSession(page);
+  const stanceStatus = { x: 24, y: 75, width: 420, height: 25, scale: 1 };
+  const readStance = async () => (await cdp.send('Page.captureScreenshot', { clip: stanceStatus })).data;
+  const relaxed = await readStance();
   const title = { x: 143, y: 65, width: 172, height: 44 };
   const beforeBag = await page.screenshot({ clip: title });
   await page.keyboard.press('Tab', { delay: 85 });
@@ -117,11 +122,12 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(220);
   assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'J closes the direct book shortcut and restores the HUD');
   await page.keyboard.press('KeyC', { delay: 85 });
-  await page.waitForTimeout(230);
-  assert.ok(!(await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C switches the displayed stance');
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  assert.ok((await readStance()) !== relaxed, 'C switches the displayed stance');
   await page.keyboard.press('KeyC', { delay: 85 });
   await page.waitForTimeout(230);
-  assert.ok((await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C returns to the initial stance');
+  assert.ok((await readStance()) === relaxed, 'C returns to the initial stance');
+  await cdp.detach();
   const initial = await capture('yard-start');
   const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
   const fresh = await page.screenshot({ clip: hitCounter });

@@ -25,7 +25,7 @@ func _draw() -> void:
 	_display(yard.guard, 1 if yard.party else 0, yard._health.player, yard.mana, yard.max_mana(), taken)
 	if yard.party:
 		for hero in yard.party.guests.values():
-			_display(hero.rig, hero.slot, hero.health, hero.mana, yard.MAX_MANA, taken)
+			_display(hero.rig, hero.slot, hero.health, hero.mana, hero.max_mana, taken)
 
 
 func _display(rig: EmberGuard, slot: int, health: int, mana: int, capacity: int, taken: Array[Rect2]) -> void:
@@ -33,13 +33,19 @@ func _display(rig: EmberGuard, slot: int, health: int, mana: int, capacity: int,
 		return
 	var pos := to_local(Vitals.head_top(rig)).round() - Vector2(35, 24)
 	# Keep two players on the same lane legible when they cross.
+	var ready: bool = slot != 0 and yard.party.doors.ready.has(slot)
 	var bounds := Rect2(pos - Vector2(25, 2), Vector2(99, 18))
+	if ready:
+		bounds = bounds.grow_side(SIDE_TOP, 19)
 	for i in taken.size():
 		if not taken.any(func(other: Rect2) -> bool: return other.intersects(bounds)):
 			break
-		bounds.position.y -= 19
-		pos.y -= 19
+		bounds.position.y -= bounds.size.y + 1
+		pos.y -= bounds.size.y + 1
 	taken.append(bounds)
+	if ready:
+		draw_rect(Rect2(pos - Vector2(22, 21), Vector2(94, 18)), INK)
+		draw_string(Meter.FONT, pos + Vector2(-22, -7), yard.party.doors.label(slot), HORIZONTAL_ALIGNMENT_CENTER, 94, 13, Color("aff397"))
 	if slot:
 		draw_rect(Rect2(pos - Vector2(22, 2), Vector2(21, 17)), INK)
 		draw_string(Meter.FONT, pos + Vector2(-19, 11), "P%d" % slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COLOURS[slot-1])

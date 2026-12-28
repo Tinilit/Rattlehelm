@@ -41,6 +41,10 @@ func _init(yard) -> void:
 
 
 func drive(delta: float) -> Vector2:
+	if _arena != _yard._encounter:
+		_arena = _yard._encounter
+		_target = -1
+		_next = 0
 	_next -= delta
 	_escape_delay -= delta
 	# Channel for two paid pulses. The normal cast cooldown governs the next burst.
@@ -239,6 +243,10 @@ func _scavenge() -> bool:
 
 
 func _passage() -> void:
+	# A co-op door requires each player's explicit interaction, including on touch.
+	if _yard.party and not _yard.party.guests.is_empty() and not _yard._near_well():
+		_waypoint = _hero.position
+		return
 	if _yard.request_passage():
 		_arena = _yard._encounter
 		_trade_wait = 0.0

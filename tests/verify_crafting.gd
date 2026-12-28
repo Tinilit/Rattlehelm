@@ -257,7 +257,7 @@ func _check_staff_recipe(inv: Inventory, id: StringName, gem: StringName, touch:
 	_check(inv._offhand_only() and yard.guard.staff_hand().is_empty(), "No hidden main-hand button")
 	_click(inv, (Inventory.TOUCH_OFF if touch else Inventory.OFF).get_center())
 	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == id
-		and yard._mana_meter.visible and yard._mana_meter._cost == 30, "Equip %s and show its spell cost" % id)
+		and yard._mana_meter.visible and yard._mana_meter._cost == (15 if id == EmberGuard.EMERALD_STAFF else 30), "Equip %s and show its spell cost" % id)
 	_click(inv, main)
 	_check(yard.guard.staff_hand().is_empty() and staff.available == 1, "Return the staff to the backpack")
 	_key(KEY_TAB)

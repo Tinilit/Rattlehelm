@@ -54,8 +54,17 @@ func _run() -> void:
 	var portal: int = yard.Stage.Plan.PORTAL_STREET
 	yard._stage.plan = yard.Stage.Plan.new(portal, yard._stage.run_seed)
 	yard._encounter.wave_max = 10
-	# Fix combat rolls separately from the chest pool. This duel includes
-	# both a successful sidestep and a breath that catches the player.
+	# Exercise the portal duel, boss reward and exit with an end-of-street
+	# outfit. The normal five-percent crit and starter gear are checked apart.
+	var pack = yard.inventory.pack
+	pack.collect(&"plate", &"armor")
+	pack.collect(&"plate", &"legs")
+	pack.collect(&"plate_helmet", &"helmet")
+	pack.collect(EmberGuard.CRIT_MEDALLION, &"amulet")
+	_check(pack.equip(pack.entry(EmberGuard.CRIT_MEDALLION).index, &"amulet")
+		and yard.guard.armor_rating() == 50 and is_equal_approx(yard.guard.critical_rate(), 0.25),
+		"Autoplay enters the boss street with plate and a critical medallion")
+	# Keep combat rolls independent of the loot pool.
 	seed(58)
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
@@ -254,11 +263,12 @@ func _touch_pack() -> void:
 	yard._inventory_button.pressed.emit()
 	var origin: Vector2 = yard.guard.position
 	yard.tick(STEP, Vector2.RIGHT, true)
-	_check(paused and bag.visible and bag.touch_mode and bag._editable and yard.guard.position == origin
+	_check(paused and bag.visible and bag.touch_mode and yard.guard.position == origin
 		and not yard.get_node("Overlay/Controls").visible, "Autoplay pauses and gear stays editable mid-swing")
 	_tap(bag, bag._card(0).get_center())
 	_tap(bag, bag.TOUCH_MAIN.get_center())
-	_check(yard.guard.held_item(&"near") == &"oak_buckler", "Tap a shield to equip in the main hand")
+	_check(yard.guard.held_item(&"near") == &"oak_buckler" and yard.motion.attack_name().is_empty(),
+		"Tap a shield to equip it and immediately end the swing")
 	_tap(bag, bag._card(0).get_center())
 	_tap(bag, bag.TOUCH_OFF.get_center())
 	_check(yard.guard.held_item(&"far") == &"falchion", "Move the displaced blade to the other hand")

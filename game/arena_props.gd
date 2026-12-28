@@ -23,6 +23,7 @@ var search := Search.new()
 var _room: Node2D
 var _items: Array[Sprite2D] = []
 var _gold: Dictionary[int, GoldPile] = {}
+var _gold_owner: Dictionary[int, int] = {}
 var _drops: Dictionary[int, AmmoDrop] = {}
 var _barrel_rewards: Dictionary[int, StringName] = {}
 var _plan: Plan
@@ -98,6 +99,7 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 				_barrel_rewards[index] = kind
 	for index in _drops:
 		_drops[index].hide()
+	_gold_owner.clear()
 	for i in _items.size():
 		var item := _items[i]
 		item.visible = enabled and i < placement.size()
@@ -110,18 +112,51 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 		_gold[index].reset()
 
 
-func advance_loot(delta: float, player: Vector2, can_collect := true) -> int:
+func _nearest_guest(point: Vector2, reach: Vector2, player: Vector2, can_collect: bool, guests: Dictionary) -> int:
+	var winner := 0
+	var best := ((player - point) / reach).length_squared() if can_collect else INF
+	for slot: int in guests:
+		var hero: Dictionary = guests[slot]
+		if hero.health <= 0 or hero.motion.visual_height() > 0.0:
+			continue
+		var offset: Vector2 = (hero.rig.position - point) / reach
+		var distance := offset.length_squared()
+		if distance <= 1.0 and distance < best:
+			winner = slot
+			best = distance
+	return winner
+
+
+# Step each pickup once, even when several heroes cross it together.
+func advance_loot(delta: float, player: Vector2, can_collect := true, guests := {}, pickup := Callable()) -> int:
 	for index in _drops:
 		var drop := _drops[index]
-		if drop.visible and drop.advance(delta, player, can_collect):
+		if not drop.visible:
+			continue
+		var slot := _nearest_guest(drop.position, AmmoDrop.REACH, player, can_collect, guests)
+		if drop.advance(delta, guests[slot].rig.position if slot else player, slot != 0 or can_collect):
 			_barrel_rewards.erase(index)
-			ammo_collected.emit(drop.kind)
+			if slot:
+				pickup.call(guests[slot], drop.kind, 0)
+			else:
+				ammo_collected.emit(drop.kind)
 	var collected := 0
 	for index in _gold:
-		if _gold[index].visible:
-			var coins := _gold[index].advance(delta, player, can_collect)
-			if coins > 0:
-				_collected_gold |= 1 << index
+		var pile := _gold[index]
+		if not pile.visible:
+			continue
+		# The coin flight follows the original collector even if another
+		# hero steps closer during the last frames of the animation.
+		var slot: int = _nearest_guest(pile.position, GoldPile.REACH, player, can_collect, guests) \
+			if pile.available() else _gold_owner.get(index, 0)
+		var coins := pile.advance(delta, guests[slot].rig.position if guests.has(slot) else player,
+			slot != 0 or can_collect)
+		if coins > 0:
+			_collected_gold |= 1 << index
+			_gold_owner[index] = slot
+			if slot:
+				pickup.call(guests[slot], &"gold", coins)
+			else:
 				collected += coins
 	return collected
 

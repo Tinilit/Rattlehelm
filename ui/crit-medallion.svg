@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 120 120">
+  <!-- A heavy leather cord caught in two split-gold clasps. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#190f1b" stroke-width="15" d="M35 50C10 35 5 17 29 12C51 7 72 7 91 12C115 18 110 35 85 50"/>
+    <path stroke="#713623" stroke-width="8" d="M35 50C10 35 5 17 29 12C51 7 72 7 91 12C115 18 110 35 85 50"/>
+    <path stroke="#e99744" stroke-width="3" d="M20 34Q8 17 33 12Q61 6 89 12M102 18Q111 27 97 39"/>
+    <path stroke="#2b1722" stroke-width="4" d="M23 9L28 17M44 5L46 13M71 5L69 13M93 9L89 17"/>
+  </g>
+  <g stroke="#1c1120" stroke-linejoin="round">
+    <path stroke-width="4" fill="#b15824" d="M13 40L29 25L42 36L27 54ZM107 40L91 25L78 36L93 54Z"/>
+    <path stroke-width="5" fill="#d27a2c" d="M44 43L50 22H70L76 43Z"/>
+    <!-- The point extends below the bronze setting. -->
+    <path stroke-width="6" fill="#4e3946" d="M36 72L60 62L84 72L76 83L78 91L60 116L42 91L44 83Z"/>
+  </g>
+  <path fill="#ffe790" d="M17 40L29 28L35 33L28 34L22 44ZM86 32L91 28L103 40L97 42L94 37ZM50 34L52 25H68L62 29Z"/>
+  <path fill="#b4a1a0" d="M46 78H74L70 88L73 91L60 110L47 91L50 88Z"/>
+  <path fill="#fff6d1" d="M46 83L60 85V110L47 91L51 88Z"/>
+  <path fill="#671326" d="M53 85H67L60 103Z"/>
+  <path fill="#ef2031" d="M54 86H60V99Z"/>
+  <!-- Swept brass wings form the brow of a faceted crimson eye. -->
+  <path stroke="#1c1120" stroke-width="5" stroke-linejoin="round" fill="#a35122" d="M10 36L35 45L60 32L85 45L110 36L102 57L91 65L96 76L75 82L60 91L45 82L24 76L29 65L18 57Z"/>
+  <path fill="#f7a431" d="M16 42L36 49L60 35L84 49L104 42L98 54L85 64L92 74L74 79L60 87L45 79L28 74L35 64L22 55Z"/>
+  <path fill="#ffe48a" d="M16 42L36 49L60 35L77 47L59 43L38 55L22 51ZM87 49L104 42L99 50L92 54ZM29 74L33 68L60 86L44 78ZM79 73L87 69L90 73L74 78Z"/>
+  <path fill="#fff7cb" d="M18 43L33 48L23 49ZM44 45L60 36L64 39L58 39Z"/>
+  <path fill="#791026" stroke="#21101e" stroke-width="5" stroke-linejoin="round" d="M25 59Q60 23 95 59Q60 102 25 59Z"/>
+  <path fill="#de1231" d="M29 59Q60 29 91 59L75 69L59 76L42 70Z"/>
+  <path fill="#ff4c36" d="M37 58L52 46L69 47L85 59L72 66L48 67Z"/>
+  <path fill="#ff9e43" d="M45 58L55 47H65L75 58L68 69L60 75L52 69Z"/>
+  <path fill="#21101e" d="M60 42L68 56L66 65L60 80L54 65L52 56Z"/>
+  <path fill="#fff8d0" d="M43 50L50 45L55 52L49 60L41 57ZM75 54L84 59L79 62ZM72 69L61 76L67 75Z"/>
+</svg>

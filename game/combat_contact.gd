@@ -99,6 +99,8 @@ static func apply_damage(receiver: Motion, health: int, kind: StringName, direct
 	# that absorbs every point of damage can still hold the ground.
 	if blocked and not fatal and (amount == 0 or guard != Guard.BREAK):
 		return {&"amount": amount, &"fatal": false, &"pause": profile.hitstop_duration, &"blocked": true}
+	if not fatal and receiver.resists_stun():
+		return {&"amount": amount, &"fatal": false, &"pause": 0.0}
 	if not receiver.receive_hit(profile, direction, fatal):
 		# Independent hits still deal damage during the original stun without
 		# replacing its stronger reaction or extending its hitstop.

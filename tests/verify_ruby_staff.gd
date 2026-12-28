@@ -124,12 +124,14 @@ func _craft(staff: StringName, stone: StringName, spell: StringName) -> void:
 func _low_mana(staff: StringName) -> void:
 	_yard.reset_training()
 	_check(_yard.set_loadout(staff) and _yard._mana_meter.visible, "Re-equip " + staff)
-	_yard.mana = 29
+	var low := 14 if staff == EMERALD else 29
+	_yard.mana = low
 	_button(true, true)
 	_button(true, false)
 	_check(_yard.knows_lightning and _yard._inputs.is_empty() and _yard.motion.cast_hand().is_empty()
-		and not _yard.request_spell() and _yard.mana == 29, "A learned spell never bypasses a staff's 30 mana cost")
+		and not _yard.request_spell() and _yard.mana == low, "A learned spell never bypasses the staff mana cost")
 	_check(_yard.set_loadout(&"near"), "Free the palm")
+	_yard.mana = 29
 	_yard.set_training_target(&"opponent")
 	_yard.opponent.position = _yard.guard.position + Vector2(210, 0)
 	_yard.motion.aim_at(_yard.opponent.position - Vector2(0, 105))
@@ -278,7 +280,7 @@ func _shield(staff: StringName) -> void:
 		_yard.tick(CAST.RELEASE, Vector2.ZERO, false)
 		var hint := "Hold A Block   X " if pad else "Hold LMB Block   RMB "
 		hint += {CRYSTAL: "Chain Lightning", RUBY: "Fire Breath", EMERALD: "Renewal"}[staff]
-		_check(hint in _yard._actions.text and not _yard.motion.is_blocking() and _yard.mana == 60,
+		_check(hint in _yard._actions.text and not _yard.motion.is_blocking() and _yard.mana == (75 if staff == EMERALD else 60),
 			"Shield and staff use separate inputs on mouse and gamepad: " + hint)
 
 
@@ -426,20 +428,24 @@ func _retarget_breath() -> void:
 func _renewal() -> void:
 	_yard.reset_training()
 	var hits: Array[Vector2] = []
+	var waves: Array[Vector2] = []
+	_yard.sound_event.connect(func(id: StringName, point: Vector2) -> void:
+		if id == &"emerald_wave":
+			waves.append(point))
 	_yard.renewal_cast.connect(func(origin: Vector2, radius: float) -> void:
-		_check(radius == 330.0, "Allies and demons use the same renewal range")
+		_check(radius == 600.0, "Allies and demons use the same renewal range")
 		hits.append(origin))
 	_yard.set_training_health(&"player", 5)
 	_button(true, true)
 	_button(true, false)
 	_yard.tick(CAST.RELEASE - 0.01, Vector2.ZERO, false)
 	var staff: Sprite2D = _yard.guard.get_part(&"far_item")
-	_check(_yard._health.player == 5 and _yard.mana == 90 and hits.is_empty()
+	_check(_yard._health.player == 5 and _yard.mana == 90 and hits.is_empty() and waves.is_empty()
 		and _yard._magic._palm.distance_to(staff.to_global(staff.offset + Vector2(888, 112))) < 0.1
 		and _yard._magic._charging == &"renewal" and _yard.motion.cast_hand() == &"far",
 		"Emerald windup raises the off-hand staff before healing or spending mana")
 	_yard.tick(0.01, Vector2.ZERO, false)
-	_check(_yard._health.player == 100 and _yard.mana == 60 and hits == [_yard.guard.position]
+	_check(_yard._health.player == 100 and _yard.mana == 75 and hits == [_yard.guard.position] and waves == hits
 		and _yard._magic._renewals.size() == 1 and _yard._magic._beams.is_empty()
 		and _yard.practice_target.hits == 0, "One pulse heals to full without striking the target under the cursor")
 	_yard.tick(1.99 - CAST.RELEASE, Vector2.ZERO, false)
@@ -449,9 +455,9 @@ func _renewal() -> void:
 	_yard.reset_training()
 	var feet: Vector2 = _yard.guard.position
 	_yard.set_training_health(&"player", 21)
-	_yard.release_renewal(feet + Vector2(330, 1))
+	_yard.release_renewal(feet + Vector2(600, 1))
 	_check(_yard._health.player == 21, "A friendly pulse beyond the radius cannot heal")
-	_yard.release_renewal(feet + Vector2(330, 0))
+	_yard.release_renewal(feet + Vector2(600, 0))
 	_check(_yard._health.player == 100 and _yard.mana == 90, "The ally on the edge heals without paying mana")
 	_yard._health.player = 0
 	_yard.release_renewal(feet)
@@ -463,7 +469,7 @@ func _renewal() -> void:
 func _renewal_patrol() -> void:
 	var arena = _yard._encounter
 	var feet: Vector2 = _yard.guard.position
-	_patrol(PackedVector2Array([feet - Vector2(130, 0), feet + Vector2(130, 0), feet + Vector2(331, 0)]))
+	_patrol(PackedVector2Array([feet - Vector2(130, 0), feet + Vector2(510, 0), feet + Vector2(601, 0)]))
 	_check(_yard.set_loadout(&"falchion_emerald_staff") and _yard.request_spell(), "Cast without aiming in a crowd")
 	_yard.motion.advance_2d(CAST.RELEASE, Vector2.ZERO, false, _yard._floor)
 	for i in 3:
@@ -471,5 +477,5 @@ func _renewal_patrol() -> void:
 		_check(enemy.health == enemy.health_max and enemy.propelled == (i < 2),
 			"Only nearby enemies are pushed and no health is removed (%d)" % i)
 	arena.tick(0.08)
-	_check(arena._enemies[0].rig.position.x < feet.x - 130 and arena._enemies[1].rig.position.x > feet.x + 130,
+	_check(arena._enemies[0].rig.position.x < feet.x - 130 and arena._enemies[1].rig.position.x > feet.x + 510,
 		"Renewal drives enemies on both sides away from the caster")

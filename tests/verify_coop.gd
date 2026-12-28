@@ -57,11 +57,11 @@ func _run() -> void:
 	yard.guard.position = Vector2(450, 575)
 	yard.set_training_health(&"player", 20)
 	p.rig.position = Vector2(560, 575)
-	q.rig.position = Vector2(770, 575)
-	r.rig.position = Vector2(950, 575)
+	q.rig.position = Vector2(1050, 575)
+	r.rig.position = Vector2(1185, 575)
 	_tap(group.HEAL)
 	_step(65)
-	_expect(p.mana == 60 and yard.mana == 90, "Only the casting guest spends mana")
+	_expect(p.mana == 75 and yard.mana == 90, "Only the casting guest spends mana")
 	_expect(p.health == 100 and yard._health.player == 100 and q.health == 100 and r.health == 40,
 		"Renewal restores living allies in range only")
 	group.command([3, "leave"])
@@ -93,7 +93,10 @@ func _run() -> void:
 	_expect(magic.target == 0 and bullet.target == group.PLAYER_TARGET - 2, "Allies intercept bullets but never lightning")
 	_expect(yard._staff_target().get(&"target", 0) == 0, "Staff auto-target ignores guests")
 	yard.guard.position = yard.YARD_DOOR
-	_expect(yard.request_passage(), "Host moves the party into the street")
+	p.rig.position = yard.YARD_DOOR
+	_expect(yard.request_passage() and not yard._in_crypt, "P1 waits for the guest at the door")
+	group.command([2, "action", "interact"])
+	_expect(yard._in_crypt and group.doors.ready.is_empty(), "Both players confirmed the same entrance")
 	_step(5)
 	_expect(p.rig.position.distance_to(yard.guard.position) < 180 and yard._encounter._party.size() == 2,
 		"Guests share encounter and scene changes")

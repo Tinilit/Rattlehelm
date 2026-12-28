@@ -56,3 +56,16 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
   #party{flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
   #vitals{position:absolute;bottom:105%;padding:3px 8px;background:#201415eb;border-radius:4px}
 }
+video.editing{cursor:default}
+#interaction{position:fixed;bottom:11%;left:50%;transform:translateX(-50%);background:#2c1b17f5;border-color:#e1ae67;color:#ffe5af}
+#assist[aria-pressed=true]{color:#272115;background:#afdc9a}
+#waiting{color:#ffce79}
+#training{background:#23171a;color:#ffdcab;border:1px solid #d6a164;border-radius:6px;max-height:85vh}
+#training form{font:24px Display,serif;margin-bottom:16px}
+#training form button{float:right;font:14px Interface,sans-serif}
+#settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#settings select{padding:10px;background:#402726;color:inherit;border:1px solid #855737;font:inherit}
+@media(max-width:840px){
+  #party:not(.leader){flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
+  #party:not(.leader) #vitals{position:absolute;bottom:105%;padding:3px 8px;background:#201415eb;border-radius:4px}
+}

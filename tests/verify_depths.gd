@@ -168,9 +168,10 @@ func _check_amulet_chest() -> void:
 	yard.guard.position = stage.room_chest.position - Chest.LOOT.CHEST_OFFSET
 	_check(amulet.stock == 0 and yard.request_chest(), "Open the Lantern Row chest with an empty amulet slot")
 	_step(80)
-	_check(amulet.available == 1 and yard.guard.amulet_id().is_empty()
+	var medallion: Dictionary = yard.inventory.pack.entry(EmberGuard.CRIT_MEDALLION)
+	_check(amulet.available == 1 and medallion.available == 1 and yard.guard.amulet_id().is_empty()
 		and yard._loot_popups._live.any(func(card): return card.icon == amulet.icon)
-		and not yard.request_chest(), "The first street chest grants one amulet alongside ordinary loot")
+		and not yard.request_chest(), "The first street chest grants both accessories alongside ordinary loot")
 	_check(yard.inventory.pack.equip(amulet.index, &"amulet"), "Equip the chest accessory")
 	yard.mana = 95
 	yard.guard.position = stage.well.position + Vector2(0, 60)

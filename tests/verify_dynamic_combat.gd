@@ -21,7 +21,14 @@ func _run() -> void:
 	_expect(not _yard.knows_lightning and _yard.snapshot().selected_spell.is_empty(),
 		"No palm spell without the book")
 	_yard.learn_lightning()
-	_expect(is_equal_approx(_yard._encounter.critical_chance, 0.10), "Combat starts with a ten percent critical chance")
+	_expect(is_equal_approx(_yard._encounter.critical_chance, 0.05), "Combat starts with a five percent critical chance")
+	var pack = _yard.inventory.pack
+	pack.collect(EmberGuard.CRIT_MEDALLION, &"amulet")
+	_expect(pack.equip(pack.entry(EmberGuard.CRIT_MEDALLION).index, &"amulet")
+		and is_equal_approx(_yard.guard.critical_rate(_yard._encounter.critical_chance), 0.25)
+		and _yard.max_mana() == 90, "The critical medallion gives its wearer 25 percent critical chance")
+	_expect(pack.remove(&"amulet") and is_equal_approx(_yard.guard.critical_rate(), 0.05),
+		"Taking the medallion off restores the five percent chance")
 	_yard._encounter.critical_chance = 0.0
 	_check_numbers()
 	_check_sprint()
@@ -288,14 +295,18 @@ func _check_buffer() -> void:
 	var active: Vector2 = _yard.motion.snapshot().profile.active
 	_step(roundi((active.x + active.y) * 0.5 / STEP))
 	_yard.motion.hitstop(0.035)
-	_key(KEY_4)
+	_key(KEY_2)
 	_yard._submit(&"equip", &"dual_daggers")
+	_expect(_yard.snapshot().attacking and _yard.snapshot().hitstop > 0.0,
+		"The current loadout and missing equipment leave the paused swing intact")
+	_key(KEY_4)
 	_click()
-	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.snapshot().buffered_inputs == 2,
-		"Switch and tap remain ordered through impact pause")
+	_expect(_yard.snapshot().loadout == &"rifle" and _yard.snapshot().buffered_inputs == 0
+		and not _yard.snapshot().attacking and _yard.motion.snapshot().shot_pending,
+		"Changing gear cancels a frozen swing and the next press uses the rifle immediately")
 	_step(37)
 	_expect(_yard.snapshot().loadout == &"rifle" and _shots == [&"rifle"],
-		"A released buffered trigger fires once and never starts an endless burst")
+		"A released trigger after the swap fires once and never starts an endless burst")
 	_key(KEY_E)
 	_expect(_yard.motion.cast_hand().is_empty() and _yard.request_spell(), "E stays unbound while an API cast can still start")
 	_step(3)
@@ -307,8 +318,8 @@ func _check_buffer() -> void:
 	_key(KEY_3)
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_step(48)
-	_expect(_yard.snapshot().loadout == &"shotgun" and _yard.snapshot().buffered_inputs == 0,
-		"Focus loss clears a pending switch")
+	_expect(_yard.snapshot().loadout == &"pistol" and _yard.snapshot().buffered_inputs == 0 and _shots == [&"rifle"],
+		"Switching immediately cancels an unfired shotgun shell and focus loss leaves no pending attacks")
 
 
 func _check_transitions() -> void:

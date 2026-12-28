@@ -41,6 +41,9 @@ const EMERALD_STAFF := &"emerald_staff"
 const SHIELD_ARMOR := 20
 const SHIELD_BLOCK := 30
 const MANA_AMULET := &"mana_amulet"
+const CRIT_MEDALLION := &"crit_medallion"
+const BASE_CRIT := 0.05
+const MEDALLION_CRIT := 0.25
 const STAFFS := {RUBY_STAFF: &"fire_breath", CRYSTAL_STAFF: &"lightning", EMERALD_STAFF: &"renewal"}
 const CLOSED_STYLE := &"closed"
 const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
@@ -834,8 +837,12 @@ func mana_multiplier() -> int:
 	return 2 if _amulet_id == MANA_AMULET else 1
 
 
+func critical_rate(base := BASE_CRIT) -> float:
+	return MEDALLION_CRIT if _amulet_id == CRIT_MEDALLION and base > 0 and base < 1 else base
+
+
 func equip_amulet(id: StringName) -> bool:
-	if not id.is_empty() and id != MANA_AMULET:
+	if not id.is_empty() and id not in [MANA_AMULET, CRIT_MEDALLION]:
 		return false
 	if id != _amulet_id:
 		var previous := mana_multiplier()

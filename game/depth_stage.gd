@@ -131,8 +131,8 @@ func next() -> void:
 	configure(true)
 
 
-func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool) -> void:
-	var target := plan.exit.x if plan.indoors else clampf(player.position.x + 90.0, 640.0, plan.width - 640.0)
+func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool, focus_x := INF) -> void:
+	var target := plan.exit.x if plan.indoors else clampf(focus_x if is_finite(focus_x) else player.position.x + 90.0, 640.0, plan.width - 640.0)
 	if _camera.position.x != target:
 		var next_x := lerpf(_camera.position.x, target, 1.0 - exp(-10.0 * delta))
 		_camera.position.x = target if absf(next_x - target) < 0.01 else next_x

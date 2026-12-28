@@ -1,6 +1,7 @@
 extends SceneTree
 ## Player-only combat clock and movement. No yard input or enemy AI required.
 
+const Combat := preload("res://game/combat_contact.gd")
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
@@ -29,6 +30,7 @@ func _run() -> void:
 	_motion.spell_released.connect(func(spell, _palm, _facing, _time): _releases.append(spell))
 	_motion.finisher_impact.connect(_impact)
 	_check_dash()
+	_check_stun_grace()
 	_check_movement()
 	_check_sprint()
 	_check_running_strikes()
@@ -48,6 +50,34 @@ func _setup(item: StringName, facing := 1) -> void:
 	_motion.reset(facing)
 	_strikes.clear()
 	_releases.clear()
+
+
+func _check_stun_grace() -> void:
+	for kind in [&"hit_reaction", &"stagger", &"knockdown"]:
+		_setup(&"falchion")
+		var hit := Combat.apply_damage(_motion, 100, kind, Vector2.LEFT, 8)
+		_check(hit.amount == 8 and _motion.resists_stun(), "First hit causes %s" % kind)
+		_motion.advance(0.1, 0, false)
+		var state := _motion.combat_state()
+		var second := Combat.apply_damage(_motion, 92, &"knockdown", Vector2.RIGHT, 9)
+		_check(second.amount == 9 and second.pause == 0 and state == _motion.combat_state(),
+			"Further hits deal damage without replacing the original reaction")
+		for i in 240:
+			if _motion.snapshot().reaction.is_empty():
+				break
+			_motion.advance(1.0 / 60, 0, false)
+		_check(_motion.request_attack(&"horizontal"), "Can strike immediately after %s" % kind)
+		var third := Combat.apply_damage(_motion, 83, &"stagger", Vector2.LEFT, 7)
+		_check(third.amount == 7 and _motion.attack_name() == &"horizontal", "Damage leaves counterattack intact")
+		_motion.advance(0.97, 1, true)
+		_check(_motion.resists_stun(), "One full second starts on return of control")
+		_motion.advance(0.04, 1, true)
+		_check(not _motion.resists_stun() and _motion.receive_hit(DAMAGE.new(), Vector2.LEFT),
+			"A new hit can interrupt after the grace period")
+		var lethal := Combat.apply_damage(_motion, 5, &"stagger", Vector2.LEFT, 8)
+		_check(lethal.fatal and _motion.combat_state() == &"dying", "Grace cannot suppress a lethal hit")
+	_motion.reset()
+	_check(not _motion.resists_stun(), "Restart clears stun protection")
 
 
 func _check_dash() -> void:

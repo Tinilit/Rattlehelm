@@ -51,8 +51,47 @@ try {
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
   console.log('P2 received the game stream and stats.');
   await guest.mouse.click(450, 440, { button: 'right' });
-  await guest.waitForFunction(() => document.querySelector('#vitals').textContent.includes('60 MP'));
-  console.log('Guest cast Renewal and the host charged 30 mana.');
+  await guest.waitForFunction(() => document.querySelector('#vitals').textContent.includes('75 MP'));
+  console.log('Guest cast Renewal and the host charged 15 mana.');
+  // Both browsers must agree on the same offer. Observe real pack counts
+  // after reopening, rather than inferring success from the dialog closing.
+  await guest.keyboard.press("KeyE");
+  await guest.click('#exchange [data-action=invite][data-index="1"]');
+  await host.click('#exchange [data-action=accept]');
+  await host.click('#exchange-mine [data-step=add]');
+  await guest.locator('#exchange-receive .item', { hasText: "Healing potion" }).waitFor();
+  await guest.locator('#exchange-mine .item', { hasText: "Light rounds" }).locator('[data-step=add]').click();
+  await host.locator('#exchange-receive .item', { hasText: "Light rounds" }).waitFor();
+  await host.waitForFunction(() => [...document.querySelectorAll("#exchange img")].every(i => i.naturalWidth));
+  if (process.env.RATTLEHELM_TRADE_SCREEN) await host.screenshot({ path: process.env.RATTLEHELM_TRADE_SCREEN });
+  await host.click('#exchange [data-action=confirm]');
+  await guest.locator('#exchange .ready').waitFor();
+  await guest.click('#exchange [data-action=confirm]');
+  await host.locator('#exchange').waitFor({ state: 'hidden' });
+  await guest.locator('#exchange').waitFor({ state: 'hidden' });
+  await guest.click('#trade');
+  await guest.locator('#exchange-mine .item', { hasText: "Healing potionIn bag ×3" }).waitFor();
+  await guest.locator('#exchange-mine .item', { hasText: "Light roundsIn bag ×111" }).waitFor();
+  await guest.keyboard.press('Escape');
+  await guest.locator('#exchange').waitFor({ state: 'hidden' });
+  console.log("Exchanged a potion for one round and verified guest inventory.");
+  await guest.waitForFunction(() => document.querySelector('#game').videoWidth >= 1280);
+  console.log('Received HD gameplay at', await guest.locator('#game').evaluate(v => [v.videoWidth, v.videoHeight]));
+  const owner = n => guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
+  await guest.keyboard.press('Tab');
+  await owner(2);
+  if (process.env.RATTLEHELM_BAG_SCREEN) {
+    await guest.waitForTimeout(1100);
+    await guest.screenshot({path: process.env.RATTLEHELM_BAG_SCREEN});
+  }
+  await host.keyboard.press('Escape');
+  await guest.mouse.click(1109, 91);
+  await owner(0);
+  await guest.keyboard.press('KeyJ');
+  await owner(2);
+  await guest.keyboard.press('Escape');
+  await owner(0);
+  console.log("Opened the guest backpack, used its close button, opened recipes and resumed play.");
   await guest.click('#leave');
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('1/4'));
   assert.deepEqual([...new Set(errors)].slice(0, 3), []);

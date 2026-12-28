@@ -127,7 +127,7 @@ func _check_crafting() -> void:
 		_expect(yard.motion.snapshot().state == &"craft" and sound.playing
 			and absf(sound.stream.get_length() - Motion.CRAFT.DURATION) < 0.03
 			and not yard.request_attack() and not yard.request_jump() and not yard.request_spell()
-			and not yard.request_craft() and not yard.set_loadout(&"near"),
+			and not yard.request_craft() and yard.set_loadout(kit) and yard.motion.combat_state() == &"craft",
 			"Closing the book starts one synchronized craft action with %s" % kit)
 		yard.tick(0.01, Vector2.ZERO, false)
 		_expect(hand.global_position.distance_to(entry) < 3.0, "The near palm starts from the equipped grip")
@@ -149,6 +149,10 @@ func _check_crafting() -> void:
 			and items == [rig.held_item(&"near"), rig.held_item(&"far")]
 			and rig.get_part(&"near_item").visible and rig.get_part(&"far_item").visible == (not items[1].is_empty()),
 			"Craft restores the %s loadout" % kit)
+	yard.request_craft()
+	yard.tick(0.55, Vector2.ZERO, false)
+	_expect(yard.set_loadout(&"near") and not sound.playing and yard.motion.combat_state() == &"idle",
+		"Changing equipment stops the craft action and its sound")
 	yard.request_craft()
 	yard.tick(0.55, Vector2.ZERO, false)
 	yard.apply_training_hit(&"player")

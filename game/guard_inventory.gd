@@ -59,7 +59,6 @@ var _preview := Preview.new()
 var _guard: EmberGuard
 var _selected := -1
 var _slot: StringName = &""
-var _editable := false
 var _hp := 0
 var _gold := 0
 var _pointer := Vector2.ZERO
@@ -95,10 +94,9 @@ func bind(actor: EmberGuard, ammo: Backpack.Ammo, allowed: Callable) -> void:
 	book.bind(pack, allowed)
 
 
-func open(health: int, coins: int, editable: bool, recipes := false) -> void:
+func open(health: int, coins: int, recipes := false) -> void:
 	_hp = health
 	_gold = coins
-	_editable = editable
 	_page = 0
 	_preview.position = Vector2(204, 162) if touch_mode else Vector2(238, 166)
 	pack.reconcile()
@@ -212,8 +210,6 @@ func _apply(target: StringName = &"") -> void:
 		pack.select_consumable(-1 if pack.quick_item == item.id else _selected)
 		queue_redraw()
 		return
-	if not _editable:
-		return
 	if not _slot.is_empty():
 		if not pack.remove(_slot):
 			return
@@ -294,7 +290,7 @@ func _gui_input(event: InputEvent) -> void:
 		_apply(_free_hand() if event.button_index == MOUSE_BUTTON_LEFT and place.is_empty() else &"")
 		return
 	_pressed = _pointer
-	_holding = _editable and not Backpack.is_base_outfit(pack.items[index])
+	_holding = not Backpack.is_base_outfit(pack.items[index])
 	_grab = _cell(_pressed) - Vector2i(pack.items[index].cell) if place.is_empty() else Vector2i.ZERO
 
 
@@ -401,9 +397,7 @@ func _details() -> void:
 		return
 	_label(item.label,Vector2(596,556),21,Grid.name_color(item.id,GOLD),0,SERIF)
 	_label(_description(item),Vector2(596,585),13,MUTED)
-	if not _editable:
-		_label("Finish action to equip",Vector2(913,571),15,MUTED)
-	elif not _slot.is_empty():
+	if not _slot.is_empty():
 		if Backpack.is_base_outfit(item):
 			_label("Base outfit",Vector2(993,571),14,MUTED)
 		else:
@@ -628,8 +622,6 @@ func _draw_touch() -> void:
 		_label("×%d" % selected.available, Vector2(887,625),25,PAPER,353)
 	elif selected.slot == &"ammo":
 		_label(selected.fits, Vector2(887, 625), 21, PAPER, 353)
-	elif not _editable:
-		_label("Finish action to equip", Vector2(887, 625), 23, MUTED, 353)
 	elif not _slot.is_empty():
 		if Backpack.is_base_outfit(selected):
 			_label("Base outfit", Vector2(887, 625), 23, MUTED, 353)

@@ -1,0 +1,219 @@
+extends SceneTree
+## Run both characters in the same scene. Only the player at the prop gets its contents.
+const Main := preload("res://game/Main.tscn")
+const Plan := preload("res://game/depth_room.gd")
+const Loot := preload("res://actors/ember_guard/guard_loot.gd")
+const Supply := preload("res://game/ammo_drop.gd")
+const STEP := 1.0 / 60.0
+
+var yard
+var hero: Dictionary
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+	else:
+		print("PASS ", label)
+
+
+func _step(frames: int) -> void:
+	for frame in frames:
+		yard.tick(STEP, Vector2.ZERO, false)
+
+
+func _run() -> void:
+	root.size = Vector2i(1280, 720)
+	yard = Main.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	yard.start_coop()
+	yard.party.join(2)
+	hero = yard.party.guests[2]
+	_controls()
+	_search_and_travel()
+	_chest_and_well()
+	_floor_loot()
+	_house_and_shop()
+	_camera()
+	yard.free()
+	print("Guest interaction failures: ", failures)
+	quit(int(failures != 0))
+
+
+func _search_and_travel() -> void:
+	var plan := Plan.new(1, 303)
+	plan.enemies.clear()
+	plan.props = PackedVector2Array([Vector2(350, 566)])
+	yard._stage.plan = plan
+	yard.guard.position = yard.YARD_DOOR
+	hero.rig.position = Vector2(585, 487)
+	_check(yard.interaction_hint(hero) == "Search" and yard.guest_interact(hero),
+		"P2 chooses the nearby search site even though P1 is at the door")
+	_step(30)
+	_check(hero.motion.combat_state() == &"loot" and yard._props.search.nearby(hero.rig.position)
+		and not yard._in_crypt, "Kneel before taking any resources")
+	_step(52)
+	var materials := func(item: Dictionary): return item.slot == &"resource" and item.stock > 0
+	_check(hero.pack.items.any(materials) and not yard.inventory.pack.items.any(materials)
+		and not yard.guest_interact(hero), "Search pays the guest once")
+	yard.guard.position = Vector2(770, 600)
+	hero.rig.position = yard.YARD_DOOR
+	_check(yard.guest_interact(hero) and not yard._in_crypt and yard.party.doors.label(2) == "Ready 1/2",
+		"P2 cannot take everyone to Lantern Row alone")
+	_check(yard.guest_interact(hero) and not yard._in_crypt, "Repeated presses count once")
+	hero.rig.position = Vector2(800, 600)
+	_step(2)
+	_check(yard.party.doors.ready.is_empty(), "Walking away withdraws readiness")
+	yard.guard.position = Plan.YARD_HOUSE
+	hero.rig.position = yard.YARD_DOOR
+	_check(yard.request_interaction() and yard.guest_interact(hero) and not yard._in_crypt,
+		"Different doors never combine votes")
+	yard.guard.position = yard.YARD_DOOR
+	yard.party.join(3)
+	_check(yard.request_interaction() and not yard._in_crypt and yard.party.doors.label(1) == "Ready 2/3",
+		"A third player must confirm too")
+	yard.party.leave(3)
+	_check(not yard._in_crypt and yard.party.doors.ready.is_empty(), "Leaving does not force a transition")
+	_check(yard.guest_interact(hero) and yard.request_interaction() and yard._in_crypt,
+		"Host can confirm after guest at the same door")
+	hero.rig.position = plan.exit
+	_check(not yard.guest_interact(hero) and yard._stage.plan == plan,
+		"P2 cannot pass through a gate that is still rising")
+	hero.rig.position = Plan.ENTRY
+	yard.guard.position = hero.rig.position
+	_check(yard.request_interaction(), "P1 confirms the same door")
+	_check(yard.guest_interact(hero) and not yard._in_crypt, "P2 returns to Market Square")
+	hero.rig.position = yard.YARD_DOOR
+	yard.guard.position = hero.rig.position
+	_check(yard.request_interaction(), "P1 confirms the same door")
+	_check(yard.guest_interact(hero) and yard._in_crypt, "P2 can revisit the street")
+
+
+func _chest_and_well() -> void:
+	var box = yard._active_chest()
+	var item: StringName = box.reward()
+	var before: int = hero.pack.owned_count(item)
+	var host: int = yard.inventory.pack.owned_count(item)
+	hero.rig.position = box.position - Loot.CHEST_OFFSET
+	yard.guard.position = hero.rig.position - Vector2(180, 0)
+	_check(yard.interaction_hint(hero) == "Open chest" and yard.guest_interact(hero),
+		"P2 opens the chest from its own position")
+	_step(34)
+	_check(box.is_open() and box.has_loot() and hero.pack.owned_count(item) == before,
+		"P1 being far away does not close the chest before the guest reaches inside")
+	_step(50)
+	_check(hero.pack.owned_count(item) == before + 1 and yard.inventory.pack.owned_count(item) == host
+		and not box.has_loot() and hero.pack.item_count(EmberGuard.MANA_AMULET) == 1
+		and yard.inventory.pack.item_count(EmberGuard.MANA_AMULET) == 0,
+		"The guest receives the weapon and personal chest rewards")
+	_check(yard.knows_lightning and hero.rig.held_item(&"near") == &"falchion",
+		"The book benefits the run without replacing held equipment")
+	hero.rig.position = yard._stage.well.position + Vector2(0, 60)
+	yard.mana = 2
+	hero.mana = 4
+	_check(yard.guest_interact(hero) and yard.mana == yard.max_mana() and hero.mana == hero.max_mana
+		and yard._stage.well.spent, "P2 can use a shared well")
+
+
+func _floor_loot() -> void:
+	var props = yard._props
+	props._barrel_rewards[0] = &"shell"
+	_check(props.break_object(0, Vector2.RIGHT), "Shatter a cask")
+	var before: int = hero.pack.item_count(&"shell")
+	var host_ammo: int = yard.inventory.pack.item_count(&"shell")
+	var guest_gold: int = hero.gold
+	var host_gold: int = yard._gold
+	hero.rig.position = props._gold[0].position
+	yard.guard.position = hero.rig.position + Vector2(25, 0)
+	_step(1)
+	_check(hero.gold == guest_gold + props.GoldPile.COINS.size() and yard._gold == host_gold
+		and hero.pack.item_count(&"shell") == before + Supply.TYPES.shell.count
+		and yard.inventory.pack.item_count(&"shell") == host_ammo, "Closest player wins both drops")
+	var collected: int = hero.gold
+	yard.guard.position = props._gold[0].position
+	hero.rig.position += Vector2.RIGHT * 64
+	_step(4)
+	_check(hero.gold == collected and yard._gold == host_gold and props._gold[0]._target.x > 40,
+		"Coins follow their first collector and cannot be awarded twice")
+
+
+func _house_and_shop() -> void:
+	var street = yard._stage.plan
+	hero.rig.position = street.house
+	yard.guard.position = hero.rig.position
+	_check(yard.request_interaction(), "P1 confirms the same door")
+	_check(yard.guest_interact(hero) and yard._stage.plan.watchman, "P2 enters the watchman's hut")
+	var stand = yard._stage.display
+	hero.rig.position = stand.approach(-1)
+	var blades: int = hero.pack.owned_count(&"falchion")
+	_check(yard.guest_interact(hero), "Approach the weapon rack")
+	_step(88)
+	_check(hero.pack.owned_count(&"falchion") == blades + 1 and hero.pack.owned_count(&"oak_buckler") == 1
+		and not yard.guest_interact(hero), "The rack grants its contents to P2 once")
+	hero.rig.position = yard._stage.plan.exit
+	yard.guard.position = hero.rig.position
+	_check(yard.request_interaction(), "P1 confirms the same door")
+	_check(yard.guest_interact(hero) and yard._stage.plan == street, "P2 leads everyone outside")
+	hero.rig.position = street.exit
+	var shop_street := Plan.new(2, 303)
+	shop_street.enemies.clear()
+	yard._stage._upcoming = shop_street
+	yard.guard.position = street.exit
+	_check(yard.request_interaction(), "P1 waits at the open east gate")
+	_check(yard.guest_interact(hero) and yard._stage.plan == shop_street, "P2 crosses the open east gate")
+	hero.rig.position = shop_street.house
+	yard.guard.position = hero.rig.position
+	_check(yard.request_interaction(), "P1 confirms the same door")
+	_check(yard.guest_interact(hero) and yard._stage.plan.merchant, "P2 enters the trader's house")
+	hero.rig.position = yard._stage.merchant.position + Vector2(38, 35)
+	_check(yard.interaction_hint(hero) == "Trade" and yard.guest_interact(hero)
+		and yard.party.menus.owner == 2 and yard.party.menus.trade._pack == hero.pack
+		and yard.party.menus.trade.gold == hero.gold, "P2 opens the shop with their own items and money")
+	yard.party.menus.request(2, "close")
+
+func _controls() -> void:
+	var group = yard.party
+	var count: int = hero.pack.quick_count()
+	var host: int = yard.inventory.pack.quick_count()
+	hero.health = 40
+	group.command([2, "action", "potion"])
+	_check(hero.motion.combat_state() == &"drink" and hero.pack.quick_count() == count,
+		"P2 raises the bottle before using it")
+	_step(85)
+	_check(hero.health > 40 and hero.pack.quick_count() == count - 1 and yard.inventory.pack.quick_count() == host,
+		"Only the drinker's slot and health change")
+	group.command([2, "action", "pace"])
+	_check(not hero.running and yard._run_locked, "Pace switches independently")
+	group.command([2, "action", "pace"])
+	group.command([2, "action", "hotbar", 2])
+	_check(hero.rig.held_item(&"far") == EmberGuard.EMERALD_STAFF, "Hotbar rejects unowned extra swords")
+	group.command([2, "action", "cycle", 1])
+	_check(hero.rig.held_item(&"near") == &"falchion" and hero.rig.held_item(&"far") == &"",
+		"Wheel selects an owned loadout")
+	_check(group.equip(hero, &"falchion_emerald_staff"), "Restore original guest kit")
+
+
+func _camera() -> void:
+	yard._leave_house()
+	var group = yard.party
+	yard.guard.position.x = 240
+	hero.rig.position.x = 1340
+	_check(group.frame_party() == 790, "Camera centers both players")
+	hero.rig.position.x += 48
+	group.frame_party()
+	_check(yard.guard.position.x == 240 and hero.rig.position.x == 1360,
+		"A guest running ahead does not drag a stationary host")
+	yard.guard.position.x -= 48
+	group.frame_party()
+	_check(yard.guard.position.x == 240 and hero.rig.position.x == 1360,
+		"A host running ahead does not drag a stationary guest")
+	yard._health.player = 0
+	_check(group.frame_party() == hero.rig.position.x, "P2 can lead the camera while P1 is down")

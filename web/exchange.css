@@ -1,0 +1,149 @@
+#exchange, #exchange-toast {
+    color: #ffedcf;
+    background: linear-gradient(#312020, #1e1418);
+    border: 1px solid #e6af63;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 3px #180e11, inset 0 0 0 4px #a559345e, 0 8px 40px #09060ac9;
+    font-size: clamp(13px, 1.2vw, 16px);
+    text-align: center;
+}
+#exchange-toast {
+    position: fixed;
+    top: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 18px;
+    pointer-events: none;
+    width: max-content;
+    max-width: 95%;
+}
+#exchange {
+    --gap: clamp(6px, 1.7vh, 16px);
+    --tap: clamp(32px, 5.5vh, 40px);
+    width: min(440px, 96vw);
+    max-width: 98vw;
+    max-height: 97vh;
+    padding: calc(6px + var(--gap));
+    margin: auto;
+    font-variant-numeric: tabular-nums;
+}
+#exchange::backdrop { background: #09070cb3 }
+#exchange[open] { display: flex; flex-direction: column; gap: var(--gap) }
+#exchange[data-phase=choose] { height: min(520px, 95vh) }
+#exchange[data-phase=open] { width: min(888px, 97vw); height: min(640px, 95vh) }
+#exchange h2 {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    color: #ffe0a3;
+    text-shadow: 0 2px #642f19;
+    font: normal clamp(19px, 4vh, 30px)/1.2 Display, serif;
+    margin: 0;
+}
+#exchange h2::before, #exchange h2::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #d39048);
+}
+#exchange h2::after { transform: scaleX(-1) }
+#exchange p { margin: 0; padding: var(--gap); color: #e5ccac }
+#exchange .exchange-body { display: grid; flex: 1; min-height: 0; gap: var(--gap) }
+#exchange[data-phase=choose] .exchange-body { grid-template-rows: auto minmax(0, 1fr) }
+#exchange[data-phase=open] .exchange-body {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+#exchange[data-phase=open] .panel:first-child { grid-row: span 2 }
+#exchange .partners, #exchange footer, #exchange .quantity {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap);
+}
+#exchange .partners { grid-column: 1 / -1; flex-wrap: wrap }
+#exchange .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: #190f13;
+    border: 1px solid #694030;
+    border-radius: 4px;
+}
+#exchange h3 {
+    font: normal clamp(15px, 2.5vh, 20px)/1.2 Display, serif;
+    background: linear-gradient(110deg, #4a2d23, #331e1b);
+    color: #ffda97;
+    margin: 0;
+    padding: clamp(5px, 1.3vh, 12px);
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+#exchange small, #exchange footer p {
+    font: normal max(12px, .85rem)/1.25 Interface, sans-serif;
+    color: #dec2a6;
+}
+#exchange small { display: block }
+#exchange small.ready, #exchange .staff { color: #91e0aa }
+#exchange .items {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: #9a603c #1f1013;
+    scrollbar-width: thin;
+    flex: 1;
+}
+#exchange .item {
+    display: flex;
+    align-items: center;
+    gap: clamp(5px, 1vw, 12px);
+    padding: clamp(5px, 1vh, 12px);
+    border-bottom: 1px solid #55362b99;
+}
+#exchange .item:nth-child(odd) { background: #40262344 }
+#exchange .item.selected { background: #51311f99; box-shadow: inset 2px 0 0 #e6af63 }
+#exchange .item-name { flex: 1; text-align: left; overflow-wrap: anywhere }
+#exchange .tile {
+    width: clamp(32px, 6.6vh, 52px);
+    aspect-ratio: 1;
+    border-radius: 4px;
+    border: 1px solid #80512f;
+    font: normal 1.4em Display, serif;
+    color: #ffd694;
+    background: radial-gradient(#563624, #20151a);
+    display: grid;
+    place-items: center;
+    flex: none;
+}
+#exchange .tile img { width: 90%; height: 90%; object-fit: contain; min-width: 0; min-height: 0 }
+#exchange strong { color: #ffd694 }
+#exchange button { min-height: var(--tap); min-width: var(--tap); padding: .3em .7em }
+#exchange button:disabled { opacity: .45; cursor: default; outline: none; background: #301d20 }
+#exchange .quantity { gap: 5px }
+#exchange .quantity strong { min-width: 1.7em }
+#exchange .quantity button { padding: 0 4px }
+#exchange [data-step=add], #exchange [data-step=subtract] { font-size: 1.3em }
+#exchange footer p { padding: 0; flex: 1 }
+#exchange footer button { flex-shrink: 0; padding-inline: 1.2em }
+#exchange [data-action=accept], #exchange [data-action=invite], #exchange [data-action=confirm] {
+    border-color: #e9a45a;
+    background: linear-gradient(#ab4d25, #63271a);
+}
+#exchange button:enabled:hover { filter: brightness(1.24) }
+@media (max-width: 690px), (max-height: 400px) {
+    #exchange { --gap: 6px; --tap: 32px; padding: 10px }
+    #exchange .item { padding: 5px; gap: 5px }
+    #exchange .tile { width: 32px }
+    #exchange .quantity { gap: 3px }
+    #exchange button { padding-inline: 6px }
+    #exchange small, #exchange footer p { font-size: 12px }
+}
+@media (max-width: 530px) {
+    #exchange[data-phase=open] .exchange-body { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 3fr 2fr }
+    #exchange[data-phase=open] .panel:first-child { grid-row: auto; grid-column: span 2 }
+    #exchange[data-phase=open] .panel:not(:first-child) h3 { display: block }
+    #exchange[data-phase=open] .panel:not(:first-child) .tile { display: none }
+    #exchange[data-phase=open] footer { flex-wrap: wrap }
+    #exchange[data-phase=open] footer p { order: -1; flex-basis: 100% }
+}
