@@ -105,11 +105,15 @@ func mode_label(mode: StringName) -> String:
 			return "Launch Grenade"
 		if _figure.held_item(&"near") == Motion.GUNS.FLAMETHROWER:
 			return "Flame Jet"
+		if _figure.held_item(&"near") == Motion.GUNS.RAILGUN:
+			return "Charge Railgun"
 		if not _figure.two_handed_item().is_empty():
 			return "Rifle Burst"
 		var hand := "Main-hand" if mode == &"main_attack" else "Off-hand"
 		if _figure.held_item(ATTACK_SIDES[mode]) == Motion.GUNS.HAND_LAUNCHER:
 			return hand + " Grenade"
+		if _figure.held_item(ATTACK_SIDES[mode]) == Motion.GUNS.SAWED_OFF:
+			return hand + " Blast"
 		if _figure.held_item(ATTACK_SIDES[mode]) == Motion.GUNS.TESLA:
 			return hand + " Lightning"
 		return hand + (" Burst" if _figure.is_automatic(ATTACK_SIDES[mode]) else " Shot")
@@ -150,17 +154,21 @@ func _show_shot(kind: StringName, point: Vector2, _facing: int, _time: float) ->
 		_flame.pulse(point, direction)
 	elif kind == Motion.GUNS.TESLA:
 		_effects.channel(point, point + direction * 82.0, 0.0, ATTACK_SIDES[_mode])
+	elif kind == Motion.GUNS.RAILGUN:
+		_effects.rail_fire(point, point + direction * _viewport.size.x, PackedVector2Array())
 	else:
 		_effects.muzzle_flash(kind, point, direction)
 
 
 func _preview_shots(side: StringName, delta: float) -> void:
 	_effects.advance(delta)
+	var rail := _figure.held_item(side) == Motion.GUNS.RAILGUN
 	if _repeat <= 0.0:
 		_repeat = REPEAT_PAUSE
-		if _figure.is_automatic(side):
-			_motion.set_trigger(side, true)
-			_repeat += BURST_DURATION
+		if rail or _figure.is_automatic(side):
+			if _motion.set_trigger(side, true):
+				# Show the full ring briefly before releasing.
+				_repeat += Motion.GUNS.RAIL_CHARGE + 0.14 if rail else BURST_DURATION
 		else:
 			_motion.request_shot(side)
 	# Split the frame at trigger release so a slow preview cannot extend a burst.
@@ -171,6 +179,8 @@ func _preview_shots(side: StringName, delta: float) -> void:
 		_motion.set_trigger(side, false)
 		delta -= held
 	_motion.advance(delta, 0.0, false)
+	if rail:
+		_effects.rail_charge(_figure, _motion)
 	_flame.advance(delta, _figure)
 	if _effects.channel_active(side):
 		if _motion.trigger_held(side):

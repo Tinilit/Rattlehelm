@@ -233,6 +233,8 @@ func _scavenge() -> bool:
 	_motion.aim_at(_yard.to_global(target - Vector2(0, 83)))
 	if absf(absf(offset.x) - reach) > 12.0 or absf(offset.y) > 9.0:
 		_go(target - Vector2(facing * reach, 0))
+	elif _hero.held_item(hand) == Motion.GUNS.RAILGUN:
+		charge_railgun(_motion, hand)
 	elif _motion.can_switch_stance():
 		if magic:
 			_yard.request_spell()
@@ -378,7 +380,8 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 		return
 	var heavy: bool = _yard._heavy_only()
 	var reach := 116.0 if heavy else 80.0
-	var short_range := _hero.held_item(hand) in [Motion.GUNS.SHOTGUN, Motion.GUNS.FLAMETHROWER]
+	var gun := _hero.held_item(hand)
+	var short_range := gun in [Motion.GUNS.SHOTGUN, Motion.GUNS.SAWED_OFF, Motion.GUNS.FLAMETHROWER]
 	var space := reach
 	if short_range:
 		space = 165.0
@@ -402,6 +405,12 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	else:
 		_try_magic(offset)
 	if ranged:
+		if gun == Motion.GUNS.RAILGUN:
+			if fire or distance <= 53.0:
+				charge_railgun(_motion, hand)
+			else:
+				_motion.cancel_triggers()
+			return
 		if fire:
 			if not _motion.trigger_held(hand):
 				_yard.request_selected_attack(hand, 0.0, true)
@@ -412,6 +421,13 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	# shorter weapon can interrupt it.
 	if swing:
 		_yard.request_selected_attack(hand if _hero.has_firearm() else &"", facing)
+
+
+static func charge_railgun(motion: Motion, hand: StringName) -> void:
+	if not motion.trigger_held(hand):
+		motion.set_trigger(hand, true)
+	elif motion.rail_charge() >= 1.0:
+		motion.set_trigger(hand, false)
 
 
 ## A shield or staff may be paired with the starter dagger even without

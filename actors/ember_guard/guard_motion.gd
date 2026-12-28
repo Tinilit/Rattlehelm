@@ -125,6 +125,7 @@ var cheats_enabled := false:
 			for side: StringName in SIDES:
 				if _held_triggers.has(side) and not _ammo.loaded(side, _rig.held_item(side)):
 					_held_triggers.erase(side)
+					_rail_charge = 0.0
 					set_trigger(side, true)
 var _block_held := false
 var _shield_lift := 0.0
@@ -201,6 +202,9 @@ var _aim_world := Vector2.INF
 var _aim_direction := Vector2.ZERO
 var _pending_shots: Array[StringName] = []
 var _held_triggers: Dictionary[StringName, StringName] = {}
+var _preview_lower: Dictionary[StringName, bool] = {}
+var _rail_charge := 0.0
+var _rail_brace := 0.0
 # Remember a physically held trigger on an empty magazine without treating
 # the character as firing or scheduling a shot until a manual reload completes.
 var _dry_triggers: Dictionary[StringName, StringName] = {}
@@ -1015,6 +1019,10 @@ func trigger_held(side: StringName) -> bool:
 	return not is_reloading() and _held_triggers.get(side) == _rig.held_item(side)
 
 
+func rail_charge() -> float:
+	return _rail_charge
+
+
 func ammo(side: StringName) -> Dictionary:
 	return _ammo.snapshot(side, _rig.held_item(side)) if _player else {}
 
@@ -1129,11 +1137,24 @@ func _can_fire(side: StringName = &"") -> bool:
 
 func set_trigger(side: StringName, pressed: bool) -> bool:
 	if not pressed:
+		if _held_triggers.get(side) == GUNS.RAILGUN:
+			# Release queues one shot from the next posed muzzle. A tap costs nothing.
+			if _rail_charge >= 1.0 and trigger_held(side) and _can_fire(side):
+				_pending_shots.append(side)
+			_rail_charge = 0.0
 		var was_dry := _dry_triggers.erase(side)
 		return _held_triggers.erase(side) or was_dry
 	if is_blocking() or side == _cast_side:
 		return false
 	var gun := _rig.held_item(side)
+	if gun == GUNS.RAILGUN:
+		if trigger_held(side):
+			return true
+		if not _prepare_shot(side):
+			return false
+		_held_triggers[side] = gun
+		_rail_charge = 0.0
+		return true
 	if not _rig.is_automatic(side):
 		return false
 	if _player and not _ammo.loaded(side, gun):
@@ -1150,12 +1171,21 @@ func set_trigger(side: StringName, pressed: bool) -> bool:
 
 
 func cancel_triggers() -> void:
+	_rail_charge = 0.0
+	_rail_brace = 0.0
 	_held_triggers.clear()
 	_dry_triggers.clear()
 	_pending_shots.clear()
 
 
 func request_shot(side: StringName = &"near") -> bool:
+	if _rig.held_item(side) == GUNS.RAILGUN or not _prepare_shot(side):
+		return false
+	_pending_shots.append(side)
+	return true
+
+
+func _prepare_shot(side: StringName) -> bool:
 	if is_blocking():
 		return false
 	if side == _cast_side or not _rig.is_firearm(side) or side in _pending_shots or not _shot_ready(side):
@@ -1164,7 +1194,6 @@ func request_shot(side: StringName = &"near") -> bool:
 		return false
 	if not _can_fire(side) and not cancel_recovery():
 		return false
-	_pending_shots.append(side)
 	if _stance == RELAXED_STANCE:
 		_stance = COMBAT_STANCE
 		_change_state(_state, PISTOL.RAISE)
@@ -1200,15 +1229,23 @@ func _advance_triggers(step: float) -> void:
 	for side: StringName in SIDES:
 		_recoil[side] = maxf(0.0, _recoil[side] - step)
 		_shot_cooldown[side] = maxf(0.0, _shot_cooldown[side] - step)
+		var item := _rig.held_item(side)
 		if _held_triggers.has(side):
-			if _held_triggers[side] != _rig.held_item(side):
+			if _held_triggers[side] != item:
 				_held_triggers.erase(side)
+				_rail_charge = 0.0
+			elif item == GUNS.RAILGUN:
+				_rail_charge += step / GUNS.RAIL_CHARGE
+				if _rail_charge >= 1.0 - EPSILON:
+					_rail_charge = 1.0
 			elif not is_reloading() and _shot_ready(side):
 				request_shot(side)
+		if item == GUNS.RAILGUN:
+			_rail_brace = move_toward(_rail_brace, _rail_charge, step / 0.14)
 		# Keep the initial kick of a single shot. Automatic fire only holds
 		# its arm up while the trigger is live, including between rounds.
-		var item := _rig.held_item(side)
-		var kick: bool = item in [PISTOL.ID, GUNS.HAND_LAUNCHER] and _recoil[side] > GUNS.RECOVERY[item] - 0.06
+		var kick: bool = item in [PISTOL.ID, GUNS.HAND_LAUNCHER, GUNS.SAWED_OFF] \
+			and _recoil[side] > GUNS.RECOVERY[item] - 0.06
 		if side in _pending_shots or _held_triggers.has(side) or kick:
 			_handgun_lift[side] = 1.0
 		else:
@@ -1221,16 +1258,23 @@ func _release_shots(frame_remaining: float) -> void:
 		var gun := _rig.held_item(side)
 		if GUNS.ITEMS.has(gun) and (not _player or consume_round(side)):
 			_firing_side = side
+			var lower_barrel := false
+			if gun == GUNS.SAWED_OFF and (not _player or cheats_enabled):
+				# Workshop and unlimited ammo have no magazine counter to alternate the bores.
+				lower_barrel = _preview_lower.get(side, false)
+				_preview_lower[side] = not lower_barrel
 			if _player:
 				_ready_at[_gun_slot(side)] = _gun_clock + float(GUNS.CADENCE[gun])
 				if not _ammo.loaded(side, gun):
+					# The last shell in this hand leaves the lower of the two bores.
+					lower_barrel = gun == GUNS.SAWED_OFF
 					var held := _held_triggers.erase(side)
 					if held and _ammo.can_reload(side, gun):
 						_dry_triggers[side] = gun
 			else:
 				_shot_cooldown[side] = GUNS.CADENCE[gun]
 			_recoil[side] = GUNS.RECOVERY[gun]
-			spell_released.emit(gun, _rig.pistol_origin(side), _facing, frame_remaining)
+			spell_released.emit(gun, _rig.pistol_origin(side, lower_barrel), _facing, frame_remaining)
 	_pending_shots.clear()
 
 
@@ -1335,6 +1379,7 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	_preview_lower.clear()
 	_lightning_sprint_left = 0.0
 	_block_held = false
 	_shield_lift = 0.0
@@ -1440,6 +1485,7 @@ func snapshot() -> Dictionary:
 		&"spell": _spell, &"cast_time": _cast_time, &"cast_side": _cast_side,
 		&"cast_cooldown": _cast_cooldown, &"channeling": channel_active(),
 		&"shot_pending": not _pending_shots.is_empty(), &"pistol_recoil": _recoil_time(),
+		&"rail_charge": rail_charge(),
 		&"ammo": {&"near": ammo(&"near"), &"far": ammo(&"far")} if _player else {},
 		&"reload_progress": phase if is_reloading() else 0.0,
 		&"reload_side": _reload.side_at(_state_time) if is_reloading() else &"",
@@ -2732,7 +2778,7 @@ func _set_pose(pose: Dictionary) -> void:
 			# The electric discharge stays aligned with its emitter without ballistic recoil.
 			var amount := clampf(_recoil[side] / recovery, 0.0, 1.0) if recovery > 0.0 else 0.0
 			# Fast compression followed by a damped return to the sight line.
-			if _rig.is_automatic(side):
+			if _rig.is_automatic(side) or _rig.held_item(side) == GUNS.RAILGUN:
 				amount = smoothstep(0.0, 0.82, amount) * smoothstep(0.0, 0.18, 1.0 - amount)
 			else:
 				amount = pow(amount, 1.65)
@@ -2747,6 +2793,12 @@ func _set_pose(pose: Dictionary) -> void:
 				recoil = 0.0
 			elif long_gun == GUNS.LAUNCHER:
 				recoil *= 2.0
+			elif long_gun == GUNS.RAILGUN:
+				# Lean into the stock without changing the bore angle or either socket.
+				var brace := smoothstep(0.0, 1.0, _rail_brace)
+				painted[&"torso_deg"] += 4.0 * brace - 3.0 * recoil
+				painted[&"neck_deg"] -= 2.0 * brace
+				recoil *= 2.25
 			if long_gun == GUNS.SHOTGUN:
 				recoil *= 1.75
 				if _state != &"reload":

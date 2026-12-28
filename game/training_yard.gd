@@ -34,6 +34,8 @@ const GUNSHOTS := {
 	Guns.SMG: {clip = PISTOL_SHOT, event = &"smg_shot", db = -10.5},
 	Guns.RIFLE: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -9.0},
 	Guns.SHOTGUN: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
+	Guns.SAWED_OFF: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
+	Guns.RAILGUN: {clip = preload("res://content/audio/railgun_shot.wav"), event = &"railgun_shot", db = -8.0},
 	Guns.LAUNCHER: {clip = preload("res://content/audio/launcher_shot.wav"), event = &"grenade_launch", db = -9.0},
 	Guns.HAND_LAUNCHER: {clip = preload("res://content/audio/hand_launcher_shot.wav"), event = &"grenade_launch", db = -9.0},
 }
@@ -97,6 +99,9 @@ const LOADOUTS := {
 	&"falchion_crystal_staff": [&"falchion", EmberGuard.CRYSTAL_STAFF],
 	Guns.LAUNCHER: [Guns.LAUNCHER, &""],
 	Guns.FLAMETHROWER: [Guns.FLAMETHROWER, &""],
+	Guns.RAILGUN: [Guns.RAILGUN, &""],
+	Guns.SAWED_OFF: [Guns.SAWED_OFF, &""],
+	&"far_sawed_off": [&"", Guns.SAWED_OFF],
 	Guns.HAND_LAUNCHER: [Guns.HAND_LAUNCHER, &""],
 	&"far_hand_launcher": [&"", Guns.HAND_LAUNCHER],
 	EmberGuard.EMERALD_STAFF: [&"", EmberGuard.EMERALD_STAFF],
@@ -128,6 +133,9 @@ const LOADOUT_LABELS := {
 	&"falchion_crystal_staff": "Falchion and Crystal Staff",
 	Guns.LAUNCHER: Guns.ITEMS[Guns.LAUNCHER].label,
 	Guns.FLAMETHROWER: Guns.ITEMS[Guns.FLAMETHROWER].label,
+	Guns.RAILGUN: Guns.ITEMS[Guns.RAILGUN].label,
+	Guns.SAWED_OFF: Guns.ITEMS[Guns.SAWED_OFF].label,
+	&"far_sawed_off": "Off-hand sawed-off",
 	Guns.HAND_LAUNCHER: Guns.ITEMS[Guns.HAND_LAUNCHER].label,
 	&"far_hand_launcher": "Off-hand launcher",
 	EmberGuard.EMERALD_STAFF: "Emerald Staff",
@@ -339,6 +347,7 @@ func _ready() -> void:
 	_props.broken.connect(_on_prop_broken)
 	_props.ammo_collected.connect(_collect_ammo)
 	_magic.contact_query = _spell_contact
+	_magic.rail_query = _rail_contact.bind(1)
 	_magic.struck.connect(_on_spell_struck)
 	_magic.detonated.connect(_on_detonation)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
@@ -508,8 +517,7 @@ func _open_inventory(recipes := false) -> void:
 	# progress stays paused until a real equipment change or inventory close.
 	_inputs.clear()
 	motion.set_blocking(false)
-	for side in EmberGuard.SIDES:
-		_release_trigger(side)
+	_cancel_triggers()
 	_end_lightning()
 	$Overlay/Controls.hide()
 	inventory.open(_health.player, _gold, recipes)
@@ -863,6 +871,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_magic.advance(delta)
 	_stream.advance(delta, guard)
 	motion.advance_2d(delta, axis, running, _floor)
+	_magic.rail_charge(guard, motion)
 	var state := motion.snapshot()
 	if _in_crypt:
 		_stage.advance(delta, guard, state.visual_height, _encounter, _health[&"player"] > 0,
@@ -1367,6 +1376,18 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, 
 	return hit
 
 
+func _rail_contact(height: float, start: Vector2, end: Vector2, radius: float, hits: Dictionary,
+		shooter: int) -> Dictionary:
+	# Walls clip the ray in SpellEffects. Only enemies are penetrable.
+	var stop := _props.contact(height, start, end, radius, INF, true) if _in_crypt \
+		else _world_contact(height, start, end, radius, true)
+	if party:
+		stop = party.trace_shot(shooter, stop, height, start, end, radius)
+	if _in_crypt:
+		_encounter.rail_contacts(height, start, end, radius, stop.fraction, hits)
+	return stop
+
+
 func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
 	if _in_crypt:
 		var enemy := _encounter.spell_contact(height, start, end, radius, firearm)
@@ -1519,7 +1540,7 @@ func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 		sound_event.emit(&"explosion", point)
 		return
 	var clip: AudioStream
-	if kind == Guns.SHOTGUN:
+	if SpellBook.is_shotgun(kind):
 		if phase == 2:  # No extra discharge for each pellet.
 			return
 		sound_event.emit(&"shotgun_reload", point)
@@ -2280,7 +2301,7 @@ func request_selected_attack(side: StringName = &"", move_axis: float = 0.0, hel
 		return request_spell() if guest.is_empty() else party.try_staff(guest, actor.staff_spell())
 	var selected_side := actor.primary_weapon_hand() if side.is_empty() else side
 	if actor.is_firearm(selected_side):
-		if held and actor.is_automatic(selected_side):
+		if held and (actor.is_automatic(selected_side) or actor.held_item(selected_side) == Guns.RAILGUN):
 			return controller.set_trigger(selected_side, true)
 		return controller.request_shot(selected_side)
 	var attack: StringName = &"" if _in_crypt else guest.get(&"attack", _attack_selection)
@@ -2639,7 +2660,8 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 	_refresh_loadout_picker()
 	_refresh_mana()
 	var heavy := _heavy_only()
-	(%MainAttack as Button).text = "Heavy attack" if heavy else "Main attack"
+	(%MainAttack as Button).text = "Charge / release" if guard.held_item(&"near") == Guns.RAILGUN \
+		else ("Heavy attack" if heavy else "Main attack")
 	(%FarAttack as Button).visible = not heavy
 	(%FarAttack as Button).text = STAFF_ACTIONS.get(guard.staff_spell(), "Far attack")
 	for i in _attack_picker.item_count:
@@ -2807,7 +2829,15 @@ func _setup_training_controls() -> void:
 	_speed_picker.item_selected.connect(func(index: int) -> void: set_training_speed(TRAINING_SPEEDS[index]))
 	_target_button.toggled.connect(func(enabled: bool) -> void:
 		set_training_target(&"opponent" if enabled else &"straw"))
-	(%MainAttack as Button).pressed.connect(func() -> void: request_selected_attack(&"near"))
+	(%MainAttack as Button).button_down.connect(func() -> void:
+		if guard.held_item(&"near") == Guns.RAILGUN:
+			motion.set_trigger(&"near", true))
+	(%MainAttack as Button).button_up.connect(func() -> void:
+		if guard.held_item(&"near") == Guns.RAILGUN:
+			_release_trigger(&"near"))
+	(%MainAttack as Button).pressed.connect(func() -> void:
+		if guard.held_item(&"near") != Guns.RAILGUN:
+			request_selected_attack(&"near"))
 	(%FarAttack as Button).pressed.connect(func() -> void: request_selected_attack(&"far"))
 	(%OpponentHit as Button).pressed.connect(func() -> void: apply_training_hit(&"opponent"))
 	(%PlayerHit as Button).pressed.connect(func() -> void: apply_training_hit(&"player"))
@@ -2829,8 +2859,9 @@ func _setup_training_controls() -> void:
 
 func _training_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"yard_reload") and not _menu_navigation and motion.request_reload():
-		if guard.held_item(&"near") == Guns.SHOTGUN:
-			_play_spell(Guns.SHOTGUN, 0, guard.pistol_origin(&"near"))
+		var side: StringName = motion.snapshot().reload_side
+		if SpellBook.is_shotgun(guard.held_item(side)):
+			_play_spell(guard.held_item(side), 0, guard.pistol_origin(side))
 		return true
 	if _in_crypt:
 		if event.is_action_pressed(&"yard_reset_training") \
@@ -2897,6 +2928,8 @@ func _set_controls_hint(gamepad: bool) -> void:
 
 
 func _firearm_hint(side: StringName) -> String:
+	if guard.held_item(side) == Guns.RAILGUN:
+		return "Hold then release"
 	if guard.held_item(side) == Guns.TESLA:
 		return "Hold for arc"
 	if guard.is_automatic(side):
@@ -2967,6 +3000,9 @@ func _item_label(id: StringName) -> String:
 
 
 func ammo_label(state: Dictionary, unlimited: bool, reload_hint := "") -> String:
+	var charge: float = state.get(&"rail_charge", 0.0)
+	if charge > 0.0:
+		return "Railgun  ·  Ready! Release" if charge >= 1.0 else "Railgun  ·  Charging %d%%" % floori(charge * 100)
 	if unlimited:
 		return "" if state.ammo.near.is_empty() and state.ammo.far.is_empty() else "Unlimited ammo"
 	var labels := PackedStringArray()
@@ -2978,7 +3014,7 @@ func ammo_label(state: Dictionary, unlimited: bool, reload_hint := "") -> String
 			continue
 		can_reload = can_reload or (rounds.loaded < rounds.capacity and rounds.reserve > 0)
 		var name := "Main" if side == &"near" else "Off"
-		var unit := " cells" if rounds.weapon == Guns.TESLA else ""
+		var unit := " cells" if rounds.weapon in [Guns.TESLA, Guns.RAILGUN] else ""
 		if rounds.loaded + rounds.reserve == 0:
 			labels.append("%s  Empty" % name)
 		else:

@@ -39,6 +39,8 @@ func _run() -> void:
 	_check_pose(GUNS.LAUNCHER, &"", 1)
 	_check_pose(GUNS.LAUNCHER, &"", -1)
 	for facing in [1, -1]:
+		_check_pose(GUNS.RAILGUN, &"", facing)
+		_check_pose(GUNS.SAWED_OFF, GUNS.SAWED_OFF, facing)
 		_check_pose(GUNS.FLAMETHROWER, &"", facing)
 		_check_pose(GUNS.HAND_LAUNCHER, &"", facing)
 		_check_pose(&"falchion", GUNS.HAND_LAUNCHER, facing)
@@ -109,6 +111,25 @@ func _check_magazines() -> void:
 	_motion.advance(1.2, 1, true)
 	_expect(_shots.size() == 11 and _motion.ammo(&"near").loaded == 9 and _motion.ammo(&"near").reserve == 60,
 		"Tesla resumes on a held trigger after reloading ten cells")
+	_motion.cancel_triggers()
+	_rig.equip_hand(&"near", GUNS.RAILGUN)
+	_motion.reset()
+	_expect(_motion.ammo(&"near").capacity == 1 and _motion.ammo(&"near").reserve == 60
+		and _motion.consume_round(&"near") and not _motion.consume_round(&"near") and _motion.request_reload(),
+		"Railgun has a single shot and shares the Tesla stack without a second starter reserve")
+	_motion.advance(1.2, 0, false)
+	_expect(_motion.ammo(&"near").loaded == 1 and _motion.ammo(&"near").reserve == 59,
+		"A manual Railgun reload consumes exactly one cell")
+	_rig.equip_hand(&"near", GUNS.TESLA)
+	_expect(_motion.ammo(&"near").loaded == 9 and _motion.ammo(&"near").reserve == 59,
+		"Tesla keeps its own magazine while spending cells from the same stack")
+	_equip(GUNS.SHOTGUN)
+	var shells: int = _motion.ammo(&"near").reserve
+	_rig.equip_hand(&"near", GUNS.SAWED_OFF)
+	_expect(_motion.ammo(&"near").reserve == shells and _motion.ammo(&"near").type == &"shell"
+		and _motion.ammo(&"near").capacity == 2 and _motion.consume_round(&"near")
+		and _motion.consume_round(&"near") and not _motion.consume_round(&"near"),
+		"The Sawed-Off shares the shotgun reserve and holds exactly two shells")
 
 
 func _check_interruption() -> void:
@@ -315,7 +336,11 @@ func _check_empty_reserve() -> void:
 func _check_pose(near: StringName, far: StringName, facing: int) -> void:
 	_equip(near, far, facing)
 	for side in EmberGuard.SIDES:
-		if _rig.is_firearm(side):
+		if _rig.held_item(side) == GUNS.RAILGUN:
+			_motion.set_trigger(side, true)
+			_motion.advance(GUNS.RAIL_CHARGE, 0, false)
+			_motion.set_trigger(side, false)
+		elif _rig.is_firearm(side):
 			_motion.request_shot(side)
 	_motion.advance(0.21, 0, false)
 	var origin := _rig.position

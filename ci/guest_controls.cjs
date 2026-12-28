@@ -132,6 +132,14 @@ test('gamepad disconnect only clears its own inputs, including a missed disconne
   assert.deepEqual(g.packets.at(-1).input, [0, -1, .8, .55, 0]);
 });
 
+test('blur cancels a held shot before releasing the attack button', () => {
+  const g = guest();
+  g.video.onpointerdown({ button: 0, clientX: 320, clientY: 180, preventDefault() {} });
+  g.handlers.blur();
+  assert.deepEqual(g.packets.at(-2).action, ['cancel']);
+  assert.equal(g.packets.at(-1).input[4], 0);
+});
+
 test('retry rejected input on the next tick and release on blur', () => {
   const g = guest();
   g.net.writable = false;

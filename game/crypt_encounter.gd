@@ -1516,6 +1516,16 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 	return first
 
 
+func rail_contacts(height: float, start: Vector2, end: Vector2, radius: float, stop: float, hits: Dictionary) -> void:
+	for index in _enemies.size():
+		var enemy := _enemies[index]
+		if enemy.health <= 0 or _reserved.has(index) or hits.has(index):
+			continue
+		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH, true)
+		if fraction < stop:
+			hits[index] = start.lerp(end, fraction)
+
+
 func spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
 	# The narrow phase expands each rotated local axis by the projectile
 	# radius. Two radii conservatively cover both projections together.
@@ -1650,15 +1660,21 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 		return false
 	var point := target_position(index) - Vector2(0, 95)
 	var reaction: StringName = spell.reaction
+	var enemy := _enemies[index]
+	if kind == Guns.RAILGUN:
+		# A boss takes two charged shots regardless of room scaling or crits.
+		if enemy.kind == BOSS:
+			return _hit(index, &"stagger", direction, ceili(enemy.health_max * 0.5), Book.RAIL.pause, point)
+		return _player_hit(hero, index, reaction, direction, spell.damage, Book.RAIL.pause, point,
+			_critical(enemy, spell.damage, hero), &"", false)
 	# Keep the guardian's armour response. In particular, a shotgun blast
 	# must not launch him or keep restarting his get-up between abilities.
 	if _enemies[index].kind == BOSS and Guns.AMMUNITION.has(kind):
-		reaction = &"stagger" if kind in [Guns.RIFLE, Guns.SHOTGUN] else &"hit_reaction"
-	var enemy := _enemies[index]
+		reaction = &"stagger" if kind == Guns.RIFLE or Book.is_shotgun(kind) else &"hit_reaction"
 	if enemy.kind == SUMMONER and not kind.is_empty() and spell.damage > 0 and _ward_blocks(enemy, hero.rig):
 		return false
 	var critical := false
-	if kind == Guns.SHOTGUN:
+	if Book.is_shotgun(kind):
 		# Every pellet hitting this target inherits the shell's first roll.
 		if not shell_rolls.has(index):
 			shell_rolls[index] = _critical(enemy, spell.damage, hero)

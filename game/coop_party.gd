@@ -132,6 +132,7 @@ func join(slot: int) -> void:
 	motion.breath_stopped.connect(hero.breath.hide)
 	motion.breath_stopped.connect(hero.voice.stop)
 	effects.contact_query = _guest_trace.bind(slot)
+	effects.rail_query = yard._rail_contact.bind(slot)
 	effects.struck.connect(_shot.bind(hero))
 	effects.detonated.connect(yard._on_detonation.bind(slot))
 	_spawn(hero)
@@ -457,6 +458,7 @@ func advance(delta: float) -> void:
 			hero.effects.stop_channel(&"near")
 			hero.effects.stop_channel(&"far")
 			hero.motion.advance_2d(delta, Vector2.ZERO, false, yard._floor)
+			hero.effects.rail_charge(hero.rig, hero.motion)
 			continue
 		var motion: Motion = hero.motion
 		var rig: EmberGuard = hero.rig
@@ -478,6 +480,7 @@ func advance(delta: float) -> void:
 			_actions(hero, pressed)
 			yard._drain_inputs(delta, hero)
 		motion.advance_2d(delta, hero.axis, hero.running, yard._floor)
+		hero.effects.rail_charge(rig, motion)
 		if motion.channel_active():
 			yard._update_lightning(delta, hero)
 		else:
@@ -550,7 +553,8 @@ func _actions(hero: Dictionary, pressed: int) -> void:
 			command.held = false
 	var main := rig.primary_weapon_hand()
 	for side in EmberGuard.SIDES:
-		if rig.is_automatic(side) and not (held & (ATTACK if side == main else HEAL)):
+		if (rig.is_automatic(side) or rig.held_item(side) == Guns.RAILGUN) \
+				and not (held & (ATTACK if side == main else HEAL)):
 			motion.set_trigger(side, false)
 	var block := HEAL if rig.staff_hand().is_empty() else ATTACK
 	var guarding := rig.has_shield() and ((pressed | held) & block) != 0

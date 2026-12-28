@@ -46,6 +46,8 @@ func drive(delta: float) -> Vector2:
 		_next = Solo.THINK_TIME
 		_waypoint = _rig.position
 		_decide()
+		if _motion.rail_charge() > 0.0 and not _motion.has_aim():
+			_motion.cancel_triggers()
 	var travel := (_waypoint - _rig.position) / Route.PROJECTION
 	return travel.normalized() if travel.length() > Route.ARRIVAL else Vector2.ZERO
 
@@ -84,7 +86,9 @@ func _decide() -> void:
 			_target = id
 			best = distance
 	if _target < 0:
-		_motion.cancel_triggers()
+		# A prop may still need another tick of charging in _loot.
+		if _motion.rail_charge() <= 0.0:
+			_motion.cancel_triggers()
 		_motion.clear_aim()
 		if _motion.channel_active():
 			_party.end_palm(_hero)
@@ -202,9 +206,11 @@ func _fight(foes: Dictionary[int, Vector2]) -> void:
 		# Attack from the other flank instead of shooting through a teammate.
 		_go(point + Vector2(facing * range_x, 0))
 	elif gun:
-		var short_range := id in [Book.GUNS.SHOTGUN, Book.GUNS.FLAMETHROWER]
+		var short_range := id in [Book.GUNS.SHOTGUN, Book.GUNS.SAWED_OFF, Book.GUNS.FLAMETHROWER]
 		if absf(offset.y) > 22 or absf(offset.x) > (245 if short_range else Solo.ENGAGE_RANGE):
-			_motion.set_trigger(hand, false)
+			_motion.cancel_triggers()
+		elif id == Book.GUNS.RAILGUN:
+			Solo.charge_railgun(_motion, hand)
 		elif _rig.is_automatic(hand):
 			if not _motion.trigger_held(hand):
 				_motion.set_trigger(hand, true)
@@ -246,7 +252,9 @@ func _loot(leader: Vector2) -> bool:
 			_go(spot)
 		else:
 			_motion.aim_at(_yard.to_global(point - Vector2(0, 83)))
-			if _rig.is_firearm(hand):
+			if _rig.held_item(hand) == Book.GUNS.RAILGUN:
+				Solo.charge_railgun(_motion, hand)
+			elif _rig.is_firearm(hand):
 				_motion.request_shot(hand)
 			else:
 				_motion.request_attack(&"", hand, facing)

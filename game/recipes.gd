@@ -25,12 +25,12 @@ const ALL := {
 		ingredients = {&"casings": 3, &"powder": 1, &"ingot": 1},
 	},
 	&"shell": {
-		description = "Scattershot shells for the Ember Shotgun.",
+		description = "Shells for the Ember Shotgun and Sawed-Off.",
 		count = 4,
 		ingredients = {&"casings": 2, &"powder": 2},
 	},
 	&"battery": {
-		description = "Power cells for the Tesla Gun.",
+		description = "Power cells for the Tesla Gun and Railgun.",
 		count = 8,
 		ingredients = {&"ingot": 1, &"mint": 1},
 	},

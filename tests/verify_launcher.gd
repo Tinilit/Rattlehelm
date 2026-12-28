@@ -35,6 +35,7 @@ func _run() -> void:
 	yard._magic.detonated.connect(func(at: Vector2, _target: int): blasts.append(at))
 	yard.motion.spell_released.connect(func(_kind: StringName, point: Vector2, _facing: int, _left: float):
 		shots.append(Vector2(yard.motion.visual_height(), point.distance_to(yard.guard.pistol_origin()))))
+	_rail_charge()
 	_air_fire()
 	_hand_launcher()
 	_flamethrower()
@@ -47,6 +48,33 @@ func _run() -> void:
 	quit(int(failed > 0))
 
 
+func _rail_charge() -> void:
+	yard.reset_training()
+	_check(yard.set_loadout(Guns.RAILGUN), "Equip the Railgun")
+	var motion = yard.motion
+	_check(not motion.request_shot() and not motion.set_trigger(&"far", true), "No tap or support-hand bypass")
+	for interruption in [&"early", &"cancel", &"switch", &"dash", &"hit", &"death"]:
+		motion.reset()
+		shots.clear()
+		_check(motion.set_trigger(&"near", true), "Begin charging before %s" % interruption)
+		motion.advance(Guns.RAIL_CHARGE * 0.5, 0.0, false)
+		_check(is_equal_approx(motion.snapshot().rail_charge, 0.5), "Half charge on the animation clock")
+		if interruption != &"early":
+			_check(motion.set_trigger(&"near", true), "Repeated held input keeps the existing charge")
+			motion.advance(Guns.RAIL_CHARGE * 0.5, 0.0, false)
+			_check(motion.rail_charge() == 1.0, "Full charge before %s" % interruption)
+		match interruption:
+			&"cancel": motion.cancel_triggers()
+			&"switch": motion.cancel_for_equipment()
+			&"dash": motion.request_dash(Vector2.RIGHT)
+			&"hit", &"death":
+				motion.receive_hit(GuardDamageProfile.preset(&"hit_reaction"), Vector2.LEFT, interruption == &"death")
+		motion.set_trigger(&"near", false)
+		motion.advance(0.2, 0.0, false)
+		_check(shots.is_empty() and motion.rail_charge() == 0.0 and motion.ammo(&"near").loaded == 1,
+			"No release or lost cell after %s" % interruption)
+
+
 func _air_fire() -> void:
 	for gun in Guns.AMMUNITION:
 		for facing in [-1, 1]:
@@ -56,9 +84,17 @@ func _air_fire() -> void:
 			yard.motion.aim_at(yard.guard.position + Vector2(300 * facing, -80))
 			yard.set_training_stance(&"relaxed")
 			shots.clear()
+			if gun == Guns.RAILGUN:
+				_check(yard.request_selected_attack(&"near", 0.0, true), "Charge before takeoff")
+				_step(ceili(Guns.RAIL_CHARGE * 60))
+				_check(shots.is_empty() and yard.motion.rail_charge() == 1.0, "Wait for release at full charge")
 			_check(yard.request_jump(), "Jump with %s" % gun)
 			_step(16)
-			_check(yard.request_selected_attack(&"near"), "Fire %s in the air" % gun)
+			if gun == Guns.RAILGUN:
+				_check(yard.motion.set_trigger(&"near", false), "Release a full charge in the air")
+				_check(not yard.motion.set_trigger(&"near", false), "Duplicate release queues no second charge")
+			else:
+				_check(yard.request_selected_attack(&"near"), "Fire %s in the air" % gun)
 			_step(9)
 			_check(yard.request_jump(), "Double jump during a %s shot" % gun)
 			_step(4)
@@ -68,6 +104,12 @@ func _air_fire() -> void:
 				"%s fires once from the raised muzzle facing %d" % [gun, facing])
 			_step(65)
 			_check(not yard.motion.is_jumping(), "Land without interrupting the %s jump" % gun)
+			if gun == Guns.RAILGUN:
+				_check(not yard.motion.set_trigger(&"near", true) and yard.motion.request_reload(),
+					"An empty Railgun requires a manual reload")
+				_step(120)
+				_check(yard.motion.ammo(&"near").loaded == 1 and yard.motion.rail_charge() == 0.0
+					and shots.size() == 1, "Reload does not rearm a dry trigger")
 	yard.reset_training()
 	yard.set_loadout(&"pistol")
 	_check(yard.request_pistol() and yard.request_jump(), "Pending pistol shots allow takeoff")

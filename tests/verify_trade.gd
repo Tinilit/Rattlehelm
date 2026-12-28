@@ -226,7 +226,7 @@ func _check_selection() -> void:
 			and not ids.has(EmberGuard.RUBY_STAFF) and not ids.has(EmberGuard.CRYSTAL_STAFF)
 			and not ids.has(EmberGuard.EMERALD_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
 	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
-		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
+		&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
 		"Different houses can sell every ammo type, shields, armor, blades and firearms")
 	pack.advanced_gear = false
 
@@ -244,7 +244,7 @@ func _run() -> void:
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(6, 1317)
+	yard._stage.plan = Plan.new(6, 2595)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house

@@ -375,6 +375,8 @@ func _check_live_workshop() -> void:
 		and not stand.select_item(&"head", &"unknown") and guard.equipped_head() == &"rogue",
 		"The gamepad can close the Workshop, and reopening preserves choices and rejects an unknown module")
 	_expect(not stand.select_item(&"near", &"rifle") and not stand.select_item(&"far", &"ruby_staff")
+		and not stand.select_item(&"near", &"railgun") and &"railgun" not in _picker_items(stand.get_node(^"%MainHand"))
+		and not stand.select_item(&"far", &"sawed_off") and &"sawed_off" not in _picker_items(stand.get_node(^"%OffHand"))
 		and &"hand_launcher" not in _picker_items(stand.get_node(^"%MainHand"))
 		and &"tesla" in _picker_items(stand.get_node(^"%OffHand")),
 		"The early Workshop offers only starting weapons, even for direct selections")
@@ -389,12 +391,16 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"emerald_staff", &"pistol", &"smg", &"tesla", &"hand_launcher"]
+	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"emerald_staff",
+		&"pistol", &"smg", &"tesla", &"hand_launcher", &"sawed_off"]
 	var main_items := [&""] + guard.held_item_ids()
 	for id in EmberGuard.STAFFS:
 		main_items.erase(id)
 	_expect(_picker_items(main) == main_items and _picker_items(off) == single_hand,
 		"The Workshop offers the single-shot launcher on either side and the flamethrower only in the main hand")
+	_expect(stand.select_item(&"near", &"railgun") and off.disabled and guard.two_handed_item() == &"railgun"
+		and figure.two_handed_item() == &"railgun" and not stand.select_item(&"far", &"pistol"),
+		"The late Workshop equips a two-handed Railgun on both the player and the preview")
 	var main_single := single_hand.duplicate()
 	for id in EmberGuard.STAFFS:
 		main_single.erase(id)
@@ -437,6 +443,12 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 		preview._physics_process(0.01)
 		preview._physics_process(0.15)
 		_expect(shots == [side], "One grenade launches from the %s gun" % side)
+		shots.clear()
+		_expect(stand.select_item(side, &"sawed_off") and stand.set_preview_mode(mode)
+			and modes.text.ends_with("Blast"), "The %s Sawed-Off has a blast preview" % side)
+		preview._physics_process(0.01)
+		preview._physics_process(0.15)
+		_expect(shots == [side], "One blast fires from the %s gun" % side)
 	stand.select_item(&"near", &"smg")
 	stand.select_item(&"far", &"smg")
 	_expect(not stand.set_preview_mode(&"thrust") and not stand.set_preview_mode(&"air_attack"),
@@ -450,6 +462,15 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	_expect(&"off_attack" not in rifle_modes and &"thrust" not in rifle_modes and &"air_attack" not in rifle_modes
 		and &"craft" in rifle_modes and &"kick" not in rifle_modes, "The rifle offers crafting and omits unavailable attacks")
 	_check_burst(stand, shots, &"near", "Rifle Burst")
+	shots.clear()
+	_expect(stand.select_item(&"near", &"railgun") and stand.set_preview_mode(&"main_attack")
+		and modes.text == "Charge Railgun", "The Railgun has a charge preview")
+	for frame in 30:
+		preview._physics_process(1.0 / 60)
+	_expect(shots.is_empty(), "The Railgun charges before firing")
+	for frame in 56:
+		preview._physics_process(1.0 / 60)
+	_expect(shots == [&"near"], "One charged shot fires from the Railgun muzzle")
 	_expect(stand.select_item(&"near", &"flamethrower") and off.disabled and stand.set_preview_mode(&"main_attack")
 		and modes.text == "Flame Jet", "The flamethrower reserves both hands")
 	for frame in 15:

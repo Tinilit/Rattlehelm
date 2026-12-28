@@ -91,7 +91,8 @@ func _cheats() -> void:
 		and not _yard.request_pistol(), "Switching off restores distinct magazines and the real shared reserve")
 	_yard.reset_training()
 	_toggle_cheats()
-	for gun in [&"pistol", &"tesla", &"shotgun", &"rifle", &"grenade_launcher", &"hand_launcher", &"flamethrower"]:
+	for gun in [&"pistol", &"tesla", &"shotgun", &"rifle", &"grenade_launcher", &"hand_launcher", &"flamethrower",
+			&"railgun", &"sawed_off"]:
 		_yard.set_loadout(gun)
 		var before: Dictionary = motion.ammo(&"near")
 		_check(before.weapon == gun and motion.consume_round(&"near") and motion.ammo(&"near") == before,

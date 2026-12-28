@@ -94,6 +94,8 @@ func action(slot: int, event: Array) -> void:
 		return
 	var motion = hero.motion
 	match op:
+		"cancel":
+			party.reset_input(hero)
 		"inventory", "recipes", "workshop":
 			party.menus.request(slot, op)
 		"interact":

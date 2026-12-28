@@ -12,7 +12,7 @@
         CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools"
     };
     const aliases = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
-    const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main"]);
+    const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel"]);
     const valid = a => {
         if (!Array.isArray(a)) return false;
         const [op, arg, n, button, pressed, double] = a;
@@ -71,6 +71,8 @@
         $("pad").firstChild.style.transform = "";
     }
     function release() {
+        // Losing focus or opening a panel is not a charged trigger release.
+        if (lastInput[4] & 1) action("cancel");
         keys.clear();
         padKeys.clear();
         gamepad = [0,0];

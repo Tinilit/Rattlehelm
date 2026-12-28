@@ -11,7 +11,7 @@ const BASIC_REWARDS: Array[StringName] = [
 const REWARDS: Array[StringName] = [
 	&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE, GUNS.LAUNCHER,
 	&"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
-	GUNS.FLAMETHROWER, GUNS.HAND_LAUNCHER,
+	GUNS.FLAMETHROWER, GUNS.HAND_LAUNCHER, GUNS.RAILGUN, GUNS.SAWED_OFF,
 ]
 # Shared registration for the last frame in the chest and first frame in hand.
 const CHEST_OFFSET := Vector2(66, -4)

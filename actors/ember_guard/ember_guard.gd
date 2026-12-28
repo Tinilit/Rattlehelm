@@ -571,10 +571,13 @@ func has_firearm() -> bool:
 	return is_firearm(&"near") or is_firearm(&"far")
 
 
-func pistol_origin(side: StringName = &"near") -> Vector2:
+func pistol_origin(side: StringName = &"near", lower_barrel := false) -> Vector2:
 	var sprite := _sprites[_side_id(side, "item")]
 	var spec: Dictionary = GUNS.ITEMS.get(held_item(side), {})
-	return sprite.to_global(sprite.offset + spec.muzzle_px) if not spec.is_empty() else Vector2.INF
+	if spec.is_empty():
+		return Vector2.INF
+	var muzzle: Vector2 = spec.lower_muzzle_px if lower_barrel and spec.has(&"lower_muzzle_px") else spec.muzzle_px
+	return sprite.to_global(sprite.offset + muzzle)
 
 
 func pistol_direction(side: StringName = &"near") -> Vector2:

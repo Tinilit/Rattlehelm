@@ -6,6 +6,7 @@ signal impacted(spell: StringName, position: Vector2)
 signal detonated(point: Vector2, target: int)
 
 const Grenade := preload("res://game/grenade.gd")
+const RailFX := preload("res://game/railgun_effects.gd")
 const BOOK := preload("res://game/spell_book.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const FLIGHT := preload("res://game/ranged_trajectory.gd")
@@ -20,6 +21,8 @@ const WHITE := Color("fff6df")
 const IMPACT_RAY_COUNT := 7
 
 var contact_query: Callable
+var rail_query: Callable
+var _rail: RailFX
 var _shots: Array[Dictionary] = []
 var _pool: Array[Dictionary] = []
 var _tracers: Array[Dictionary] = []
@@ -33,6 +36,25 @@ var _palm := Vector2.ZERO
 var _charge_time := 0.0
 var _direction := Vector2.RIGHT
 var _impact_rays := PackedVector2Array()
+
+
+func _rail_effects() -> RailFX:
+	if _rail == null:
+		_rail = RailFX.new()
+		add_child(_rail)
+	return _rail
+
+
+func rail_charge(actor: EmberGuard, motion) -> void:
+	var amount: float = motion.rail_charge()
+	if amount > 0.0:
+		_rail_effects().charge(actor.pistol_origin(), actor.pistol_direction(), amount)
+	elif _rail != null:
+		_rail.charge(Vector2.ZERO, Vector2.RIGHT, 0.0)
+
+
+func rail_fire(start: Vector2, end: Vector2, impacts: PackedVector2Array) -> void:
+	_rail_effects().fire(start, end, impacts)
 
 
 func show_charge(kind: StringName, palm: Vector2, direction: Vector2, time: float) -> void:
@@ -52,6 +74,8 @@ func show_renewal(origin: Vector2, radius: float) -> void:
 
 
 func clear() -> void:
+	if _rail != null:
+		_rail.clear()
 	for shot in _shots:
 		_reclaim(shot)
 	_shots.clear()
@@ -86,7 +110,7 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			muzzle_flash(kind, blocked, direction)
 			_impact(kind, blocked)
 			return
-		if check_muzzle:
+		if check_muzzle and kind != BOOK.GUNS.RAILGUN:
 			# At point-blank range the end of a long barrel can already be
 			# inside or beyond a demon or breakable when the trigger fires.
 			var base := feet - Vector2(0, height)
@@ -97,7 +121,7 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 				if BOOK.GUNS.is_launcher(kind):
 					_impact(kind, point, hit.target)
 					return
-				var count := BOOK.SHOTGUN_SPREAD.size() if kind == BOOK.GUNS.SHOTGUN else 1
+				var count := BOOK.spread(kind).size() if BOOK.is_shotgun(kind) else 1
 				var shell_rolls := {}
 				for pellet in count:
 					struck.emit(hit.target, kind, point, direction, shell_rolls)
@@ -108,17 +132,42 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 		# the foreground floor. Keep wall X and ground-based blockers intact.
 		bounds.position.y += height
 		bounds = bounds.grow_individual(0, 400.0, 0, 0)
+	if kind == BOOK.GUNS.RAILGUN:
+		var end := source + direction * FLIGHT.ray_exit(ground, direction, bounds, blockers)
+		_pierce(feet - Vector2(0, height), source, end, height, direction)
+		return
 	muzzle_flash(kind, source, direction)
-	if kind == BOOK.GUNS.SHOTGUN:
+	if BOOK.is_shotgun(kind):
 		# Pellets can arrive on different ticks. Keep the per-target
 		# critical rolls with their shell until the last pellet is gone.
 		var shell := {}
-		for offset: float in BOOK.SHOTGUN_SPREAD:
+		for offset: float in BOOK.spread(kind):
 			var ray := direction.rotated(offset)
 			_launch(kind, source, ray, height, FLIGHT.ray_exit(ground, ray, bounds, blockers), elapsed, direction, shell)
 	else:
 		_launch(kind, source, direction, height, FLIGHT.ray_exit(ground, direction, bounds, blockers), elapsed)
 	queue_redraw()
+
+
+func _pierce(base: Vector2, muzzle: Vector2, end: Vector2, height: float, direction: Vector2) -> void:
+	# Resolve both segments before applying damage. An enemy straddling the
+	# muzzle appears in both sweeps and must take only one hit.
+	var hits := {}
+	var start := base
+	for tip: Vector2 in [muzzle, end]:
+		var stop: Dictionary = rail_query.call(height, start, tip, BOOK.RAIL.radius, hits)
+		if stop.fraction < INF:
+			end = start.lerp(tip, stop.fraction)
+			hits[stop.target] = end
+			if start == base:
+				muzzle = end
+			break
+		start = tip
+	var impacts := PackedVector2Array()
+	for target: int in hits:
+		impacts.append(hits[target])
+		struck.emit(target, BOOK.GUNS.RAILGUN, hits[target], direction, {})
+	rail_fire(muzzle, end, impacts)
 
 
 func _launch(kind: StringName, source: Vector2, direction: Vector2, height: float, limit: float,
@@ -137,8 +186,9 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 	# lands first in a long frame must not change the victim's fall direction.
 	shot.impulse = direction if blast_axis == Vector2.ZERO else blast_axis
 	shot.height = height
-	shot.range_limited = kind == BOOK.GUNS.SHOTGUN and limit > BOOK.SHOTGUN_RANGE
-	shot.remaining = BOOK.SHOTGUN_RANGE if shot.range_limited else limit
+	var reach := BOOK.SAWED_OFF_RANGE if kind == BOOK.GUNS.SAWED_OFF else BOOK.SHOTGUN_RANGE
+	shot.range_limited = BOOK.is_shotgun(kind) and limit > reach
+	shot.remaining = reach if shot.range_limited else limit
 	shot.speed = speed
 	if kind == &"lightning":
 		_step_shot(shot, limit)
@@ -151,6 +201,8 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 
 
 func advance(delta: float) -> void:
+	if _rail != null:
+		_rail.advance(delta)
 	# Charges and sustained channels request a redraw when their owner updates them.
 	if _shots.is_empty() and _tracers.is_empty() and _beams.is_empty() and _bursts.is_empty() \
 			and _blasts.is_empty() and _renewals.is_empty():
@@ -308,7 +360,7 @@ func _draw_renewal(feet: Vector2, radius: float, phase: float) -> void:
 
 
 func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> void:
-	var pellet := kind == BOOK.GUNS.SHOTGUN
+	var pellet := BOOK.is_shotgun(kind)
 	var span := (origin - tip).limit_length(225.0 if pellet else 320.0) * fade
 	if span.length_squared() < 1.0:
 		return
@@ -369,7 +421,7 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 			if intensity <= 0.0:
 				return
 			var size := Vector2.ONE if burst.kind == BOOK.GUNS.RIFLE else Vector2.ONE * .72
-			if burst.kind in [BOOK.GUNS.SHOTGUN, BOOK.GUNS.LAUNCHER]:
+			if BOOK.is_shotgun(burst.kind) or burst.kind == BOOK.GUNS.LAUNCHER:
 				size = Vector2(1.30, 1.72)
 			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(size * intensity)
 			var bloom := PackedVector2Array([Vector2(0, -3), Vector2(12, -10), Vector2(9, -4),

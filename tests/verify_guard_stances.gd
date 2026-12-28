@@ -74,7 +74,7 @@ func _check_idle_poses() -> void:
 
 
 func _check_combat_free_arm() -> void:
-	for weapon: StringName in [&"falchion", &"pistol", &"smg", &"tesla", &"hand_launcher"]:
+	for weapon: StringName in [&"falchion", &"pistol", &"smg", &"tesla", &"hand_launcher", &"sawed_off"]:
 		for free: StringName in SIDES:
 			var near := weapon if free == &"far" else &""
 			var far := weapon if free == &"near" else &""

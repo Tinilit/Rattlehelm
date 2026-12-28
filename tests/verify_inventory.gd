@@ -83,9 +83,11 @@ func _check_grades() -> void:
 		_expect(item.grade > previous, "Rising melee grade for %s" % id)
 		previous = item.grade
 	_expect(_inventory._description(_item(&"weapon", &"shotgun")).contains("7×7")
+		and _inventory._description(_item(&"weapon", &"sawed_off")).contains("8×7")
+		and _inventory._description(_item(&"weapon", &"railgun")).contains("300 dmg · 1.0s hold · 1 cell")
 		and _inventory._description(_item(&"weapon", &"greatsword")).contains("48 dmg")
 		and _inventory._description(_item(&"weapon", &"battle_axe")).contains("56 dmg"),
-		"Show pellet count and the actual opening heavy strikes")
+		"Show pellet counts, Railgun charge and damage, and the actual opening heavy strikes")
 
 
 func _starter_bag(with_shields := false) -> bool:

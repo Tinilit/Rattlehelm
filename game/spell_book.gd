@@ -24,6 +24,10 @@ const BULLET := {&"speed": 4200.0, &"radius": 2.5, &"damage": 19, &"reaction": &
 	&"color": Color("ff9436"), &"light": Color("ffe48c")}
 const SHOTGUN_SPREAD: Array[float] = [-.12, -.08, -.04, 0.0, .04, .08, .12]
 const SHOTGUN_RANGE := 275.0
+const SAWED_OFF_SPREAD: Array[float] = [-.21, -.15, -.09, -.03, .03, .09, .15, .21]
+const SAWED_OFF_RANGE := 210.0
+const RAIL := {&"radius": 6.0, &"damage": 300, &"reaction": &"knockdown", &"pause": 0.018,
+	&"color": Color("58ceff"), &"light": Color.WHITE}
 const FLAME_RANGE := 295.0
 const FLAME_HIT := {&"damage": 9, &"reaction": &"hit_reaction", &"pause": 0.0}
 const BLAST_RADIUS := 165.0
@@ -35,7 +39,17 @@ static var _shotgun_pellet := BULLET.merged(
 	{&"speed": 4000.0, &"radius": 1.5, &"damage": 7, &"reaction": &"knockdown"}, true)
 
 
+static func is_shotgun(kind: StringName) -> bool:
+	return kind == GUNS.SHOTGUN or kind == GUNS.SAWED_OFF
+
+
+static func spread(kind: StringName) -> Array[float]:
+	return SAWED_OFF_SPREAD if kind == GUNS.SAWED_OFF else SHOTGUN_SPREAD
+
+
 static func projectile(kind: StringName) -> Dictionary:
+	if kind == GUNS.RAILGUN:
+		return RAIL
 	if kind == GUNS.FLAMETHROWER:
 		return FLAME_HIT
 	if GUNS.is_launcher(kind):
@@ -46,6 +60,6 @@ static func projectile(kind: StringName) -> Dictionary:
 		return _rifle_round
 	if kind == GUNS.SMG:
 		return _smg_round
-	if kind == GUNS.SHOTGUN:
+	if is_shotgun(kind):
 		return _shotgun_pellet
 	return BULLET if kind == &"pistol" else SPELLS[kind]

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="544" viewBox="0 0 1920 544" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Walnut shoulder stock, heel and trigger guard -->
+  <g stroke="#150f17" stroke-width="30">
+    <path fill="#794026" d="M39 201L295 175L434 111H613L566 300L387 314L86 455L34 425Z"/>
+    <path fill="#482325" stroke="none" d="M65 338L359 237L412 265L257 330L358 313L86 439Z"/>
+    <path fill="#d38647" stroke="none" d="M61 217L302 186L441 126L390 177L256 222L319 214L78 254Z"/>
+    <path fill="#97572b" d="M25 193L95 180L125 451L45 473Z"/>
+    <path fill="#ffce70" d="M40 211L82 201L86 228L52 371Z" stroke="none"/>
+    <path fill="#854725" d="M603 227Q708 538 859 240L793 227Q711 382 662 224Z"/>
+    <path fill="#634031" d="M529 250L684 279L623 476L487 439Z"/>
+    <path fill="#c58237" d="M472 417L628 450L616 505L463 468Z"/>
+    <path fill="#1d344b" d="M735 256L963 234L1078 465L931 517L871 479Z"/>
+    <path fill="#4ee7ff" d="M843 314L924 304L992 449L932 465Z" stroke-width="17"/>
+    <path fill="#fff" stroke="none" d="M861 325L901 317L958 432Z"/>
+    <path fill="#bd7234" d="M881 461L1074 398L1097 464L918 527Z"/>
+    <!-- Induction rails and the open muzzle -->
+    <path fill="#263445" d="M962 82L1489 45L1602 89L1826 57L1878 134L1612 184L1878 240L1826 313L1591 277L1470 358L1305 370L1249 314L937 325Z"/>
+    <path fill="#576477" d="M1432 106L1586 74L1796 62L1845 129L1452 152ZM1433 260L1809 223L1857 256L1812 301L1610 287L1444 332Z"/>
+    <path fill="#a4b7c4" stroke="none" d="M1486 113L1596 87L1797 78L1779 98L1560 118ZM1615 253L1787 240L1755 263Z"/>
+    <path fill="#a45c2f" d="M1758 53L1842 25L1899 54L1893 138L1767 142ZM1766 227L1890 232L1898 316L1850 338L1759 311Z"/>
+    <path fill="#ffd17d" stroke="none" d="M1775 65L1842 42L1882 63L1816 80L1790 120ZM1784 245L1873 251L1822 266L1779 276Z"/>
+    <path fill="#58eaff" stroke="#123455" stroke-width="9" d="M940 129L1501 130L1664 157L1856 177L1856 191L1664 211L1501 235L940 235Z"/>
+    <path fill="#fff" stroke="none" d="M1310 154L1640 173L1850 184L1465 201L1320 210Z"/>
+    <!-- Brass coil cage and ridged support -->
+    <path fill="#153755" d="M846 66L1288 63L1411 107L1395 258L1179 305L903 281Z"/>
+    <path fill="#57faff" stroke="none" d="M906 113H1372V213H907Z"/>
+    <path fill="#d18a3c" d="M950 52L1034 42L1088 272L1004 285ZM1109 44L1192 35L1241 261L1154 279ZM1262 45L1344 42L1393 257L1304 267Z"/>
+    <path fill="#52312b" d="M1190 267L1497 251L1551 296L1506 386L1261 395L1207 354Z"/>
+    <path fill="none" stroke="#bd7640" stroke-width="21" d="M1240 296L1279 357M1315 292L1350 348M1395 289L1426 345M1468 284L1490 318"/>
+    <!-- Receiver and charged cell -->
+    <path fill="#454652" d="M380 188L502 77L706 82L856 43L995 120L1034 246L930 340L786 349L685 288L463 294Z"/>
+    <path fill="#94a2aa" stroke="none" d="M415 178L514 94L691 99L630 133L520 133Z"/>
+    <path fill="#24222d" stroke="none" d="M421 219L703 173L683 260L477 277Z"/>
+    <path fill="#46cdff" d="M512 186L679 163L659 207L494 233Z" stroke-width="17"/>
+    <path fill="#b06b32" d="M633 134L701 42L826 18L939 70L977 182L926 298L829 355L715 330L641 256Z"/>
+    <circle cx="806" cy="188" r="117" fill="#195379"/>
+    <circle cx="806" cy="188" r="85" fill="#45d9fe" stroke="none"/>
+    <path fill="#faffff" stroke="#12496c" stroke-width="12" d="M861 78L832 164L902 164L757 303L785 211H709Z"/>
+    <path fill="none" stroke="#ffdc91" stroke-width="18" d="M666 136L720 67L811 48M982 77L1012 71L1028 121M1137 64L1174 60L1190 114M1287 65L1328 62L1341 114M938 481L1052 442"/>
+    <path fill="none" stroke="#231923" stroke-width="15" d="M150 283L276 249M228 266L328 240M1672 111L1700 87M1651 116L1678 84M484 383L619 410"/>
+  </g>
+</svg>
