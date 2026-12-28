@@ -49,10 +49,25 @@ try {
   const guestAssets = new Set();
   guest.on('request', request => guestAssets.add(new URL(request.url()).pathname.split('/').pop()));
   await guest.goto(link.href);
+  // Observe the actual controls connection. A healthy join should carry
+  // media over it, without needing a second PeerJS call back to the guest.
+  await guest.evaluate(() => {
+    const connect = window.peerjs.Peer.prototype.connect;
+    window.peerjs.Peer.prototype.connect = function (...args) {
+      const data = connect.apply(this, args);
+      window.controlsConnection = data.peerConnection;
+      return data;
+    };
+  });
   await connect(guest, '#join');
   await guest.waitForFunction(() => document.querySelector('#game').videoWidth &&
     document.querySelector('#mp').textContent === '90/90');
   const initialFrames = await guest.locator('#game').evaluate(v => v.getVideoPlaybackQuality().totalVideoFrames);
+  assert.ok(await guest.evaluate(() => {
+    const pc = window.controlsConnection;
+    const video = document.querySelector('#game').srcObject.getVideoTracks()[0];
+    return pc.sctp?.state === 'connected' && pc.getReceivers().some(r => r.track === video);
+  }), 'Guest video should reuse the connection that carries player controls');
   assert.ok(guestAssets.has('company-join.webp'), 'An invite uses the smaller lobby image');
   for (const file of ['index.js', 'index.wasm', 'index.pck', 'company.webp']) {
     assert.ok(!guestAssets.has(file), 'Joining should skip ' + file);

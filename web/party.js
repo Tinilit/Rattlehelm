@@ -33,7 +33,8 @@
         }
     }
     let menuOwner = 0;
-    const invite = new URLSearchParams(location.hash.slice(1)).get("join");
+    const readInvite = () => new URLSearchParams(location.hash.slice(1)).get("join");
+    let invite = readInvite();
     let myId, link, playing = false, timer, slot = 1;
 
     // Keep the shared camera at 16:9 and both dimensions even for the video
@@ -214,7 +215,14 @@
         $("solo").hidden = $("host").hidden = !!invite;
         $("join").hidden = $("back").hidden = !invite;
     };
-    menu(invite ? "Shared screen · Up to four players" : "");
+    let finishFrame;
+    function discardStream() {
+        finishFrame?.();
+        video.srcObject = null;
+        video.hidden = true;
+    }
+    const lobby = () => menu(invite ? "Shared screen · Up to four players" : "");
+    lobby();
     function leave() {
         net.disconnect();
         if (invite) {
@@ -222,7 +230,25 @@
         }
         location.reload();
     }
-    $("cancel").onclick = $("leave").onclick = $("back").onclick = leave;
+    $("leave").onclick = $("back").onclick = leave;
+    $("cancel").onclick = () => {
+        if (!invite) return leave();
+        net.disconnect();
+        discardStream();
+        lobby();
+    };
+    // A second invite opened in this tab can change only the URL fragment.
+    // Stop any pending join, but never interrupt a game already in progress.
+    addEventListener("hashchange", () => {
+        const next = readInvite();
+        if (next === invite || playing || party.hosting || (!invite && $("options").hidden)) return;
+        if (!next) return leave(); // The lightweight invite page needs the game runtime.
+        net.disconnect();
+        discardStream();
+        invite = next;
+        document.documentElement.classList.add("invite");
+        lobby();
+    });
     $("help").onclick = () => {
         const show = $("instructions").hidden;
         $("instructions").hidden = !show;
@@ -339,9 +365,10 @@
     }
     net.onStatus = (state, info) => {
         if (state === "connecting") {
+            if (invite) discardStream();
             $("options").hidden = true;
             $("loading").hidden = false;
-            $("notice").textContent = invite ? "Connecting to your party…" : "Opening a room…";
+            $("notice").textContent = info || (invite ? "Connecting to your party…" : "Opening a room…");
         } else if (state === "hosting") {
             const url = new URL(location.href);
             url.hash = "join=" + info;
@@ -353,22 +380,37 @@
             enter();
             timer = RattleGuest.start();
         } else if (state === "error") {
+            if (!playing && !party.hosting) {
+                discardStream();
+                return menu(info);
+            }
             clearInterval(timer);
             exchange.render({ phase: "closed" });
             $("trade").hidden = true;
-            if (!playing && !party.hosting) menu(info);
-            else {
-                $("instructions").textContent = info;
-                $("instructions").hidden = false;
-                $("help").hidden = $("copy").hidden = true;
-            }
+            $("instructions").textContent = info;
+            $("instructions").hidden = false;
+            $("help").hidden = $("copy").hidden = true;
         }
     };
-    net.onStream = stream => {
+    // A track can unmute before the browser has decoded any video. Keep
+    // the loading screen until the player has an actual frame to display.
+    net.onStream = stream => new Promise((resolve, reject) => {
+        discardStream();
+        finishFrame = error => {
+            video.onloadeddata = video.onplaying = video.onerror = finishFrame = null;
+            if (error) reject(error);
+            else resolve();
+        };
+        video.onloadeddata = video.onplaying = () => {
+            if (video.readyState >= 2 && video.videoWidth) finishFrame();
+        };
+        video.onerror = () => finishFrame(new Error("Could not decode the game stream."));
         video.hidden = false;
         video.srcObject = stream;
-        video.play().catch(() => $("sound").textContent = "Play");
-    };
+        video.play().catch(() => {
+            if (video.srcObject === stream) $("sound").textContent = "Play";
+        });
+    });
     $("solo").onclick = start;
     $("host").onclick = () => net.host(canvas);
     $("join").onclick = () => net.join(invite);

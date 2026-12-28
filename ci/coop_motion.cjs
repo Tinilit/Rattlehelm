@@ -9,14 +9,22 @@ const source = readFileSync(join(__dirname, '../web/coop.js'), 'utf8');
 
 // Run the real host and guest handshakes in two isolated windows. Ordered
 // traffic arrives immediately. A test can drop or reorder the motion packets.
-function room(unsupported, tracks) {
+function room(unsupported, tracks, shared = false) {
   let now = 0;
   const received = [], samples = [];
   const call = new EventEmitter();
+  const status = [], joined = [], sent = [];
+  class MediaStream {
+    constructor(tracks) { this.tracks = tracks; }
+    getTracks() { return this.tracks; }
+    getVideoTracks() { return this.tracks.filter(t => t.kind === 'video'); }
+  }
+  const canvas = new MediaStream(['video', 'audio'].map(kind => ({kind, stop() {}, muted: false})));
   function browser(role) {
     const side = {};
     const data = side.data = Object.assign(new EventEmitter(), {
       open: true, connectionId: 'controls', dataChannel: { id: 0, bufferedAmount: 0 },
+      close() { this.open = false; },
       send(packet) { (role === 'host' ? guest : host).data.emit('data', packet); },
       peerConnection: {
         createDataChannel(name, options) {
@@ -29,9 +37,19 @@ function room(unsupported, tracks) {
         },
       },
     });
+    if (shared) Object.assign(data.peerConnection, {
+      addTransceiver(track, options) { sent.push({track, ...options}); },
+      createOffer: async () => ({type: 'offer', sdp: 'original offer'}),
+      createAnswer: async () => ({type: 'answer', sdp: 'original answer'}),
+      setLocalDescription: async desc => { side.local = desc; },
+      setRemoteDescription: async desc => { side.remote = structuredClone(desc); },
+      getReceivers: () => sent.map(({track}) => ({track})),
+    });
     class Peer extends EventEmitter {
       constructor(id) { super(); this.id = id; side.peer = this; }
+      destroy() { this.destroyed = true; }
       connect(target, options) {
+        side.options = options;
         Object.assign(host.data, options, { peer: this.id });
         return data;
       }
@@ -51,9 +69,11 @@ function room(unsupported, tracks) {
       }
     }
     const context = {
-      RTCPeerConnection: true, peerjs: { Peer }, RattlePeerOptions: {},
+      MediaStream, RTCPeerConnection: true, peerjs: { Peer }, RattlePeerOptions: {},
       location: { hostname: 'localhost' }, crypto: { getRandomValues: a => a.fill(1) },
-      performance: { now: () => now }, setTimeout() {}, clearTimeout() {}, addEventListener() {},
+      performance: { now: () => now }, addEventListener() {},
+      setTimeout(fn) { return side.deadline = fn; },
+      clearTimeout(fn) { if (fn === side.deadline) side.deadline = null; },
     };
     context.window = context;
     vm.runInNewContext(source, context);
@@ -62,17 +82,23 @@ function room(unsupported, tracks) {
   }
   const host = browser('host'), guest = browser('guest');
   const playback = [];
-  guest.net.onStream = stream => playback.push(stream);
+  guest.net.onStream = stream => {
+    playback.push(stream);
+    if (shared) return new Promise(resolve => { guest.firstFrame = resolve; });
+  };
+  guest.net.onStatus = (stage, text) => status.push([stage, text]);
+  host.net.onJoin = id => joined.push(id);
   host.net.onData = (_, packet) => received.push(structuredClone(packet));
-  host.net.host({ captureStream: () => ({ getVideoTracks: () => [{ muted: false }] }) });
+  host.net.host({ captureStream: () => canvas });
   host.peer.emit('open');
   guest.net.join(host.peer.id.slice('rh-host-'.length));
   guest.peer.emit('open');
   host.peer.emit('connection', host.data);
   host.data.emit('open');
-  guest.peer.emit('call', call);
+  guest.data.emit('open');
+  if (!shared) guest.peer.emit('call', call);
   return {
-    host, guest, samples, received, playback, call,
+    host, guest, samples, received, playback, call, sent, joined, status,
     advance(ms) { now += ms; },
     aim(x, dx = 1, buttons = 0) { return guest.net.send({ input: [dx, 0, x, .5, buttons] }); },
     deliver(i) { host.motion.onmessage({ data: samples[i] }); },
@@ -84,10 +110,52 @@ test('audio and video arrive independently and attach to one guest player in eit
     const r = room(null, kinds);
     assert.equal(r.playback.length, 1);
     assert.deepEqual(r.playback[0].getTracks().map(t => t.kind), kinds);
-    const offer = ['v=0', 'm=audio 9 RTP/AVP 0', 'a=msid:shared mix', 'a=ssrc:17 msid:shared mix',
-      'm=video 9 RTP/AVP 96', 'a=msid:shared canvas', ''].join('\r\n');
-    assert.equal(r.call.sdpTransform(offer), offer.replaceAll('shared mix', 'rattle-audio mix'));
+    assert.equal(r.call.sdpTransform, undefined, 'compatibility calls leave local SDP untouched');
   }
+});
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('one connection carries video, audio and controls without editing either browser description', async () => {
+  const r = room(null, null, true);
+  await tick();
+  assert.equal(r.guest.options.metadata.sharedMedia, true);
+  assert.deepEqual(r.host.local, r.guest.remote);
+  assert.deepEqual(r.guest.local, r.host.remote);
+  assert.equal(r.host.remote.sdp, 'original answer');
+  assert.equal(r.guest.remote.sdp, 'original offer');
+  assert.equal(r.call.peer, undefined);
+  assert.deepEqual(r.sent.map(t => t.direction), ['sendonly','sendonly']);
+  assert.notEqual(r.sent[0].streams[0], r.sent[1].streams[0]);
+  assert.deepEqual(r.playback[0].getTracks().map(t => t.kind), ['video', 'audio']);
+  assert.equal(r.joined.length, 0, 'receiving a track is not a decoded frame');
+  r.guest.firstFrame();
+  await tick();
+  assert.equal(r.joined.length, 1);
+  assert.equal(r.status.at(-1)[0], 'joined');
+  assert.equal(r.guest.deadline, null);
+  r.host.peer.emit('error', {type: 'webrtc'});
+  r.aim(.25);
+  assert.equal(r.received[0].input[2], .25, 'a failed candidate must not shut down the room');
+});
+
+test('stalled video retries once using plain PeerJS and ignores the expired attempt', async () => {
+  const r = room(null, null, true);
+  await tick();
+  const old = r.guest.peer;
+  r.guest.deadline();
+  assert.ok(old.destroyed);
+  r.guest.firstFrame();
+  await tick();
+  assert.equal(r.joined.length, 0);
+  const fallback = r.guest.peer;
+  fallback.emit('open');
+  assert.equal(r.guest.options.metadata.sharedMedia, false);
+  assert.match(r.status.at(-1)[1], /Retrying/);
+  r.guest.deadline();
+  assert.ok(fallback.destroyed);
+  assert.equal(r.status.at(-1)[0], 'error');
+  assert.equal(r.guest.peer, fallback, 'no retry loop');
 });
 
 test('only replaceable samples use the negotiated unordered channel', () => {

@@ -11,6 +11,8 @@
     const REFRESH_MS = 100;
     const MOTION_ID = 42;
     const TIMEOUT = 20000;
+    const MEDIA_SDP = "media:";
+    const MAX_SDP = 32768;
     let current = null;
 
     const net = window.RattleNet = {
@@ -199,21 +201,45 @@
         return s.stream;
     }
 
-    // PeerJS groups the canvas and mixer into one MediaStream. Give the
-    // mixer its own stream ID so WebRTC doesn't hold game frames for audio
-    // sync. Only the audio stream label changes, never the track or codecs.
-    function independentAudio(sdp) {
-        return sdp.split(/(?=^m=)/m).map(section => {
-            if (!section.startsWith("m=audio ")) return section;
-            return section.replace(/^(a=(?:ssrc:\d+ )?msid:)[^\s]+ /gm, "$1rattle-audio ");
-        }).join("");
+    // Reuse the working ICE route. A second call in the reverse direction
+    // can stall even after controls connect. Exchange one offer/answer on
+    // the reliable channel, before it starts carrying gameplay messages.
+    function mediaPacket(packet) {
+        return typeof packet === "string" && packet.length <= MAX_SDP && packet.startsWith(MEDIA_SDP);
+    }
+
+    async function offerMedia(data, stream) {
+        const pc = data.peerConnection;
+        // Separate stream IDs avoid delaying video for audio playout.
+        // Let the browser generate the offer without editing its SDP.
+        for (const track of stream.getTracks()) {
+            pc.addTransceiver(track, { direction: "sendonly", streams: [new MediaStream([track])] });
+        }
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        if (data.open) data.send(MEDIA_SDP + offer.sdp);
+    }
+
+    async function answerMedia(s, packet) {
+        const data = s.data;
+        const pc = data.peerConnection;
+        await pc.setRemoteDescription({ type: "offer", sdp: packet.slice(MEDIA_SDP.length) });
+        if (current !== s) return;
+        preferRealtimeVideo(data);
+        tunePlayback(data);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        if (current !== s) return;
+        data.send(MEDIA_SDP + answer.sdp);
+        const tracks = pc.getReceivers().map(receiver => receiver.track);
+        receiveStream(s, data, new MediaStream(tracks));
     }
 
     // Serialize parameter updates. Rapid open/close must leave a sender
     // in the current mode even if the previous update is still pending.
     function updateVideo(s, guest) {
         guest.tuning = (guest.tuning || Promise.resolve()).then(() => {
-            if (current === s && s.guests.get(guest.id) === guest) return tuneVideo(guest.call, s.menuOpen);
+            if (current === s && s.guests.get(guest.id) === guest) return tuneVideo(guest.call || guest.data, s.menuOpen);
         });
     }
 
@@ -243,7 +269,7 @@
     }
 
     function preferRealtimeVideo(call) {
-        // The track event fires before the WebRTC answer. Keep every offered
+        // Before creating the WebRTC answer, keep every offered
         // fallback, including retransmission codecs, for browsers without H.264.
         try {
             const codecs = window.RTCRtpReceiver?.getCapabilities?.("video")?.codecs;
@@ -298,6 +324,21 @@
         end(s, "error", reason);
     }
 
+    // One fresh connection, with the original PeerJS media call if the
+    // first route opened but failed to deliver video. Never auto-rejoin a
+    // running game: that would silently replace the player's inventory.
+    function retryJoin(s, reason) {
+        if (s !== current) return;
+        if (s.online || s.attempt) return fail(s, reason);
+        start(null, s.room, true, !!s.data?.open || s.media);
+    }
+
+    function joining(s, text, timeout, failure) {
+        clearTimeout(s.timer);
+        net.onStatus("connecting", (s.attempt ? "Retrying · " : "") + text);
+        s.timer = setTimeout(() => retryJoin(s, failure), timeout);
+    }
+
     function watch(connection, lost) {
         connection.on("close", lost);
         connection.on("error", lost);
@@ -312,6 +353,7 @@
         }
         const id = match[1];
         const guest = { id, data, inputs: 0, since: performance.now() };
+        const shared = data.metadata?.sharedMedia && !!data.peerConnection?.addTransceiver;
         function drop() {
             if (current !== s || s.guests.get(id) !== guest) return;
             s.guests.delete(id);
@@ -322,7 +364,10 @@
             if (guest.ready) net.onLeave(id);
         }
         watch(data, drop);
+        const pending = setTimeout(() => data.close(), TIMEOUT);
+        data.on("close", () => clearTimeout(pending));
         data.on("open", () => {
+            clearTimeout(pending);
             if (current !== s || s.guests.has(id)) return data.close();
             if (s.guests.size >= MAX_GUESTS) {
                 data.send("full");
@@ -337,7 +382,14 @@
                     if (withinBudget(guest)) receive(id, packet);
                     return;
                 }
-                if (packet !== "ready") return;
+                if (shared && !guest.answer && mediaPacket(packet)) {
+                    guest.answer = true;
+                    data.peerConnection.setRemoteDescription({
+                        type: "answer", sdp: packet.slice(MEDIA_SDP.length)
+                    }).catch(drop);
+                    return;
+                }
+                if (packet !== "ready" || (shared && !guest.answer)) return;
                 clearTimeout(guest.timer);
                 guest.ready = true;
                 const motion = motionChannel(data);
@@ -349,10 +401,12 @@
                 net.onJoin(id);
             });
             try {
-                // Only send video to a guest with an accepted data channel.
-                const options = { metadata: data.connectionId };
-                if (data.metadata?.independentAudio) options.sdpTransform = independentAudio;
-                guest.call = s.peer.call(data.peer, capture(s), options);
+                const stream = capture(s);
+                if (shared) {
+                    offerMedia(data, stream).catch(drop);
+                    return;
+                }
+                guest.call = s.peer.call(data.peer, stream, { metadata: data.connectionId });
                 watch(guest.call, drop);
             } catch {
                 drop();
@@ -362,14 +416,28 @@
 
     function connect(s) {
         s.sequence = 0;
+        joining(s, "Connecting to the host…", s.attempt ? TIMEOUT : 11000,
+            "Could not connect to the host. Check that their game is open or try another network.");
         const data = s.data = s.peer.connect(s.target, {
             label: PROTOCOL, reliable: true, serialization: "raw",
-            metadata: { independentAudio: true }
+            metadata: { sharedMedia: !s.compatibility }
         });
-        watch(data, () => fail(s, "Lost connection to the host."));
+        watch(data, () => retryJoin(s, "Lost connection to the host."));
+        data.on("open", () => {
+            if (current !== s || s.online) return;
+            s.media = true;
+            joining(s, s.compatibility ? "Starting video in compatibility mode…" :
+                "Waiting for video. Keep the host’s game tab visible.",
+                s.attempt ? 16000 : 8000, "No game video. Ask the host to bring the game tab to the front.");
+        });
         data.on("data", packet => {
             if (s !== current) return;
             if (packet === "full") return fail(s, "Room full. Four players are already connected.");
+            if (!s.compatibility && !s.call && !s.shared && !s.online && mediaPacket(packet)) {
+                s.shared = true;
+                answerMedia(s, packet).catch(() => retryJoin(s, "Could not start game video."));
+                return;
+            }
             if (packet === "motion" && !s.motion) {
                 s.motion = motionChannel(data);
                 s.anchor = null;
@@ -379,44 +447,48 @@
         });
     }
 
+    function receiveStream(s, connection, stream) {
+        if (current !== s) return;
+        if (!s.stream) s.stream = stream;
+        else if (s.stream !== stream) {
+            for (const track of stream.getTracks()) s.stream.addTrack(track);
+        }
+        if (s.online || s.waiting) return;
+        const video = s.stream.getVideoTracks()[0];
+        if (!video) return;
+        s.waiting = true;
+        function ready() {
+            if (current !== s || s.online) return;
+            clearTimeout(s.timer);
+            tunePlayback(connection);
+            s.online = true;
+            s.data.send("ready");
+            if (current === s) net.onStatus("joined", s.id);
+        }
+        function play() {
+            if (current !== s) return;
+            // A remote track can be unmuted at SDP time. Only spawn the
+            // player once the browser has actually decoded a frame.
+            const frame = net.onStream(s.stream);
+            if (frame?.then) frame.then(ready, () => retryJoin(s, "Could not play game video."));
+            else ready();
+        }
+        // Attach even a muted track so the decoder can start immediately.
+        if (s.data.open) play();
+        else s.data.once("open", play);
+    }
+
     function answer(s, call) {
-        if (s !== current || s.host || !s.data || s.call ||
+        if (s !== current || s.host || !s.data || s.call || s.shared ||
                 call.peer !== s.target || call.metadata !== s.data.connectionId) {
             call.close();
             return;
         }
         s.call = call;
-        watch(call, () => fail(s, "The game stream ended."));
+        watch(call, () => retryJoin(s, "The game stream ended."));
         call.on("stream", stream => {
-            if (current !== s) return;
-            // Either track can arrive first. Present both in the same player
-            // and keep its mute toggle, including when audio arrives later.
-            if (!s.stream) s.stream = stream;
-            else if (s.stream !== stream) {
-                for (const track of stream.getTracks()) s.stream.addTrack(track);
-            }
-            if (s.online) return;
-            preferRealtimeVideo(call);
             tunePlayback(call);
-            function ready() {
-                if (current !== s || s.online) return;
-                clearTimeout(s.timer);
-                tunePlayback(call);
-                s.online = true;
-                s.data.send("ready");
-                net.onStream(s.stream);
-                net.onStatus("joined", s.id);
-            }
-            // PeerJS emits "stream" when SDP is parsed, before a single
-            // frame has arrived. Don't spawn a guest on a failed media path.
-            const video = stream.getVideoTracks()[0];
-            if (!video) return;
-            function videoReady() {
-                if (s.data.open) ready();
-                else s.data.once("open", ready);
-            }
-            if (video.muted) video.addEventListener("unmute", videoReady, { once: true });
-            else videoReady();
+            receiveStream(s, call, stream);
         });
         call.answer(); // receive only
     }
@@ -433,20 +505,25 @@
                 .map(url => url + "?transport=tcp");
             return { ...server, urls: urls.concat(tcp) };
         });
-        return { config: { ...config, iceServers } };
+        return { config: { ...config, iceServers, bundlePolicy: "max-bundle" } };
     }
 
-    function start(canvas, room) {
+    function start(canvas, room, attempt = false, compatibility = false) {
         if (current) end(current);
-        const s = current = { host: room === null && !!canvas, canvas, guests: new Map(), menuOpen: false };
+        const s = current = { host: room === null && !!canvas, canvas, room, attempt, compatibility,
+            guests: new Map(), menuOpen: false };
         if (!s.host && (typeof room !== "string" || !/^[0-9a-f]{32}$/.test(room))) {
             return fail(s, "Invalid room link.");
         }
         if (!window.peerjs?.Peer || !window.RTCPeerConnection || (s.host && !canvas.captureStream)) {
             return fail(s, "This browser does not support co-op.");
         }
-        net.onStatus("connecting", "");
-        s.timer = setTimeout(() => fail(s, "Connection timed out. Check the room link or network."), TIMEOUT);
+        if (s.host) {
+            net.onStatus("connecting", "");
+            s.timer = setTimeout(() => fail(s, "Could not open a room. Check your network."), TIMEOUT);
+        } else {
+            joining(s, "Contacting the co-op service…", 10000, "Co-op service unreachable. Please try again.");
+        }
         try {
             if (s.host) tapGameAudio(s);
             s.id = code();
@@ -467,8 +544,16 @@
         peer.on("call", call => answer(s, call));
         peer.on("close", () => fail(s, "Room closed."));
         peer.on("error", error => {
+            if (s !== current) return;
+            // PeerJS also reports a single failed candidate or offer here.
+            // Keep the room and other players alive. Link errors/timeouts
+            // are handled by watch() and the per-guest handshake deadline.
+            if (s.opened && error.type === "webrtc") return;
             if (s.host && s.opened && error.type === "peer-unavailable") return;
-            if (s.opened && (error.type === "network" || error.type === "socket-error")) return;
+            if (error.type === "network" || error.type === "socket-error" || error.type === "socket-closed") {
+                if (s.opened) return;
+                if (!s.host) return retryJoin(s, "Co-op service unreachable. Please try again.");
+            }
             fail(s, error.type === "peer-unavailable"
                 ? "Room not found. Check that the host is still playing."
                 : "Could not reach the co-op service. Please try again.");

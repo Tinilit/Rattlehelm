@@ -29,6 +29,10 @@ The host assigns each connection a player slot. Keyboard, mouse, touch and stand
 
 ## Connectivity
 
+The join screen shows service, host and video progress separately. Keep the host game visible until the guest sees the first frame. Cancel returns to the same invite. Opening a different invite in the same lobby tab replaces the pending room.
+
+After the reliable channel opens, compatible browsers add the canvas and mixer as send-only tracks on that same WebRTC connection. The host and guest exchange a single browser-generated media offer and answer over the reliable channel. The guest waits for a decoded video frame before requesting a slot. A stalled join gets one fresh attempt. If the first connection opened but video failed, the retry uses a separate PeerJS call with default codecs, which also supports older clients. Failed joins do not close the room or restart an active character.
+
 GitHub Pages serves the static game. Co-op uses the public PeerJS signaling service, Google STUN, and PeerJS TURN for relaying connections when necessary. A connection requires WebRTC support and access to these services. Network policies or service outages can prevent joining. The loopback-only `RattlePeerOptions` override allows local browser tests to use isolated signaling and relay services.
 
 ## Third-party software

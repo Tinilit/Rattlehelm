@@ -144,17 +144,105 @@ test('retry rejected input on the next tick and release on blur', () => {
   assert.deepEqual(g.packets[1].input, [0, 0, .8, .55, 0]);
 });
 
-test('a burst from three guests keeps the latest aim, ordered taps and actions for each tick', () => {
-  const nodes = {};
-  const net = {broadcast() {}};
+function lobby(hash = '') {
+  const nodes = { status: { remove() {} }, vitals: { dataset: {} } };
+  const handlers = {}, attempts = [];
+  const net = {
+    broadcast() {},
+    join(code) { attempts.push(code); },
+    disconnect() { attempts.push('disconnect'); },
+  };
   const context = {
-    RattleNet: net, RattleGuest: {valid: () => true}, RattleExchange: {setup() {}},
-    document: {getElementById: id => nodes[id] ??= {}},
-    addEventListener() {}, requestAnimationFrame: () => 1,
-    location: {hash: ''}, URLSearchParams, performance,
+    RattleNet: net, RattleGuest: {valid: () => true, start() {}}, RattleExchange: {setup() {}},
+    document: {
+      getElementById: id => nodes[id] ??= {},
+      documentElement: {classList: new Set()},
+    },
+    addEventListener(type, fn) { handlers[type] = fn; }, requestAnimationFrame: () => 1,
+    location: {hash}, URLSearchParams, performance,
   };
   context.window = context;
   vm.runInNewContext(readFileSync(join(__dirname, '../web/party.js'), 'utf8'), context);
+  return {context, net, nodes, attempts, navigate(next) {
+    context.location.hash = next;
+    handlers.hashchange();
+  }};
+}
+
+test('join progress changes with the network stage and cancelling keeps the invite for retry', () => {
+  const code = 'a'.repeat(32);
+  const {net, nodes, attempts} = lobby('#join=' + code);
+  nodes.join.onclick();
+  net.onStatus('connecting', '');
+  assert.equal(nodes.notice.textContent, 'Connecting to your party…');
+  net.onStatus('connecting', 'Waiting for video…');
+  assert.equal(nodes.notice.textContent, 'Waiting for video…');
+  assert.equal(nodes.loading.hidden, false);
+  nodes.cancel.onclick();
+  assert.equal(nodes.loading.hidden, true);
+  assert.equal(nodes.join.hidden, false);
+  nodes.join.onclick();
+  net.onStatus('error', 'Room not found');
+  assert.equal(nodes.notice.textContent, 'Room not found');
+  assert.ok(!nodes.trade.hidden, 'a pre-game connection failure should not disable trade on retry');
+  assert.deepEqual(attempts, [code, 'disconnect', code]);
+});
+
+test('same-tab invites replace pending joins without interrupting an active game', () => {
+  const first = 'a'.repeat(32), next = 'b'.repeat(32);
+  const {context, net, nodes, attempts, navigate} = lobby();
+  navigate('#join=' + first);
+  assert.ok(context.document.documentElement.classList.has('invite'));
+  assert.equal(nodes.join.hidden, false);
+  nodes.join.onclick();
+  net.onStatus('connecting', 'Waiting for video…');
+  navigate('#join=' + next);
+  assert.equal(nodes.options.hidden, false);
+  nodes.join.onclick();
+  net.onStatus('joined', 'guest');
+  navigate('#join=' + first);
+  assert.deepEqual(attempts, ['disconnect', first, 'disconnect', next]);
+  const host = lobby();
+  host.context.RattleParty.hosting = true;
+  host.navigate('#join=' + next);
+  assert.deepEqual(host.attempts, []);
+});
+
+test('join waits for decoded video, independent of playback permission, and discards stale streams', async () => {
+  const {net, nodes} = lobby('#join=' + 'a'.repeat(32));
+  const video = nodes.game;
+  video.play = async () => { throw new Error('Autoplay disabled'); };
+  for (const reason of ['retry', 'cancel', 'failure']) {
+    const waiting = net.onStream({});
+    if (reason === 'retry') net.onStatus('connecting', 'Retrying…');
+    if (reason === 'cancel') nodes.cancel.onclick();
+    if (reason === 'failure') net.onStatus('error', 'No video');
+    await waiting;
+    assert.equal(video.srcObject, null);
+    assert.equal(video.hidden, true);
+    assert.equal(video.onloadeddata, null);
+  }
+  const broken = net.onStream({});
+  video.onerror();
+  await assert.rejects(broken, /decode/);
+  let ready = false;
+  const active = {};
+  const playing = net.onStream(active).then(() => { ready = true; });
+  video.readyState = 1;
+  video.onloadeddata();
+  await Promise.resolve();
+  assert.equal(ready, false);
+  video.readyState = 2;
+  video.videoWidth = 1280;
+  video.onloadeddata();
+  await playing;
+  assert.equal(video.srcObject, active);
+  assert.equal(nodes.sound.textContent, 'Play');
+  assert.equal(video.hidden, false);
+});
+
+test('a burst from three guests keeps the latest aim, ordered taps and actions for each tick', () => {
+  const {context, net} = lobby();
   // The native game consumes the host queue once per simulation tick.
   const drain = () => JSON.parse(context.RattleParty.drain());
   context.RattleParty.hosting = true;
