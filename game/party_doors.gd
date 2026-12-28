@@ -11,12 +11,28 @@ func _init(group) -> void:
 
 
 func update() -> void:
+	# Validate P1 first, so leaving the door releases followers in the same tick.
+	if ready.has(1) and (party.yard._health.player <= 0 or party.yard._door_at(party.yard.guard) != ready[1]):
+		ready.erase(1)
 	for slot in ready.keys():
+		if slot == 1:
+			continue
 		var hero: Dictionary = party.guests.get(slot, {})
-		var actor: EmberGuard = party.yard.guard if slot == 1 else hero.get(&"rig")
-		var health: int = party.yard._health.player if slot == 1 else hero.get(&"health", 0)
-		if health <= 0 or not actor or party.yard._door_at(actor) != ready[slot]:
+		if hero.is_empty() or hero.health <= 0 or party.yard._door_at(hero.rig) != ready[slot] \
+				or (hero.auto != null and ready[slot] != ready.get(1)):
 			ready.erase(slot)
+
+
+func follow_host() -> void:
+	if not ready.has(1):
+		return
+	for hero in party.guests.values():
+		if hero.auto == null or hero.health <= 0 or ready.has(hero.slot):
+			continue
+		if party.yard._door_at(hero.rig) == ready[1]:
+			party.yard.request_passage(hero)
+			if not ready.has(1):
+				return
 
 
 func confirm(slot: int, door: StringName) -> bool:

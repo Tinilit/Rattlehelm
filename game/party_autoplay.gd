@@ -73,12 +73,9 @@ func _decide() -> void:
 	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"drink", &"finisher", &"dash", &"dead"]:
 		return
 	var leader: Vector2 = _yard.guard.position
-	if _party.doors.ready.has(1):
-		if _yard._door_at(_rig) != _party.doors.ready[1]:
-			_go(leader)
-		return
+	var door: StringName = _party.doors.ready.get(1, &"")
 	var foes: Dictionary[int, Vector2] = {}
-	if _yard._in_crypt:
+	if _yard._in_crypt and door.is_empty():
 		foes = _yard._encounter.live_positions()
 	_target = -1
 	var best := INF
@@ -92,6 +89,10 @@ func _decide() -> void:
 		_motion.clear_aim()
 		if _motion.channel_active():
 			_party.end_palm(_hero)
+	if not door.is_empty():
+		if _yard._door_at(_rig) != door:
+			_go(_yard._door_point(door))
+		return
 	if _rig.staff_spell() == &"renewal" and _hero.mana >= Book.RENEWAL_COST and _needs_heal():
 		if _motion.request_cast(&"renewal"):
 			return

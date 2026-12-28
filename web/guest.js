@@ -28,6 +28,7 @@
     const keys = new Set();
     let aim = [.8, .55], stick = [0,0], gamepad = [0,0];
     let editing = false, blocked = false, hint = "", dead = false, lastClick, lastMove = 0;
+    let lastInput = [], sentAt = -Infinity;
     const point = e => {
         const scale = Math.min(innerWidth / 1280, innerHeight / 720);
         const norm = n => Math.max(0, Math.min(1, n + .5));
@@ -40,7 +41,14 @@
         const dy = down("KeyS") - down("KeyW") + stick[1] + gamepad[1];
         const buttons = down("Attack") | down("Heal") << 1 | down("Space") << 2 |
             (down("ShiftLeft") || down("ShiftRight")) << 3 | down("KeyR") << 4 | down("KeyX") << 5;
-        net.send({ input: [dx, dy, ...aim, buttons] });
+        const input = [dx, dy, ...aim, buttons];
+        const now = performance.now();
+        // Send edges immediately. Refresh held controls well before the host's
+        // 450 ms timeout without filling the reliable channel with duplicates.
+        if (now - sentAt < 100 && input.every((v, i) => v === lastInput[i])) return;
+        net.send({ input });
+        lastInput = input;
+        sentAt = now;
     }
     function release() {
         keys.clear();
@@ -229,7 +237,7 @@
         addEventListener("blur", release);
         addEventListener("gamepaddisconnected", release);
         document.addEventListener("visibilitychange", release);
-        return setInterval(() => { pollPad(); send(); }, 33);
+        return setInterval(() => { pollPad(); send(); }, 16);
     }
     window.RattleGuest = { start, mode, stats, valid, training };
 })();

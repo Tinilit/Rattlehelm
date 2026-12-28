@@ -24,6 +24,53 @@ func _step(count: int) -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 
 
+func _follow_door(at: Vector2) -> void:
+	yard.guard.position = at
+	_check(yard.request_interaction(), "P1 chooses the door at %s" % at)
+	for frame in 180:
+		_step(1)
+		if not party.doors.ready.has(1):
+			break
+
+
+func _mixed_party() -> void:
+	yard.guard.position = yard.YARD_DOOR
+	guest.rig.position = yard.YARD_DOOR
+	party.join(3)
+	party.join(4)
+	party.guests[3].rig.position = yard.YARD_DOOR
+	party.guests[4].rig.position = yard.YARD_DOOR
+	party.command([4, "action", "auto"])
+	_step(2)
+	_check(party.doors.ready.is_empty(), "Followers cannot initiate travel")
+	_check(yard.request_interaction(), "P1 requests Lantern Row")
+	_step(3)
+	_check(not yard._in_crypt and party.doors.label(1) == "Ready 3/4",
+		"Both followers confirm, but the manual guest still needs F")
+	party.command([4, "action", "auto"])
+	_check(yard.guest_interact(party.guests[3]) and not yard._in_crypt and not party.doors.ready.has(4),
+		"Turning Auto off withdraws its vote")
+	yard.guard.position = Vector2(670, 545)
+	_step(2)
+	_check(not party.doors.ready.has(2) and party.doors.ready.has(3),
+		"P1 walking away releases Auto without erasing another player's manual vote")
+	party.leave(4)
+	party.leave(3)
+
+
+func _house_and_gate() -> void:
+	var street = yard._stage.plan
+	guest.rig.position = street.house - Vector2(215, 0)
+	_follow_door(street.house)
+	_check(yard._stage.plan.watchman, "Auto enters the same house as P1")
+	_step(60)
+	_check(yard._stage.plan.watchman and party.doors.ready.is_empty(), "Spawning near the exit cannot cause a return trip")
+	_follow_door(yard._stage.plan.exit)
+	_check(yard._stage.plan == street, "Auto follows P1 back through the house entrance")
+	_follow_door(street.exit)
+	_check(yard._stage.plan.number == 2 and guest.auto != null, "Auto follows through the unlocked east gate and stays on")
+
+
 func _run() -> void:
 	seed(725)
 	root.size = Vector2i(1280, 720)
@@ -59,12 +106,21 @@ func _run() -> void:
 	plan.chest_position = Vector2.ZERO
 	plan.chest_reward = &""
 	yard._stage.plan = plan
+	_mixed_party()
 	yard.guard.position = yard.YARD_DOOR
+	guest.rig.position = Plan.YARD_HOUSE
+	party.join(3)
+	party.guests[3].rig.position = yard.YARD_DOOR
+	_check(yard.guest_interact(party.guests[3]), "A manual guest can confirm before P1")
 	_check(yard.request_passage(), "Host confirms at street entrance")
-	_step(260)
-	_check(not yard._in_crypt and yard._near_passage(guest.rig), "Auto follows to the door and waits for explicit F")
-	party.command([2, "action", "interact"])
-	_check(yard._in_crypt, "A guest in autoplay can explicitly agree to travel")
+	_step(1)
+	_check(not yard._in_crypt and not party.doors.ready.has(2), "Auto must reach the host's chosen door")
+	for frame in 150:
+		_step(1)
+		if yard._in_crypt:
+			break
+	_check(yard._in_crypt and party.doors.ready.is_empty(), "Auto follows P1 into the street without guest input")
+	party.leave(3)
 	yard._encounter.critical_chance = 0
 	for frame in 360:
 		_step(1)
@@ -75,6 +131,10 @@ func _run() -> void:
 	_step(180)
 	_check(yard._props.footprints().is_empty() and guest.gold > 0 and yard._gold == 0,
 		"Guest breaks a nearby pot and receives its gold after the fight")
+	_follow_door(Plan.ENTRY)
+	_check(not yard._in_crypt, "Auto returns to Market Square with P1")
+	_follow_door(yard.YARD_DOOR)
+	_check(yard._in_crypt, "Auto re-enters the cleared street")
 	party.command([2, "input", -1, 0, 0.1, 0.5, 0])
 	_check(guest.auto == null and guest.axis.x == -1, "Manual movement takes control back without an extra tick")
 	guest.pack.collect(&"pistol")
@@ -95,6 +155,10 @@ func _run() -> void:
 	guest.auto._weapon()
 	_check(guest.rig.has_shield() and guest.rig.held_item(&"far") == &"dagger"
 		and guest.pack.owned_count(&"dagger") == 1, "Autoplay moves the same dagger to the free off-hand")
+	yard._stage.plan.enemies.clear()
+	yard._start_street()
+	yard.restart_encounter()
+	_house_and_gate()
 	yard.queue_free()
 	await process_frame
 	await process_frame

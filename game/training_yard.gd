@@ -28,9 +28,10 @@ const SpellEffects := preload("res://game/spell_effects.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
 const LootChest := preload("res://game/loot_chest.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
+const PISTOL_SHOT := preload("res://content/audio/pistol_shot.wav")
 const GUNSHOTS := {
-	Guns.PISTOL.ID: {clip = preload("res://content/audio/pistol_shot.wav"), event = &"pistol_shot", db = -8.0},
-	Guns.SMG: {clip = preload("res://content/audio/smg_shot.wav"), event = &"smg_shot", db = -10.5},
+	Guns.PISTOL.ID: {clip = PISTOL_SHOT, event = &"pistol_shot", db = -8.0},
+	Guns.SMG: {clip = PISTOL_SHOT, event = &"smg_shot", db = -10.5},
 	Guns.RIFLE: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -9.0},
 	Guns.SHOTGUN: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
 	Guns.LAUNCHER: {clip = preload("res://content/audio/launcher_shot.wav"), event = &"grenade_launch", db = -9.0},
@@ -902,6 +903,9 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_refresh_passage()
 	if show_controls:
 		_refresh_training_state(state)
+	# Finish any automatic door confirmations after all players have moved.
+	if party:
+		party.doors.follow_host()
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
@@ -1859,8 +1863,7 @@ func _near_house(actor: EmberGuard = guard) -> bool:
 			return false
 	elif _yard_house_done:
 		return false
-	var entry := _stage.plan.house if _in_crypt else Stage.Plan.YARD_HOUSE
-	return ((actor.position - entry) / PASSAGE_REACH).length_squared() <= 1.0
+	return ((actor.position - _door_point(&"house")) / PASSAGE_REACH).length_squared() <= 1.0
 
 
 func _enter_house() -> void:
@@ -2031,6 +2034,14 @@ func _place_player(point: Vector2, facing: int, restart := false) -> void:
 	_ground_age = GROUND_EFFECT_LENGTH
 
 
+func _door_point(door: StringName) -> Vector2:
+	if door == &"house":
+		return _stage.plan.house if _in_crypt else Stage.Plan.YARD_HOUSE
+	if door == &"outside" or door == &"next":
+		return _stage.plan.exit
+	return CRYPT_DOOR if _in_crypt else YARD_DOOR
+
+
 func _near_exit(actor: EmberGuard = guard) -> bool:
 	return _in_crypt and ((actor.position - _stage.plan.exit) / PASSAGE_REACH).length_squared() <= 1.0
 
@@ -2042,8 +2053,7 @@ func _near_passage(actor: EmberGuard = guard) -> bool:
 		return _encounter.cleared() and _stage.gate.lift >= 1.0
 	if _stage.plan.indoors:
 		return false
-	var door := CRYPT_DOOR if _in_crypt else YARD_DOOR
-	return ((actor.position - door) / PASSAGE_REACH).length_squared() <= 1.0
+	return ((actor.position - _door_point(&"street")) / PASSAGE_REACH).length_squared() <= 1.0
 
 
 func interaction_hint(hero: Dictionary) -> String:

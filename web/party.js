@@ -12,6 +12,56 @@
     const invite = new URLSearchParams(location.hash.slice(1)).get("join");
     let myId, link, playing = false, timer, slot = 1;
 
+    // Keep the shared camera at 16:9 and both dimensions even for the video
+    // encoder. One unit is 32 × 18 pixels, from 720p to 1080p.
+    const HD = 40, FULL_HD = 60;
+    let budget = FULL_HD, monitor = 0;
+    function fitCanvas() {
+        const physical = Math.min(innerWidth / 32, innerHeight / 18) * devicePixelRatio;
+        const ceiling = matchMedia("(pointer: coarse)").matches ? HD :
+            Math.max(HD, Math.min(FULL_HD, Math.round(physical)));
+        const units = Math.min(ceiling, budget);
+        if (canvas.width !== 32 * units || canvas.height !== 18 * units) {
+            canvas.width = 32 * units;
+            canvas.height = 18 * units;
+        }
+    }
+
+    // The capture track follows canvas resizes. Reduce rendering work only
+    // for sustained slow frames, then require a longer recovery to scale up.
+    function watchFrames() {
+        if (monitor) return;
+        let since = performance.now(), frames = 0, stable = 0;
+        function sample(now) {
+            if (!slots.size) {
+                monitor = 0;
+                budget = FULL_HD;
+                fitCanvas();
+                return;
+            }
+            monitor = requestAnimationFrame(sample);
+            if (document.hidden || now - since > 5000) {
+                since = now;
+                stable = frames = 0;
+                return;
+            }
+            frames++;
+            if (now - since < 2500) return;
+            const fps = frames * 1000 / (now - since);
+            since = now;
+            frames = 0;
+            stable = fps >= 55 ? stable + 1 : 0;
+            if (fps < 40 && canvas.width > 32 * HD) {
+                budget = fps < 25 ? HD : Math.max(HD, canvas.width / 32 - 10);
+                fitCanvas();
+            } else if (stable >= 6 && budget < FULL_HD) {
+                stable = 0;
+                budget = Math.min(FULL_HD, budget + 10);
+                fitCanvas();
+            }
+        }
+        monitor = requestAnimationFrame(sample);
+    }
 
     // One bounded batch per physics tick. Only the host assigns slots.
     window.RattleParty = {
@@ -131,6 +181,7 @@
         const free = [2, 3, 4].find(n => ![...slots.values()].includes(n));
         if (!free || slots.has(id)) return;
         slots.set(id, free);
+        if (slots.size === 1) watchFrames();
         events.push([free, "join"]);
         roster();
     };
@@ -194,9 +245,8 @@
             if (party.hosting) {
                 // Render the whole playfield independent of the host's window.
                 // Keep the CSS box exactly on the image for Godot pointer input.
-                const mobile = matchMedia("(pointer: coarse)").matches;
-                canvas.width = mobile ? 1280 : 1920;
-                canvas.height = mobile ? 720 : 1080;
+                fitCanvas();
+                window.addEventListener("resize", fitCanvas);
                 canvas.style.width = "min(100vw, 177.777778vh)";
                 canvas.style.height = "min(100vh, 56.25vw)";
                 canvas.style.margin = "auto";

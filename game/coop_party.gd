@@ -191,6 +191,8 @@ func _spawn(hero: Dictionary) -> void:
 	hero.breath.hide()
 	hero.voice.stop()
 	reset_input(hero)
+	if hero.auto != null:
+		hero.auto = PartyAuto.new(self, hero)
 	hero.respawn = 0.0
 
 
@@ -253,6 +255,7 @@ func equip(hero: Dictionary, id: StringName, training := false) -> bool:
 
 func toggle_auto(hero: Dictionary) -> void:
 	reset_input(hero)
+	doors.ready.erase(hero.slot)
 	hero.auto = PartyAuto.new(self, hero) if hero.auto == null else null
 
 

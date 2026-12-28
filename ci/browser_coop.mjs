@@ -38,6 +38,8 @@ try {
   const host = await tab();
   await host.goto(site.href);
   await connect(host, '#host');
+  assert.deepEqual(await host.locator('#canvas').evaluate(c => [c.width, c.height]), [1280, 720],
+    'A 720p host should not render a supersampled 1080p stream');
   await host.click('#copy');
   const link = new URL(await host.evaluate(() => navigator.clipboard.readText()));
   assert.equal(link.origin, site.origin);
@@ -48,6 +50,7 @@ try {
   await connect(guest, '#join');
   await guest.waitForFunction(() => document.querySelector('#game').videoWidth &&
     document.querySelector('#vitals').textContent.includes('90 MP'));
+  const initialFrames = await guest.locator('#game').evaluate(v => v.getVideoPlaybackQuality().totalVideoFrames);
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
   console.log('P2 received the game stream and stats.');
   const owner = n => guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
@@ -107,6 +110,15 @@ try {
   await guest.keyboard.press('Escape');
   await owner(0);
   console.log("Opened the guest backpack, used its close button, opened recipes and resumed play.");
+  await guest.click('#assist');
+  await guest.waitForFunction(() => document.querySelector('#assist').getAttribute('aria-pressed') === 'true');
+  await guest.keyboard.press('KeyD', { delay: 100 });
+  await guest.waitForFunction(() => document.querySelector('#assist').getAttribute('aria-pressed') === 'false');
+  assert.ok(await guest.locator('#game').evaluate((v, first) => {
+    const quality = v.getVideoPlaybackQuality();
+    return quality.totalVideoFrames - quality.droppedVideoFrames > first;
+  }, initialFrames), 'The guest continues to receive playable frames during interactions');
+  console.log('Guest enabled Auto and took back manual control while video was playing.');
   await guest.click('#leave');
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('1/4'));
   assert.deepEqual([...new Set(errors)].slice(0, 3), []);

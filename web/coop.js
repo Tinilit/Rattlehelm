@@ -96,8 +96,8 @@
         return s.stream;
     }
 
-    // Keep text and outlines sharp when bandwidth drops. The browser can
-    // lower frame rate instead of reducing the resolution of the entire HUD.
+    // Adapt each connection independently. Forcing full resolution under
+    // bandwidth or encoder pressure makes the guest wait for stale frames.
     async function tuneVideo(call) {
         const pc = call?.peerConnection;
         const sender = pc?.getSenders?.().find(item => item.track?.kind === "video");
@@ -108,7 +108,7 @@
         encoding.maxBitrate = sender.track.getSettings().height > 720 ? 12000000 : 7500000;
         encoding.maxFramerate = 60;
         encoding.scaleResolutionDownBy = 1;
-        params.degradationPreference = "maintain-resolution";
+        params.degradationPreference = "balanced";
         try {
             await sender.setParameters(params);
         } catch {
@@ -118,6 +118,17 @@
             if (!fallback.encodings?.length) return;
             fallback.encodings[0].maxBitrate = encoding.maxBitrate;
             await sender.setParameters(fallback).catch(() => {});
+        }
+    }
+
+    function tunePlayback(call) {
+        // Request interactive playout on both tracks. A buffered audio track
+        // can otherwise hold back video for A/V sync even when muted.
+        for (const receiver of call.peerConnection?.getReceivers?.() || []) {
+            try {
+                if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 0;
+                else if ("playoutDelayHint" in receiver) receiver.playoutDelayHint = 0;
+            } catch { /* The browser controls its minimum buffer. */ }
         }
     }
 
@@ -238,6 +249,7 @@
             function ready() {
                 if (current !== s || s.online) return;
                 clearTimeout(s.timer);
+                tunePlayback(call);
                 s.online = true;
                 s.data.send("ready");
                 net.onStream(stream);

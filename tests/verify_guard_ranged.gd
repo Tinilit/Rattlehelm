@@ -370,8 +370,10 @@ func _check_gunshots() -> void:
 		_yard._play_spell(kind, 2, muzzle + Vector2.RIGHT * 120)
 	for voice: AudioStreamPlayer2D in _yard._shot_voices:
 		if voice.playing and voice.global_position == muzzle:
-			clips[voice.stream] = true
-	_check(clips.size() == 6, "Six distinct gunshots overlap at the muzzle independently of impacts")
+			clips[voice.stream] = clips.get(voice.stream, 0) + 1
+	_check(clips.size() == 5 and clips.get(_yard.PISTOL_SHOT, 0) == 2
+		and _yard.GUNSHOTS.smg.clip == _yard.GUNSHOTS.pistol.clip,
+		"Pistol and SMG share a recording but have independent overlapping voices")
 	_yard.set_combat_effects(false)
 	_yard._play_spell(&"smg", 1, muzzle)
 	_check(not _yard._shot_voices.any(func(voice): return voice.playing),
@@ -511,6 +513,11 @@ func _check_automatics(rig: EmberGuard) -> void:
 
 	_reset()
 	_yard.set_loadout(&"dual_smgs")
+	var reports: Array[Vector2] = []
+	var record_report := func(id: StringName, at: Vector2) -> void:
+		if id == &"smg_shot":
+			reports.append(at)
+	_yard.sound_event.connect(record_report)
 	var pointer := _yard.get_canvas_transform() * (rig.global_position + Vector2(230, -104))
 	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, true)
 	_mouse_button(pointer, MOUSE_BUTTON_LEFT, true)
@@ -534,6 +541,9 @@ func _check_automatics(rig: EmberGuard) -> void:
 	_yard.tick(0.4, Vector2.ZERO, false)
 	_check(_released.size() == 16 and rig.diagnostics().expression == &"neutral",
 		"Releasing in flight stops the burst through touchdown")
+	_yard.sound_event.disconnect(record_report)
+	_check(reports == _released.map(func(shot): return shot.from),
+		"One SMG report per round from the firing hand, with none after release")
 	_reset()
 	_yard.set_loadout(&"falchion_smg")
 	_mouse_button(pointer, MOUSE_BUTTON_RIGHT, true)

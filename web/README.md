@@ -6,16 +6,16 @@ The host creates a random 128-bit room ID. Anyone with the link can join one of 
 
 ## Shared view and controls
 
-Only the host runs Godot. The camera follows the group. For every co-op room change, all connected players must confirm at the same door using **F**, **RT** or the touch prompt. Confirmations can arrive in any order. Moving out of reach clears that player’s confirmation. Auto still requires manual confirmation. The host streams the game canvas and the Web Audio mix to guests over WebRTC. The browser never requests microphone, camera or desktop access. Guests select **Enable sound** to unmute.
+Only the host runs Godot. The camera follows the group. P1 and guests under manual control confirm the same door using **F**, **RT** or the touch prompt. After P1 confirms, guests on **Auto** approach that entrance and confirm as soon as they can use it. Walking away releases the player’s confirmation. If P1 leaves the doorway, followers withdraw their confirmations too. The host streams the game canvas and the Web Audio mix to guests over WebRTC. The browser never requests microphone, camera or desktop access. Guests select **Enable sound** to unmute.
 
 | Host | Reference canvas | Requested video limit per guest |
 | --- | --- | --- |
-| Desktop | 1920 × 1080 | 12 Mbps |
+| Desktop | 1280 × 720 to 1920 × 1080 | 7.5 Mbps at 720p, 12 Mbps above 720p |
 | Mobile with a coarse primary pointer | 1280 × 720 | 7.5 Mbps |
 
-Capture targets up to 60 fps. Where supported, the encoder favors keeping text legible by lowering frame rate before resolution. The actual frame rate and resolution depend on device performance, browser support and network conditions. All guests share the host’s upload bandwidth.
+Capture targets up to 60 fps. The host fits its 16:9 canvas to the displayed area in physical pixels. With guests connected, the game checks frame cadence over 2.5-second intervals. Below 40 fps it lowers the render resolution. It can increase resolution after 15 seconds at 55 fps or higher. The logical viewport and input coordinates stay at 1280 × 720. WebRTC can balance frame rate and resolution separately for each guest. Both audio and video request the minimum supported playout delay. The actual frame rate and resolution depend on device performance, browser support and network conditions. All guests share the host’s upload bandwidth.
 
-Ordered, reliable data channels carry input and status. The host assigns each connection a player slot. Keyboard, mouse, touch and standard gamepad controls drive that guard. **Auto** delegates movement and combat to the [guest follower](../game/party_autoplay.gd). **V** requests training controls in Market Square.
+Ordered, reliable data channels carry input and status. Guests send key and button transitions immediately, sample aim and gamepads every 16 ms and refresh unchanged controls about every 100 ms. The host assigns each connection a player slot. Keyboard, mouse, touch and standard gamepad controls drive that guard. **Auto** delegates movement and combat to the [guest follower](../game/party_autoplay.gd). **V** requests training controls in Market Square.
 
 **Tab**, **J**, **I** and **F** at the merchant open the same Godot menus used in Solo. The screen pauses for everyone. The [menu owner](../game/party_menus.gd) alone can interact with the open panel. Guest pointer coordinates travel relative to the visible playfield, including on letterboxed screens. The host maps them to the 1280 × 720 logical viewport and applies actions to the owner’s backpack. Closing the panel or losing its owner releases the pause.
 
