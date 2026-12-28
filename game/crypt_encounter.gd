@@ -23,6 +23,7 @@ const Vitals := preload("res://game/enemy_vitals.gd")
 const Magic := preload("res://game/summoner_magic.gd")
 const Witchfire := preload("res://game/summoning_fire.gd")
 const Execution := preload("res://game/execution_remains.gd")
+const Flame := preload("res://game/flame_stream.gd")
 const Grenade := preload("res://game/grenade.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
@@ -1322,6 +1323,17 @@ func next_lightning_target(from: Vector2, struck: Array[int]) -> int:
 			closest = distance
 			target = index
 	return target
+
+
+func flame_contacts(source: Vector2, axis: Vector2, reach: float) -> PackedInt32Array:
+	var contacts := PackedInt32Array()
+	var bounds := Rect2(source, axis * reach).abs().grow(46.0)
+	for i in _enemies.size():
+		var enemy := _enemies[i]
+		if enemy.health > 0 and i != _reserved and bounds.intersects(_paint_bounds(enemy).grow(72.0)) \
+				and Flame.touches(enemy.rig, source, axis, reach):
+			contacts.append(i)
+	return contacts
 
 
 func detonate(origin: Vector2, direct_target: int) -> void:

@@ -83,7 +83,7 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			if hit.fraction < INF:
 				var point := base.lerp(source, hit.fraction)
 				muzzle_flash(kind, source, direction)
-				if kind == BOOK.GUNS.LAUNCHER:
+				if BOOK.GUNS.is_launcher(kind):
 					_impact(kind, point, hit.target)
 					return
 				var count := BOOK.SHOTGUN_SPREAD.size() if kind == BOOK.GUNS.SHOTGUN else 1
@@ -167,7 +167,7 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	shot.remaining -= travel
 	if not hit and shot.remaining > FLIGHT.EPS:
 		return false
-	if shot.kind == BOOK.GUNS.LAUNCHER:
+	if BOOK.GUNS.is_launcher(shot.kind):
 		# The direct target belongs to the blast, never a second bullet hit.
 		_impact(shot.kind, shot.position, contact.target if hit else Grenade.NO_TARGET)
 		return true
@@ -183,7 +183,7 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 
 
 func _impact(kind: StringName, point: Vector2, target := Grenade.NO_TARGET) -> void:
-	if kind == BOOK.GUNS.LAUNCHER:
+	if BOOK.GUNS.is_launcher(kind):
 		_blasts.append({&"position": point, &"age": 0.0})
 		detonated.emit(point, target)
 	else:
@@ -247,7 +247,7 @@ func _draw() -> void:
 		_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
 			center + Vector2(5, 0)]), phase * 0.7)
 	for shot: Dictionary in _shots:
-		if shot.kind == BOOK.GUNS.LAUNCHER:
+		if BOOK.GUNS.is_launcher(shot.kind):
 			Grenade.draw_round(self, local * shot.origin, local * shot.position, shot.direction)
 		else:
 			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)

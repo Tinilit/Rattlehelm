@@ -4,6 +4,7 @@ extends SubViewportContainer
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const SpellEffects := preload("res://game/spell_effects.gd")
+const FlameStream := preload("res://game/flame_stream.gd")
 const REPEAT_PAUSE := 0.42
 const BURST_DURATION := 0.39
 const ATTACK_SIDES := {&"main_attack": &"near", &"off_attack": &"far"}
@@ -27,6 +28,7 @@ var inventory_view := false
 var _figure: EmberGuard
 var _motion: Motion
 var _effects: SpellEffects
+var _flame: FlameStream
 var _mode: StringName = &"relaxed_idle"
 var _repeat := 0.0
 
@@ -44,6 +46,8 @@ func open(source: EmberGuard) -> void:
 		_motion = Motion.new(_figure, &"relaxed")
 		_effects = SpellEffects.new()
 		_viewport.add_child(_effects)
+		_flame = FlameStream.new()
+		_viewport.add_child(_flame)
 		_motion.spell_released.connect(_show_shot)
 		_viewport.size_changed.connect(_place_figure)
 	_place_figure()
@@ -98,9 +102,13 @@ func mode_label(mode: StringName) -> String:
 			return "Shotgun Blast"
 		if _figure.held_item(&"near") == Motion.GUNS.LAUNCHER:
 			return "Launch Grenade"
+		if _figure.held_item(&"near") == Motion.GUNS.FLAMETHROWER:
+			return "Flame Jet"
 		if not _figure.two_handed_item().is_empty():
 			return "Rifle Burst"
 		var hand := "Main-hand" if mode == &"main_attack" else "Off-hand"
+		if _figure.held_item(ATTACK_SIDES[mode]) == Motion.GUNS.HAND_LAUNCHER:
+			return hand + " Grenade"
 		if _figure.held_item(ATTACK_SIDES[mode]) == Motion.GUNS.TESLA:
 			return hand + " Lightning"
 		return hand + (" Burst" if _figure.is_automatic(ATTACK_SIDES[mode]) else " Shot")
@@ -113,6 +121,7 @@ func set_mode(mode: StringName) -> bool:
 	_mode = mode
 	_repeat = 0.0
 	_effects.clear()
+	_flame.hide()
 	_motion.reset()
 	_motion.set_stance(&"relaxed" if mode in [&"relaxed_idle", &"walk", &"run", &"jump"] else &"combat")
 	_place_figure()
@@ -130,12 +139,15 @@ func _place_figure() -> void:
 		_figure.position = Vector2(108 if long_blade else 122, 291)
 		return
 	_figure.scale = Vector2.ONE * (0.56 if long_blade or _mode in [&"jump", &"air_attack"] else 0.70)
+	_flame.scale = _figure.scale
 	_figure.position = Vector2(_viewport.size.x * 0.5 - 10.0, _viewport.size.y - 13.0)
 
 
 func _show_shot(kind: StringName, point: Vector2, _facing: int, _time: float) -> void:
 	var direction := _figure.pistol_direction(ATTACK_SIDES[_mode])
-	if kind == Motion.GUNS.TESLA:
+	if kind == Motion.GUNS.FLAMETHROWER:
+		_flame.pulse(point, direction)
+	elif kind == Motion.GUNS.TESLA:
 		_effects.channel(point, point + direction * 82.0, 0.0, ATTACK_SIDES[_mode])
 	else:
 		_effects.muzzle_flash(kind, point, direction)
@@ -158,6 +170,7 @@ func _preview_shots(side: StringName, delta: float) -> void:
 		_motion.set_trigger(side, false)
 		delta -= held
 	_motion.advance(delta, 0.0, false)
+	_flame.advance(delta, _figure)
 	if _effects.channel_active(side):
 		if _motion.trigger_held(side):
 			var point := _figure.pistol_origin(side)

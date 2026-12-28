@@ -167,7 +167,7 @@ func _run() -> void:
 
 func _check_tabs(book: Inventory.Book, touch: bool) -> void:
 	var keys := Pack.Recipes.ALL.keys()
-	_check(keys.size() == 9 and &"grenade" in keys, "The book includes grenades as its ninth recipe")
+	_check(keys.size() == 10 and &"grenade" in keys and &"fuel" in keys, "The book includes grenades and fuel")
 	for i in keys.size():
 		var tab := book.tab(i)
 		_check(Rect2(Vector2.ZERO,book.size).encloses(tab) and (i == 0 or not tab.intersects(book.tab(i-1)))

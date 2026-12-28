@@ -422,7 +422,7 @@ func _description(item: Dictionary) -> String:
 		kind = "Two-handed" if item.two_handed else "One-handed"
 		kind += "   /   " + ("Ranged" if item.firearm else "Melee")
 	else:
-		kind = "%s   /   %d%% armor" % [SLOT_LABELS[item.slot], EmberGuard.armor_value(&"torso" if item.slot == &"armor" else item.slot, item.id)]
+		kind = "%s   /   %d%% armor" % [SLOT_LABELS[item.slot], Backpack.armor_bonus(item)]
 	return kind if _slot.is_empty() or touch_mode else kind + "   /   Equipped"
 
 
@@ -439,13 +439,16 @@ func _hover_item() -> void:
 		hint = _description(item)
 	elif item.id == Guns.TESLA:
 		hint = "Continuous arc   /   %d cells" % Guns.AMMUNITION[item.id].x
+	elif item.id == Guns.FLAMETHROWER:
+		hint = "Continuous flame   /   %d fuel" % Guns.AMMUNITION[item.id].x
+	elif Guns.is_launcher(item.id):
+		var capacity: int = Guns.AMMUNITION[item.id].x
+		hint = "%d blast damage   /   %d %s" % [Spells.GRENADE.damage, capacity, "grenade" if capacity == 1 else "grenades"]
 	elif Guns.AMMUNITION.has(item.id):
 		var damage := str(Spells.projectile(item.id).damage)
 		if item.id == Guns.SHOTGUN:
 			damage = "%d × %s" % [Spells.SHOTGUN_SPREAD.size(), damage]
 		hint = "%s damage   /   %d rounds" % [damage, Guns.AMMUNITION[item.id].x]
-		if item.id == Guns.LAUNCHER:
-			hint = "%s blast damage   /   %d grenades" % [damage, Guns.AMMUNITION[item.id].x]
 	elif item.two_handed:
 		hint = "Two-handed   /   Heavy cut"
 	else:

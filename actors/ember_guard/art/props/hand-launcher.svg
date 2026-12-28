@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="310" viewBox="0 0 520 310" stroke-linejoin="round" stroke-linecap="round">
+  <!-- Trigger, spur and walnut birdshead grip. -->
+  <path d="M111 113L158 190Q206 226 244 186L266 117M174 139L189 178L205 183" fill="none" stroke="#160f12" stroke-width="18"/>
+  <path d="M161 189Q209 218 237 186" fill="none" stroke="#e99f46" stroke-width="5"/>
+  <path d="M36 238Q61 189 62 143L84 86L127 72L209 101L187 149L155 172L133 247L144 271L99 289L29 261Z" fill="#763e28" stroke="#160f12" stroke-width="13"/>
+  <path d="M54 228L68 184L82 135L115 116L135 139L94 181L78 233L73 213Z" fill="#b76a35"/>
+  <path d="M75 196L84 155L101 145L86 166Z" fill="#ffdb85"/>
+  <path d="M76 249L122 174L108 220L140 189L124 249L105 262Z" fill="#452521"/>
+  <path d="M54 185L79 170L153 192L144 215L102 209L57 195Z" fill="#512921" stroke="#160f12" stroke-width="6"/>
+  <path d="M61 185L80 177L138 192L91 188L100 196Z" fill="#b76a35"/>
+  <path d="M29 226L71 242L123 243L140 237L157 271L111 295L47 280L20 262Z" fill="#ad6528" stroke="#160f12" stroke-width="11"/>
+  <path d="M34 236L74 248L112 249L65 260L31 251Z" fill="#ffdb85"/>
+  <path d="M68 273L139 251L148 267L110 286Z" fill="#653824"/>
+  <path d="M81 102L54 64L24 55L28 36L76 37L114 78Z" fill="#474449" stroke="#160f12" stroke-width="10"/>
+  <path d="M34 42L74 44L90 67L61 48L33 51Z" fill="#e3dac2"/>
+
+  <!-- Forged hinged breech and one exposed brass grenade case. -->
+  <path d="M68 92L102 52L157 45L208 73L263 80L277 130L223 165L113 156L77 134Z" fill="#474449" stroke="#160f12" stroke-width="12"/>
+  <path d="M81 92L104 59L155 53L178 70L111 85L126 76Z" fill="#e3dac2"/>
+  <path d="M84 115L146 133L202 116L174 145L218 133L235 151L122 149Z" fill="#302b30"/>
+  <path d="M120 121L153 81L220 89L242 136L198 150L140 140Z" fill="#a86432" stroke="#160f12" stroke-width="8"/>
+  <path d="M130 118L156 87L212 94L168 98L164 109L156 104Z" fill="#ffdb85"/>
+  <path d="M174 46L206 37L279 41L279 121L190 115Z" fill="#bd291d" stroke="#160f12" stroke-width="10"/>
+  <path d="M181 52L256 45L205 61L207 76L186 84Z" fill="#ff942c"/>
+  <path d="M156 46L180 32L199 39L203 118L172 119Z" fill="#ad6528" stroke="#160f12" stroke-width="9"/>
+  <path d="M163 47L179 38L193 44L178 53L172 72Z" fill="#ffdb85"/>
+
+  <!-- Short, heavy barrel with a row of gas vents. -->
+  <path d="M220 29L247 15L330 15L338 25L350 16L440 18L478 38L476 146L274 157L223 136Z" fill="#474449" stroke="#160f12" stroke-width="13"/>
+  <path d="M231 38L251 23L326 22L338 33L354 23L425 26L430 64L356 53L297 64L306 55L237 64Z" fill="#89827b"/>
+  <path d="M233 37L254 23L315 23L283 34L301 35L243 45ZM357 24L410 26L361 35L335 49Z" fill="#e3dac2"/>
+  <path d="M230 102L356 102L338 112L420 104L420 140L297 145L280 132L234 130Z" fill="#302b30"/>
+  <path d="M249 124L279 136L412 127L369 143L313 146Z" fill="#89827b"/>
+  <path d="M262 60L289 59L272 104L247 106ZM311 61L336 58L321 104L295 106ZM360 61L386 58L370 104L344 107Z" fill="#160f12"/>
+  <path d="M251 108L277 105L285 84L281 113L244 115ZM299 108L324 105L331 85L328 113L291 115ZM347 109L372 105L383 85L378 112L340 114Z" fill="#89827b"/>
+  <path d="M328 13L341 24L353 14L337 43L311 56L332 34ZM395 90L418 57L408 84L421 80L391 112L401 88Z" fill="#160f12"/>
+  <path d="M157 109L188 84L243 101L253 139L221 171L167 166Z" fill="#a86432" stroke="#160f12" stroke-width="10"/>
+  <path d="M167 112L189 90L236 105L202 107L176 132Z" fill="#ffdb85"/>
+  <path d="M182 154L226 142L242 118L246 137L220 165Z" fill="#633922"/>
+  <path d="M183 125L204 107L227 123L210 149L189 142Z" fill="#160f12"/>
+  <path d="M192 125L205 116L216 126L207 138L195 135Z" fill="#ed4e21"/>
+  <path d="M191 125L205 116L198 130Z" fill="#ffda65"/>
+
+  <!-- Brass collar and flared muzzle. -->
+  <path d="M408 39L431 10L484 10Q531 93 492 163L445 172L409 150Z" fill="#a86432" stroke="#160f12" stroke-width="12"/>
+  <path d="M415 44L436 17L471 17L451 53L440 82L415 97Z" fill="#e99f46"/>
+  <path d="M416 44L435 17L459 17L439 25L420 67Z" fill="#ffdb85"/>
+  <path d="M416 120L454 94L451 122L470 159L443 164L415 143Z" fill="#633922"/>
+  <ellipse cx="478" cy="90" rx="29" ry="74" fill="#e99f46" stroke="#160f12" stroke-width="8"/>
+  <ellipse cx="481" cy="90" rx="19" ry="58" fill="#160f12"/>
+  <path d="M464 103Q474 10 496 68Q477 38 464 103Z" fill="#474449"/>
+  <path d="M458 48Q468 12 483 24L469 37Z" fill="#ffdb85"/>
+</svg>

@@ -391,13 +391,16 @@ func _check_reward() -> void:
 		and _yard.guard.position.distance_to(center) < 0.01, "Landing at the center never displaces a player underneath")
 	_yard.guard.position = center + Vector2(-66, 4)
 	var drop: StringName = chest.reward()
+	var held := [_yard.guard.held_item(&"near"), _yard.guard.held_item(&"far")]
+	var prior: int = _yard.inventory.pack.owned_count(drop)
 	_key(KEY_F)
 	_step(39)
 	_expect(chest.is_open() and chest._lift > 0.95 and chest.has_loot(),
 		"The lid opens and reveals the item before the handoff")
 	_step(55)
-	_expect(drop in chest.REWARDS and _yard.guard.held_item(&"near") == drop
-		and not chest.has_loot() and not _yard.request_chest(), "The boss reward equips once")
+	_expect(drop in chest.REWARDS and [_yard.guard.held_item(&"near"), _yard.guard.held_item(&"far")] == held
+		and _yard.inventory.pack.owned_count(drop) == prior + 1
+		and not chest.has_loot() and not _yard.request_chest(), "The boss reward goes to the bag once")
 	_yard.guard.position = _yard.CRYPT_DOOR
 	_key(KEY_F)
 	_expect(not chest.visible and _yard.chest.has_loot(), "The training chest is independent of the arena reward")

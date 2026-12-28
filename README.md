@@ -6,9 +6,9 @@ Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**
 
 On a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard collect the starting weapon, fight, loot chests and advance through town. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Taking control with a keyboard or controller, opening Training Tools, leaving the game tab and dying also stop autoplay. After death, tap **Restart** and choose **Autoplay** again to start a new run.
 
-Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Once you change a hand slot, autoplay keeps your weapon choice when collecting chest loot.
+Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Opening a chest keeps both hand slots intact whenever either hand is occupied.
 
-When either staff is equipped, autoplay keeps it in hand and puts chest rewards in the backpack. During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each regular burst costs up to 12 mana and can stop early for a ready two-handed attack.
+During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each regular burst costs up to 12 mana and can stop early for a ready two-handed attack.
 
 When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when mana is missing. After combat it breaks barrels, crates and urns and collects loose coins. At a trader it pauses for four seconds. Tap **Trade** to pause play and shop. Closing the shop resumes the route. Autoplay never buys or sells anything on its own. It visits each marked house after clearing the street and looting any chest. It collects the equipment from racks and altars into the backpack while keeping your current loadout. To try the optional house in Market Square first, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
 
@@ -48,7 +48,7 @@ The Training Tools button also opens the panel with the mouse. The panel selects
 
 **Staves** fit only in the off hand. Craft a staff from two iron ingots and the matching gem or buy one from the trader for 36 gold. To try either in Market Square, open **V → Loadout**. Press **RMB** or **X** once to cast. Both spells cost 30 mana and have a two-second cooldown. A full meter allows three casts.
 
-- **Ruby Staff** — Face your targets to breathe fire. The ruby glows during the windup and the guard exhales a widening jet for 0.96 seconds. Each of four pulses deals 40 base damage to every enemy in front of you within the cone. You can move and turn during the breath.
+- **Ruby Staff** — Aim with the cursor and steer the fire up, down or behind you throughout the cast. The ruby glows during the windup and the guard exhales a widening jet for 0.96 seconds. The guard opens his mouth as the flame starts. Each of four pulses deals 40 base damage to every enemy touched by the current jet. You can move during the breath.
 - **Crystal Staff** — A single thick bolt fires from the blue crystal. At release the bolt strikes the nearest living enemy in the room, even behind you or in another lane. Each jump selects the closest remaining enemy to the last one, for up to three distinct targets. Each hit deals 160 base damage and knocks survivors down. A summoner’s barrier can absorb its own hit, but the bolt keeps jumping. Thunder sounds once at the first impact.
 
 The red **HP** meter shows current and maximum health from the start. The blue **Mana** meter appears below it when you learn lightning or equip either staff. You start with 90 mana. Lightning from the palm costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores one of the three blue HUD segments (30 mana). The Tesla Gun uses cells only.
@@ -63,6 +63,10 @@ Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons b
 
 To try the two-handed **Ember Launcher**, open Training Tools with **V** and choose it under Loadout. You can also find it in weapon chests. Tap **LMB** (A) to fire one grenade every 0.9 seconds. Each explosion deals 92 base damage on a direct hit and up to 92 damage to others within 165 units. It knocks down ordinary enemies, breaks nearby props and spares the shooter. The Sovereign resists knockdown. A lethal blast scatters the enemy’s equipment and body parts. They rest for 1.35 seconds before fading.
 
+The **Hand Launcher** fits either hand. It fires the same explosive round and must be reloaded after each shot. The two launchers share the grenade stack. Both can scatter multiple enemies at once.
+
+Hold **LMB** (A) with the two-handed **Flamethrower** to sweep a continuous jet across enemies and containers. It deals 9 base damage per pulse, consumes 10 fuel per second and can fire while moving or jumping. Select either new weapon from **V → Loadout** in Market Square.
+
 Press **R** or **B** to reload. You keep your pace while walking or running. At rest the guard kneels and will stand up to keep moving if you start walking. Dashing or taking a hit interrupts the reload before ammunition transfers. Hold the trigger through a completed reload to resume automatic fire. The HUD shows loaded ammunition and loose reserves.
 
 | Weapon | Magazine | Starting reserve | Ammo type | Pickup |
@@ -73,6 +77,8 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 | Ember Shotgun | 3 | 15 | Shotgun shells | 8 |
 | Tesla Gun | 10 | 35 | Tesla cells | 16 |
 | Ember Launcher | 4 | 8 | Grenades | 4 |
+| Hand Launcher | 1 | 8 | Grenades | 4 |
+| Flamethrower | 50 | 150 | Fuel | 50 |
 
 Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
@@ -95,6 +101,7 @@ Press **J** to open recipes directly, or open **Tab** and choose **Recipe book**
 | Shotgun shells | 2 | 2 brass casings, 2 gunpowder |
 | Tesla cells | 4 | 1 iron ingot, 1 mint |
 | Grenades | 4 | 4 brass casings, 2 gunpowder, 1 iron ingot |
+| Fuel | 25 | 1 gunpowder, 1 yarrow |
 | Ruby Staff | 1 | 2 iron ingots, 1 ruby |
 | Crystal Staff | 1 | 2 iron ingots, 1 crystal |
 
@@ -104,9 +111,9 @@ Click **Craft** or use the arrow keys and **Enter**. Each batch consumes ingredi
 
 With mouse input the guard faces the cursor and backpedals when moving away from it. Move the cursor past the other side of the guard during a melee swing to turn and hit in that direction. The same swing continues with its original timing and can hit each target only once. Front kicks keep their starting direction. During fire, pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
-The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun or empty slot independently for each hand. Both staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle, Ember Shotgun and Ember Launcher equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
+The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. The four armor families are Ember Guard, Leather, Chainmail and Plate. Body Armor equips the upper armor and its one-piece belt and lower guard, and selects the matching trousers, boots and helmet. Use Helmet to choose any of the four helmets or go without one. Lower Body independently selects trousers and integrated boots from the same four families. Choose a falchion, dagger, pistol, SMG, Tesla Gun, Hand Launcher or empty slot independently for each hand. Both staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle, Ember Shotgun, Ember Launcher and Flamethrower equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Find the closed chest by the back wall to the left of the Workshop. Press **F** or **RT** nearby to kneel and pick up a random weapon. Each cycle of ten openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG and Tesla Gun. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle, Ember Shotgun and Ember Launcher. If you carry a shield, a one-handed reward goes in your off hand. The chest closes and refills as soon as you walk away.
+Find the closed chest by the back wall to the left of the Workshop. Press **F** or **RT** nearby to kneel and pick up a random weapon. Each cycle of twelve openings gives one of each weapon in shuffled order. The one-handed rewards are the Falchion, Dagger, Ember Pistol, Ember SMG, Tesla Gun and Hand Launcher. The two-handed rewards are the Greatsword, Battle Axe, Ember Rifle, Ember Shotgun, Ember Launcher and Flamethrower. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. The chest closes and refills as soon as you walk away.
 
 ## Town streets and houses
 
@@ -116,7 +123,7 @@ Walk east from Market Square and press **F** or **RT** at the passage to reach *
 - **Phase 2** begins at **400 HP**. He bounds backward up to 200 pixels, drawing heat into his mouth. He aims at your lane as he lands. Sidestep the glowing line or dash across it before the jet reaches you. Each breath reaches up to 430 pixels from his mouth and deals 24 damage once. Walls and barrels shorten his retreat. Whirlwind now sends him charging twice, even if the first pass connects. Watch the new arrows when he turns. Each pass deals **16 damage** at most once. Counterattack during his **1.25-second** recovery. Whirlwind then goes on cooldown for **7 seconds**.
 - **Phase 3** begins at **200 HP**. He keeps the double Whirlwind. If his regular shoulder charge misses and he has room to turn, he can brace again, aim a second charge at your new position and sprint back. Watch the new arrows before sidestepping again.
 
-When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **F** or **RT** to take a random weapon from the same nine-weapon pool. Continue east past the portal and press **F** or **RT** at the exit to advance.
+When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **F** or **RT** to take a random weapon from the same twelve-weapon pool. Continue east past the portal and press **F** or **RT** at the exit to advance.
 
 Later streets have patrols along the cobbles. The run seed determines street layouts, enemy positions and loot locations. Clear the demons to open the east gate. Spikes and pits are disabled throughout town.
 
@@ -146,7 +153,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. His wares appear on the left, your backpack on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (including shields), one weapon, both staves, two distinct ammunition bundles and both potions. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Sell one spare item or loose round per transaction. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **F** or **RT**. The guard kneels and picks up the item at the same moment as when looting a chest. If interrupted before the pickup, you can try again. Each site gives iron ingots, gunpowder, brass casings, sage, mint, yarrow, a ruby (2.5%) or a crystal (2.5%). Returning or restarting keeps the site searched. A pickup sound plays and the item icon, name and quantity float above the guard. Chest rewards appear in separate rows. Walk over loose ammunition and coins to collect them without stopping.
 
-After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
+After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Looted or purchased armor automatically replaces a weaker piece in that slot. The old item returns to the backpack unless it is part of the default outfit. Equal or weaker items stay in the backpack. These chests favor missing armor and stay looted when you return.
 
 Break wooden barrels for a **65%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **90%** chance to add ammunition directly to the backpack. Only the first Market Square chest opening can grant this bonus. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
@@ -160,7 +167,7 @@ The wheel skips loadouts with missing weapons. Arena shortcuts keep their origin
 
 **Critical hits** deal **double damage** to any enemy, including the Sovereign, and display **CRIT!**. Each hit from a blade, gun or spell has a **10%** chance per enemy. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
 
-Only a lethal critical triggers an automatic finisher and restores **10 HP and 30 mana**. A grounded melee strike flows into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling.
+Only a lethal critical triggers an automatic finisher and restores **10 HP and 30 mana**. A grounded melee strike flows into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling. Severing a limb or head and lethal grenade blasts leave blood spray and pools that fade with the remains.
 
 **Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to Market Square with your current health, mana and gear.
 

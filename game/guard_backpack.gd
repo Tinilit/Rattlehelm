@@ -2,6 +2,8 @@ extends RefCounted
 ## The catalogue describes all possible items. Only acquired copies and the
 ## current outfit are owned. The backpack displays the unequipped remainder.
 
+signal outfit_upgraded
+
 const Ammo := preload("res://actors/ember_guard/guard_ammo.gd")
 const Supply := preload("res://game/ammo_drop.gd")
 const Recipes := preload("res://game/recipes.gd")
@@ -27,6 +29,7 @@ const MATERIALS := {
 }
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
+const OUTFIT := [&"helmet", &"armor", &"legs"]
 const SLOTS := [&"helmet", &"armor", &"legs", &"near", &"far"]
 const BASE_OUTFIT := {
 	&"armor": EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID,
@@ -174,12 +177,22 @@ func collect(id: StringName, kind: StringName = &"weapon", count := 1) -> void:
 	if kind == &"ammo":
 		_ammo.collect(id, count)
 		return
+	var upgraded := false
 	for i in (count if kind == &"weapon" else 1):
 		var item := _obtain(kind, id)
 		if item.is_empty():
 			return
 		item.stock += 1 if kind == &"weapon" else count
+		# Chest and shop acquisitions use the same slot-specific protection
+		# as combat. Never re-equip old stock during a sort or a manual swap.
+		if kind in OUTFIT and not is_base_outfit(item):
+			sync()
+			var current := armor_bonus(items[worn[kind]]) if worn.has(kind) else 0
+			if armor_bonus(item) > current:
+				upgraded = equip(item.index, kind)
 	reconcile()
+	if upgraded:
+		outfit_upgraded.emit()
 
 
 func add_resource(id: StringName, count: int) -> void:
@@ -188,6 +201,10 @@ func add_resource(id: StringName, count: int) -> void:
 
 static func is_base_outfit(item: Dictionary) -> bool:
 	return BASE_OUTFIT.get(item.slot) == item.id
+
+
+static func armor_bonus(item: Dictionary) -> int:
+	return EmberGuard.armor_value(&"torso" if item.slot == &"armor" else item.slot, item.id)
 
 
 func sell(index: int) -> bool:
@@ -207,7 +224,7 @@ func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
 	var gear: Array[Dictionary] = []
 	var missing: Array[Dictionary] = []
 	for item in items:
-		if item.slot in [&"armor", &"legs", &"helmet"] and not is_base_outfit(item):
+		if item.slot in OUTFIT and not is_base_outfit(item):
 			gear.append(item)
 			if item.stock == 0:
 				missing.append(item)

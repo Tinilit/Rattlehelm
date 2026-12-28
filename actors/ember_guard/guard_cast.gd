@@ -68,7 +68,7 @@ static func sample(pose: Dictionary, time: float, relaxed: bool) -> Dictionary:
 
 # Keep both grips available. Draw breath first, pitch into the stream and
 # settle back to the underlying gait or strike when the last embers die.
-static func breathe(pose: Dictionary, time: float) -> void:
+static func breathe(pose: Dictionary, time: float, pitch: float) -> void:
 	var inhale := smoothstep(0.0, 0.16, time)
 	var blow := smoothstep(0.14, RELEASE + 0.04, time)
 	var recover := 1.0 - smoothstep(EXHALE_END, BREATH_END, time)
@@ -77,6 +77,9 @@ static func breathe(pose: Dictionary, time: float) -> void:
 	pose.staff_lift = (0.74 - 0.3 * blow) * lift
 	pose.torso_deg += (-9.0 + 22.0 * pressure) * lift
 	pose.neck_deg += (-5.0 + 10.0 * blow) * lift
-	pose.head_deg += (-12.0 + 19.0 * pressure) * lift
+	var look := clampf(pitch * 0.58, -31.0, 26.0) * blow * recover
+	pose.head_deg += (-12.0 + 13.0 * pressure) * lift + look
+	pose.neck_deg += look * 0.32
+	pose.exhale = smoothstep(RELEASE - 0.095, RELEASE, time) * (1.0 - smoothstep(EXHALE_END, EXHALE_END + 0.075, time))
 	if time > 0.13 and time < EXHALE_END + 0.08:
 		pose.expression = &"effort"

@@ -36,6 +36,8 @@ func _run() -> void:
 	yard.motion.spell_released.connect(func(_kind: StringName, point: Vector2, _facing: int, _left: float):
 		shots.append(Vector2(yard.motion.visual_height(), point.distance_to(yard.guard.pistol_origin()))))
 	_air_fire()
+	_hand_launcher()
+	_flamethrower()
 	_yard_blast()
 	_crowd()
 	yard.free()
@@ -147,3 +149,53 @@ func _crowd() -> void:
 	_check(arena.cleared(), "Blast kills count towards the exit")
 	yard.restart_encounter()
 	_check(yard._remains.is_empty() and arena.living_count() == 4, "Restart clears pieces and reuses intact rigs")
+
+
+func _hand_launcher() -> void:
+	for side: StringName in EmberGuard.SIDES:
+		yard.reset_training()
+		yard.set_training_target(&"opponent")
+		var facing := 1 if side == &"near" else -1
+		yard.set_loadout(&"hand_launcher" if side == &"near" else &"far_hand_launcher")
+		yard.guard.position = Vector2(640, 545)
+		yard.opponent.position = yard.guard.position + Vector2(225 * facing, 0)
+		yard.motion.aim_at(yard.opponent.position - Vector2(0, 95))
+		blasts.clear()
+		_check(yard.request_selected_attack(side), "Fire single-shot launcher from %s" % side)
+		_step(65)
+		_check(blasts.size() == 1 and yard.snapshot().opponent_health == 8 and yard.motion.ammo(side).loaded == 0
+			and not yard.request_selected_attack(side), "One grenade, one explosion and no shot when dry")
+		_check(yard.motion.request_reload(), "Manually reload the hand launcher")
+		_step(120)
+		_check(yard.motion.ammo(side).loaded == 1 and yard.motion.ammo(side).reserve == 7,
+			"Exactly one grenade leaves the shared reserve")
+		yard.set_loadout(Guns.LAUNCHER)
+		_check(yard.motion.ammo(&"near").reserve == 7, "Both launchers share the same grenades")
+
+
+func _flamethrower() -> void:
+	yard.reset_training()
+	yard.set_training_target(&"straw")
+	yard.set_loadout(Guns.FLAMETHROWER)
+	yard.guard.position = yard.practice_target.position - Vector2(245, 0)
+	yard.motion.aim_at(yard.practice_target.contact_center())
+	_check(yard.request_selected_attack(&"near", 0.0, true), "Start the flamethrower")
+	_step(42)
+	var fuel: int = yard.motion.ammo(&"near").loaded
+	var hits: int = yard.practice_target.hits
+	_check(yard._stream.visible and hits == 50 - fuel and hits >= 5 and yard.mana == 90
+		and yard._stream.origin.is_equal_approx(yard.guard.pistol_origin()),
+		"One pulse per fuel unit from the moving muzzle, no mana cost")
+	yard.motion.aim_at(yard.guard.position + Vector2(-310, -130))
+	_step(19)
+	_check(yard._stream.axis.x < -0.8 and yard.motion.ammo(&"near").loaded < fuel
+		and yard.practice_target.hits == hits, "Turn the jet away from the old target without releasing")
+	yard.motion.set_trigger(&"near", false)
+	fuel = yard.motion.ammo(&"near").loaded
+	_step(15)
+	_check(not yard._stream.visible and yard.motion.ammo(&"near").loaded == fuel, "Stop fuel use on release")
+	yard.motion.set_trigger(&"near", true)
+	_step(14)
+	_check(yard._stream.visible and yard.motion.request_reload(), "Reload during a burst")
+	_step(3)
+	_check(not yard._stream.visible, "Reload shuts off the jet")

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 208" width="256" height="208">
+  <!-- Two puddles on the ground plane, with a broken reflected rim. -->
+  <g stroke="#300f1d" stroke-width="3.1" stroke-linejoin="round">
+    <path fill="#701426" d="M21 47Q15 42 28 38L48 34Q25 24 62 23C79 10 94 19 111 14Q145 5 160 16L186 17Q212 17 214 27L237 32Q248 39 213 45C206 52 186 49 182 60L158 57Q137 70 111 63Q90 59 70 65L51 64Q42 58 56 54L24 54Q11 52 21 47Z"/>
+    <path fill="#82172b" d="M27 109L66 109Q67 100 88 102Q104 89 146 97L182 94Q194 96 183 101L218 107Q249 115 228 120L209 122Q226 131 190 133L155 138C133 150 104 140 75 141Q55 140 74 133L34 130Q6 126 33 122L58 119C31 121 6 115 27 109Z"/>
+  </g>
+  <g fill="#ab1c2f">
+    <path d="M25 41L75 33Q62 24 85 25L116 16L130 21L168 18L203 26L196 32L229 34L179 42L172 51L101 55L66 51L93 47Z"/>
+    <path d="M52 113L106 101L135 104L174 97L160 108L209 111L200 119L215 124L145 127L138 133L86 133L93 128L48 126L89 120Z"/>
+  </g>
+  <g fill="#ea4240">
+    <path d="M45 43L87 36L73 42ZM159 23L177 22L199 26ZM119 56L160 53L152 56L132 58Z"/>
+    <path d="M38 113L78 112L68 116ZM194 111L224 113L224 116ZM98 135L126 131L120 135Z"/>
+  </g>
+  <g fill="#711025">
+    <ellipse cx="11" cy="33" rx="6" ry="2.5"/><ellipse cx="202" cy="56" rx="7" ry="3"/>
+    <ellipse cx="71" cy="14" rx="5" ry="2.5"/><ellipse cx="240" cy="47" rx="6" ry="2.5"/>
+    <ellipse cx="47" cy="137" rx="9" ry="3"/><ellipse cx="201" cy="99" rx="6" ry="2"/>
+    <ellipse cx="81" cy="94" rx="4" ry="2"/><ellipse cx="244" cy="129" rx="6" ry="3"/>
+  </g>
+  <!-- A flying drop points right. Its companion is the mark on impact. -->
+  <path fill="#d51d2b" stroke="#530e20" stroke-width="4" d="M8 184C40 180 59 166 78 166C101 166 100 201 77 201C55 201 41 188 8 184Z"/>
+  <path fill="#ff5941" d="M56 180L77 170Q88 170 89 182L81 177Z"/>
+  <path fill="#851529" stroke="#4a1022" stroke-width="3" d="M129 188Q110 182 130 177L140 176Q164 163 174 178Q197 182 174 188L157 194L148 189Z"/>
+  <ellipse fill="#df3539" cx="136" cy="181" rx="8" ry="2.5"/>
+</svg>

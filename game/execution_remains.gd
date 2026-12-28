@@ -2,6 +2,7 @@ extends Node2D
 ## A finisher freezes only the loose paint at impact. The original rig keeps
 ## animating the fall and goes back to the pool when both landings have rested.
 
+const Spill := preload("res://game/blood_spill.gd")
 const REST_TIME := 1.0
 const ARM := [&"near_forearm", &"near_bracer", &"near_hand", &"near_thumb", &"near_fingers"]
 var cut: StringName
@@ -11,12 +12,16 @@ var _time := 0.0
 var _rest := 0.0
 var _part := Toss.new()
 var _weapon: Toss
+var _spill := Spill.new()
+var _victim: EmberGuard
+var _body_landed := false
 
 
 # The parent stays at floor depth for Y sorting. Only the paint rises and spins.
 class Toss extends Node2D:
 	const GRAVITY := 1040.0
-	var paint := Node2D.new()
+	var paint: Node2D
+	var landed := false
 	var _start: Vector2
 	var _end: Vector2
 	var _height: float
@@ -36,12 +41,16 @@ class Toss extends Node2D:
 		_shadow = shadow
 		_air = (speed + sqrt(speed * speed + 2.0 * GRAVITY * maxf(0.0, _height - radius))) / GRAVITY
 		_bounce = clampf(_air * 0.31, 0.09, 0.22)
+		if paint == null:
+			paint = Node2D.new()
 		paint.material = EmberGuard.INK
 		paint.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(paint)
 		sample(0.0)
 
 	func sample(time: float) -> bool:
+		if landed:
+			return true
 		var flight := minf(time / _air, 1.0)
 		var rebound := clampf((time - _air) / _bounce, 0.0, 1.0)
 		var roll := 1.0 - (1.0 - rebound) * (1.0 - rebound)
@@ -52,7 +61,8 @@ class Toss extends Node2D:
 		position = _start.lerp(_end, travel + roll * 0.10)
 		paint.position.y = -lerpf(_height, _radius, flight) - lift
 		paint.rotation = _turn * (flight * 0.93 + roll * 0.07)
-		return rebound >= 1.0
+		landed = rebound >= 1.0
+		return landed
 
 	func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0, Vector2(_shadow, 3.0))
@@ -86,6 +96,11 @@ func launch(rig: EmberGuard, variant: StringName, direction: Vector2, pause: flo
 		center = elbow.lerp(grip, 0.53)
 		axis = (grip - elbow).angle()
 	var side := -1.0 if direction.x < 0.0 else 1.0
+	_victim = rig
+	add_child(_spill)
+	var floor_rect := floor_area.world_rect()
+	floor_rect.position -= position
+	_spill.start(to_local(joint.global_position), floor_rect, size, side)
 	var reach := 249.0 if arm else 260.0
 	var travel := Vector2(side * reach, direction.y * 45.0 + 21.0)
 	var end := floor_area.move(position, travel) - position
@@ -144,6 +159,12 @@ func _detach(source: Sprite2D, toss: Toss) -> void:
 
 
 func advance(delta: float, dead: bool) -> bool:
+	_spill.advance(delta)
+	if dead and not _body_landed:
+		_body_landed = true
+		var torso := _victim.get_part(&"torso")
+		var chest := to_local(torso.to_global(torso.get_rect().get_center()))
+		_spill.pool(Vector2(chest.x, _victim.position.y - position.y), 115.0)
 	# Switching to free hands can register new glove paint during the fall.
 	if not dead:
 		for sprite in _hidden:
@@ -154,6 +175,8 @@ func advance(delta: float, dead: bool) -> bool:
 			return false
 		var dropped := _weapon == null or _weapon.sample(_time)
 		settled = _part.sample(_time) and dropped
+		if settled:
+			_spill.pool(_part.position, 52.0 if cut == &"arm" else 71.0)
 	elif dead:
 		_rest += delta
 	return _rest >= REST_TIME - 0.00001

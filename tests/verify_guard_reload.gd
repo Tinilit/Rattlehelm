@@ -35,6 +35,11 @@ func _run() -> void:
 	_check_pose(&"shotgun", &"", -1)
 	_check_pose(GUNS.LAUNCHER, &"", 1)
 	_check_pose(GUNS.LAUNCHER, &"", -1)
+	for facing in [1, -1]:
+		_check_pose(GUNS.FLAMETHROWER, &"", facing)
+		_check_pose(GUNS.HAND_LAUNCHER, &"", facing)
+		_check_pose(&"falchion", GUNS.HAND_LAUNCHER, facing)
+		_check_pose(GUNS.HAND_LAUNCHER, GUNS.HAND_LAUNCHER, facing)
 	_check_pose(&"tesla", &"", 1)
 	_check_pose(&"pistol", &"", -1)
 	_check_pose(&"", &"smg", 1)

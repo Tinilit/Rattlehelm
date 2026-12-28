@@ -378,12 +378,12 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla"]
+	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla", &"hand_launcher"]
 	var main_items := [&""] + guard.held_item_ids()
 	main_items.erase(&"ruby_staff")
 	main_items.erase(&"crystal_staff")
 	_expect(_picker_items(main) == main_items and _picker_items(off) == single_hand,
-		"The Workshop offers both staves only in the off hand and the rifle only in the main hand")
+		"The Workshop offers the single-shot launcher on either side and the flamethrower only in the main hand")
 	var main_single := single_hand.duplicate()
 	main_single.erase(&"ruby_staff")
 	main_single.erase(&"crystal_staff")
@@ -418,6 +418,14 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 		preview._physics_process(0.01)
 		preview._physics_process(0.15)
 	_expect(shots == [&"near", &"far"], "Each shot preview fires from its own muzzle")
+	for side: StringName in [&"near", &"far"]:
+		shots.clear()
+		var mode := &"main_attack" if side == &"near" else &"off_attack"
+		_expect(stand.select_item(side, &"hand_launcher") and stand.set_preview_mode(mode)
+			and modes.text.ends_with("Grenade"), "The %s hand launcher has its own preview" % side)
+		preview._physics_process(0.01)
+		preview._physics_process(0.15)
+		_expect(shots == [side], "One grenade launches from the %s gun" % side)
 	stand.select_item(&"near", &"smg")
 	stand.select_item(&"far", &"smg")
 	_expect(not stand.set_preview_mode(&"thrust") and not stand.set_preview_mode(&"air_attack"),
@@ -431,6 +439,15 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	_expect(&"off_attack" not in rifle_modes and &"thrust" not in rifle_modes and &"air_attack" not in rifle_modes
 		and &"craft" in rifle_modes and &"kick" not in rifle_modes, "The rifle offers crafting and omits unavailable attacks")
 	_check_burst(stand, shots, &"near", "Rifle Burst")
+	_expect(stand.select_item(&"near", &"flamethrower") and off.disabled and stand.set_preview_mode(&"main_attack")
+		and modes.text == "Flame Jet", "The flamethrower reserves both hands")
+	for frame in 15:
+		preview._physics_process(1.0 / 60)
+	_expect(preview._flame.visible and preview._flame.origin.distance_to(figure.pistol_origin()) < 0.05,
+		"Workshop flames follow the nozzle")
+	for frame in 22:
+		preview._physics_process(1.0 / 60)
+	_expect(not preview._flame.visible, "The jet fades between bursts")
 	stand.select_item(&"near", &"tesla")
 	stand.set_preview_mode(&"main_attack")
 	shots.clear()

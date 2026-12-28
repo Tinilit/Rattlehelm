@@ -120,7 +120,7 @@ func _check_selection() -> void:
 		_check(offers.size() == 6 + EmberGuard.STAFFS.size() and armor == 1 and weapons == 1
 			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
 			and ids.has_all(EmberGuard.STAFFS.keys()), "Each shop offers the full mix, seed %d" % room_seed)
-	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher",
+	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
 		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
 		"Different houses can sell every ammo type, shields, armor, blades and firearms")
 
@@ -316,6 +316,21 @@ func _run() -> void:
 			_check(item.stock == 0, "The dragged copy is sold")
 			break
 	_check(_count(&"greatsword") == 21, "Sell exactly one sword from page two")
+	shop.close()
+	# Buy the same armor twice. Only the spare may appear in the sale grid.
+	var plate_seed := -1
+	for room_seed in 128:
+		var first := Trade.stock(pack, room_seed)[0]
+		if first.slot == &"armor" and first.id == &"plate":
+			plate_seed = room_seed
+			break
+	shop.open(pack, 100, plate_seed)
+	var plate := shop._offers[0]
+	_check(plate_seed >= 0 and shop.transact() and yard.guard.armor_id() == &"plate"
+		and pack.worn.armor == plate.index and plate.available == 0 and not pack.sell(plate.index),
+		"Buying an upgrade equips it and excludes the worn copy from trade")
+	_check(shop.transact() and plate.stock == 2 and plate.available == 1 and pack.item_at(plate.cell) == plate.index,
+		"A duplicate purchase goes into its own armor stack in the backpack")
 	shop.close()
 	yard.free()
 	print("Trade failures: ", failures)

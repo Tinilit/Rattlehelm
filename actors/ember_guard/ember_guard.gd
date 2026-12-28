@@ -120,6 +120,8 @@ var _leg := LEG
 var _weight_center := Vector2.ZERO
 var _floor_anchor := Vector2.INF
 var _expression := &"neutral"
+var _exhale: Sprite2D
+const EXHALE := preload("res://actors/ember_guard/art/center/expressions/exhale.svg")
 var _head_id := HEAD_EQUIPMENT.DEFAULT_HEAD
 var _helmet_id := &""
 var _hairstyle_id := HEAD_EQUIPMENT.DEFAULT_HAIR
@@ -470,10 +472,28 @@ func ruby_center() -> Vector2:
 
 
 func breath_origin() -> Vector2:
-	# The upper lip follows each head's own expression registration.
+	if _exhale != null and _exhale.visible:
+		return _exhale.to_global(Vector2(49, 0))
 	var head := _sprites[&"head"]
+	return head.to_global(head.offset + FACIAL_HAIR.anchor_px(&"moustache", _head_id, _expression) + Vector2(30, 34))
+
+
+func _open_mouth(amount: float) -> void:
+	if amount <= 0.0:
+		if _exhale != null:
+			_exhale.hide()
+		return
+	var head := _sprites[&"head"]
+	if _exhale == null:
+		_exhale = Sprite2D.new()
+		_exhale.texture = EXHALE
+		_exhale.use_parent_material = true
+		head.add_child(_exhale)
+	# Anchor the upper teeth. Only the lower lip and jaw drop on release.
 	var lip := FACIAL_HAIR.anchor_px(&"moustache", _head_id, _expression)
-	return head.to_global(head.offset + lip + Vector2(20, 24))
+	_exhale.scale.y = lerpf(0.51, 1.0, amount)
+	_exhale.position = head.offset + lip + Vector2(-19, 34 * _exhale.scale.y)
+	_exhale.show()
 
 
 func spell_origin(side: StringName = &"") -> Vector2:
@@ -504,7 +524,7 @@ func is_firearm(side: StringName) -> bool:
 
 
 func is_automatic(side: StringName) -> bool:
-	return held_item(side) in [GUNS.SMG, GUNS.RIFLE, GUNS.TESLA]
+	return held_item(side) in [GUNS.SMG, GUNS.RIFLE, GUNS.TESLA, GUNS.FLAMETHROWER]
 
 
 func has_shield() -> bool:
@@ -1307,6 +1327,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_set_module(&"torso", waist, torso_turn)
 	_set_module(&"neck", collar, neck_turn)
 	_set_module(&"head", skull, head_turn)
+	if _exhale != null or pose.has(&"exhale"):
+		_open_mouth(pose.get(&"exhale", 0.0))
 	if _sprites[&"hair_rear"].visible or _sprites[&"hair_front"].visible:
 		_fit_scalp()
 	for layer: StringName in FACIAL_HAIR.SLOTS:

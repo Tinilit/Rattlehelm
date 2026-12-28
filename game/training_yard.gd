@@ -17,6 +17,7 @@ const Diagnostics := preload("res://game/training_diagnostics.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
+const Flame := preload("res://game/flame_stream.gd")
 const RubyBreath := preload("res://game/ruby_breath.gd")
 const SpellBook := preload("res://game/spell_book.gd")
 const VitalMeter := preload("res://game/vital_meter.gd")
@@ -83,6 +84,9 @@ const LOADOUTS := {
 	&"crystal_staff": [&"", EmberGuard.CRYSTAL_STAFF],
 	&"falchion_crystal_staff": [&"falchion", EmberGuard.CRYSTAL_STAFF],
 	Guns.LAUNCHER: [Guns.LAUNCHER, &""],
+	Guns.FLAMETHROWER: [Guns.FLAMETHROWER, &""],
+	Guns.HAND_LAUNCHER: [Guns.HAND_LAUNCHER, &""],
+	&"far_hand_launcher": [&"", Guns.HAND_LAUNCHER],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -109,6 +113,9 @@ const LOADOUT_LABELS := {
 	&"crystal_staff": "Crystal Staff",
 	&"falchion_crystal_staff": "Falchion and Crystal Staff",
 	Guns.LAUNCHER: Guns.ITEMS[Guns.LAUNCHER].label,
+	Guns.FLAMETHROWER: Guns.ITEMS[Guns.FLAMETHROWER].label,
+	Guns.HAND_LAUNCHER: Guns.ITEMS[Guns.HAND_LAUNCHER].label,
+	&"far_hand_launcher": "Off-hand launcher",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -239,6 +246,8 @@ var _opponent_shattered := false
 var _next_arc := 0.0
 var _feedback := Feedback.new()
 var _breath := RubyBreath.new()
+var _stream := Flame.new()
+var _burner := AudioStreamPlayer.new()
 var _loot_popups := LootPopups.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
@@ -250,7 +259,6 @@ var _menu_navigation := false
 var _run_locked := true
 var _auto_button: AutoButton
 var _inventory_button: AutoButton
-var _inventory_hands := false
 var _autoplay: Autoplay
 var trade := Trade.new()
 var inventory := Inventory.new()
@@ -281,6 +289,11 @@ func _ready() -> void:
 	_effects.draw.connect(_draw_effects)
 	_effects.add_child(_magic)
 	_effects.add_child(_breath)
+	_effects.add_child(_stream)
+	_burner.stream = $RubyBreathSound.stream
+	_burner.volume_db = -16
+	_burner.pitch_scale = 1.22
+	add_child(_burner)
 	_effects.add_child(_feedback)
 	add_child(_loot_popups)
 	_props.setup(self)
@@ -337,6 +350,7 @@ func _ready() -> void:
 		_update_pointer())
 	$Overlay.add_child(inventory)
 	inventory.bind(guard, motion.ammunition(), crafting_allowed)
+	inventory.pack.outfit_upgraded.connect(_refresh_controls)
 	$Overlay/Controls.add_child(_quick_slot)
 	_quick_slot.pressed.connect(request_consumable)
 	inventory.book.crafted.connect(func(_id: StringName) -> void: _crafted = true)
@@ -761,6 +775,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	elif _training_target == &"opponent":
 		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
 	_magic.advance(delta)
+	_stream.advance(delta, guard)
 	motion.advance_2d(delta, axis, running, _floor)
 	var state := motion.snapshot()
 	if _in_crypt:
@@ -784,7 +799,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_active_chest().update_context(guard.global_position, show_controls and _autoplay == null and state.can_switch_stance
 		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
 	if state.spell == &"fire_breath":
-		_breath.present(guard, motion.facing(), state.cast_time)
+		_breath.present(guard, motion.facing(), state.cast_time, motion.ranged_direction(&"fire_breath"))
 	if state.spell.is_empty() or state.spell == &"fire_breath":
 		_magic.show_charge(&"", Vector2.ZERO, Vector2.ZERO, 0.0)
 	else:
@@ -794,6 +809,13 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_update_lightning(delta)
 	else:
 		_magic.stop_channel()
+	if _stream.visible:
+		if motion.is_reloading() or motion.is_dashing() or not state.reaction.is_empty():
+			_stream.hide()
+		else:
+			_stream.advance(0.0, guard)
+	if not _stream.visible and _burner.playing:
+		_burner.stop()
 	_update_tesla(delta)
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
@@ -942,6 +964,14 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 		_next_arc = -frame_remaining
 		_play_spell(kind, 1, source)
 		return
+	if kind == Guns.FLAMETHROWER:
+		if not _stream.visible:
+			sound_event.emit(&"flamethrower", source)
+		if effects_enabled and not _burner.playing:
+			_burner.play()
+		_stream.pulse(source, direction)
+		_fire_cone(kind, source, direction, SpellBook.FLAME_RANGE)
+		return
 	if kind == Guns.TESLA:
 		_tesla_pulse(motion.firing_side(), source, direction)
 		return
@@ -966,23 +996,27 @@ func _stop_breath() -> void:
 
 
 func _breath_pulse() -> void:
-	var feet := guard.global_position
-	var facing := motion.facing()
-	var away := Vector2(facing, 0)
+	_fire_cone(&"fire_breath", guard.breath_origin(), motion.ranged_direction(&"fire_breath"), RubyBreath.reach(guard))
+
+
+func _fire_cone(kind: StringName, source: Vector2, axis: Vector2, reach: float) -> void:
+	# A long nozzle can pass right through an adjacent enemy. Include the
+	# segment under the barrel without extending the far end of the jet.
+	if kind == Guns.FLAMETHROWER:
+		var back := clampf((source - guard.global_position).x * motion.facing(), 0.0, 65.0)
+		source -= axis * back
+		reach += back
 	if _in_crypt:
-		# One damage sample per enemy per pulse, independently of cursor and FPS.
-		for id in _encounter.live_positions():
-			if RubyBreath.covers(_encounter.target_position(id) - feet, facing):
-				_on_spell_struck(id, &"fire_breath", _encounter.aim_point(id), away, {})
-		_props.scorch(feet, facing)
+		for id in _encounter.flame_contacts(source, axis, reach):
+			_on_spell_struck(id, kind, _encounter.aim_point(id), axis, {})
+		_props.scorch(source, axis, reach)
 		return
-	var straw := _training_target == &"straw"
-	if not straw and _health.opponent <= 0:
-		return
-	var target := practice_target.global_position if straw else opponent.global_position
-	if RubyBreath.covers(target - feet, facing):
-		var point := practice_target.contact_center() if straw else target - Vector2(0, 95)
-		_on_spell_struck(0, &"fire_breath", point, away, {})
+	if _training_target == &"straw":
+		var center := practice_target.contact_center()
+		if Flame.covers(center, Target.TARGET_RADIUS, source, axis, reach):
+			_on_spell_struck(0, kind, center, axis, {})
+	elif _health.opponent > 0 and Flame.touches(opponent, source, axis, reach):
+		_on_spell_struck(0, kind, opponent.global_position - Vector2(0, 95), axis, {})
 
 
 func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
@@ -1225,8 +1259,13 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 	if not motion.channel_active():
 		motion.hitstop(spec.pause)
 	if not sustained:
-		var effect := &"fire" if kind == &"fire_breath" else kind
-		_feedback_event(&"bullet" if firearm else effect, point, direction)
+		var effect := &"bullet" if firearm else kind
+		if kind == &"fire_breath":
+			effect = &"fire"
+		elif kind == Guns.FLAMETHROWER:
+			# The burner already supplies a continuous sound and flame.
+			effect = &"ember"
+		_feedback_event(effect, point, direction)
 	_refresh_controls()
 	return true
 
@@ -1276,7 +1315,7 @@ func _on_detonation(point: Vector2, target: int) -> void:
 
 func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 	var pistol := Guns.ITEMS.has(kind)
-	if kind == Guns.LAUNCHER:
+	if Guns.is_launcher(kind):
 		sound_event.emit(&"explosion" if phase == 2 else &"grenade_launch", point)
 		if phase == 1 and effects_enabled:
 			_sounds.global_position = point
@@ -1316,6 +1355,8 @@ func _release_trigger(side: StringName) -> void:
 
 
 func _cancel_triggers() -> void:
+	_stream.hide()
+	_burner.stop()
 	motion.cancel_triggers()
 	for side in EmberGuard.SIDES:
 		_magic.stop_channel(side)
@@ -1389,7 +1430,7 @@ func request_chest() -> bool:
 	return motion.request_loot(spot, facing, box.reward())
 
 
-func _take_chest_loot() -> void:
+func _take_chest_loot(equip: bool) -> void:
 	var box := _active_chest()
 	if not box.in_reach(guard.global_position) or not box.take_loot():
 		return
@@ -1398,10 +1439,8 @@ func _take_chest_loot() -> void:
 	inventory.pack.collect(box.reward())
 	_item_popup(guard.held_item_info(box.reward()))
 	_play_pickup()
-	if _autoplay == null or (not _inventory_hands and guard.staff_hand().is_empty()):
-		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
-		guard.equip_hand(side, box.reward())
-		_on_equipment_changed(side, box.reward())
+	if equip and guard.equip_hand(&"near", box.reward()):
+		_on_equipment_changed(&"near", box.reward())
 	# The training chest recycles practice weapons. Only its first opening
 	# can give loose rounds. A generated chest also grants an outfit piece.
 	if box == chest and _yard_supplies_checked:
@@ -1955,6 +1994,7 @@ func set_combat_effects(enabled: bool) -> void:
 	_sounds.stop()
 	_impact_sound.stop()
 	$RubyBreathSound.stop()
+	_burner.stop()
 	$StaffThunder.stop()
 	$LootPickup.stop()
 	_ground_sound.stop()
@@ -2134,8 +2174,6 @@ func _refresh_stand() -> void:
 
 func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 	motion.set_blocking(false)
-	if inventory.visible and _slot in EmberGuard.SIDES:
-		_inventory_hands = true
 	_cancel_triggers()
 	var current_items := [guard.held_item(&"near"), guard.held_item(&"far")]
 	for gun: StringName in current_items:

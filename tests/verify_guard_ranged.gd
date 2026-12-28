@@ -624,7 +624,8 @@ func _check_chest(rig: EmberGuard) -> void:
 	for trial in chest.REWARDS.size():
 		var facing := 1 if trial % 2 == 0 else -1
 		_reset()
-		_yard.set_loadout(&"near")
+		_yard.inventory.pack.remove(&"near")
+		_yard._on_equipment_changed(&"near", &"")
 		_check(not _yard.request_chest(), "Out of reach the chest stays closed")
 		rig.position = chest.global_position + Vector2(-66 * facing, 4)
 		chest.update_context(rig.position, true, true)
@@ -666,32 +667,37 @@ func _check_chest(rig: EmberGuard) -> void:
 		_yard.tick(0.27, Vector2(facing, 0), false)
 		var reopened: bool = _yard.request_chest()
 		var refill: StringName = chest.reward()
+		var prior: int = _yard.inventory.pack.owned_count(refill)
 		_yard.tick(1.6, Vector2.ZERO, false)
-		_check(reopened and not chest.has_loot() and refill != reward and _holds_reward(rig, refill),
-			"Returning to the chest equips a different weapon at the cycle boundary")
+		_check(reopened and not chest.has_loot() and refill != reward and _holds_reward(rig, reward)
+			and _yard.inventory.pack.owned_count(refill) == prior + 1,
+			"Returning to the chest packs a different weapon at the cycle boundary")
 	var weapons := rig.held_item_ids().filter(func(id): return rig.held_item_info(id).profile != &"none")
 	_check(weapons.size() == claimed.size() and weapons.all(func(id): return claimed.count(id) == 1),
 		"One random cycle covers each one-handed and two-handed weapon exactly once")
-	for reward: StringName in [&"dagger", &"tesla"]:
+	for loadout: StringName in [&"oak_buckler", &"far", &"falchion_staff", &"dagger"]:
 		_reset()
-		_yard.set_loadout(&"oak_buckler")
-		chest._reward = reward
+		_yard.set_loadout(loadout)
+		var before := [rig.held_item(&"near"), rig.held_item(&"far")]
+		chest._reward = &"dagger"
+		var prior: int = _yard.inventory.pack.owned_count(&"dagger")
 		rig.position = chest.global_position + Vector2(66, 4)
 		_yard.request_chest()
 		_yard.tick(0.75, Vector2.ZERO, false)
-		var grip := rig.get_grip_point(&"far").global_position
-		_check(grip.distance_to(chest.global_position + Vector2(25, -42)) < 0.4
-			and rig.held_item(&"near") == &"oak_buckler" and rig.held_item(&"far") == reward
-			and rig.get_part(&"far_item").visible and rig.get_part(&"near_item").visible,
-			"The shield stays equipped as the off hand picks up %s" % reward)
+		_check(not rig.get_part(&"near_item").visible and not rig.get_part(&"far_item").visible
+			and _yard.inventory.pack.owned_count(&"dagger") == prior + 1,
+			"Collect with both hands visually free even on a duplicate with %s" % loadout)
+		_yard.tick(0.60, Vector2.ZERO, false)
+		_check([rig.held_item(&"near"), rig.held_item(&"far")] == before,
+			"Both slots stay unchanged with %s" % loadout)
 	_reset()
 	_yard.set_loadout(&"greatsword")
 	rig.position = chest.global_position + Vector2(0, 30)
 	_yard.request_chest()
 	_yard.tick(2.65, Vector2.ZERO, false)
 	_check(_yard.motion.snapshot().state == &"idle" and _yard._floor.contains(rig.position)
-		and _holds_reward(rig, chest.reward()),
-		"An approach from the front navigates around the chest and replaces a two-handed weapon")
+		and _holds_reward(rig, &"greatsword") and not chest.has_loot(),
+		"An approach from the front takes the reward while preserving the two-handed grip")
 	_reset()
 	_yard.set_loadout(&"dual")
 	rig.position = chest.global_position + Vector2(66, 4)

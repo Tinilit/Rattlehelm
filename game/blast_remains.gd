@@ -3,6 +3,7 @@ extends Node2D
 ## the old costume is still tumbling, even with a different face and scale.
 
 const Toss := preload("res://game/execution_remains.gd").Toss
+const Spill := preload("res://game/blood_spill.gd")
 const REST := 1.35
 const FADE := 0.22
 # Landing offsets in the direction of the blast, and upward speed. Heavy
@@ -16,8 +17,25 @@ const THROWS := {
 
 var settled := false
 var _pieces: Array[Toss] = []
+var _spill := Spill.new()
 var _time := 0.0
 var _rest := 0.0
+
+
+# Draw each cluster once and animate the cached CanvasItem transform.
+# Separate batches are only needed when two layers use different shaders.
+class Paint extends Node2D:
+	var layers: Array[Dictionary] = []
+
+	func _draw() -> void:
+		for layer in layers:
+			draw_set_transform_matrix(layer.frame)
+			if layer.has(&"rect"):
+				draw_texture_rect(layer.texture, layer.rect, false, layer.tint)
+			else:
+				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), layer.indices,
+					layer.points, PackedColorArray([layer.tint]), layer.uv, PackedInt32Array(),
+					PackedFloat32Array(), layer.texture.get_rid())
 
 
 func launch(rig: EmberGuard, origin: Vector2, bounds: Rect2) -> void:
@@ -37,6 +55,10 @@ func launch(rig: EmberGuard, origin: Vector2, bounds: Rect2) -> void:
 		layers[group].append(source)
 	for group: StringName in layers:
 		_throw(rig, group, layers[group], bounds, side)
+	add_child(_spill)
+	var torso := rig.get_part(&"torso")
+	var start := to_local(torso.to_global(torso.get_rect().get_center()))
+	_spill.start(start, Rect2(bounds.position - position, bounds.size), rig.transform.x.length(), side, true)
 	reset_physics_interpolation()
 
 
@@ -119,56 +141,51 @@ func _throw(rig: EmberGuard, group: StringName, layers: Array, bounds: Rect2, si
 	end.y = clampf(position.y + end.y, bounds.position.y, bounds.end.y - 1.0) - position.y
 	var piece := Toss.new()
 	piece.name = group
+	piece.paint = Paint.new()
 	add_child(piece)
 	_pieces.append(piece)
 	var spin := PI if group == &"body" else TAU
 	piece.launch(center, end, impulse.z + 35.0 * scatter, half.y * 0.87, angle + direction * spin, half.x * 0.76)
+	var batch := piece.paint as Paint
+	var inverse := batch.global_transform.affine_inverse()
 	for source: Node2D in layers:
-		var copy := _freeze(source)
-		piece.paint.add_child(copy)
-		copy.global_transform = source.global_transform
-
-
-func _freeze(source: Node2D) -> Node2D:
-	if source is Sprite2D:
-		# Only copy the rendered fields. Duplicating entire hand subtrees for
-		# several simultaneous kills would also copy their interaction props.
-		var sprite := Sprite2D.new()
-		sprite.name = source.name
-		sprite.texture = source.texture
-		sprite.centered = source.centered
-		sprite.offset = source.offset
-		sprite.self_modulate = source.self_modulate
-		sprite.material = source.material
-		sprite.use_parent_material = source.use_parent_material
-		# The live grip shader samples the torso, now a separate piece.
-		if sprite.material is ShaderMaterial and sprite.material.shader == EmberGuard.TWO_HANDED_GRIP_OCCLUSION:
-			sprite.material = null
-			sprite.use_parent_material = true
-		return sprite
-	# Shin vertices are streamed into the rig's mesh on every stride. Snapshot
-	# the current bend, sharing just the texture and immutable registration.
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = source.polygon
-	arrays[Mesh.ARRAY_INDEX] = source.indices
-	arrays[Mesh.ARRAY_TEX_UV] = source.normalized_uv
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
-	var boot := MeshInstance2D.new()
-	boot.name = source.name
-	boot.mesh = mesh
-	boot.texture = source.texture
-	boot.use_parent_material = true
-	return boot
+		var ink := EmberGuard.INK if source.use_parent_material else source.material
+		# Grip occlusion samples the live torso, now a separate piece.
+		if ink is ShaderMaterial and ink.shader == EmberGuard.TWO_HANDED_GRIP_OCCLUSION:
+			ink = EmberGuard.INK
+		if ink != batch.material:
+			if not batch.layers.is_empty():
+				batch = Paint.new()
+				piece.paint.add_child(batch)
+			batch.material = ink
+		var layer := {&"id": source.name, &"frame": inverse * source.global_transform,
+			&"texture": source.texture, &"tint": source.self_modulate}
+		if source is Sprite2D:
+			layer.rect = source.get_rect()
+		else:
+			# Packed arrays use copy-on-write, so reuse of the rig cannot
+			# move the boot. No new ArrayMesh is uploaded for each leg.
+			layer.points = source.polygon
+			layer.indices = source.indices
+			layer.uv = source.normalized_uv
+		batch.layers.append(layer)
 
 
 func advance(delta: float) -> bool:
+	_spill.advance(delta)
 	if not settled:
 		_time += delta
 		settled = true
 		for piece in _pieces:
-			settled = piece.sample(_time) and settled
+			if piece.landed:
+				continue
+			if not piece.sample(_time):
+				settled = false
+			else:
+				match piece.name:
+					&"body": _spill.pool(piece.position, 109.0)
+					&"head": _spill.pool(piece.position, 70.0)
+					&"near_arm", &"far_arm": _spill.pool(piece.position, 43.0)
 		return false
 	_rest += delta
 	if _rest > REST:

@@ -147,9 +147,11 @@ func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
 		return
 	var center := to_local(point)
 	match kind:
+		&"ember":
+			_emit(&"fire", center, direction, 4)
 		&"explosion":
-			_emit(&"fire", center, Vector2.ZERO, 32)
-			_emit(&"dust", center, Vector2.UP, 14)
+			# The atlas already paints the main burst, smoke and embers.
+			_emit(&"fire", center, Vector2.ZERO, 10)
 		&"dash":
 			_dash_start = center
 			_next_ghost = 0

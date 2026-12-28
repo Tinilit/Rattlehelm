@@ -43,7 +43,7 @@ func _check_weapon_matrix(rig: Node2D, check: Callable) -> void:
 		func(id: StringName) -> bool:
 			var info: Dictionary = rig.call(&"held_item_info", id)
 			return not info.two_handed and not info.shield)
-	check.call(catalog == [&"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla"],
+	check.call(catalog == [&"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla", &"hand_launcher"],
 		"One-handed weapons include the two off-hand staves", catalog)
 	var before: StringName = rig.call(&"held_item", &"near")
 	check.call(not rig.call(&"equip_hand", &"near", &"ruby_staff") and rig.call(&"held_item", &"near") == before,

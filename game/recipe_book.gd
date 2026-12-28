@@ -56,8 +56,9 @@ func craft() -> bool:
 
 
 func tab(i: int) -> Rect2:
-	var pitch := 360.0 / Recipes.ALL.size()
-	return Rect2(22 + pitch * i, 62, pitch, 60)
+	# Span the cover to retain 40px input targets for all ten recipes.
+	var pitch := (PAGE.x - 4.0) / Recipes.ALL.size()
+	return Rect2(2 + pitch * i, 62, pitch, 60)
 
 
 func _product_icon(item: Dictionary, rect: Rect2) -> void:

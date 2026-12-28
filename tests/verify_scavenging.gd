@@ -79,7 +79,7 @@ func _search() -> void:
 	var chest_events: Array[StringName] = []
 	yard.sound_event.connect(func(id, _where): sounds.append(id))
 	yard.motion.loot_opened.connect(func(): chest_events.append(&"open"))
-	yard.motion.loot_taken.connect(func(): chest_events.append(&"take"))
+	yard.motion.loot_taken.connect(func(_equip): chest_events.append(&"take"))
 	yard.guard.position = spot
 	yard.tick(STEP, Vector2.ZERO, false)
 	_check(yard._passage.text.begins_with("F ") and "Search" in yard._passage.text,

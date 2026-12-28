@@ -45,6 +45,10 @@ func _run() -> void:
 	# movement or health changes. A timeout catches navigation deadlocks.
 	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far").is_empty()
 		and not yard.lightning_available(), "Start the portal run with a plain falchion and no magic")
+	# This duel uses the greatsword. Put the starter sword away first,
+	# since a chest only draws its weapon for an empty-handed player.
+	_check(yard.inventory.pack.remove(&"near"), "Stow the falchion before the first chest")
+	yard._on_equipment_changed(&"near", &"")
 	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
 	var portal: int = yard.Stage.Plan.PORTAL_STREET
@@ -85,7 +89,8 @@ func _run() -> void:
 		fell = fell or yard._stage.falling
 		if yard._stage.plan.number == portal + 1 or not toggle.button_pressed:
 			break
-	_check(yard._yard_supplies_checked and melee, "Loot the starter chest and swing the equipped weapon")
+	_check(yard._yard_supplies_checked and melee and yard.guard.held_item(&"near") == &"greatsword",
+		"Draw the greatsword from the first chest and keep it after the boss chest")
 	_check(exhaled and landed_breath, "The boss breaks the melee loop and lands a breath after leaping")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
 	_check(not released.has(&"lightning") and not early_magic, "Clear the portal street with no starting magic")
@@ -96,6 +101,10 @@ func _run() -> void:
 
 	# Use a known automatic weapon regardless of the random boss reward.
 	_check(yard.set_loadout(&"rifle"), "Equip rifle for the next patrol")
+	if yard.guard.held_item(&"near") != &"rifle":
+		yard.free()
+		quit(1)
+		return
 	# A full starting reserve now outlasts this patrol. Leave a half-magazine
 	# in the bag to exercise a partial reload followed by weapon fallback.
 	var rifle: Dictionary = yard.motion.ammo(&"near")
@@ -258,6 +267,9 @@ func _touch_pack() -> void:
 	for item in bag.pack.items.duplicate():
 		if item.slot != &"ammo" and item.id != &"ember_guard":
 			bag.pack.collect(item.id, item.slot)
+	_check(yard.guard.armor_id() == &"plate" and bag.pack.remove(&"armor"),
+		"Put away the automatically fitted plate before choosing it again on touch")
+	bag.pack.reconcile()
 	_tap(bag, bag.TOUCH_NEXT.get_center())
 	var items: Array = bag._touch_items()
 	var index := items.find_custom(func(item): return item.slot == &"armor" and item.id == &"plate")

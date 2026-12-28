@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 154 74" width="154" height="74">
+ <defs>
+  <linearGradient id="lip" x2="0" y2="1">
+   <stop stop-color="#67281b"/><stop offset=".47" stop-color="#963f22"/><stop offset="1" stop-color="#db8047"/>
+  </linearGradient>
+  <radialGradient id="heat" cx=".83" cy=".5" r=".65">
+   <stop stop-color="#ffb330"/><stop offset=".36" stop-color="#a42f0f"/><stop offset=".7" stop-color="#591318"/><stop offset="1" stop-color="#291013"/>
+  </radialGradient>
+ </defs>
+ <path fill="#68251c" opacity=".6" d="M4 44Q25-5 80 8Q119 16 144 13Q155 20 142 49Q133 78 90 69Q40 47 4 44Z"/>
+ <path fill="url(#lip)" d="M2 45Q13 6 51 4Q73 2 101 10Q123 15 144 10Q156 15 148 39Q142 73 110 71C75 69 63 48 2 45Z"/>
+ <path fill="url(#heat)" stroke="#381612" stroke-width="4" stroke-linejoin="round" d="M8 41Q23 5 60 10Q116 20 141 15Q149 17 143 41Q138 65 113 65Q95 65 75 55Q37 40 8 41Z"/>
+ <path fill="#dab492" d="M19 30Q32 7 68 13Q121 21 139 17L135 25Q98 28 58 22Q40 20 19 30Z"/>
+ <path fill="#fff3c4" d="M52 15L80 17L82 23L82 17L109 20L108 25L70 22L45 20Z"/>
+ <path fill="#b83728" d="M41 42Q63 31 93 47Q109 43 131 55Q124 68 91 58Z"/>
+ <path fill="#fb7950" d="M52 41Q72 38 95 52L108 51L125 57Q101 60 78 49Z"/>
+ <path fill="#ffd57d" d="M88 62L110 66L129 64Q113 72 88 62Z"/>
+ <path fill="#ffc167" d="M130 29Q142 22 149 32L145 45L128 49Z"/>
+</svg>

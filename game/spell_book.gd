@@ -20,6 +20,8 @@ const BULLET := {&"speed": 4200.0, &"radius": 2.5, &"damage": 19, &"reaction": &
 	&"color": Color("ff9436"), &"light": Color("ffe48c")}
 const SHOTGUN_SPREAD: Array[float] = [-.12, -.08, -.04, 0.0, .04, .08, .12]
 const SHOTGUN_RANGE := 275.0
+const FLAME_RANGE := 295.0
+const FLAME_HIT := {&"damage": 9, &"reaction": &"hit_reaction", &"pause": 0.0}
 const BLAST_RADIUS := 165.0
 const GRENADE := {&"speed": 920.0, &"radius": 6.0, &"damage": 92, &"reaction": &"knockdown",
 	&"color": Color("ff7429"), &"light": Color("ffdf68")}
@@ -30,7 +32,9 @@ static var _shotgun_pellet := BULLET.merged(
 
 
 static func projectile(kind: StringName) -> Dictionary:
-	if kind == GUNS.LAUNCHER:
+	if kind == GUNS.FLAMETHROWER:
+		return FLAME_HIT
+	if GUNS.is_launcher(kind):
 		return GRENADE
 	if kind == &"fire_breath":
 		return BREATH_HIT

@@ -8,7 +8,7 @@ var gem := Vector2.ZERO
 var mouth := Vector2.ZERO
 var _direction := 1
 var _distance := 0.0
-var _descent := 0.0
+var axis := Vector2.RIGHT
 var _time := 0.0
 
 
@@ -16,13 +16,11 @@ func _init() -> void:
 	hide()
 
 
-static func covers(offset: Vector2, facing: int) -> bool:
-	var forward := offset.x * facing
-	return forward >= 0.0 and forward <= Spells.BREATH_RANGE \
-		and absf(offset.y) <= 25.0 + 40.0 * forward / Spells.BREATH_RANGE
+static func reach(guard: EmberGuard) -> float:
+	return Spells.BREATH_RANGE - absf(guard.breath_origin().x - guard.global_position.x)
 
 
-func present(guard: EmberGuard, facing: int, time: float) -> void:
+func present(guard: EmberGuard, facing: int, time: float, direction: Vector2) -> void:
 	if time >= Cast.EXHALE_END - 0.00001:
 		hide()
 		return
@@ -30,15 +28,14 @@ func present(guard: EmberGuard, facing: int, time: float) -> void:
 	_direction = facing
 	gem = guard.ruby_center()
 	mouth = guard.breath_origin()
-	var feet := guard.global_position
-	_distance = Spells.BREATH_RANGE - (mouth.x - feet.x) * facing
-	_descent = feet.y - 82.0 - mouth.y
+	axis = direction
+	_distance = reach(guard)
 	show()
 	queue_redraw()
 
 
-func _drop(u: float) -> float:
-	return _descent * u * (1.6 - 0.6 * u)
+func _level(_u: float) -> float:
+	return 0.0
 
 
 func _draw() -> void:
@@ -61,7 +58,9 @@ func _draw() -> void:
 		draw_circle(p, 1.25, Color(1, 0.75, 0.17, sin(t * PI) * pulse), true, -1, true)
 	if _time < -0.00001 or fade <= 0.001:
 		return
-	draw_set_transform(to_local(mouth), 0, Vector2(_direction, 1))
-	draw_texture_rect(Jet.AURA, Rect2(-24, -24, 48, 48), false, Color(1, 0.39, 0.07, pulse))
-	draw_circle(Vector2.ZERO, 5.2, Color("74221a"), true, -1, true)
-	Jet.draw(self, _distance * fade, _distance, _time, _drop)
+	draw_set_transform(to_local(mouth), axis.angle(), Vector2(1, _direction))
+	draw_texture_rect(Jet.AURA, Rect2(-11, -14, 28, 28), false, Color(1, 0.49, 0.12, pulse * 0.56))
+	# Round off the narrow root just inside the glowing lip.
+	draw_circle(Vector2.ZERO, 2.6, Jet.FLAME[1], true, -1, true)
+	draw_circle(Vector2.ZERO, 1.85, Jet.FLAME[3], true, -1, true)
+	Jet.draw(self, _distance * fade, _distance, _time, _level, 2.0)

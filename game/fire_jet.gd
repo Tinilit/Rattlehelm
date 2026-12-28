@@ -6,12 +6,12 @@ const RANGE := 310.0
 const FLAME := [Color("9c2c14"), Color("ed4c0f"), Color("ff9311"), Color("ffe248"), Color("fff6bb")]
 
 
-static func draw(canvas: Node2D, length: float, reach: float, t: float, drop: Callable) -> void:
+static func draw(canvas: Node2D, length: float, reach: float, t: float, drop: Callable, inlet := 7.0) -> void:
 	for i in 5:
 		var u := (i + 0.5) / 5.0
 		var p := Vector2(length * u, drop.call(length * u / reach))
 		var size := Vector2(90, 55 + 72 * u)
-		canvas.draw_texture_rect(AURA, Rect2(p - size, size * 2), false, Color(1, 0.27, 0.04, 0.7))
+		canvas.draw_texture_rect(AURA, Rect2(p - size, size * 2), false, Color(1, 0.27, 0.04, 0.7 if inlet >= 7.0 else 0.27 + 0.44 * u))
 	# Each band is monotone along the jet. The curling tips travel outward.
 	for layer in FLAME.size():
 		var edge := PackedVector2Array()
@@ -21,7 +21,7 @@ static func draw(canvas: Node2D, length: float, reach: float, t: float, drop: Ca
 				var u := (i if side < 0 else 32 - i) / 32.0
 				var x := band * u
 				var a := x * 0.072 - t * 25 + side * 2.3 + layer * 0.4
-				var r := (7 + 42 * x / RANGE) * (1.0 - 0.16 * layer)
+				var r := (lerpf(inlet, 7.0, smoothstep(0, 55, x)) + 42 * x / RANGE) * (1.0 - 0.16 * layer)
 				r *= (1.0 + 0.14 * sin(a) + 0.11 * sin(a * 2.1)) * (1.0 - smoothstep(0.74, 1.0, u))
 				var curl := sin(x * 0.05 - t * 17) * 8 * u - (26 + 14 * sin(t * 17 + layer)) * pow(u, 5)
 				edge.append(Vector2(x, drop.call(x / reach) + curl + side * (r + 0.5)))

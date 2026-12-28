@@ -12,8 +12,10 @@ const TYPES := {
 		icon = preload("res://content/ammo/shell.svg")},
 	&"battery": {label = "Tesla cells", fits = "Tesla Gun", count = 16,
 		icon = preload("res://content/ammo/battery.svg")},
-	&"grenade": {label = "Grenades", fits = "Ember Launcher", count = 4,
+	&"grenade": {label = "Grenades", fits = "Ember / Hand Launcher", count = 4,
 		icon = preload("res://content/ammo/grenade.svg")},
+	&"fuel": {label = "Fuel", fits = "Flamethrower", count = 50,
+		icon = preload("res://content/ammo/fuel.svg")},
 }
 const REACH := Vector2(41, 25)
 var kind: StringName

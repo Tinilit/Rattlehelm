@@ -318,7 +318,7 @@ func _escape_crowd(foes: Dictionary[int, Vector2]) -> bool:
 func _try_magic(offset: Vector2) -> void:
 	if _motion.is_reloading() or not _motion.cast_hand().is_empty():
 		return
-	if _hero.staff_spell() == &"fire_breath" and not _yard.RubyBreath.covers(offset, 1 if offset.x >= 0 else -1):
+	if _hero.staff_spell() == &"fire_breath" and offset.length() > _yard.SpellBook.BREATH_RANGE:
 		return
 	_yard.request_spell(true)
 
@@ -369,9 +369,9 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 		return
 	var heavy: bool = _yard._heavy_only()
 	var reach := 116.0 if heavy else 80.0
-	var shotgun := _hero.held_item(hand) == &"shotgun"
+	var short_range := _hero.held_item(hand) in [Motion.GUNS.SHOTGUN, Motion.GUNS.FLAMETHROWER]
 	var space := reach
-	if shotgun:
+	if short_range:
 		space = 165.0
 	elif ranged:
 		space = 410.0 if boss else 213.0
@@ -382,7 +382,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var move := goal - _hero.position
 	if _follow_up.is_zero_approx() and (absf(move.x) > 19.0 or absf(move.y) > 10.0):
 		_go(goal)
-	var fire := ranged and absf(offset.y) < 22.0 and distance > 53.0 and (not shotgun or distance < 240.0)
+	var fire := ranged and absf(offset.y) < 22.0 and distance > 53.0 and (not short_range or distance < 240.0)
 	var windup := 128.0 if heavy and not boss else 49.0
 	var swing := not ranged and absf(offset.y) <= 24.0 and distance <= reach + windup
 	# Keep both hands free for a committed two-handed strike or a clear shot.

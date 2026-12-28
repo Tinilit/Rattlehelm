@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="640" viewBox="0 0 1920 640" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <g id="pin">
+      <path d="M-30 -6L-13 -28L15 -27L30 -6L22 20L2 30L-24 19Z" fill="#160f12"/>
+      <path d="M-19 -4L-10 -18L10 -17L18 3L8 17L-11 15Z" fill="#ad6830"/>
+      <path d="M-19 -4L-10 -18L10 -17L-5 -9L-18 6Z" fill="#ffdb85"/>
+      <path d="M-12 6L10 -11L14 -3L-9 14Z" fill="#352324"/>
+    </g>
+    <g id="band">
+      <path d="M-31 -147Q-3 -181 40 -159L51 -124V125L33 166L-29 162L-49 123V-130Z" fill="#9c622b" stroke="#160f12" stroke-width="24"/>
+      <path d="M-36 -122L-17 -151L25 -146L36 -124V-52L3 -64L-9 -41L-36 -56Z" fill="#ed9c3b"/>
+      <path d="M-34 -123L-17 -151L25 -146L-8 -133L-32 -83Z" fill="#ffe098"/>
+      <path d="M-36 68L-18 98L16 57L8 95L37 64L38 117L21 152H-19L-35 119Z" fill="#573022"/>
+      <use xlink:href="#pin" y="10"/>
+    </g>
+    <g id="slot">
+      <path d="M-18 -45L34 -47L12 36L-34 46Z" fill="#160f12"/>
+      <path d="M-11 -36L17 -38L-6 17L-23 25Z" fill="#f44c17"/>
+      <path d="M-10 -35L6 -36L-16 -13Z" fill="#ffda63"/>
+      <path d="M12 36L34 -47L31 15L19 52L-34 46Z" fill="#89786a"/>
+    </g>
+    <g id="tank-band">
+      <path d="M-173 -31Q-114 -13 0 -13Q132 -13 174 -32L172 30Q5 65 -176 32Z" stroke="#160f12" stroke-width="23" fill="#985125"/>
+      <path d="M-160 -14L-51 0L42 -1L-14 19L-70 13L-62 22L-153 8Z" fill="#ffcb64"/>
+      <path d="M-156 -13L-83 -4L-128 5L-157 -2Z" fill="#fff0b8"/>
+      <path d="M63 13L137 -8L126 8L160 -9L157 23L89 31Z" fill="#553221"/>
+    </g>
+  </defs>
+  <!-- Curved copper supply tube from the shoulder tank to the valve. -->
+  <path d="M272 277C273 608 750 640 947 457" fill="none" stroke="#160f12" stroke-width="96"/>
+  <path d="M272 277C273 608 750 640 947 457" fill="none" stroke="#884323" stroke-width="54"/>
+  <path d="M272 277C287 591 746 622 941 444" fill="none" stroke="#f1a645" stroke-width="20"/>
+  <path d="M332 436L275 482M387 485L353 552M465 518L439 590M701 525L716 592" fill="none" stroke="#160f12" stroke-width="23"/>
+
+  <!-- Double-walled fuel cylinder with a brass relief valve. -->
+  <path d="M48 163L122 72L382 72Q503 101 507 227L500 347L445 420L352 447H110L40 356L22 266Z" fill="#a3271e" stroke="#160f12" stroke-width="34"/>
+  <path d="M40 265L71 163L131 90H362L410 123L377 157L294 185L182 195L212 177L98 200Z" fill="#ed4a25"/>
+  <path d="M57 224L88 145L138 103L328 100L262 120L293 126L144 141L116 160L137 125Z" fill="#ffb658"/>
+  <path d="M42 276L106 331L352 319L303 356L420 331L422 399L340 428L118 430L57 352Z" fill="#601921"/>
+  <path d="M68 332L151 358L92 289L180 328L162 290L224 319L349 313L297 345L228 336L175 385L173 365L132 402Z" fill="#491621"/>
+  <path d="M33 163L59 112L102 110L78 228L102 388L62 377L22 313L17 205Z" fill="#474449" stroke="#160f12" stroke-width="24"/>
+  <path d="M34 189L67 125L84 124L59 223L34 247Z" fill="#d8cbb4"/>
+  <path d="M132 235L234 196L265 232L195 284Z" fill="#bc762c" stroke="#160f12" stroke-width="20"/>
+  <path d="M152 237L229 208L193 238L167 245Z" fill="#ffe191"/>
+  <use xlink:href="#band" x="297" y="256"/>
+  <path d="M346 210L501 115L791 169L794 286L669 317L590 460L492 447L500 324L387 304Z" stroke="#160f12" stroke-width="34" fill="#763e28"/>
+  <path d="M388 210L491 148L608 163L525 210L544 215L454 262Z" fill="#c77f3e"/>
+  <path d="M477 247L556 220L526 297L552 275L535 392L581 370L548 433L511 430L518 331Z" fill="#412220"/>
+  <path d="M610 309L621 379Q715 433 768 329L785 267M685 287L673 332L697 349" stroke="#160f12" stroke-width="37" fill="none"/>
+  <path d="M645 385Q703 408 744 359" stroke="#d38636" stroke-width="11" fill="none"/>
+
+  <!-- Steel feed line and the split copper return pipe. -->
+  <path d="M626 120H1674L1745 222L1627 272L1463 253L1215 316L692 301Z" fill="#474449" stroke="#160f12" stroke-width="34"/>
+  <path d="M724 138H1693L1575 179L1428 173L1450 157L1156 181L1053 166L972 184Z" fill="#a59988"/>
+  <path d="M854 139H1469L1394 151L1240 149L1256 161L1060 150Z" fill="#fff1cc"/>
+  <path d="M824 244L1560 206L1568 230L1199 290L910 271Z" fill="#302b30"/>
+  <path d="M517 112L558 65L1495 66L1590 137" fill="none" stroke="#160f12" stroke-width="74"/>
+  <path d="M517 112L558 65L1495 66L1590 137" fill="none" stroke="#ad6436" stroke-width="35"/>
+  <path d="M553 66L816 58L731 74L741 62ZM1152 51H1454L1432 61L1174 66Z" fill="#ffdb85"/>
+  <path d="M1309 112L1332 27L1390 22L1386 122ZM769 112L771 27L838 27L850 111Z" fill="#574f50" stroke="#160f12" stroke-width="21"/>
+  <path d="M1350 37H1373L1332 88ZM784 40H821L785 71Z" fill="#ffe9bd"/>
+  <path d="M1163 258L1558 248L1600 285L1576 391L1303 396L1222 423L1166 382Z" fill="#763e28" stroke="#160f12" stroke-width="26"/>
+  <path d="M1193 276L1556 262L1513 287L1438 284L1453 296L1201 310Z" fill="#cb7635"/>
+  <path d="M1193 276L1411 270L1355 286L1212 289Z" fill="#ffca78"/>
+  <path d="M1197 356L1558 349L1526 380L1294 382L1226 405Z" fill="#452521"/>
+  <path d="M1260 296L1304 293L1265 370L1229 372ZM1358 290L1399 290L1361 364L1325 363ZM1452 290L1493 289L1459 360L1423 363Z" fill="#271921"/>
+  <path d="M425 167L485 109L704 101L829 170L799 286L663 325L461 288Z" fill="#474449" stroke="#160f12" stroke-width="27"/>
+  <path d="M442 175L498 124L697 115L765 151L558 171L507 205Z" fill="#89827b"/>
+  <path d="M465 164L490 128L628 124L560 144Z" fill="#fff1cc"/>
+  <path d="M443 211L529 251L661 255L742 201L777 210L768 276L666 304L478 272Z" fill="#302b30"/>
+  <use xlink:href="#slot" x="552" y="208"/><use xlink:href="#slot" x="640" y="208"/>
+  <use xlink:href="#pin" x="739" y="222"/>
+  <path d="M957 204L1156 237L1230 440L1169 544L1078 498L1084 366L951 300Z" stroke="#160f12" stroke-width="27" fill="#474449"/>
+  <path d="M1165 315L1210 440L1166 518L1148 500L1179 443Z" fill="#938b7c"/>
+
+  <!-- Pressure gauge and replaceable tank. -->
+  <path d="M796 273L1080 264L1116 318L1113 548L1069 607L826 609L783 557L767 341Z" fill="#bf341e" stroke="#160f12" stroke-width="32"/>
+  <path d="M810 338L916 383L959 565L801 546Z" fill="#ec5025"/>
+  <path d="M802 376L855 379L842 442L821 414L812 503Z" fill="#ffbc62"/>
+  <path d="M957 377L1094 322V532L1018 564L1043 500L972 546L1011 464Z" fill="#6d1822"/>
+  <use xlink:href="#tank-band" x="945" y="331"/>
+  <use xlink:href="#tank-band" x="945" y="548"/>
+  <path d="M925 521Q847 494 901 422L923 456Q945 410 925 366Q1043 457 964 520Z" fill="#ff9b25" stroke="#4f1519" stroke-width="16"/>
+  <path d="M937 513Q903 488 949 440Q984 496 937 513Z" fill="#ffefac"/>
+  <g transform="translate(953,184)">
+    <circle r="154" fill="#a86432" stroke="#160f12" stroke-width="30"/>
+    <path d="M-137 -3Q-118 -170 45 -128L-18 -59Z" fill="#ffdb85"/>
+    <path d="M-24 89L137 17Q101 151 -44 133Z" fill="#603426"/>
+    <circle r="95" fill="#ebd7a4" stroke="#160f12" stroke-width="25"/>
+    <path d="M-82 17Q-79 -81 24 -82L-15 -50L-50 -26Z" fill="#fff6d6"/>
+    <path d="M16 -80Q80 -55 82 1L26 7Z" fill="#f3471e"/>
+    <path d="M-42 26L63 -63L-5 54Z" fill="#160f12"/>
+    <circle r="22" cy="14" fill="#8a4a24" stroke="#160f12" stroke-width="12"/>
+  </g>
+
+  <!-- Burner cone, glowing slots and ignition wick. -->
+  <path d="M1588 191L1631 369L1800 372L1855 294" fill="none" stroke="#160f12" stroke-width="66"/>
+  <path d="M1610 231L1637 365L1798 365L1849 308" fill="none" stroke="#c87832" stroke-width="27"/>
+  <path d="M1538 101L1632 111L1785 41L1854 45L1901 121L1899 246L1865 312L1792 329L1621 261L1535 274Z" fill="#474449" stroke="#160f12" stroke-width="30"/>
+  <path d="M1560 129L1638 126L1791 56L1819 91L1634 174L1570 170Z" fill="#938d81"/>
+  <path d="M1660 119L1786 58L1774 79Z" fill="#ffe9b9"/>
+  <path d="M1634 209L1798 238L1798 308L1617 242Z" fill="#302b30"/>
+  <use xlink:href="#slot" x="1640" y="187"/><use xlink:href="#slot" x="1720" y="187"/>
+  <use xlink:href="#band" x="1543" y="201"/>
+  <path d="M1764 71L1800 29L1862 31L1902 116L1903 239L1863 321L1800 337L1761 287Z" fill="#a86432" stroke="#160f12" stroke-width="25"/>
+  <path d="M1775 96L1811 45L1848 47L1810 113L1791 207L1772 150Z" fill="#ffbd56"/>
+  <path d="M1777 85L1807 44H1833L1783 104Z" fill="#ffefb5"/>
+  <path d="M1775 258L1803 219L1846 308L1808 321L1774 282Z" fill="#613825"/>
+  <ellipse cx="1852" cy="184" rx="39" ry="108" fill="#160f12"/>
+  <path d="M1834 184Q1858 50 1876 170Q1890 247 1852 253Z" fill="#df3e14"/>
+  <path d="M1841 180L1866 137L1870 216Z" fill="#ffda65"/>
+</svg>

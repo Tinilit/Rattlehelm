@@ -83,6 +83,7 @@ func _run() -> void:
 	_interrupted_breath()
 	_chain()
 	_cone()
+	_retarget_breath()
 	_yard.free()
 	print("Crystal and Ruby Staff failures: %d" % _failed)
 	quit(int(_failed != 0))
@@ -342,7 +343,8 @@ func _cone() -> void:
 		_patrol(PackedVector2Array([
 			origin + Vector2(68 * side, 0), origin + Vector2(350 * side, 35),
 			origin - Vector2(106 * side, 0), origin + Vector2(530 * side, 0),
-			origin + Vector2(180 * side, -110)]))
+			# At -110 the old lane test missed boots inside the visible flame.
+			origin + Vector2(180 * side, -178), origin + Vector2(180 * side, -110)]))
 		for enemy in arena._enemies:
 			enemy.cooldown = 2.0
 		_yard.motion.reset(side)
@@ -350,9 +352,9 @@ func _cone() -> void:
 		_check(_yard.request_spell(), "Breathe into a patrol facing %d" % side)
 		for pulse in range(1, 5):
 			_yard.tick(CAST.RELEASE if pulse == 1 else 0.24, Vector2.ZERO, false)
-			for i in 5:
+			for i in 6:
 				var demon = arena._enemies[i]
-				var expected := 40 * pulse if i < 2 else 0
+				var expected := 40 * pulse if i in [0, 1, 5] else 0
 				_check(demon.health == demon.health_max - expected,
 					"Fire facing %d, pulse %d, target %d should have lost %d HP" % [side, pulse, i, expected])
 		_check(_yard.mana == 60 and _exhales.size() == 1 and _thunder.is_empty(),
@@ -372,3 +374,30 @@ func _patrol(positions: PackedVector2Array, summoner := false) -> void:
 	arena.start_room(Rect2(-1000, 350, 3200, 450), positions, pits, summoner)
 	arena.set_active(true, 100)
 	_check(arena.live_positions().size() == positions.size(), "Spawn the full patrol")
+
+
+func _retarget_breath() -> void:
+	var arena = _yard._encounter
+	var origin: Vector2 = _yard.guard.position
+	_patrol(PackedVector2Array([origin + Vector2(225, -112), origin + Vector2(225, 100), origin - Vector2(210, 0)]))
+	for enemy in arena._enemies:
+		enemy.cooldown = 3.0
+	_yard.motion.aim_at(arena.aim_point(0))
+	_check(_yard.request_spell(), "Start a steerable breath")
+	var points := [0, 1, 2, 0]
+	var doses := [0, 0, 0]
+	for n in points.size():
+		var target: int = points[n]
+		var aim: Vector2 = arena.aim_point(target)
+		_yard.motion.aim_at(aim)
+		_yard.tick(CAST.RELEASE if n == 0 else 0.24, Vector2.ZERO, false)
+		var jet = _yard._breath
+		_check(jet.axis.dot(jet.mouth.direction_to(aim)) > 0.9999 and jet.mouth.is_equal_approx(_yard.guard.breath_origin())
+			and _yard.guard._exhale.visible and _yard.guard._exhale.scale.y > 0.98, "Open mouth and aim agree on pulse %d" % n)
+		doses[target] += 1
+		for i in 3:
+			var victim = arena._enemies[i]
+			_check(victim.health == victim.health_max - 40 * doses[i], "Aim changed on pulse %d, victim %d" % [n, i])
+	_yard.tick(0.4, Vector2.ZERO, false)
+	_check(not _yard.guard._exhale.visible and not _yard._breath.visible and _yard.mana == 60
+		and _exhales.size() == 1, "End the jet and close the mouth, paying for one cast")

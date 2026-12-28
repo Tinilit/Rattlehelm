@@ -6,6 +6,9 @@ const SMG := &"smg"
 const RIFLE := &"rifle"
 const SHOTGUN := &"shotgun"
 const LAUNCHER := &"grenade_launcher"
+const FLAMETHROWER := &"flamethrower"
+const HAND_LAUNCHER := &"hand_launcher"
+const HAND_LAUNCHER_GRIP := Vector2(112, 192)
 const TESLA := &"tesla"
 const TESLA_GRIP := Vector2(356, 595)
 const SMG_GRIP := Vector2(92, 202)
@@ -48,18 +51,38 @@ const ITEMS := {
 		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
 		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
 	},
+	FLAMETHROWER: {
+		&"label": "Flamethrower", &"profile": FLAMETHROWER,
+		&"texture": preload("res://actors/ember_guard/art/props/flamethrower.svg"),
+		&"units_per_px": 0.052, &"pivot_px": TRIGGER,
+		&"grip_px": {&"near": TRIGGER, &"far": SUPPORT},
+		&"end_px": Vector2(1876, 184), &"muzzle_px": Vector2(1876, 184),
+	},
+	HAND_LAUNCHER: {
+		&"label": "Hand Launcher", &"profile": HAND_LAUNCHER,
+		&"texture": preload("res://actors/ember_guard/art/props/hand-launcher.svg"),
+		&"units_per_px": 0.089, &"pivot_px": HAND_LAUNCHER_GRIP,
+		&"end_px": HAND_LAUNCHER_GRIP + PISTOL.HANDLE_AXIS * 70.0, &"muzzle_px": Vector2(497, 90),
+	},
 }
-const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20, LAUNCHER: 0.90}
-const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0, LAUNCHER: 0.36}
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20,
+	LAUNCHER: 0.90, HAND_LAUNCHER: 0.90, FLAMETHROWER: 0.10}
+const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0,
+	LAUNCHER: 0.36, HAND_LAUNCHER: 0.28, FLAMETHROWER: 0.09}
 # Magazine capacity / starting loose rounds, granted once per ammo type.
 const AMMUNITION := {PISTOL.ID: Vector2i(6, 56), SMG: Vector2i(14, 56),
-	RIFLE: Vector2i(16, 64), SHOTGUN: Vector2i(3, 15), TESLA: Vector2i(10, 35), LAUNCHER: Vector2i(4, 8)}
+	RIFLE: Vector2i(16, 64), SHOTGUN: Vector2i(3, 15), TESLA: Vector2i(10, 35), LAUNCHER: Vector2i(4, 8),
+	HAND_LAUNCHER: Vector2i(1, 8), FLAMETHROWER: Vector2i(50, 150)}
 const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round",
-	SHOTGUN: &"shell", TESLA: &"battery", LAUNCHER: &"grenade"}
+	SHOTGUN: &"shell", TESLA: &"battery", LAUNCHER: &"grenade", HAND_LAUNCHER: &"grenade", FLAMETHROWER: &"fuel"}
+
+
+static func is_launcher(id: StringName) -> bool:
+	return id == LAUNCHER or id == HAND_LAUNCHER
 
 
 static func is_long_gun(id: StringName) -> bool:
-	return id == RIFLE or id == SHOTGUN or id == LAUNCHER
+	return id in [RIFLE, SHOTGUN, LAUNCHER, FLAMETHROWER]
 
 
 static func guard_pose(base: Dictionary, gun: StringName = RIFLE) -> Dictionary:

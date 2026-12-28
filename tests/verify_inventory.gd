@@ -36,6 +36,8 @@ func _run() -> void:
 	# Reserve room for the drag and chest tests by collecting only the outfit under test.
 	var outfit := {&"helmet": &"leather_cap", &"armor": &"plate", &"legs": &"chainmail"}
 	for item in _pack.items.duplicate():
+		if item.slot == &"weapon" and item.id not in [&"greatsword", &"dagger", &"ruby_staff", &"crystal_staff"]:
+			continue
 		if item.slot not in [&"weapon", &"ammo"] and outfit.get(item.slot) != item.id:
 			continue
 		var pairs: bool = item.id == &"dagger"
@@ -49,6 +51,7 @@ func _run() -> void:
 	_check_grid_drag()
 	_check_chest_stock()
 	_check_supplies()
+	_check_armor_upgrades()
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -176,6 +179,10 @@ func _check_armor_slots() -> void:
 	var legs := _item(&"legs", &"chainmail")
 	var base_body := _item(&"armor", &"ember_guard")
 	var base_legs := _item(&"legs", &"ember_guard")
+	_expect(_guard.armor_rating() == 39 and _pack.worn.helmet == cap.index and _pack.worn.armor == body.index
+		and _pack.worn.legs == legs.index and _valid_grid(), "The first upgrades fit automatically in all three slots")
+	for slot in [&"helmet", &"armor", &"legs"]:
+		_click(_slot_center(slot), MOUSE_BUTTON_RIGHT)
 	_expect(not _pack.remove(&"armor") and not _pack.remove(&"legs"), "Built-in garments stay on the paper doll")
 	_click(_item_point(legs), MOUSE_BUTTON_RIGHT)
 	_click(_item_point(body), MOUSE_BUTTON_RIGHT)
@@ -203,6 +210,26 @@ func _check_armor_slots() -> void:
 		"Removing legwear restores the base trousers and boots independently")
 	_click(INVENTORY.EXIT.get_center())
 	_expect(not paused and not _inventory.visible, "The inventory close button unpauses the room")
+
+
+func _check_armor_upgrades() -> void:
+	var hands := [_guard.held_item(&"near"), _guard.held_item(&"far")]
+	_pack.collect(&"chainmail", &"armor")
+	_pack.collect(&"plate", &"armor")
+	_pack.collect(&"plate", &"armor")
+	_pack.collect(&"leather", &"armor")
+	_expect(_guard.armor_id() == &"plate" and _guard.equipped_leg_set() == &"ember_guard"
+		and _guard.helmet_id().is_empty() and _item(&"armor", &"chainmail").available == 1
+		and _item(&"armor", &"plate").available == 2 and _item(&"armor", &"leather").available == 1,
+		"Higher protection replaces only its own slot, returning the old item and keeping all duplicate and worse drops")
+	_pack.collect(&"leather", &"legs")
+	_pack.collect(&"chainmail", &"legs")
+	_pack.collect(&"plate_helmet", &"helmet")
+	_pack.collect(&"leather_cap", &"helmet")
+	_expect(_guard.armor_rating() == 46 and _item(&"legs", &"leather").available == 1
+		and _guard.equipped_leg_set() == &"chainmail" and _guard.helmet_id() == &"plate_helmet"
+		and [_guard.held_item(&"near"), _guard.held_item(&"far")] == hands and _valid_grid(),
+		"Legwear and helmets compare per slot without changing hands or other armor")
 
 
 func _check_hands() -> void:
@@ -304,23 +331,25 @@ func _check_chest_stock() -> void:
 	var chest: Node2D = _yard.chest
 	var reward: StringName = chest.reward()
 	var prior_stock := _copies(reward)
+	var prior_spares := _copies(reward, true)
+	var sword: int = _pack.worn.near
 	_guard.position = chest.global_position + Vector2(-66, 4)
 	_key(KEY_ENTER)
 	_expect(_yard.motion.combat_state() != &"loot" and chest.has_loot(), "Enter does not start a chest interaction")
 	_key(KEY_F)
 	for frame in 210:
 		_yard.tick(STEP, Vector2.ZERO, false)
-	_expect(not chest.has_loot() and _guard.held_item(&"near") == reward and _copies(reward) == prior_stock + 1,
-		"Collecting the live chest reward adds precisely one copy and equips it")
+	_expect(not chest.has_loot() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far").is_empty()
+		and _copies(reward) == prior_stock + 1, "An occupied main hand sends the chest reward directly to the backpack")
 	_key(KEY_F)
 	_yard.tick(.2, Vector2.ZERO, false)
 	_key(KEY_TAB)
-	_expect(_copies(reward) == prior_stock + 1 and _copies(reward,true) == prior_stock
-		and _pack.items[_pack.worn[&"near"]].id == reward and _valid_grid(),
-		"Reopening preserves the worn reward and the spare copy without duplicate collection")
+	_expect(_copies(reward) == prior_stock + 1 and _copies(reward,true) == prior_spares + 1
+		and _pack.worn.near == sword and _valid_grid(),
+		"Reopening preserves the same equipped sword and grants exactly one spare reward")
 	_click(_slot_center(&"near"), MOUSE_BUTTON_RIGHT)
 	_expect(_guard.held_item(&"near").is_empty() and _copies(reward,true) == prior_stock + 1,
-		"Unequipping the chest reward puts its copy back in the backpack")
+		"Putting away the original weapon leaves all copies in the backpack")
 	_key(KEY_TAB)
 	_guard.position = _yard.YARD_DOOR
 	_key(KEY_ENTER)

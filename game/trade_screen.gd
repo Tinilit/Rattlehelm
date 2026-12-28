@@ -130,10 +130,6 @@ func close() -> void:
 		closed.emit()
 
 
-static func _armor(item: Dictionary) -> int:
-	return EmberGuard.armor_value(&"torso" if item.slot == &"armor" else item.slot, item.id)
-
-
 static func price(item: Dictionary, sell: bool) -> int:
 	var amount := 0
 	match item.slot:
@@ -151,7 +147,7 @@ static func price(item: Dictionary, sell: bool) -> int:
 				amount = 32
 			elif item.firearm:
 				amount = 22
-		_: amount = 8 + _armor(item)
+		_: amount = 8 + Pack.armor_bonus(item)
 	return amount / 2 if sell else amount
 
 
@@ -358,7 +354,7 @@ func _hint(item: Dictionary) -> String:
 	if item.slot == &"consumable":
 		return item.description
 	if item.slot != &"weapon":
-		return "%s   ·   %d%% armor" % [String(item.slot).capitalize(), _armor(item)]
+		return "%s   ·   %d%% armor" % [String(item.slot).capitalize(), Pack.armor_bonus(item)]
 	if item.shield:
 		return "Main hand   ·   %d%% block" % EmberGuard.shield_value(item.id)
 	if item.id == &"ruby_staff":

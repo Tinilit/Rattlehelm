@@ -9,7 +9,7 @@ signal ground_impact(world_position: Vector2, fatal: bool)
 signal jump_landed(world_position: Vector2)
 signal finisher_impact
 signal loot_opened
-signal loot_taken
+signal loot_taken(equip: bool)
 signal search_taken
 signal display_taken
 signal potion_drunk
@@ -184,6 +184,7 @@ var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
 var _loot_facing := 1
 var _loot_reward: StringName
+var _draw_loot := false
 var _loot_display := false
 var _spell := &""
 var _cast_time := 0.0
@@ -770,6 +771,9 @@ func _begin_loot(spot: Vector2, facing_direction: int, reward: StringName, displ
 		return false
 	_loot_display = display
 	_loot_reward = reward
+	# Snapshot the choice before the kneel. Even a second copy of a weapon
+	# already in hand goes into the pack and never appears in the grip.
+	_draw_loot = not reward.is_empty() and _rig.held_item(&"near").is_empty() and _rig.held_item(&"far").is_empty()
 	_loot_spot = spot
 	_loot_facing = facing_direction
 	_face(_loot_facing)
@@ -911,6 +915,15 @@ func clear_aim() -> void:
 
 
 func ranged_direction(kind: StringName) -> Vector2:
+	if kind == &"fire_breath":
+		var origin := _rig.breath_origin()
+		var delta := _aim_world - origin
+		if not has_aim() or delta.length_squared() < 16.0:
+			return Vector2(_facing, 0.15).normalized()
+		# Avoid breathing back through the skull when crossing the face.
+		if delta.x * _facing < 0.0:
+			delta.x = _facing * 4.0
+		return delta.normalized()
 	if GUNS.ITEMS.has(kind):
 		return _rig.pistol_direction(_firing_side)
 	if not _cast_side.is_empty() and _rig.held_item(_cast_side) in EmberGuard.STAFFS and has_aim():
@@ -1118,7 +1131,8 @@ func _advance_triggers(step: float) -> void:
 				request_shot(side)
 		# Keep the initial kick of a single shot. Automatic fire only holds
 		# its arm up while the trigger is live, including between rounds.
-		var kick := _recoil[side] > PISTOL.RECOVERY - 0.06 and _rig.held_item(side) == PISTOL.ID
+		var item := _rig.held_item(side)
+		var kick: bool = item in [PISTOL.ID, GUNS.HAND_LAUNCHER] and _recoil[side] > GUNS.RECOVERY[item] - 0.06
 		if side in _pending_shots or _held_triggers.has(side) or kick:
 			_handgun_lift[side] = 1.0
 		else:
@@ -1582,8 +1596,7 @@ func _step_loot(step: float) -> void:
 	var before := _state_time
 	_state_time += step
 	var searching := _loot_reward.is_empty()
-	var side := &"" if searching else LOOT.pickup_hand(_loot_reward, _rig.held_item(&"near"))
-	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward, side, _loot_display)
+	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward if _draw_loot else &"", _loot_display)
 	if not searching and before < LOOT.OPEN and _state_time >= LOOT.OPEN:
 		loot_opened.emit()
 	if before < LOOT.TAKE and _state_time >= LOOT.TAKE:
@@ -1592,10 +1605,8 @@ func _step_loot(step: float) -> void:
 		elif searching:
 			search_taken.emit()
 		else:
-			loot_taken.emit()
-	# Autoplay may pack the reward and keep the chosen loadout. Keep
-	# that loadout stowed until the guard stands up again.
-	if searching or _state_time < LOOT.TAKE or _rig.held_item(side) != _loot_reward:
+			loot_taken.emit(_draw_loot)
+	if not _draw_loot or _state_time < LOOT.TAKE or _rig.held_item(&"near") != _loot_reward:
 		pose[&"hands_free"] = true
 	_apply_pose(pose, step)
 
@@ -2566,7 +2577,8 @@ func _set_pose(pose: Dictionary) -> void:
 			# Keep the staff grip closed and the opposite gear in hand.
 			pose[&"cast_weight"] = 0.0
 			if _spell == &"fire_breath":
-				CAST.breathe(pose, _cast_time)
+				var aim := _rig.to_local(_aim_world) - Vector2(32, -125) if has_aim() else Vector2(1, 0.15)
+				CAST.breathe(pose, _cast_time, rad_to_deg(atan2(aim.y, maxf(aim.x, 24.0))))
 			else:
 				pose[&"staff_lift"] = smoothstep(0.0, CAST.RELEASE, _cast_time) * (1.0 - smoothstep(CAST.HOLD, CAST.DURATION, _cast_time))
 		else:
@@ -2608,7 +2620,9 @@ func _set_pose(pose: Dictionary) -> void:
 			var action := maxf(painted.get(&"cast_weight", 0.0), painted.get(&"kick_lift", 0.0))
 			weight *= 1.0 - smoothstep(0.0, 0.72, action)
 			var recoil := float(painted.near_recoil)
-			if long_gun == GUNS.LAUNCHER:
+			if long_gun == GUNS.FLAMETHROWER:
+				recoil = 0.0
+			elif long_gun == GUNS.LAUNCHER:
 				recoil *= 2.0
 			if long_gun == GUNS.SHOTGUN:
 				recoil *= 1.75
