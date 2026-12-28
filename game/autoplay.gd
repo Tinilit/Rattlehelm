@@ -105,8 +105,6 @@ func _decide() -> void:
 				_passage()
 			else:
 				_go(_yard.Stage.Plan.YARD_HOUSE)
-		elif not _yard._yard_supplies_checked and _yard.chest.has_loot():
-			_loot(_yard.chest)
 		elif _yard._near_passage() and not _yard._near_house():
 			_passage()
 		else:
@@ -162,7 +160,7 @@ func _decide() -> void:
 		return
 	if _scavenge():
 		return
-	if box.has_loot():
+	if box != null and box.has_loot():
 		_loot(box)
 	elif not plan.house.is_zero_approx() and not plan.house_cleared:
 		if _yard._near_house():

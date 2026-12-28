@@ -1,5 +1,5 @@
 extends Node2D
-## Share the lid and weapon handoff sequence with authored and generated rooms.
+## Shared lid and weapon handoff for room and portal rewards.
 
 const GRIMOIRE := preload("res://content/rooms/training/lightning-book.png")
 const GLOW := preload("res://actors/demon/art/aura.png")
@@ -24,29 +24,15 @@ var _lift := 0.0
 var _item_facing := 1.0
 var _reward: StringName
 var _pool: Array[StringName] = []
-var _advanced_gear := false
-var _refill_after_take := true
 var _air_time := 0.0
 var _from := Vector2.ZERO
 var _destination := Vector2.ZERO
 
 
-func _ready() -> void:
-	if visible:
-		_refill()
-
-
-func set_advanced_gear(enabled: bool) -> void:
-	if enabled != _advanced_gear:
-		_advanced_gear = enabled
-		_pool.clear()
-		_refill()
-
-
-func _refill(portal_reward := false) -> void:
+func _roll_portal_reward() -> void:
 	# Random order without long streaks. An interrupted opening never rerolls.
 	if _pool.is_empty():
-		_pool.assign(REWARDS if portal_reward or _advanced_gear else LOOT.BASIC_REWARDS)
+		_pool.assign(REWARDS)
 		_pool.shuffle()
 		if _pool.back() == _reward:
 			_pool.push_front(_pool.pop_back())
@@ -59,7 +45,6 @@ func reward() -> StringName:
 
 
 func reset_boss() -> void:
-	_refill_after_take = false
 	_air_time = 0.0
 	z_index = 0
 	hide()
@@ -67,7 +52,6 @@ func reset_boss() -> void:
 
 
 func place_room_chest(point: Vector2, item_id: StringName) -> void:
-	_refill_after_take = false
 	_air_time = 0.0
 	z_index = 0
 	_reward = item_id
@@ -81,7 +65,7 @@ func place_room_chest(point: Vector2, item_id: StringName) -> void:
 
 func launch(from: Vector2, destination: Vector2) -> void:
 	reset_boss()
-	_refill(true)
+	_roll_portal_reward()
 	_from = from
 	_destination = destination
 	global_position = from
@@ -105,7 +89,7 @@ func in_reach(player_position: Vector2) -> bool:
 
 func update_context(player_position: Vector2, show_hint: bool, gamepad := false) -> void:
 	var nearby := in_reach(player_position)
-	if _open and not nearby and (_refill_after_take or not _taken):
+	if _open and not nearby and not _taken:
 		close()
 	if nearby and not _open:
 		_item_facing = -1.0 if player_position.x > global_position.x else 1.0
@@ -162,8 +146,6 @@ func take_loot() -> bool:
 func close() -> void:
 	has_grimoire = false
 	_open = false
-	if _taken and _refill_after_take:
-		_refill()
 	_lift = 0.0
 	_hint.hide()
 	queue_redraw()

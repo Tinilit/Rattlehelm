@@ -1729,7 +1729,8 @@ func _approach_loot(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	if travel.length() > 1.0:
 		var before := _rig.position
 		_step_movement(step, travel.normalized(), false, bounds, area)
-		if before.is_equal_approx(_rig.position):
+		# A small first step still counts as movement far along the street.
+		if (_rig.position - before).is_zero_approx():
 			_loot_spot = Vector2.INF
 		return
 	_loot_spot = Vector2.INF

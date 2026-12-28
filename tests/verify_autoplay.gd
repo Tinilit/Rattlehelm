@@ -41,15 +41,10 @@ func _run() -> void:
 	_check(yard._autoplay == null, "Opening tools stops autoplay")
 	yard.set_debug_panel_visible(false)
 
-	# Fix the loot roll and wave size, then play from spawn with no injected
+	# Fix the portal loadout and wave size, then play from spawn with no injected
 	# movement or health changes. A timeout catches navigation deadlocks.
 	_check(yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty()
 		and not yard.lightning_available(), "Start the portal run with a dagger and no magic")
-	# This duel uses the greatsword. Put the starter dagger away first,
-	# since a chest only draws its weapon for an empty-handed player.
-	_check(yard.inventory.pack.remove(&"near"), "Stow the dagger before the first chest")
-	yard._on_equipment_changed(&"near", &"")
-	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
 	var portal: int = yard.Stage.Plan.PORTAL_STREET
 	yard._stage.plan = yard.Stage.Plan.new(portal, yard._stage.run_seed)
@@ -57,6 +52,8 @@ func _run() -> void:
 	# Exercise the portal duel, boss reward and exit with an end-of-street
 	# outfit. The normal five-percent crit and starter gear are checked apart.
 	var pack = yard.inventory.pack
+	pack.collect(&"greatsword")
+	_check(yard.set_loadout(&"greatsword"), "Equip the portal duel weapon")
 	pack.collect(pack.POTION, &"consumable", 2)
 	pack.collect(&"plate", &"armor")
 	pack.collect(&"plate", &"legs")
@@ -99,8 +96,8 @@ func _run() -> void:
 		fell = fell or yard._stage.falling
 		if yard._stage.plan.number == portal + 1 or not toggle.button_pressed:
 			break
-	_check(yard._yard_supplies_checked and melee and yard.guard.held_item(&"near") == &"greatsword",
-		"Draw the greatsword from the first chest and keep it after the boss chest")
+	_check(melee and yard.guard.held_item(&"near") == &"greatsword",
+		"Use the equipped greatsword and keep it after the boss chest")
 	_check(exhaled and landed_breath, "The boss breaks the melee loop and lands a breath after leaping")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
 	_check(not released.has(&"lightning") and not early_magic, "Clear the portal street with no starting magic")
@@ -149,6 +146,7 @@ func _run() -> void:
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0 and not yard._in_crypt,
 		"Automatic return to Market Square waits for a new autoplay tap")
 	yard.free()
+	_starter_route()
 	_crafted_staff(&"crystal", &"crystal_staff", &"falchion_crystal_staff", &"lightning")
 	_crafted_staff(&"ruby", &"ruby_staff", &"falchion_staff", &"fire_breath")
 	_emerald_staff()
@@ -156,6 +154,37 @@ func _run() -> void:
 	_touch_pack()
 	print("Autoplay failures: %d" % _failed)
 	quit(int(_failed != 0))
+
+
+func _starter_route() -> void:
+	var yard := MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	# Isolate the route to the first street chest from the patrol and breakables.
+	var plan = yard._stage.plan
+	plan.enemies.clear()
+	plan.props.clear()
+	plan.chest_reward = &"greatsword"
+	_check(yard._active_chest() == null, "Market Square has no chest")
+	yard.set_autoplay(true)
+	var looted_square := false
+	for frame in 300:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard._in_crypt:
+			break
+		looted_square = looted_square or yard.motion.combat_state() == &"loot"
+	var pack = yard.inventory.pack
+	_check(yard._in_crypt and not looted_square and pack.owned_count(&"dagger") == 1
+		and not pack.items.any(func(item: Dictionary): return item.available > 0),
+		"Enter the first street with only the equipped starter dagger")
+	for frame in 600:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if pack.owns_weapons(&"greatsword", &""):
+			break
+	_check(pack.owns_weapons(&"greatsword", &"") and yard.guard.held_item(&"near") == &"dagger",
+		"Collect the first street chest reward without replacing the dagger")
+	yard.free()
 
 
 func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell: StringName) -> void:
@@ -173,7 +202,6 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 		"Equip a crafted staff alongside a collected sword")
 	# A lethal critical can refill the entire cost on the release frame.
 	yard._encounter.critical_chance = 0.0
-	yard.chest._reward = &"greatsword"
 	yard._auto_button.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
@@ -181,10 +209,8 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 		yard.tick(STEP, Vector2.ZERO, false)
 		if released.has(spell):
 			break
-	_check(yard._yard_supplies_checked and yard.inventory.pack.owns_weapons(&"greatsword", &""),
-		"The starter chest adds its weapon to the backpack")
 	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == staff,
-		"Autoplay keeps the sword and crafted staff through the first chest")
+		"Autoplay keeps the sword and crafted staff into the first patrol")
 	_check(yard._in_crypt and not yard.knows_lightning and released.has(spell) and yard.mana == 60,
 		"Autoplay pays 30 mana on the first patrol before finding a book (street %s, learned %s, spells %s, mana %d)"
 		% [yard._in_crypt, yard.knows_lightning, released, yard.mana])
@@ -257,7 +283,6 @@ func _touch_pack() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard._enable_touch()
-	yard.chest._reward = &"greatsword"
 	yard.set_autoplay(true)
 	var auto = yard._autoplay
 	var bag = yard.inventory
@@ -290,11 +315,10 @@ func _touch_pack() -> void:
 		"Closing resumes the same autoplay without another tap")
 	for frame in 300:
 		yard.tick(STEP, Vector2.ZERO, false)
-		if yard._yard_supplies_checked:
+		if yard._in_crypt:
 			break
-	_check(yard._yard_supplies_checked and bag.pack.owns_weapons(&"greatsword", &"")
-		and yard.guard.held_item(&"near") == &"oak_buckler" and yard.guard.held_item(&"far") == &"dagger",
-		"Collect new loot without replacing the chosen weapon")
+	_check(yard._in_crypt and yard.guard.held_item(&"near") == &"oak_buckler"
+		and yard.guard.held_item(&"far") == &"dagger", "Enter the street with the chosen shield and dagger")
 	var attacks: Array[StringName] = []
 	yard.motion.attack_started.connect(func(_id, hand, _serial): attacks.append(hand))
 	yard.mana = 0

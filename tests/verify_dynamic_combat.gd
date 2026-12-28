@@ -517,7 +517,8 @@ func _check_reward() -> void:
 		and not chest.has_loot() and not _yard.request_chest(), "The boss reward goes to the bag once")
 	_yard.guard.position = _yard.CRYPT_DOOR
 	_key(KEY_F)
-	_expect(not chest.visible and _yard.chest.has_loot(), "The training chest is independent of the arena reward")
+	_expect(not chest.visible and _yard._active_chest() == null and not _yard.request_chest(),
+		"Returning to Market Square leaves no accessible chest")
 	_key(KEY_F)
 	_step(3)
 	_expect(chest.landed() and chest.is_open() and not chest.has_loot(), "A return trip cannot duplicate boss loot")

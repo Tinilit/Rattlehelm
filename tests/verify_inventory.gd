@@ -52,9 +52,9 @@ func _run() -> void:
 	_check_amulet_slot()
 	_check_hands()
 	_check_grid_drag()
+	_check_armor_upgrades()
 	_check_chest_stock()
 	_check_supplies()
-	_check_armor_upgrades()
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -482,7 +482,14 @@ func _copies(id: StringName, only_spares := false) -> int:
 func _check_chest_stock() -> void:
 	_yard.reset_training()
 	_yard.set_loadout(&"near")
-	var chest: Node2D = _yard.chest
+	var plan := PLAN.new(1, 42)
+	plan.enemies.clear()
+	_yard._stage.plan = plan
+	_guard.position = _yard.YARD_DOOR
+	_key(KEY_ENTER)
+	_expect(not _yard._in_crypt, "Enter does not change rooms")
+	_key(KEY_F)
+	var chest: Node2D = _yard._active_chest()
 	var reward: StringName = chest.reward()
 	var prior_stock := _copies(reward)
 	var prior_spares := _copies(reward, true)
@@ -505,16 +512,17 @@ func _check_chest_stock() -> void:
 	_expect(_guard.held_item(&"near").is_empty() and _copies(reward,true) == prior_stock + 1,
 		"Putting away the original weapon leaves all copies in the backpack")
 	_key(KEY_TAB)
+	_guard.position = plan.entry
+	_key(KEY_F)
+	_expect(not _yard._in_crypt and _yard._active_chest() == null, "Returning to the square leaves the chest in the street")
 	_guard.position = _yard.YARD_DOOR
-	_key(KEY_ENTER)
-	_expect(not _yard._in_crypt, "Enter does not change rooms")
 	_key(KEY_F)
 	var arrival: Dictionary = _yard.snapshot()
 	_key(KEY_TAB)
 	_yard.tick(.5, Vector2.RIGHT, true)
 	var frozen: Dictionary = _yard.snapshot()
 	_expect(arrival.room == &"watch_crypt" and paused and _inventory.visible and _valid_grid()
-		and frozen.encounter == arrival.encounter and _copies(reward,true) == prior_stock + 1,
+		and frozen.encounter == arrival.encounter and _copies(reward,true) == prior_stock + 1 and not chest.has_loot(),
 		"The backpack keeps collected copies across rooms and pauses the live Crypt encounter")
 	_key(KEY_TAB)
 

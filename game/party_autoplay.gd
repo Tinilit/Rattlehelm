@@ -223,7 +223,7 @@ func _fight(foes: Dictionary[int, Vector2]) -> void:
 func _loot(leader: Vector2) -> bool:
 	# Stay on the shared screen. The leader decides when the room changes.
 	var box = _yard._active_chest()
-	if box.has_loot() and absf(box.position.x - leader.x) < 400:
+	if box != null and box.has_loot() and absf(box.position.x - leader.x) < 400:
 		if box.in_reach(_rig.global_position):
 			_yard.guest_interact(_hero)
 		else:

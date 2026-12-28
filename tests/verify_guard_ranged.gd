@@ -234,7 +234,6 @@ func _run() -> void:
 	_check_shotgun(rig)
 	_check_tesla(rig)
 	_check_gunshots()
-	_check_chest(rig)
 	_reset()
 	_yard.set_debug_panel_visible(true)
 	await process_frame
@@ -242,6 +241,7 @@ func _run() -> void:
 	_click(panel.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	_yard.tick(0.33, Vector2.ZERO, false)
 	_check(_released.is_empty(), "A click in Training Tools does not shoot")
+	_check_chest(rig)
 	_yard.free()
 	# Render the last subpixel frame of two muzzle flashes. At this age
 	# triangulating the scaled vertices in world space produced engine errors.
@@ -658,18 +658,27 @@ func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
 
 
 func _check_chest(rig: EmberGuard) -> void:
-	var chest: Node2D = _yard.chest
-	var early: Array[StringName] = []
-	for i in chest.LOOT.BASIC_REWARDS.size():
-		early.append(chest.reward())
-		chest._refill()
-	_check(chest.LOOT.BASIC_REWARDS.all(func(id): return early.count(id) == 1),
-		"The first practice chest cycle only contains swords and light firearms")
+	_reset()
+	var former_spot := Vector2(280, 494)
+	rig.position = former_spot
+	_check(_yard._active_chest() == null and not _yard.request_interaction()
+		and _yard._floor.move(former_spot - Vector2(80, 0), Vector2(160, 0)) == former_spot + Vector2(80, 0),
+		"The starting square has no chest interaction or obstacle at the old location")
+
+	# Exercise handoffs in an actual street without a patrol interrupting the pickup.
+	var plan = _yard.Stage.Plan.new(1, 42)
+	plan.enemies.clear()
+	_yard._stage.plan = plan
+	rig.position = _yard.YARD_DOOR
+	_check(_yard.request_passage(), "Enter Lantern Row")
+	var chest: Node2D = _yard._active_chest()
+	_check(chest.reward() in chest.LOOT.BASIC_REWARDS, "The first street has an early weapon")
 	_yard._unlock_advanced_gear()
 	var claimed: Array[StringName] = []
-	for trial in chest.REWARDS.size():
+	for trial in chest.LOOT.REWARDS.size():
 		var facing := 1 if trial % 2 == 0 else -1
-		_reset()
+		chest.place_room_chest(plan.chest_position, chest.LOOT.REWARDS[trial])
+		rig.position = plan.entry
 		_yard.inventory.pack.remove(&"near")
 		_yard._on_equipment_changed(&"near", &"")
 		_check(not _yard.request_chest(), "Out of reach the chest stays closed")
@@ -707,25 +716,14 @@ func _check_chest(rig: EmberGuard) -> void:
 		_check(_yard.motion.snapshot().state == &"idle" and _holds_reward(rig, reward)
 			and not _yard.request_chest(), "Standing up keeps the reward fitted and prevents a second claim")
 		_yard.tick(0.31, Vector2(-facing, 0), false)
-		_check(not chest.is_open() and chest.has_loot(), "Walking out of reach closes and refills the test chest")
-		if claimed.size() < chest.REWARDS.size():
-			continue
-		_yard.tick(0.27, Vector2(facing, 0), false)
-		var reopened: bool = _yard.request_chest()
-		var refill: StringName = chest.reward()
-		var prior: int = _yard.inventory.pack.owned_count(refill)
-		_yard.tick(1.6, Vector2.ZERO, false)
-		_check(reopened and not chest.has_loot() and refill != reward and _holds_reward(rig, reward)
-			and _yard.inventory.pack.owned_count(refill) == prior + 1,
-			"Returning to the chest packs a different weapon at the cycle boundary")
+		_check(not chest.has_loot(), "A claimed street chest stays empty after walking away")
 	var weapons := rig.held_item_ids().filter(func(id): return rig.held_item_info(id).profile != &"none")
 	_check(weapons.size() == claimed.size() and weapons.all(func(id): return claimed.count(id) == 1),
-		"One random cycle covers each one-handed and two-handed weapon exactly once")
+		"The street pickup supports every one-handed and two-handed weapon")
 	for loadout: StringName in [&"oak_buckler", &"far", &"falchion_staff", &"dagger"]:
-		_reset()
+		chest.place_room_chest(plan.chest_position, &"dagger")
 		_yard.set_loadout(loadout)
 		var before := [rig.held_item(&"near"), rig.held_item(&"far")]
-		chest._reward = &"dagger"
 		var prior: int = _yard.inventory.pack.owned_count(&"dagger")
 		rig.position = chest.global_position + Vector2(66, 4)
 		_yard.request_chest()
@@ -736,7 +734,7 @@ func _check_chest(rig: EmberGuard) -> void:
 		_yard.tick(0.60, Vector2.ZERO, false)
 		_check([rig.held_item(&"near"), rig.held_item(&"far")] == before,
 			"Both slots stay unchanged with %s" % loadout)
-	_reset()
+	chest.place_room_chest(plan.chest_position, &"dagger")
 	_yard.set_loadout(&"greatsword")
 	rig.position = chest.global_position + Vector2(0, 30)
 	_yard.request_chest()
@@ -744,7 +742,7 @@ func _check_chest(rig: EmberGuard) -> void:
 	_check(_yard.motion.snapshot().state == &"idle" and _yard._floor.contains(rig.position)
 		and _holds_reward(rig, &"greatsword") and not chest.has_loot(),
 		"An approach from the front takes the reward while preserving the two-handed grip")
-	_reset()
+	chest.place_room_chest(plan.chest_position, &"dagger")
 	_yard.set_loadout(&"dual")
 	rig.position = chest.global_position + Vector2(66, 4)
 	_yard.request_chest()

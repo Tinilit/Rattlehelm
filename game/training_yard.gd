@@ -204,7 +204,6 @@ const REACTION_KEYS := {
 @onready var _mana_meter: VitalMeter = %Mana
 @onready var _loot_notice: Label = %LootNotice
 @onready var _boss_ability: Label = %BossAbility
-@onready var chest: LootChest = $TrainingYard/LootChest
 @onready var practice_target: Target = $PracticeTarget
 @onready var equipment_stand = $EquipmentStand
 @onready var _crypt: Node2D = $WatchCrypt
@@ -301,7 +300,6 @@ var _quick_slot := QuickSlot.new()
 var _crafted := false
 var _gold := 0
 var _notice_time := 0.0
-var _yard_supplies_checked := false
 var _last_input_was_gamepad := false
 var _menu_controls: Array[Control] = []
 var _debug_direction := Vector2.RIGHT
@@ -377,9 +375,7 @@ func _ready() -> void:
 		_inputs.clear()
 		_craft_sound.stop())
 	boss_chest.reset_boss()
-	motion.loot_opened.connect(func() -> void:
-		var box := _active_chest()
-		box.open(box != chest and not knows_lightning))
+	motion.loot_opened.connect(_open_chest.bind(guard))
 	motion.loot_taken.connect(_take_chest_loot)
 	motion.search_taken.connect(_take_search_loot)
 	motion.display_taken.connect(_take_display_loot)
@@ -890,7 +886,6 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		# passage. No rig is spawned into combat before crossing the door.
 		if guard.position.x > YARD_DOOR.x - 340.0:
 			_encounter.prepare_slots(1)
-		chest.advance(delta)
 	_update_loot_context(delta, state.can_switch_stance)
 	if state.spell == &"fire_breath":
 		_breath.present(guard, motion.facing(), state.cast_time, motion.ranged_direction(&"fire_breath"))
@@ -1604,7 +1599,6 @@ func _unlock_advanced_gear() -> void:
 	if inventory.pack.advanced_gear:
 		return
 	inventory.pack.advanced_gear = true
-	chest.set_advanced_gear(true)
 	if party:
 		for hero in party.guests.values():
 			hero.pack.advanced_gear = true
@@ -1628,10 +1622,8 @@ func _advance_boss_reward(delta: float) -> void:
 
 func _active_chest() -> LootChest:
 	if not _in_crypt:
-		return chest
-	if not _stage.plan.has_portal and _stage.room_chest != null:
-		return _stage.room_chest
-	return boss_chest
+		return null
+	return boss_chest if _stage.plan.has_portal else _stage.room_chest
 
 
 func _room_obstacles() -> Array[Rect2]:
@@ -1641,14 +1633,17 @@ func _room_obstacles() -> Array[Rect2]:
 	return solids
 
 
-func _chest_unlocked() -> bool:
-	return not _stage.plan.indoors or _encounter.cleared()
+func _reachable_chest(actor: EmberGuard) -> LootChest:
+	var box := _active_chest()
+	if box == null or not box.has_loot() or not box.in_reach(actor.global_position):
+		return null
+	return box if not _stage.plan.indoors or _encounter.cleared() else null
 
 
 func bind_guest_interactions(hero: Dictionary) -> void:
 	hero.pack.advanced_gear = inventory.pack.advanced_gear
 	var controller: Motion = hero.motion
-	controller.loot_opened.connect(_open_guest_chest.bind(hero))
+	controller.loot_opened.connect(_open_chest.bind(hero.rig))
 	controller.loot_taken.connect(_take_chest_loot.bind(hero))
 	controller.search_taken.connect(_take_search_loot.bind(hero))
 	controller.display_taken.connect(_take_display_loot.bind(hero))
@@ -1665,29 +1660,30 @@ func _update_loot_context(delta: float, ready: bool) -> void:
 			if hero.health <= 0:
 				continue
 			var actor: EmberGuard = hero.rig
-			if box.in_reach(actor.global_position) and (not box.in_reach(opener.global_position) or _health.player <= 0):
+			if box != null and box.in_reach(actor.global_position) \
+					and (not box.in_reach(opener.global_position) or _health.player <= 0):
 				opener = actor
 			if _props.search.nearby(actor.position) and not _props.search.nearby(searcher.position):
 				searcher = actor
 	_props.search.advance(delta, searcher.position, show_controls and not _stage.falling and (
 		searcher != guard or (_autoplay == null and _health.player > 0)))
-	box.update_context(opener.global_position, show_controls and opener == guard and _autoplay == null and ready
-		and not equipment_stand.is_open() and not _menu_navigation and _chest_unlocked(), _last_input_was_gamepad)
+	if box != null:
+		box.update_context(opener.global_position, show_controls and opener == guard and _autoplay == null and ready
+			and not equipment_stand.is_open() and not _menu_navigation and _reachable_chest(guard) != null,
+			_last_input_was_gamepad)
 
 
-func _open_guest_chest(hero: Dictionary) -> void:
-	var box := _active_chest()
-	if _chest_unlocked() and box.in_reach(hero.rig.global_position):
-		box.open(box != chest and not knows_lightning)
+func _open_chest(actor: EmberGuard) -> void:
+	var box := _reachable_chest(actor)
+	if box != null:
+		box.open(not knows_lightning)
 
 
 func request_chest(guest := {}) -> bool:
-	if not _chest_unlocked():
-		return false
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	var controller: Motion = guest.get(&"motion", motion)
-	var box := _active_chest()
-	if _menu_navigation or equipment_stand.is_open() or not box.has_loot() or not box.in_reach(actor.global_position):
+	var box := _reachable_chest(actor)
+	if box == null or _menu_navigation or equipment_stand.is_open():
 		return false
 	var facing := 1 if actor.global_position.x < box.global_position.x else -1
 	var spot := to_local(box.global_position) + LootChest.LOOT.CHEST_OFFSET * Vector2(-facing, -1)
@@ -1697,8 +1693,8 @@ func request_chest(guest := {}) -> bool:
 func _take_chest_loot(equip: bool, guest := {}) -> void:
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
-	var box := _active_chest()
-	if not box.in_reach(actor.global_position) or not box.take_loot():
+	var box := _reachable_chest(actor)
+	if box == null or not box.take_loot():
 		return
 	if box.has_grimoire and learn_lightning():
 		_loot_popups.show_item(actor.global_position, LootChest.GRIMOIRE, "Lightning book", 1)
@@ -1712,14 +1708,8 @@ func _take_chest_loot(equip: bool, guest := {}) -> void:
 			# Preserve the end of the kneeling animation on automatic equip.
 			guest.motion.ammunition().register_gun(box.reward())
 			pack.reconcile()
-	# The training chest recycles practice weapons. Only its first opening
-	# can give loose rounds. A generated chest also grants an outfit piece.
-	if box == chest and _yard_supplies_checked:
-		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _stage.plan.room_seed ^ (0xB055 if box == boss_chest else 0xC4357)
-	if box == chest:
-		_yard_supplies_checked = true
 	if box == _stage.room_chest:
 		var armor := pack.roll_armor(rng)
 		pack.collect(armor.id, armor.slot)
@@ -2035,11 +2025,9 @@ func _new_run() -> void:
 	_yard_marker.show()
 	_boss_reward_launched = false
 	boss_chest.reset_boss()
-	_yard_supplies_checked = false
 	_notice_time = 0.0
 	_loot_notice.hide()
 	knows_lightning = false
-	chest.set_advanced_gear(false)
 	_gold = 0
 	_training_target = &"straw"
 	_health.player = MAX_HEALTH
@@ -2072,8 +2060,9 @@ func restart_encounter() -> bool:
 
 
 func _set_room(crypt: bool) -> void:
-	if _active_chest().has_loot() or not _in_crypt:
-		_active_chest().close()
+	var box := _active_chest()
+	if box != null and box.has_loot():
+		box.close()
 	boss_chest.visible = crypt and _boss_reward_launched and not _stage.plan.indoors
 	set_debug_panel_visible(false)
 	_in_crypt = crypt
@@ -2161,8 +2150,7 @@ func interaction_hint(hero: Dictionary) -> String:
 	if hero.health <= 0 or _stage.falling or not hero.motion.can_switch_stance() or equipment_stand.is_open():
 		return ""
 	var actor: EmberGuard = hero.rig
-	var box := _active_chest()
-	if _chest_unlocked() and box.has_loot() and box.in_reach(actor.global_position):
+	if _reachable_chest(actor) != null:
 		return "Open chest"
 	return _interaction_label(actor)
 
@@ -2211,7 +2199,7 @@ func _refresh_passage() -> void:
 	var label := _interaction_label(guard)
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
 		and _health.player > 0 and _can_equip() and not label.is_empty() \
-		and not (_active_chest().has_loot() and _active_chest().in_reach(guard.global_position) and _chest_unlocked())
+		and _reachable_chest(guard) == null
 	var key := "RT" if _last_input_was_gamepad else "F"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	Inventory.Grid.highlight_staff(_passage, _near_display() and _stage.plan.herbalist)
@@ -2509,7 +2497,6 @@ func reset_training(target: StringName = &"both") -> bool:
 		_loot_popups.clear()
 		_shake_age = INF
 		equipment_stand.close()
-		chest.close()
 		motion.reset_ammo()
 		refill_mana()
 		_magic.clear()
@@ -2612,7 +2599,7 @@ func _wall_box(path: NodePath) -> Rect2:
 
 func _yard_obstacles() -> Array[Rect2]:
 	var world_to_floor := global_transform.affine_inverse()
-	var solids: Array[Rect2] = [world_to_floor * equipment_stand.footprint(), world_to_floor * chest.footprint()]
+	var solids: Array[Rect2] = [world_to_floor * equipment_stand.footprint()]
 	if practice_target.visible:
 		solids.append(world_to_floor * practice_target.footprint())
 	return solids
@@ -2629,7 +2616,7 @@ func _can_equip() -> bool:
 
 func _refresh_stand() -> void:
 	equipment_stand.update_context(guard.global_position, not _in_crypt and _can_equip(),
-		show_controls and _autoplay == null and not _in_crypt and not chest.in_reach(guard.global_position), _last_input_was_gamepad)
+		show_controls and _autoplay == null and not _in_crypt, _last_input_was_gamepad)
 
 
 func _manual_equipment_changed(slot: StringName, item: StringName) -> void:

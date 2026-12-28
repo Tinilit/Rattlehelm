@@ -425,7 +425,7 @@ func _solo_defeat() -> void:
 		and yard._stage.run_seed != previous_seed,
 		"Solo defeat automatically starts a fresh run in Market Square with full HP and mana")
 	_check(not yard.knows_lightning and not yard.inventory.pack.advanced_gear
-		and yard.inventory.pack.owned_count(&"pistol") == 0 and yard.chest.reward() in Chest.LOOT.BASIC_REWARDS
+		and yard.inventory.pack.owned_count(&"pistol") == 0 and yard._active_chest() == null
 		and yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty()
 		and yard.guard.armor_rating() == 0, "The new run starts unarmored with one dagger and no learned spell")
 

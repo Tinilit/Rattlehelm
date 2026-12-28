@@ -139,8 +139,8 @@ func _search() -> void:
 		"Repeated F cannot duplicate or delay the reward")
 	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"dagger"
 		and yard.guard.get_part(&"near_item").visible and yard.guard.get_part(&"far_item").visible
-		and chest_events.is_empty() and not yard.chest.is_open() and yard.chest.has_loot(),
-		"Both weapons return and the real chest is untouched")
+		and chest_events.is_empty() and yard._active_chest() == null,
+		"Both weapons return and searching Market Square triggers no chest events")
 	yard.tick(yard._loot_popups.DURATION, Vector2.ZERO, false)
 	_check(yard._loot_popups.active_count() == 0, "The label fades away on the simulation clock")
 	yard.free()
