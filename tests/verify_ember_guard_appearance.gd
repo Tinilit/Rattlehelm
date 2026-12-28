@@ -116,11 +116,19 @@ func _check_crafting() -> void:
 		root.push_input(key, true)
 		key.pressed = false
 		root.push_input(key, true)
+		_expect(yard.trade.book.is_visible_in_tree() and paused, "J opens the recipe book")
+		yard.inventory.pack.add_resource(&"sage",1)
+		yard.inventory.pack.add_resource(&"yarrow",1)
+		_expect(yard.trade.book.craft(),"Make a potion")
+		yard.trade.close()
+		# Closing a modal restores mouse aim. Keep it on the tested side so
+		# we measure the returning palm, independent of a whole-body turn.
+		yard.motion.clear_aim()
 		_expect(yard.motion.snapshot().state == &"craft" and sound.playing
 			and absf(sound.stream.get_length() - Motion.CRAFT.DURATION) < 0.03
 			and not yard.request_attack() and not yard.request_jump() and not yard.request_spell()
 			and not yard.request_craft() and not yard.set_loadout(&"near"),
-			"J starts one synchronized craft action with %s" % kit)
+			"Closing the book starts one synchronized craft action with %s" % kit)
 		yard.tick(0.01, Vector2.ZERO, false)
 		_expect(hand.global_position.distance_to(entry) < 3.0, "The near palm starts from the equipped grip")
 		yard.tick(0.36, Vector2.RIGHT, false)

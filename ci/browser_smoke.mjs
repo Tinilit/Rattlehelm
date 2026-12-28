@@ -93,6 +93,17 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('Tab', { delay: 85 });
   await page.waitForTimeout(190);
   assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'Tab closes Inventory and restores the HUD');
+  await page.keyboard.press('KeyJ', { delay: 85 });
+  await page.waitForTimeout(270);
+  const recipe = { x: 350, y: 80, width: 235, height: 466 };
+  const potion = await page.screenshot({ clip: recipe });
+  await page.mouse.click(177, 264);
+  await page.waitForTimeout(240);
+  assert.ok(!(await page.screenshot({ clip: recipe })).equals(potion), 'The recipe book changes from potions to light rounds');
+  await page.screenshot({ path: join(output, 'yard-recipes.png') });
+  await page.keyboard.press('KeyJ', { delay: 85 });
+  await page.waitForTimeout(220);
+  assert.ok((await page.screenshot({ clip: title })).equals(beforeBag), 'J closes the book and restores the HUD');
   await page.keyboard.press('KeyC', { delay: 85 });
   await page.waitForTimeout(230);
   assert.ok(!(await page.screenshot({ clip: stanceStatus })).equals(relaxed), 'C switches the displayed stance');

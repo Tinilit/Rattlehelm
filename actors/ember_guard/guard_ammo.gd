@@ -34,6 +34,17 @@ func collect(kind: StringName, amount: int) -> void:
 		reserves_changed.emit()
 
 
+func take_one(kind: StringName) -> bool:
+	if reserve(kind) < 1:
+		return false
+	_reserves[kind] -= 1
+	# Restarting a room must not recreate rounds already sold for gold.
+	if _starter.has(kind):
+		_starter[kind] = mini(_starter[kind], _reserves[kind])
+	reserves_changed.emit()
+	return true
+
+
 func register_gun(gun: StringName) -> void:
 	if not GUNS.AMMUNITION.has(gun):
 		return

@@ -10,6 +10,7 @@ signal jump_landed(world_position: Vector2)
 signal finisher_impact
 signal loot_opened
 signal loot_taken
+signal potion_drunk
 signal spell_released(spell: StringName, palm: Vector2, facing: int, frame_remaining: float)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
@@ -18,12 +19,15 @@ const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
+const DRINK := preload("res://actors/ember_guard/guard_drink.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const SUMMON_RELEASE := CAST.SUMMON_RELEASE
 const SUMMON_DURATION := CAST.SUMMON_DURATION
-const PLANTED_DURATION := {&"craft": CRAFT.DURATION, &"loot": LOOT.DURATION, &"summon": SUMMON_DURATION}
+const PLANTED_DURATION := {
+	&"craft": CRAFT.DURATION, &"drink": DRINK.DURATION, &"loot": LOOT.DURATION, &"summon": SUMMON_DURATION,
+}
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const AMMO := preload("res://actors/ember_guard/guard_ammo.gd")
 const RELOAD := preload("res://actors/ember_guard/guard_reload.gd")
@@ -152,7 +156,7 @@ var _jump_source: Dictionary = {}
 var _jump_takeoff_pose: Dictionary = {}
 
 var _attack := &""
-var _craft_pose: Dictionary
+var _prop_pose: Dictionary
 var _craft_item := -1
 var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
@@ -378,7 +382,7 @@ func is_dashing() -> bool:
 
 func request_dash(axis: Vector2) -> bool:
 	if not _player or _dash_cooldown > EPSILON or is_dashing() or not axis.is_finite() \
-			or _damage != null or _looting() or _state in [&"craft", &"finisher"]:
+			or _damage != null or _looting() or _state in [&"craft", &"drink", &"finisher"]:
 		return false
 	# Only the dash can break startup, active contact or a frozen attack.
 	_hitstop = 0.0
@@ -637,7 +641,7 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 			change_action = true
 		if change_action and not cancel_recovery():
 			return false
-	if _looting() or _damage != null or _state == &"craft" or (_state == &"cast" and not paired) \
+	if _looting() or _damage != null or _state in [&"craft", &"drink"] or (_state == &"cast" and not paired) \
 			or (is_jumping() and not _jump_in_flight() and not _air_attack):
 		return false
 	if not _held_triggers.is_empty() or not _pending_shots.is_empty() or _recoil_time() > EPSILON:
@@ -683,18 +687,29 @@ func _looting() -> bool:
 	return _loot_spot.is_finite() or _state == &"loot"
 
 
-func request_craft() -> bool:
-	if not can_switch_stance():
-		return false
+func _start_prop_action(state: StringName, gather: float) -> void:
 	_lower_firearms()
 	_speed = 0.0
 	_state_time = 0.0
 	_clear_foot_locks()
 	_settle_from = {}
-	_change_state(&"craft", CRAFT.GATHER)
+	_change_state(state, gather)
 	_blend_from = _blend_from.duplicate()
 	_rig.capture_hand_targets(_blend_from)
-	_craft_pose = _rig.motion_base_pose(true)
+	_prop_pose = _rig.motion_base_pose(true)
+
+
+func request_drink() -> bool:
+	if is_blocking() or not can_switch_stance():
+		return false
+	_start_prop_action(&"drink", DRINK.GATHER)
+	return true
+
+
+func request_craft() -> bool:
+	if not can_switch_stance():
+		return false
+	_start_prop_action(&"craft", CRAFT.GATHER)
 	# Keep the last prop out of the first draw when the pool refills.
 	var previous := -1
 	if _craft_pool.is_empty():
@@ -1288,7 +1303,7 @@ func snapshot() -> Dictionary:
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
 		&"impulse_direction": _impulse_direction, &"ground_position": _rig.position, &"plane_velocity": _plane_velocity,
 		&"fatal": _fatal, &"can_control": not reacting and not jumping and not _air_attack and not _looting() \
-			and _state not in [&"cast", &"craft", &"dash", &"finisher", &"reload", &"summon"],
+			and _state not in [&"cast", &"craft", &"drink", &"dash", &"finisher", &"reload", &"summon"],
 	}
 
 
@@ -1360,6 +1375,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			step = minf(step, _reload.duration - _state_time)
 		elif PLANTED_DURATION.has(_state):
 			step = minf(step, PLANTED_DURATION[_state] - _state_time)
+			if _state == &"drink" and _state_time < DRINK.SIP - EPSILON:
+				step = minf(step, DRINK.SIP - _state_time)
 		# A swing can cross the spell release on any frame, including the
 		# first tick of a chained attack. Split on both clocks' boundaries.
 		var release_spell := false
@@ -1394,8 +1411,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_jump_with_action(step, axis, bounds, area, paused)
 		elif _loot_spot.is_finite():
 			_approach_loot(step, bounds, area)
-		elif _state == &"craft":
-			_step_craft(step)
+		elif _state in [&"craft", &"drink"]:
+			_step_prop_action(step)
 		elif _state == &"summon":
 			_state_time += step
 			_apply_pose(CAST.summon(_standing_pose(_rig.motion_base_pose()), _state_time), step)
@@ -1449,21 +1466,29 @@ func _resolve_state(axis: Vector2) -> void:
 		_resolve_attack(axis.x, not axis.is_zero_approx())
 
 
-func _step_craft(step: float) -> void:
+func _step_prop_action(step: float) -> void:
+	var drinking := _state == &"drink"
+	var duration: float = PLANTED_DURATION[_state]
+	var restore := DRINK.RESTORE if drinking else CRAFT.RESTORE
+	var sip := drinking and _state_time < DRINK.SIP - EPSILON and _state_time + step >= DRINK.SIP - EPSILON
 	# Sample the actual grip once so empty hands already meet the returning weapon.
-	if _state_time < CRAFT.RESTORE and _state_time + step >= CRAFT.RESTORE:
-		_craft_pose = _idle_pose(_rig.motion_base_pose())
-		_rig.apply_motion_pose(_craft_pose)
-		_rig.capture_hand_targets(_craft_pose)
-		_begin_pose_blend(CRAFT.DURATION - _state_time)
+	if _state_time < restore and _state_time + step >= restore:
+		_prop_pose = _idle_pose(_rig.motion_base_pose())
+		_rig.apply_motion_pose(_prop_pose)
+		_rig.capture_hand_targets(_prop_pose)
+		_begin_pose_blend(duration - _state_time)
 	_state_time += step
-	if _state_time >= CRAFT.DURATION - EPSILON:
-		_set_pose(_craft_pose)
+	if _state_time >= duration - EPSILON:
+		_set_pose(_prop_pose)
 		return
-	var pose := CRAFT.sample(_craft_pose, _state_time)
-	pose.craft_item = _craft_item
+	var pose := DRINK.sample(_prop_pose, _state_time) if drinking else CRAFT.sample(_prop_pose, _state_time)
+	if not drinking:
+		pose.craft_item = _craft_item
 	pose[&"hands_free"] = true
 	_apply_pose(pose, step)
+	if sip:
+		flush_paint()
+		potion_drunk.emit()
 
 
 func _approach_loot(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
@@ -2545,7 +2570,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 		var field: String = key
 		var from: Variant = _blend_from.get(key, 0.0 if field.ends_with("_deg") else target.get(key))
 		var to: Variant = target.get(key, 0.0 if field.ends_with("_deg") else from)
-		if key in [&"hands_free", &"craft_weight", &"craft_item"]:
+		if key in [&"hands_free", &"craft_weight", &"craft_item", &"drink_time"]:
 			if not target.has(key):
 				result.erase(key)
 		elif field == "layers" or field == "attack_side":

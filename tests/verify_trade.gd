@@ -25,13 +25,38 @@ func _advance(frames: int) -> void:
 		yard.tick(1.0 / 60, Vector2.ZERO, false)
 
 
+func _approach_merchant() -> void:
+	yard.guard.position = yard._stage.merchant.position + Vector2(-100,40)
+	_advance(1)
+
+
 func _offer(id: StringName, slot := &"weapon") -> int:
 	for index in shop._offers.size():
 		var item := shop._offers[index]
 		if item.id == id and item.slot == slot:
 			shop._select(index)
-			return item.index
+			return index
 	return -1
+
+
+func _offer_point(id: StringName, slot := &"weapon") -> Vector2:
+	var index := _offer(id, slot)
+	_check(index >= 0, "Merchant offers " + str(id))
+	return shop._row(index % Trade.COUNT).get_center()
+
+
+func _bag_point(item: Dictionary) -> Vector2:
+	var cell: Vector2i = item.cell
+	_check(item.available > 0 and cell.y / Pack.GRID.y == shop._bag_page, "Visible copy of " + str(item.id))
+	return Trade.ORIGIN + Vector2(cell.x + 0.5, (cell.y % Pack.GRID.y) + 0.5) * Trade.Grid.CELL
+
+
+func _spare(id: StringName) -> Dictionary:
+	for item in pack.items:
+		if item.id == id and item.available > 0:
+			return item
+	_check(false, "Missing spare " + str(id))
+	return {}
 
 
 func _count(id: StringName) -> int:
@@ -42,14 +67,31 @@ func _count(id: StringName) -> int:
 	return count
 
 
-func _click(rect: Rect2) -> void:
+func _button(point: Vector2, down: bool, twice := false) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
-	event.position = rect.get_center()
-	event.pressed = true
+	event.position = point
+	event.pressed = down
+	event.double_click = twice
 	shop._gui_input(event)
-	event.pressed = false
-	shop._gui_input(event)
+
+
+func _click(point: Vector2, twice := false) -> void:
+	_button(point, true)
+	_button(point, false)
+	if twice:
+		_button(point, true, true)
+		_button(point, false)
+
+
+func _drag(source: Vector2, target: Vector2) -> void:
+	_button(source, true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = target
+	motion.relative = target - source
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	shop._gui_input(motion)
+	_button(target, false)
 
 
 func _run() -> void:
@@ -86,43 +128,64 @@ func _run() -> void:
 		pack.add_resource(id, 3)
 		_check(_count(id) == prior+5 and pack.items.filter(func(it): return it.id == id).size() == 1,
 			"One stack for " + str(id))
-	yard.guard.position = yard._stage.merchant.position + Vector2(-100,40)
-	_advance(1)
+	_approach_merchant()
 	yard._passage.pressed.emit()
 	_check(shop.visible and paused and not yard.inventory.visible, "Trade pauses play")
+	for id: StringName in Pack.Supply.TYPES:
+		var rounds := pack.entry(id)
+		_check(rounds.count * Trade.price(rounds, true) <= Trade.price(rounds, false),
+			"Selling the entire %s bundle cannot generate money" % id)
 	_check(_offer(&"ruby_staff") >= 0 and not shop.transact() and _count(&"ruby_staff") == 1,
 		"An unaffordable item stays with the merchant")
-	_click(Trade.SELL)
-	_check(_offer(&"falchion") == -1 and not pack.sell(pack.worn.near), "Worn items are protected")
-	var ruby := _offer(&"ruby", &"resource")
+	_drag(_offer_point(&"ruby_staff"), Trade.RIGHT.get_center())
+	_check(_count(&"ruby_staff") == 1 and yard._gold == 0, "Dragging cannot bypass the price")
+	_check(pack.items[pack.worn.near].available == 0 and not pack.sell(pack.worn.near), "Worn items are protected")
+	var ruby := pack.entry(&"ruby")
 	var before := _count(&"ruby")
-	_click(Trade.DEAL)
-	_check(_count(&"ruby") == before-1 and yard._gold == 30 and not pack.can_equip(ruby, &"near"),
+	_drag(_bag_point(ruby), Trade.RIGHT.get_center())
+	_check(_count(&"ruby") == before and yard._gold == 0, "A same-panel drag makes no trade")
+	shop._select_bag(ruby.index)
+	_click(Trade.DEAL.get_center())
+	_check(_count(&"ruby") == before-1 and yard._gold == 30 and not pack.can_equip(ruby.index, &"near"),
 		"One tap sells one material from the stack")
-	_click(Trade.DEAL)
-	_click(Trade.DEAL)
-	_click(Trade.BUY)
-	_check(_offer(&"ruby_staff") >= 0 and shop.transact() and _count(&"ruby_staff") == 2
-		and yard._gold == 54, "Purchase a second staff")
+	_click(_bag_point(ruby), true)
+	_check(_count(&"ruby") == before-2 and yard._gold == 60, "A double-click sells one ruby")
+	_drag(_bag_point(ruby), Trade.LEFT.get_center())
+	_check(_count(&"ruby") == before-3 and yard._gold == 90, "Dropping on the merchant sells one ruby")
+	_click(_offer_point(&"ruby_staff"), true)
+	_check(_count(&"ruby_staff") == 2 and yard._gold == 54, "A double-click buys one additional staff")
 	var ammunition := _count(&"battery")
-	_check(_offer(&"battery", &"ammo") >= 0 and shop.transact() and shop.transact()
-		and _count(&"battery") == ammunition+8 and yard._gold == 42, "Ammunition packs share the live reserve")
+	_drag(_offer_point(&"battery", &"ammo"), Trade.RIGHT.get_center())
+	_check(_count(&"battery") == ammunition+4 and yard._gold == 48, "Drop a bundle into the backpack")
+	_click(_offer_point(&"battery", &"ammo"), true)
+	_check(_count(&"battery") == ammunition+8 and yard._gold == 42, "Ammunition packs share the live reserve")
 	_check(_offer(&"falchion") >= 0 and shop.transact() and shop.transact() and _count(&"falchion") == 3,
 		"Buy two spare swords")
-	shop._switch(true)
-	var spare := _offer(&"falchion")
-	_check(spare != pack.worn.near and shop.transact() and _count(&"falchion") == 2 and yard._gold == 18
+	var spare := _spare(&"falchion")
+	_drag(_bag_point(spare), Trade.LEFT.get_center())
+	_check(spare.index != pack.worn.near and spare.stock == 0 and _count(&"falchion") == 2 and yard._gold == 18
 		and pack.owns_weapons(&"falchion",&"falchion"), "Sell one physical copy, keep two")
 	_check(not shop.transact() and yard._gold == 18, "A second tap cannot sell a different item")
-	_check(_offer(&"falchion") >= 0 and shop.transact() and _count(&"falchion") == 1
+	_click(_bag_point(_spare(&"falchion")), true)
+	_check(_count(&"falchion") == 1 and yard._gold == 26
 		and not pack.owns_weapons(&"falchion",&"falchion"), "Selling the last spare disables dual wield")
-	_click(Trade.EXIT)
+	_click(_bag_point(pack.entry(&"battery")), true)
+	_check(_count(&"battery") == ammunition+7 and yard._gold == 27, "Selling a single Tesla cell earns one coin")
+	_click(Trade.EXIT.get_center())
 	_check(not paused and not shop.visible and not shop.transact(), "Close resumes play and disables transactions")
 	yard.guard.position = yard._stage.plan.exit
 	_check(yard.request_passage() and yard.request_passage(), "A trader can be visited again")
 	yard.guard.position = site
-	_check(not yard._props.search.nearby(site) and _count(&"ruby_staff") == 2 and yard._gold == 26,
+	_check(not yard._props.search.nearby(site) and _count(&"ruby_staff") == 2 and yard._gold == 27,
 		"Return visits preserve searched sites and both sides of the trade")
+	_approach_merchant()
+	_check(yard.request_interaction() and shop.visible, "Reopen the merchant after a return visit")
+	var doses := pack.quick_count()
+	_click(_offer_point(Pack.POTION, &"consumable"), true)
+	_check(pack.quick_count() == doses + 1 and yard._gold == 15, "Purchased potions join the Q stack")
+	_drag(_bag_point(pack.entry(Pack.POTION)), Trade.LEFT.get_center())
+	_check(pack.quick_count() == doses and yard._gold == 21, "Selling one potion preserves the Q selection")
+	shop.close()
 	yard.set_autoplay(true)
 	_advance(2)
 	_check(yard.request_interaction() and shop.visible and paused, "Autoplay can pause to trade")
@@ -136,6 +199,16 @@ func _run() -> void:
 			cells[item.cell] = true
 			_check(item.stock == 1 and pack.item_at(item.cell) == item.index, "Unique weapon cell")
 	_check(pack.pages() > 1 and cells.size() == 22, "Overflow pages keep every copy accessible")
+	_approach_merchant()
+	_check(yard.request_interaction() and shop.visible, "Trade with a multi-page backpack")
+	_click(Trade.BAG_NEXT.get_center())
+	for item in pack.items:
+		if item.id == &"greatsword" and item.cell.y / Pack.GRID.y == 1:
+			_drag(_bag_point(item), Trade.LEFT.get_center())
+			_check(item.stock == 0, "The dragged copy is sold")
+			break
+	_check(_count(&"greatsword") == 21, "Sell exactly one sword from page two")
+	shop.close()
 	yard.free()
 	print("Trade failures: ", failures)
 	quit(int(failures > 0))

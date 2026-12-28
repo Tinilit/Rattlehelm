@@ -4,10 +4,11 @@ extends Control
 
 signal equipment_changed(slot: StringName, item: StringName)
 signal closed
+signal book_requested
 
 const Guns := preload("res://actors/ember_guard/guard_firearms.gd")
 const Spells := preload("res://game/spell_book.gd")
-const HELMETS := preload("res://actors/ember_guard/guard_helmet_textures.gd")
+const Grid := preload("res://game/bag_grid.gd")
 const Backpack := preload("res://game/guard_backpack.gd")
 const Preview := preload("res://game/workshop_preview.gd")
 const SERIF := preload("res://ui/fonts/DisplaySerif.ttf")
@@ -23,7 +24,9 @@ const SLOTS := {
 	&"near": Rect2(151,504,178,80), &"far": Rect2(343,504,178,80),
 }
 const GRID_ORIGIN := Vector2(579, 175)
-const CELL := 54
+const CELL := Grid.CELL
+const BOOK := Rect2(399,68,181,40)
+const TOUCH_BOOK := Rect2(527,17,199,92)
 const EXIT := Rect2(1090, 73, 38, 36)
 const PREV := Rect2(797, 130, 54, 31)
 const NEXT := Rect2(935, 130, 54, 31)
@@ -117,16 +120,20 @@ func close() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed(&"yard_inventory") or event.is_action_pressed(&"ui_cancel"):
+	if event.is_action_pressed(&"yard_craft"):
+		get_viewport().set_input_as_handled()
+		book_requested.emit()
+	elif event.is_action_pressed(&"yard_consume"):
+		get_viewport().set_input_as_handled()
+		if _selected >= 0 and pack.items[_selected].slot == &"consumable":
+			_apply()
+	elif event.is_action_pressed(&"yard_inventory") or event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
 
 
 func _cell(pos: Vector2) -> Vector2i:
-	var cell := Vector2i(((pos - GRID_ORIGIN) / CELL).floor())
-	if not Rect2i(Vector2i.ZERO, Backpack.GRID).has_point(cell):
-		return Vector2i(-1, -1)
-	return cell + Vector2i(0, _page * Backpack.GRID.y)
+	return Grid.cell_at(pos, GRID_ORIGIN, _page)
 
 
 func _slot_at(pos: Vector2) -> StringName:
@@ -141,9 +148,17 @@ func _into_offhand() -> bool:
 
 
 func _apply(target: StringName = &"") -> void:
-	if not _editable or _selected < 0:
+	if _selected < 0:
 		return
 	var item := pack.items[_selected]
+	if item.slot == &"consumable":
+		if not target.is_empty():
+			return
+		pack.select_consumable(-1 if pack.quick_item == item.id else _selected)
+		queue_redraw()
+		return
+	if not _editable:
+		return
 	if not _slot.is_empty():
 		if not pack.remove(_slot):
 			return
@@ -186,6 +201,9 @@ func _gui_input(event: InputEvent) -> void:
 			_drop()
 		_dragging = false
 		_holding = false
+		return
+	if BOOK.has_point(_pointer):
+		book_requested.emit()
 		return
 	if EXIT.has_point(_pointer):
 		close()
@@ -266,14 +284,7 @@ func _button(rect: Rect2, title: String, accent := false) -> void:
 
 
 func _icon(item: Dictionary, rect: Rect2) -> void:
-	var icon: Texture2D = item.icon
-	var source := icon.get_size()
-	var factor := minf((rect.size.x-12)/source.x,(rect.size.y-9)/source.y)
-	var area := Rect2(rect.get_center()-source*factor/2.0,source*factor)
-	draw_texture_rect(icon, Rect2(area.position + Vector2(1,3),area.size), false, Color("000000aa"))
-	if item.slot == &"helmet" and HELMETS.REAR.has(item.id):
-		draw_texture_rect(HELMETS.REAR[item.id],area,false)
-	draw_texture_rect(icon, area, false)
+	Grid.icon(self,item,rect)
 
 
 func _paper_doll() -> void:
@@ -304,27 +315,7 @@ func _paper_doll() -> void:
 
 
 func _grid() -> void:
-	_frame(Rect2(GRID_ORIGIN,Vector2(Backpack.GRID)*CELL).grow(3),INK,BRASS)
-	for row in Backpack.GRID.y:
-		for column in Backpack.GRID.x:
-			var origin := GRID_ORIGIN + Vector2(column,row)*CELL
-			draw_rect(Rect2(origin+Vector2.ONE,Vector2.ONE*(CELL-2)),Color("242024"))
-			_diamond(origin+Vector2.ONE*CELL/2,3,Color("453633"))
-	for item in pack.items:
-		if item.available <= 0 or item.cell.y / Backpack.GRID.y != _page:
-			continue
-		var local := Vector2(item.cell.x, item.cell.y % Backpack.GRID.y)
-		var box := Rect2(GRID_ORIGIN + local*CELL, Vector2(item.size)*CELL).grow(-2)
-		var focus: bool = _selected == item.index and _slot.is_empty()
-		var hover := box.has_point(_pointer)
-		var fill := Color("392b24") if item.slot == &"weapon" else Color("292c32")
-		_frame(box, fill.lightened(0.11) if hover or focus else fill, GOLD if focus or hover else Color("635143"),2 if focus else 1)
-		_icon(item,box)
-		if item.available > 1 or item.slot == &"ammo":
-			var count := str(item.available)
-			var width := maxi(19, 6 + 8 * count.length())
-			draw_rect(Rect2(box.end-Vector2(width+1,19),Vector2(width,18)),INK)
-			_label(count,box.end-Vector2(width+1,5),12,PAPER,width)
+	Grid.draw(self,pack,GRID_ORIGIN,_page,_selected if _slot.is_empty() else -1,_pointer)
 
 
 func _details() -> void:
@@ -334,6 +325,11 @@ func _details() -> void:
 		_label("Choose an item to view its details.",Vector2(598,584),14,MUTED)
 		return
 	var item := pack.items[_selected]
+	if item.slot == &"consumable":
+		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
+		_label(_description(item),Vector2(596,585),15,MUTED)
+		_button(MAIN,"Clear Q" if pack.quick_item == item.id else "Set Q",true)
+		return
 	if item.slot == &"resource":
 		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
 		_label(_description(item),Vector2(596,585),15,MUTED)
@@ -365,6 +361,8 @@ func _base_outfit(item: Dictionary) -> bool:
 
 
 func _description(item: Dictionary) -> String:
+	if item.slot == &"consumable":
+		return item.description
 	if item.slot == &"ammo":
 		return "%d in reserve" % item.available
 	if item.slot == &"resource":
@@ -434,6 +432,7 @@ func _draw() -> void:
 			_diamond(p,7,Color("57311e"))
 			_diamond(p,3,GOLD)
 	_label("Inventory",Vector2(149,100),33,PAPER,0,SERIF)
+	_button(BOOK,"Recipe book   [J]",true)
 	_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
 	_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
 	_label("Backpack",Vector2(579,152),20,GOLD,0,SERIF)
@@ -475,6 +474,9 @@ func _card(index: int) -> Rect2:
 
 
 func _touch(point: Vector2) -> void:
+	if TOUCH_BOOK.has_point(point):
+		book_requested.emit()
+		return
 	if TOUCH_EXIT.has_point(point):
 		close()
 		return
@@ -519,7 +521,7 @@ func _draw_touch() -> void:
 	_label("Inventory", Vector2(35, 77), 41, PAPER, 0, SERIF)
 	_label("%d HP" % _hp, Vector2(257, 72), 28)
 	_label("%d gold" % _gold, Vector2(372, 72), 28, GOLD)
-	_label("Backpack", Vector2(539, 74), 32, GOLD, 0, SERIF)
+	_touch_button(TOUCH_BOOK, "Recipes")
 	if pages > 1:
 		if _page > 0:
 			_touch_button(TOUCH_PREV, "Prev")
@@ -550,6 +552,8 @@ func _draw_touch() -> void:
 		var active: bool = item.index == _selected and _slot.is_empty()
 		_frame(rect, Color("473225") if active else Color("302728"), GOLD if active else BRASS, 4 if active else 2)
 		_icon(item, rect.grow(-4))
+		if item.id == pack.quick_item:
+			Grid.quick_marker(self,rect,30)
 		if item.available > 1 or item.slot == &"ammo":
 			draw_rect(Rect2(rect.end - Vector2(57, 35), Vector2(54, 32)), INK)
 			_label(str(item.available), rect.end - Vector2(57, 10), 22, PAPER, 54)
@@ -560,7 +564,9 @@ func _draw_touch() -> void:
 	var selected := pack.items[_selected]
 	_label(selected.label, Vector2(548, 604), 28, GOLD, 0, SERIF)
 	_label(_description(selected), Vector2(548, 646), 23, MUTED)
-	if selected.slot == &"resource":
+	if selected.slot == &"consumable":
+		_touch_button(TOUCH_MAIN,"Clear Q" if pack.quick_item == selected.id else "Set Q",true)
+	elif selected.slot == &"resource":
 		_label("×%d" % selected.available, Vector2(887,625),25,PAPER,353)
 	elif selected.slot == &"ammo":
 		_label(selected.fits, Vector2(887, 625), 21, PAPER, 353)

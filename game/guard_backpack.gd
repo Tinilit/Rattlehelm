@@ -4,6 +4,13 @@ extends RefCounted
 
 const Ammo := preload("res://actors/ember_guard/guard_ammo.gd")
 const Supply := preload("res://game/ammo_drop.gd")
+const Recipes := preload("res://game/recipes.gd")
+const POTION := &"healing_potion"
+const CONSUMABLES := {
+	POTION: {label = "Healing potion", heal = Recipes.POTION_HEAL,
+		description = Recipes.ALL[POTION].description,
+		icon = preload("res://actors/ember_guard/art/props/healing-potion.svg")},
+}
 const MATERIALS := {
 	&"ingot": {label = "Iron ingot", value = 5, icon = preload("res://content/salvage/ingot.svg")},
 	&"powder": {label = "Gunpowder", value = 3, icon = preload("res://content/salvage/powder.svg")},
@@ -20,6 +27,9 @@ const SLOTS := [&"helmet", &"armor", &"legs", &"near", &"far"]
 var items: Array[Dictionary] = []
 var catalog_size := 0
 var worn: Dictionary = {}
+# Quick use remembers a type, not an extra item or a specific grid cell.
+var quick_item: StringName = POTION
+var _stacks: Dictionary[StringName, Dictionary] = {}
 var _actor: EmberGuard
 var _ammo: Ammo
 
@@ -40,6 +50,9 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		_add(&"legs", id, actor.leg_set_info(id))
 	for id in actor.armor_ids():
 		_add(&"armor", id, actor.armor_info(id), Vector2i(2, 2))
+	for id: StringName in CONSUMABLES:
+		_add(&"consumable", id, CONSUMABLES[id])
+	entry(POTION).stock = 2
 	for id: StringName in Supply.TYPES:
 		_add(&"ammo", id, Supply.TYPES[id])
 	for id: StringName in MATERIALS:
@@ -51,6 +64,64 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.ONE) -> void:
 	items.append(info.merged({slot = slot, id = id, size = size, stock = 0, available = 0,
 		index = items.size(), cell = Vector2i(-1, -1)}))
+	if slot in [&"consumable", &"resource", &"ammo"]:
+		_stacks[id] = items.back()
+
+
+# Single-stack goods share catalogue entries between the bag and recipe book.
+func entry(id: StringName) -> Dictionary:
+	return _stacks.get(id, {})
+
+
+func item_count(id: StringName) -> int:
+	return entry(id).get(&"available", 0)
+
+
+func select_consumable(index: int) -> bool:
+	if index == -1:
+		quick_item = &""
+		return true
+	if index < 0 or index >= items.size():
+		return false
+	var item := items[index]
+	if item.slot != &"consumable" or item.available < 1:
+		return false
+	quick_item = item.id
+	return true
+
+
+func quick_count() -> int:
+	return item_count(quick_item) if CONSUMABLES.has(quick_item) else 0
+
+
+func consume_quick() -> bool:
+	if quick_count() <= 0:
+		return false
+	entry(quick_item).stock -= 1
+	reconcile()
+	return true
+
+
+func can_craft(id: StringName) -> bool:
+	if not Recipes.ALL.has(id) or not _stacks.has(id):
+		return false
+	var needed: Dictionary = Recipes.ALL[id].ingredients
+	for ingredient: StringName in needed:
+		if item_count(ingredient) < needed[ingredient]:
+			return false
+	return true
+
+
+func craft(id: StringName) -> bool:
+	# Recheck before changing any stacks. Collect publishes the complete
+	# change, including the real shared reserve for ammunition.
+	if not can_craft(id):
+		return false
+	var recipe: Dictionary = Recipes.ALL[id]
+	for ingredient: StringName in recipe.ingredients:
+		entry(ingredient).stock -= recipe.ingredients[ingredient]
+	collect(id, entry(id).slot, recipe.count)
+	return true
 
 
 # Stable indices allow two identical weapons to have different grid cells
@@ -93,8 +164,10 @@ func sell(index: int) -> bool:
 	if index < 0 or index >= items.size():
 		return false
 	var item := items[index]
-	if item.available <= 0 or item.slot == &"ammo" or item.id == &"ember_guard":
+	if item.available <= 0 or item.id == &"ember_guard":
 		return false
+	if item.slot == &"ammo":
+		return _ammo.take_one(item.id)
 	item.stock -= 1
 	reconcile()
 	return true
@@ -166,7 +239,7 @@ func can_equip(index: int, slot: StringName) -> bool:
 	if index < 0 or index >= items.size():
 		return false
 	var item := items[index]
-	if item.available < 1 or item.slot in [&"ammo", &"resource"]:
+	if item.available < 1 or item.slot in [&"ammo", &"resource", &"consumable"]:
 		return false
 	if item.slot == &"weapon":
 		return slot == &"near" or (slot == &"far" and not item.two_handed and not item.shield)
@@ -267,7 +340,7 @@ func arrange() -> void:
 	for item in items:
 		item.cell = Vector2i(-1, -1)
 	# Fill larger rectangles first so small items do not fragment the grid.
-	for category: StringName in [&"armor", &"weapon", &"helmet", &"legs", &"ammo", &"resource"]:
+	for category: StringName in [&"armor", &"weapon", &"helmet", &"legs", &"consumable", &"ammo", &"resource"]:
 		for item in items:
 			if item.available and item.slot == category:
 				_place(item.index)

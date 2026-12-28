@@ -9,6 +9,7 @@ const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
+const DRINK := preload("res://actors/ember_guard/guard_drink.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED_GRIP_OCCLUSION := preload("res://actors/ember_guard/art/center/two-handed-grip-occlusion.gdshader")
@@ -132,6 +133,7 @@ var _held_styles: Dictionary[StringName, StringName] = {&"near": GRIP_STYLE, &"f
 var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
 var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS).merged(TWO_HANDED.ITEMS) \
 	.merged(GUNS.ITEMS).merged(GRIP_ART.SHIELDS)
+var _potion: DRINK
 var _workpiece := CRAFT.Workpiece.new()
 var _active_grip_specs: Dictionary = {}
 var _grip_depths: Dictionary[StringName, int] = {}
@@ -1020,12 +1022,14 @@ func _register_view(profile: bool) -> void:
 func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
-	var pose: Dictionary = _hand_styles[side][_hand_style(side)]
+	var style := _hand_style(side)
+	var pose: Dictionary = _hand_styles[side][style]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
 	_painted_items[side] = item
-	var gripping := not _open_cast_palm(side) and (not item.is_empty() or (not hands_free and not two_handed_item().is_empty()))
+	var gripping := style == GRIP_STYLE if hands_free else \
+		not _open_cast_palm(side) and (not item.is_empty() or not two_handed_item().is_empty())
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	var item_layer := _side_id(side, "item")
 	_register_grip_part(item_layer, _item_specs.get(item, {}))
@@ -1320,7 +1324,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	else:
 		_place_two_handed(waist, torso_turn, pose)
 
-	if pose.has(&"craft_weight"):
+	if pose.has(&"craft_weight") or pose.has(&"drink_time"):
 		_depths.merge(FAR_RESERVE_DEPTHS, true)
 		_order_grip(&"far", DRAW_DEPTHS.far_hand)
 	elif _open_cast_palm(&"far") or pose.has(&"hands_free"):
@@ -1336,6 +1340,11 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_update_far_grip_occlusion()
 	_sort_paint()
 	_workpiece.fit(self, pose)
+	if pose.has(&"drink_time") and _potion == null:
+		_potion = DRINK.new()
+		_sprites[&"near_hand"].add_child(_potion)
+	if _potion != null:
+		_potion.fit(self, pose)
 
 
 func _fit_pelvis(pelvis: Vector2, hips: Dictionary, ankles: Dictionary, pose: Dictionary) -> Vector2:
@@ -1567,6 +1576,8 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		hand_angle = deg_to_rad(weapon_angle - native_axis)
 		alignment = clampf(pose.get(_side_id(side, "wrist_alignment"), 0.0), 0.0, 1.0)
 	var grip: Vector2 = pose[_side_id(side, "grip")]
+	if side == &"near" and pose.has(&"drink_time"):
+		grip = DRINK.grip_target(pose, to_local(_bones[&"head"].global_position))
 	# Aim by rotating a full-length arm around its own shoulder. The glove
 	# and barrel share this axis, including during recoil.
 	var full_reach := UPPER_ARM + FOREARM + HAND - 0.02

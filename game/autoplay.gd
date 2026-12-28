@@ -6,9 +6,11 @@ const Route := preload("res://game/autoplay_route.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Chest := preload("res://game/loot_chest.gd")
+const Recipes := preload("res://game/recipes.gd")
 const THINK_TIME := 0.10
 const CROWD_RANGE := 180.0
 const PURSUIT_RANGE := 225.0
+const ENGAGE_RANGE := 520.0
 const PROJECTION := GuardWalkableArea.GROUND_PROJECTION
 
 var visit_square_house := false
@@ -88,9 +90,14 @@ func resume() -> void:
 
 
 func _decide() -> void:
-	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dying", &"dead"]:
+	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"drink", &"finisher", &"dash", &"dying", &"dead"]:
 		return
+	# Save the bottle until all its healing is useful. Stay mobile while
+	# engaged or dodging a telegraphed special, even just after the hit.
+	var can_drink: bool = _yard._potion_healing() == Recipes.POTION_HEAL
 	if not _yard._in_crypt:
+		if can_drink and _yard.request_consumable():
+			return
 		if visit_square_house and not _yard._yard_house_done:
 			if _yard._near_house():
 				_passage()
@@ -108,11 +115,16 @@ func _decide() -> void:
 	var foes := _arena.live_positions()
 	for index in foes:
 		var cost := ((_hero.position - foes[index]) / PROJECTION).length_squared()
+		if can_drink and _arena.special_attack(index) != null:
+			can_drink = false
 		if cost < best:
 			best = cost
 			nearest = index
+	var engaged := best <= ENGAGE_RANGE * ENGAGE_RANGE
+	if not engaged and can_drink and _yard.request_consumable():
+		return
 	if nearest >= 0:
-		if best <= 520.0 * 520.0:
+		if engaged:
 			_fight(nearest, foes)
 		else:
 			_follow_up = Vector2.ZERO

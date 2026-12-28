@@ -28,7 +28,8 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Thrust with a compatible weapon | Middle click | Y |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
-| Craft | J | — |
+| Use the assigned consumable | Q or tap the flask | — |
+| Open or close the recipe book | J or **Recipes** in the inventory | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
 | Cast lightning with a staff or after learning it | Tap or hold E | — |
@@ -64,11 +65,27 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 | Ember Shotgun | 3 | 2 | Shotgun shells | 2 |
 | Tesla Gun | 10 | 5 | Tesla cells | 4 |
 
-Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. Restarting the room or resetting the player restores starting supplies.
+Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
 Hold a **Tesla Gun** trigger for continuous lightning. One pulse uses one cell every 0.2 seconds. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Casting with **E** is independent of battery charge. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
-Press **J** to play a short crafting action. The guard stows both weapons, works a small object between the palms with matching rubbing sounds and takes the weapons back. Each set of ten crafts shows all ten objects in random order, with no consecutive repeats. Damage interrupts the action. This is a reusable animation and has no inventory cost or reward.
+### Potions and recipes
+
+Two healing potions start assigned to **Q**. Tap the flask or press **Q** to recover up to **40 HP**. At full health the guard keeps the potion. A hit before the sip at 0.5 seconds interrupts the one-second animation without spending it. Autoplay waits for at least 40 missing HP, a clear engagement radius and no incoming special attack. In the inventory select a potion, then choose **Set Q** or **Clear Q**. The quick slot remembers the type when the stack runs out.
+
+Open **J** or choose **Recipes** from the inventory. Play pauses. Choose an illustrated recipe on the left and check the backpack on the right. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **Enter** or **RT** to gather materials. You can read the book during combat. Crafting requires a safe room or a finished encounter, including all portal waves and the boss. In Market Square, switch the sparring opponent back to the straw target to craft.
+
+| Recipe | Yield | Cost per batch |
+| --- | ---: | --- |
+| Healing potion | 1 | 1 sage, 1 yarrow |
+| Light rounds | 6 | 6 brass casings, 1 gunpowder |
+| Rifle rounds | 3 | 3 brass casings, 1 gunpowder, 1 iron ingot |
+| Shotgun shells | 2 | 2 brass casings, 2 gunpowder |
+| Tesla cells | 4 | 1 iron ingot, 1 mint |
+
+Click **Craft** or use the arrow keys and **Enter**. Each batch consumes ingredients and updates the backpack or ammunition reserve immediately. Close the book with **J**, **Esc** or **Close**. When free, the guard plays the crafting animation once after closing the book.
+
+### Aiming and the Workshop
 
 With mouse input the guard faces the cursor and backpedals when moving away from it. Move the cursor past the other side of the guard during a melee swing to turn and hit in that direction. The same swing continues with its original timing and can hit each target only once. Front kicks keep their starting direction. Pistol, SMG and spell aiming keep the arm extended. Moving the cursor over the guard holds the last aim direction. Bullets start at the muzzle and follow the aim direction.
 
@@ -109,7 +126,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **Enter** or **RT** to refill all mana. Each well works once. Using it at full mana leaves it available.
 - **Houses** have a brass house marker above the door. Try the one in Market Square right away, or clear an even-numbered street to unlock its house. Press **Enter** or **RT** at the door. Defeat the four guards and any reinforcements to unlock the equipment chest and the east exit. Loot the chest before returning outside through that exit. Each combat house opens only once.
 
-- **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. Approach Havel, use **Enter** or **RT** and select **Buy** or **Sell**. Choose an item and confirm the price. The merchant sells weapons, shields, armor and ammunition. He buys spare equipment and materials one at a time. Unequip gear before selling it. You can revisit his house until you leave the street.
+- **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. Approach Havel and use **Enter** or **RT**. His wares appear on the left, your backpack on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Havel sells weapons, shields, armor, healing potions and ammo bundles. Sell one spare item or loose round per transaction. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **Enter** or **RT**. Each site gives iron ingots, gunpowder, brass casings, sage, mint, yarrow or a rare ruby (2.5%). Returning or restarting keeps the site searched.
 
 After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **Enter** or **RT** to collect a weapon from the same pool and add a helmet, body armor or leg set to the backpack. These chests favor missing armor and stay looted when you return.
@@ -134,9 +151,9 @@ Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo ki
 
 ## Inventory
 
-Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Weapons occupy separate cells. Ammunition and materials stack by type. Additional 10 × 6 pages appear as needed. Click an item in the backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
+Press **Tab** to pause anywhere in town. The left panel shows your current outfit, HP and gold. Weapons occupy separate cells. Ammunition, potions and materials stack by type. Additional 10 × 6 pages appear as needed. Click an item in the backpack to inspect it, then select the destination hand or **Equip**. Drag items into compatible slots, drag between hands to swap single-handed weapons or right-click to equip or remove items. **Sort** arranges the available items. Body and leg slots return to the base outfit when you remove a replacement. Outside autoplay, finish your current action before changing equipment.
 
-You start with a falchion, Ruby Staff and Ember Guard outfit equipped. The backpack contains an **Oak Buckler**, **Griffin Shield** and **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+You start with a falchion, Ruby Staff and Ember Guard outfit equipped. The backpack contains two **Healing potions**, an **Oak Buckler**, a **Griffin Shield** and a **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
 
 Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. A raised buckler adds 60 percentage points, a Griffin Shield 65 and a Ram Shield 70 against frontal weapon hits. At 100% a block prevents all damage. Spells and fire bypass the shield.
 
@@ -164,7 +181,7 @@ The rifle, SMGs and Tesla Gun can begin or continue firing during a jump. The gu
 | 7 / 8 / 9 / 0 / [ / ] | Light hit / stagger / ground knockback / airborne knockback / knockdown / fatal hit |
 | T | Switch between straw and the sparring guard |
 | F / G | Apply the selected hit to the sparring guard / the player |
-| Q | Reverse the direction of direct hits |
+| U | Reverse the direction of direct hits |
 | H / Backspace | Heal living combatants in place / reset the training session and revive |
 | B / N / M | Toggle hitboxes / skeleton / combat effects and sound |
 | P | Cycle simulation speed between 100%, 50% and 25% |
@@ -206,6 +223,10 @@ godot --headless --path . --script tests/verify_shields.gd
 godot --headless --path . --script tests/verify_ruby_staff.gd
 godot --headless --path . --script tests/verify_scavenging.gd
 godot --headless --path . --script tests/verify_trade.gd
+godot --headless --path . --script tests/verify_recipes.gd
+godot --headless --path . --script tests/verify_crafting.gd
+godot --headless --path . --script tests/verify_potion_use.gd
+godot --headless --path . --script tests/verify_drinking.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd
 godot --headless --path . --script tests/verify_autoplay.gd

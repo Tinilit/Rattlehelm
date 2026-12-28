@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
+  <!-- Blown glass and the heavy, rolled foot. -->
+  <path fill="#597282" stroke="#1a131a" stroke-width="6" d="M32 15H64L65 38C81 44 91 56 91 76C91 92 81 108 68 114Q48 120 28 114C15 108 5 92 5 76C5 57 15 44 31 38Z"/>
+  <path fill="#afd6d5" d="M34 18H51L46 41Q70 43 82 58Q59 44 19 63L10 68Q15 48 34 40Z"/>
+  <path fill="#353c50" d="M59 26L60 43Q76 48 84 62L56 55L57 44L52 42Z"/>
+  <path fill="#cee8df" d="M11 82Q18 114 48 109L65 112Q21 122 11 82Z"/>
+  <!-- Dark red liquid, tilted meniscus and reflections. -->
+  <path fill="#78122a" stroke="#422037" stroke-width="3" d="M13 63Q25 51 49 57Q70 62 82 60Q97 93 64 108Q21 117 12 85Q9 76 13 63Z"/>
+  <path fill="#d92336" d="M14 64Q37 56 58 63L77 65Q80 89 59 100L26 100Q7 88 14 64Z"/>
+  <path fill="#ff553b" d="M15 61Q29 53 50 59T82 61Q70 73 46 66T15 67L13 78L12 71Z"/>
+  <path fill="#ff7854" d="M34 103Q51 103 65 98Q54 109 34 103Z"/>
+  <path fill="#ffb58a" d="M18 61Q30 54 43 60Q32 59 18 65Z"/>
+  <!-- Brass collar and mouth. -->
+  <g stroke="#261419" stroke-width="4.5" stroke-linejoin="round">
+    <path fill="#b65f2a" d="M28 34L33 29H63L69 34L67 42Q47 47 29 42Z"/>
+    <path fill="#ab5424" d="M25 9Q27 3 48 3Q69 3 71 9L70 19Q49 26 26 19Z"/>
+    <path fill="#321e23" stroke="#efae4e" stroke-width="3" d="M29 9Q46 2 67 9Q47 15 29 9Z"/>
+  </g>
+  <path fill="#ffd274" d="M29 13L49 16L47 20L29 17ZM32 34H56L49 39L31 38Z"/>
+  <path fill="#fff0bc" d="M32 13L39 14L38 18L31 17ZM33 34L40 34L36 38H31Z"/>
+  <!-- Inlaid healer's mark. -->
+  <path fill="#ffd681" stroke="#621922" stroke-width="4" stroke-linejoin="round" d="M41 64H55V75H66V88H55V99H41V88H30V75H41Z"/>
+  <path fill="#fff6d7" d="M43 66H53L49 80L32 84V77H43Z"/>
+  <path fill="#ce7b37" d="M64 78V86H53V97H43L47 93L52 83Z"/>
+  <path fill="#f9ffff" d="M18 57Q21 50 34 46L31 51L22 56ZM15 67L20 65Q17 73 20 80L15 78ZM37 25H43L41 29H37ZM74 88L79 81Q76 94 68 97Z"/>
+</svg>

@@ -8,6 +8,7 @@ signal ground_contact(target: StringName, position: Vector2, fatal: bool)
 
 const Autoplay := preload("res://game/autoplay.gd")
 const AutoButton := preload("res://game/autoplay_button.gd")
+const QuickSlot := preload("res://game/quick_slot.gd")
 const Trade := preload("res://game/trade_screen.gd")
 const Inventory := preload("res://game/guard_inventory.gd")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
@@ -238,6 +239,8 @@ var _inventory_hands := false
 var _autoplay: Autoplay
 var trade := Trade.new()
 var inventory := Inventory.new()
+var _quick_slot := QuickSlot.new()
+var _crafted := false
 var _gold := 0
 var _notice_time := 0.0
 var _yard_supplies_checked := false
@@ -299,11 +302,16 @@ func _ready() -> void:
 		var box := _active_chest()
 		box.open(box != chest and not knows_lightning))
 	motion.loot_taken.connect(_take_chest_loot)
+	motion.potion_drunk.connect(_on_potion_drunk)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	$Overlay.add_child(trade)
 	trade.balance_changed.connect(func(gold: int) -> void: _gold = gold)
+	trade.book.crafted.connect(func(_id: StringName) -> void: _crafted = true)
 	trade.closed.connect(func() -> void:
+		if _crafted:
+			_crafted = false
+			request_craft()
 		$Overlay/Controls.show()
 		if _autoplay != null:
 			_autoplay.resume()
@@ -311,9 +319,13 @@ func _ready() -> void:
 		_update_pointer())
 	$Overlay.add_child(inventory)
 	inventory.bind(guard, motion.ammunition())
+	$Overlay/Controls.add_child(_quick_slot)
+	_quick_slot.pressed.connect(request_consumable)
+	inventory.book_requested.connect(_open_book)
 	inventory.equipment_changed.connect(_on_equipment_changed)
 	inventory.closed.connect(func() -> void:
 		$Overlay/Controls.show()
+		_refresh_passage()
 		if _autoplay != null:
 			_autoplay.resume()
 		_refresh_stand()
@@ -384,6 +396,25 @@ func _enable_touch() -> void:
 	_refresh_passage()
 
 
+func crafting_allowed() -> bool:
+	# Portal intermissions can have zero living demons before the next wave.
+	if _health.player <= 0 or _stage.falling:
+		return false
+	if _in_crypt:
+		return _encounter.cleared() and _encounter.living_count() == 0
+	return _training_target != &"opponent" or _health.opponent <= 0
+
+
+func _open_book() -> void:
+	if _health.player <= 0 or trade.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
+		return
+	inventory.close()
+	_release_inputs(false)
+	$Overlay/Controls.hide()
+	trade.open_book(inventory.pack,_gold,crafting_allowed)
+	_update_pointer()
+
+
 func _open_inventory() -> void:
 	if _health.player <= 0 or trade.visible or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
 		return
@@ -443,7 +474,7 @@ func _exit_tree() -> void:
 func _input(event: InputEvent) -> void:
 	if show_controls and _auto_button == null and event is InputEventScreenTouch and event.pressed:
 		_enable_touch()
-	if _autoplay != null and not event.is_action_pressed(&"yard_inventory"):
+	if _autoplay != null and not event.is_action_pressed(&"yard_inventory") and not event.is_action_pressed(&"yard_craft"):
 		if (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
 			set_autoplay(false)
 		elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
@@ -471,7 +502,10 @@ func _input(event: InputEvent) -> void:
 		_set_controls_hint(false)
 	if _stage.falling or not show_controls or event.is_echo():
 		return
-	if event.is_action_pressed(&"yard_inventory") and not equipment_stand.is_open() and not _menu_navigation:
+	if event.is_action_pressed(&"yard_craft") and not equipment_stand.is_open() and not _menu_navigation:
+		_open_book()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"yard_inventory") and not equipment_stand.is_open() and not _menu_navigation:
 		_open_inventory()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"yard_toggle_run") and not equipment_stand.is_open() and not _debug_panel.visible:
@@ -521,8 +555,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		motion.aim_at(get_canvas_transform().affine_inverse() * event.position)
 	if event.is_action_pressed(&"yard_dash"):
 		_submit(&"dash", &"", direction)
-	elif event.is_action_pressed(&"yard_craft"):
-		request_craft()
+	elif event.is_action_pressed(&"yard_consume"):
+		request_consumable()
 	elif event.is_action_pressed(&"yard_cast") and lightning_available():
 		if is_physics_processing() and not _pointer_over_menu():
 			motion.aim_at(get_global_mouse_position())
@@ -741,8 +775,31 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
 
 
+func request_consumable() -> bool:
+	if inventory.visible or trade.visible or equipment_stand.is_open() or _menu_navigation or _stage.falling:
+		return false
+	return _potion_healing() > 0 and motion.request_drink()
+
+
+func _potion_healing() -> int:
+	var pack := inventory.pack
+	if _health.player <= 0 or pack.quick_item != pack.POTION or pack.quick_count() == 0:
+		return 0
+	return mini(MAX_HEALTH - _health.player, pack.entry(pack.quick_item).heal)
+
+
+func _on_potion_drunk() -> void:
+	# The inventory can be opened during the windup. Resolve both the cost
+	# and the effect on the sip, using the current slot and missing HP.
+	var amount := _potion_healing()
+	if amount > 0 and inventory.pack.consume_quick():
+		_health.player += amount
+		_encounter.update_player_health(_health.player)
+		_show_loot("%d HP" % amount)
+
+
 func request_craft() -> bool:
-	if _menu_navigation or equipment_stand.is_open() or not motion.request_craft():
+	if not crafting_allowed() or _menu_navigation or equipment_stand.is_open() or not motion.request_craft():
 		return false
 	sound_event.emit(&"craft", guard.global_position)
 	if effects_enabled:
@@ -1441,6 +1498,9 @@ func _refresh_passage() -> void:
 		_auto_button.visible = _health[&"player"] > 0 and not _stage.falling \
 			and not _debug_panel.visible and not equipment_stand.is_open()
 		_inventory_button.visible = _auto_button.visible
+	_quick_slot.visible = show_controls and _health.player > 0 and not _stage.falling and not equipment_stand.is_open()
+	if _quick_slot.visible:
+		_quick_slot.refresh(inventory.pack,25.0 if _inventory_button == null else _inventory_button.offset_right+16)
 	_restart.visible = show_controls and _health[&"player"] == 0 and not _stage.falling
 	var passage := _near_passage() and _autoplay == null
 	var search := not passage and _autoplay == null and _props.search.nearby(guard.position)
@@ -2102,7 +2162,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
-		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    Q Impulse")
+		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    U Impulse")
 
 
 func _firearm_hint(side: StringName) -> String:
@@ -2115,7 +2175,7 @@ func _firearm_hint(side: StringName) -> String:
 
 func _refresh_action_hint() -> void:
 	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Craft   C Stance")
+		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")

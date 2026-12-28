@@ -33,9 +33,9 @@ func _run() -> void:
 	_check_modal()
 	_check_shields()
 	_check_weapon_shortcuts()
-	# Supply a full bag for interaction tests only.
+	# Leave one spare helmet out so the potion stack still leaves room for a grid drag.
 	for item in _pack.items.duplicate():
-		if item.slot == &"resource":
+		if item.slot == &"resource" or item.id == &"plate_helmet":
 			continue
 		var pairs: bool = item.id == &"dagger"
 		if item.stock == 0:
@@ -57,7 +57,10 @@ func _starter_bag() -> bool:
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
 		var spare_staff: bool = item.id == &"ruby_staff" and _guard.ruby_staff_hand().is_empty()
-		if item.available != (1 if shield or spare_staff else 0):
+		var expected := 1 if shield or spare_staff else 0
+		if item.id == PACK.POTION:
+			expected = 2
+		if item.available != expected:
 			return false
 	return _valid_grid()
 
@@ -67,7 +70,7 @@ func _check_modal() -> void:
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
 	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far") == &"ruby_staff",
-		"The first Tab shows the three shields and the equipped sword and staff")
+		"The first Tab shows three shields, two potions and the equipped sword and staff")
 	_click(INVENTORY.SORT.get_center())
 	_expect(_starter_bag(), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
