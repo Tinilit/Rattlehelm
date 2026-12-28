@@ -114,10 +114,12 @@
         },
         trading(first, second) {
             showPause(first, second);
+            net.menuMode(paused || !!menuOwner);
             net.broadcast({ trading: [first, second] });
         },
         menu(owner) {
             setMenu(owner);
+            net.menuMode(paused || !!menuOwner);
             net.broadcast({ menu: owner });
         },
         tools(target, json) {

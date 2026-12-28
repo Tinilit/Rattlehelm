@@ -18,6 +18,16 @@
         disconnect() {
             if (current) end(current, "disconnected", "");
         },
+        menuMode(open) {
+            const s = current;
+            if (!s?.host || s.menuOpen === open) return;
+            s.menuOpen = open;
+            const track = s.stream?.getVideoTracks()[0];
+            if (track) track.contentHint = open ? "detail" : "motion";
+            for (const guest of s.guests.values()) {
+                if (guest.ready) updateVideo(s, guest);
+            }
+        },
         send(data) {
             if (current?.host === false && current.online) send(current.data, data);
         },
@@ -98,14 +108,22 @@
         s.stream = s.canvas.captureStream(60);
         const video = s.stream.getVideoTracks()[0];
         if (!video) throw new Error("Game canvas unavailable");
-        video.contentHint = "motion";
+        video.contentHint = s.menuOpen ? "detail" : "motion";
         if (s.audio) s.stream.addTrack(s.audio.stream.getAudioTracks()[0]);
         return s.stream;
     }
 
-    // Adapt each connection independently. Forcing full resolution under
-    // bandwidth or encoder pressure makes the guest wait for stale frames.
-    async function tuneVideo(call) {
+    // Serialize parameter updates. Rapid open/close must leave a sender
+    // in the current mode even if the previous update is still pending.
+    function updateVideo(s, guest) {
+        guest.tuning = (guest.tuning || Promise.resolve()).then(() => {
+            if (current === s && s.guests.has(guest.id)) return tuneVideo(guest.call, s.menuOpen);
+        });
+    }
+
+    // Keep grid cells and prices legible while play is paused. In combat
+    // let each browser balance sharpness and frame rate again.
+    async function tuneVideo(call, menuOpen) {
         const pc = call?.peerConnection;
         const sender = pc?.getSenders?.().find(item => item.track?.kind === "video");
         if (!sender?.getParameters || !sender.setParameters) return;
@@ -115,7 +133,7 @@
         encoding.maxBitrate = sender.track.getSettings().height > 720 ? 12000000 : 7500000;
         encoding.maxFramerate = 60;
         encoding.scaleResolutionDownBy = 1;
-        params.degradationPreference = "balanced";
+        params.degradationPreference = menuOpen ? "maintain-resolution" : "balanced";
         try {
             await sender.setParameters(params);
         } catch {
@@ -217,7 +235,7 @@
                 if (packet !== "ready") return;
                 clearTimeout(guest.timer);
                 guest.ready = true;
-                tuneVideo(guest.call);
+                updateVideo(s, guest);
                 net.onJoin(id);
             });
             try {
@@ -293,7 +311,7 @@
 
     function start(canvas, room) {
         if (current) end(current);
-        const s = current = { host: room === null && !!canvas, canvas, guests: new Map() };
+        const s = current = { host: room === null && !!canvas, canvas, guests: new Map(), menuOpen: false };
         if (!s.host && (typeof room !== "string" || !/^[0-9a-f]{32}$/.test(room))) {
             return fail(s, "Invalid room link.");
         }

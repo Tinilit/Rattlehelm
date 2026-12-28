@@ -146,7 +146,17 @@ try {
   await guest.keyboard.press('Escape');
   await guest.locator('#exchange').waitFor({ state: 'hidden' });
   console.log("Exchanged a dagger for one round and verified guest inventory.");
-  await guest.waitForFunction(() => document.querySelector('#game').videoWidth >= 1280);
+  const resolution = () => guest.locator('#game').evaluate(v => v.videoWidth + '×' + v.videoHeight);
+  const afterTrade = await resolution();
+  try {
+    await guest.waitForFunction(() => {
+      const video = document.querySelector('#game');
+      return video.videoWidth >= 1280 && video.videoHeight >= 720;
+    });
+  } catch (error) {
+    throw new Error('Guest stream after trade was ' + afterTrade + ', now ' + await resolution() +
+      '. Expected at least 1280×720. ' + error.message);
+  }
   console.log('Received HD gameplay at', await guest.locator('#game').evaluate(v => [v.videoWidth, v.videoHeight]));
   await guest.keyboard.press('Tab');
   await owner(2);
