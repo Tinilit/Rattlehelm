@@ -45,7 +45,42 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
   .choice small{font-size:11px}
 }
 
-#vitals{font-variant-numeric:tabular-nums;color:#ffedcf}
+/* Align the personal HUD with the letterboxed game on either screen. */
+#vitals{
+  position:fixed;pointer-events:none;left:calc(max(0px,50vw - 88.889vh) + 1.5vw);
+  top:calc(max(0px,50vh - 28.125vw) + 2.5vh);
+  max-width:min(65vw,116vh);padding:.68em 1em;
+  border:1px solid #947253aa;border-radius:7px;background:#100e14df;
+  box-shadow:0 2px 8px #0e090b66;color:#ffdfb5;
+  font:clamp(12px,min(1.12vw,2vh),18px)/1.45 Interface,sans-serif;font-variant-numeric:tabular-nums;
+}
+#vitals .kit{display:flex;align-items:baseline;gap:.7em;margin-bottom:.32em}
+#hero-slot{font-weight:700}
+#supplies{margin-left:auto;white-space:nowrap;color:#f5c473;font-size:.9em}
+#vitals .meter{display:flex;align-items:center;gap:.55em}
+#vitals .meter>span:first-child{width:2.8em}
+#vitals .health{color:#ffb59d;--light:#ed4e43;--dark:#a52331}
+#vitals .mana{color:#9ce3ff;--light:#399ee8;--dark:#2361b6}
+#vitals .track{
+  width:10.5em;height:.78em;border:1px solid #a2744f;background:#100d15;position:relative;
+}
+#vitals .track i{display:block;height:100%;width:var(--fill);background:linear-gradient(currentColor 0 1px,var(--light) 1px 58%,var(--dark) 58%)}
+#vitals .track::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to right,transparent 0 calc(33.333% - 1px),#100d15 calc(33.333% - 1px) 33.333%)}
+#vitals b{font-weight:400;min-width:4.6em;text-align:right}
+#cost{font-size:.88em}
+#ammo{color:#ffcc7e;white-space:pre-wrap}
+#hints,#activity{color:#d3cac1;font-size:.87em;white-space:pre-wrap}
+#hints:not(:empty){border-top:1px solid #94725366;margin-top:.42em;padding-top:.35em}
+#pickup{color:#a3edbf}
+@media(max-width:840px),(max-height:490px),(pointer:coarse){
+  #vitals{font-size:clamp(10px,1.58vw,14px);padding:.42em .72em;line-height:1.32;max-width:61vw}
+  #hints,#activity{display:none}
+  #vitals .track{width:8.5em}
+  #ammo{white-space:normal}
+}
+@media(max-aspect-ratio:1/1){
+  #vitals{top:max(10px,env(safe-area-inset-top));max-width:96vw;font-size:13px}
+}
 #party.leader{left:auto;right:12px;transform:none}
 .leader #instructions{left:auto;right:0;transform:none}
 @media(max-width:1050px),(pointer:coarse){
@@ -54,7 +89,6 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 }
 @media(max-width:570px){
   #party{flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
-  #vitals{position:absolute;bottom:105%;padding:3px 8px;background:#201415eb;border-radius:4px}
 }
 video.editing{cursor:default}
 #interaction{position:fixed;bottom:11%;left:50%;transform:translateX(-50%);background:#2c1b17f5;border-color:#e1ae67;color:#ffe5af}
@@ -67,5 +101,4 @@ video.editing{cursor:default}
 #settings select{padding:10px;background:#402726;color:inherit;border:1px solid #855737;font:inherit}
 @media(max-width:840px){
   #party:not(.leader){flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
-  #party:not(.leader) #vitals{position:absolute;bottom:105%;padding:3px 8px;background:#201415eb;border-radius:4px}
 }

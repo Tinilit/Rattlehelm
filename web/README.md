@@ -6,6 +6,8 @@ The host creates a random 128-bit room ID. Anyone with the link can join one of 
 
 ## Shared view and controls
 
+Every browser draws its own upper-left HUD outside the shared video. The host sends each guest only their own health, mana, equipment, ammunition and supplies. Two guns show separate magazines and a single reserve if they use the same ammunition. The HUD clears while an inventory or trade is open.
+
 Only the host runs Godot. The camera follows the group. P1 and guests under manual control confirm the same door using **F**, **RT** or the touch prompt. After P1 confirms, guests on **Auto** approach that entrance and confirm as soon as they can use it. Walking away releases the player’s confirmation. If P1 leaves the doorway, followers withdraw their confirmations too. The host streams the game canvas and the Web Audio mix to guests over WebRTC. The browser never requests microphone, camera or desktop access. Guests select **Enable sound** to unmute.
 
 | Host | Reference canvas | Requested video limit per guest |

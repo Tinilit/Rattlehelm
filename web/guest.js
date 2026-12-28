@@ -69,12 +69,8 @@
         $("assist").hidden = blocked;
         $("interaction").hidden = blocked || !hint;
     }
-    function stats([hp, mana, loaded, reserve, gold, quick, label, auto, running]) {
+    function stats({ hp, hint: label, auto }) {
         dead = hp <= 0;
-        $("vitals").hidden = false;
-        $("vitals").textContent = dead ? "Down" : hp + " HP · " + mana + " MP" +
-            (loaded < 0 ? "" : " · " + loaded + "/" + reserve) + " · " + gold + " gold · Q ×" + quick +
-            (running ? "" : " · Walk");
         $("assist").setAttribute("aria-pressed", String(auto));
         hint = dead ? "Restart" : label;
         $("interaction").textContent = hint + (touch ? "" : dead ? " · Backspace" : " · F");

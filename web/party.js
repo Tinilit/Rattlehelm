@@ -7,6 +7,9 @@
     const video = $("game");
     const canvas = $("canvas");
     const slots = new Map();
+    const lastVitals = new Map();
+    const colours = ["", "#ffcd71", "#66ebce", "#98c5ff", "#f79ac4"];
+    const hud = $("vitals");
     const events = [];
     let menuOwner = 0;
     const invite = new URLSearchParams(location.hash.slice(1)).get("join");
@@ -63,11 +66,45 @@
         monitor = requestAnimationFrame(sample);
     }
 
-    // One bounded batch per physics tick. Only the host assigns slots.
+    function showHud() {
+        hud.hidden = !playing || !hud.dataset.slot || !!menuOwner || paused;
+    }
+    function line(id, text = "") {
+        const item = $(id);
+        if (item.textContent !== text) item.textContent = text;
+    }
+    function meter(id, value, maximum) {
+        line(id, value + "/" + maximum);
+        $(id).parentNode.style.setProperty("--fill", Math.max(0, Math.min(100, 100 * value / maximum)) + "%");
+    }
+    function drawHud(stats) {
+        hud.dataset.slot = String(stats.slot);
+        $("hero-slot").style.color = colours[stats.slot];
+        line("hero-slot", "P" + stats.slot);
+        line("gear", stats.gear.replace(/ {4,}/g, " · "));
+        line("supplies", stats.gold + " gold  ·  Q ×" + stats.quick);
+        meter("hp", stats.hp, stats.maxHp);
+        meter("mp", stats.mana, stats.maxMana);
+        line("cost", stats.cost);
+        line("ammo", stats.ammo.replace(/ {4,}/g, "  ·  "));
+        line("hints", stats.actions);
+        line("activity", stats.hp <= 0 ? "Down" : stats.status || (stats.running === false ? "Walk" : ""));
+        line("pickup", stats.loot);
+        showHud();
+    }
+
+    // Only the host assigns slots. Never bake one player's HUD into the video.
     window.RattleParty = {
         hosting: false,
-        vitals(stats) {
-            net.broadcast({ stats: JSON.parse(stats) });
+        vitals(target, json) {
+            if (lastVitals.get(target) === json) return;
+            const stats = JSON.parse(json);
+            if (target === 1) {
+                drawHud(stats);
+                lastVitals.set(target, json);
+            } else for (const [id, assigned] of slots) {
+                if (assigned === target && net.sendTo(id, { stats })) lastVitals.set(target, json);
+            }
         },
         exchange(target, json) {
             if (target === 1) showExchange(JSON.parse(json));
@@ -93,6 +130,7 @@
     const party = window.RattleParty;
     function setMenu(owner) {
         menuOwner = owner;
+        showHud();
         video.dataset.menuOwner = String(owner);
         $("trade").disabled = !!owner;
         $("waiting").hidden = !owner || owner === slot;
@@ -109,6 +147,7 @@
     }
     function showPause(first, second) {
         paused = !!first;
+        showHud();
         if (myId) RattleGuest.mode(menuOwner, slot, paused);
         $("trade").textContent = first && ![first, second].includes(slot)
             ? "Paused · P" + first + " trading" : "Trade · E";
@@ -187,6 +226,7 @@
     };
     net.onLeave = id => {
         if (!slots.has(id)) return;
+        lastVitals.delete(slots.get(id));
         events.push([slots.get(id), "leave"]);
         slots.delete(id);
         roster();
@@ -206,11 +246,13 @@
             if ([2, 3, 4].includes(assigned)) slot = assigned;
             if (Number.isInteger(packet.menu)) setMenu(packet.menu);
             if (packet.tools?.[0] === slot) RattleGuest.training(packet.tools[1]);
-            const values = packet.stats?.[slot];
-            if (Array.isArray(values)) RattleGuest.stats(values);
+            if (slot !== 1 && packet.stats?.slot === slot) {
+                drawHud(packet.stats);
+                RattleGuest.stats(packet.stats);
+            }
             if (slot === 1 || !assigned) return;
             $("players").textContent = "P" + slot + " · " + (1 + Object.keys(packet.slots).length) + "/4";
-            $("players").style.color = ["", "", "#66ebce", "#98c5ff", "#f79ac4"][slot];
+            $("players").style.color = colours[slot];
             return;
         }
         if (packet.action && events.length < 64 && slots.has(id) && RattleGuest.valid(packet.action)) {
@@ -232,6 +274,7 @@
     function enter() {
         playing = true;
         $("status").remove();
+        showHud();
         $("party").hidden = !(party.hosting || myId);
         $("copy").hidden = $("hostKeys").hidden = !party.hosting;
         $("sound").hidden = $("guestKeys").hidden = !myId;

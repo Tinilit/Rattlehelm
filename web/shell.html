@@ -30,9 +30,17 @@ $GODOT_HEAD_INCLUDE
     <p id="notice" role="status"></p>
   </section>
 </main>
+<aside id="vitals" aria-label="Your character" hidden>
+  <div class="kit"><strong id="hero-slot"></strong><span id="gear"></span><span id="supplies"></span></div>
+  <div class="meter health"><span>HP</span><span class="track"><i></i></span><b id="hp"></b></div>
+  <div class="meter mana"><span>Mana</span><span class="track"><i></i></span><b id="mp"></b><span id="cost"></span></div>
+  <div id="ammo"></div>
+  <div id="hints"></div>
+  <div id="activity"></div>
+  <div id="pickup"></div>
+</aside>
 <nav id="party" aria-label="Room controls" hidden>
   <strong id="players">P1 · 1/4</strong>
-  <span id="vitals" hidden></span>
   <span id="waiting" hidden></span>
   <button id="bag" hidden>Bag</button>
   <button id="assist" hidden>Auto</button>

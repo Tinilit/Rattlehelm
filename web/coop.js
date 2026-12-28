@@ -20,6 +20,10 @@
         send(data) {
             if (current?.host === false && current.online) send(current.data, data);
         },
+        sendTo(id, data) {
+            const guest = current?.host && current.guests.get(id);
+            if (guest?.ready) return send(guest.data, data);
+        },
         // Inventory snapshots are private. Large inventories may span
         // multiple reliable packets, unlike lossy movement updates.
         exchange(id, state) {
@@ -76,7 +80,9 @@
     function send(channel, data) {
         if (!channel?.open || channel.dataChannel.bufferedAmount > 32768) return;
         const packet = JSON.stringify(data);
-        if (packet && packet.length <= MAX_PACKET) channel.send(packet);
+        if (!packet || packet.length > MAX_PACKET) return false;
+        channel.send(packet);
+        return true;
     }
 
     function receive(id, packet) {

@@ -80,6 +80,18 @@ func _run() -> void:
 	_expect(p.mana == 75 and yard.mana == 90, "Only the casting guest spends mana")
 	_expect(p.health == 100 and yard._health.player == 100 and q.health == 100 and r.health == 40,
 		"Renewal restores living allies in range only")
+	_expect(group.equip(r, &"dual_pistols", true) and r.motion.consume_round(&"far"),
+		"P4 fires one round from the off hand")
+	q.rig.equip_amulet(EmberGuard.MANA_AMULET)
+	var leader: Dictionary = group._vitals(group._host)
+	var shooter: Dictionary = group._vitals(r)
+	_expect(leader.hp == 100 and leader.mana == 90 and leader.ammo.is_empty()
+		and group._vitals(p).mana == 75 and group._vitals(q).maxMana == 180
+		and shooter.slot == 4 and shooter.hp == 40 and shooter.maxMana == 90,
+		"Each HUD uses its own health, current mana and equipped mana capacity")
+	_expect(shooter.ammo.contains("Main  6/6") and shooter.ammo.contains("Off  5/6")
+		and shooter.ammo.contains("112 shared") and group._vitals(p).ammo.is_empty(),
+		"Only P4 sees both magazines and the single shared reserve")
 	group.command([3, "leave"])
 	group.command([4, "leave"])
 	_step(40)

@@ -351,13 +351,54 @@ func command(event: Array) -> void:
 			hero.idle = 0.0
 
 
-func _report() -> void:
-	var stats := {}
+func _vitals(hero: Dictionary) -> Dictionary:
+	var leader: bool = hero.slot == 1
+	var rig: EmberGuard = hero.rig
+	var motion: Motion = hero.motion
+	var stats := {
+		slot = hero.slot, hp = yard._health.player if leader else hero.health, maxHp = yard.MAX_HEALTH,
+		mana = yard.mana if leader else hero.mana, maxMana = yard.max_mana() if leader else hero.max_mana,
+		gold = yard._gold if leader else hero.gold,
+		quick = yard.inventory.pack.quick_count() if leader else hero.pack.quick_count(),
+		ammo = "", cost = "",
+	}
+	var spell := rig.staff_spell()
+	if not motion.cheats_enabled:
+		if not spell.is_empty():
+			stats.cost = "%d / cast" % _cost(spell)
+		elif yard.knows_lightning:
+			stats.cost = "%d / pulse" % Book.SPELLS.lightning.mana
+	if leader:
+		stats.gear = yard._equipment.get_parsed_text()
+		stats.ammo = yard._ammo.text
+		stats.actions = yard._actions.text if yard._actions.visible else ""
+		stats.status = yard._training_state.text
+		stats.loot = yard._loot_notice.text if yard._loot_notice.visible else ""
+	else:
+		var gear := PackedStringArray()
+		for side in EmberGuard.SIDES:
+			var item := rig.held_item(side)
+			if not item.is_empty():
+				gear.append(rig.held_item_info(item).label)
+		stats.gear = "  ·  ".join(gear) if not gear.is_empty() else "Unarmed"
+		if rig.has_firearm():
+			stats.ammo = yard.ammo_label(motion.snapshot(), motion.cheats_enabled)
+		stats.hint = yard.interaction_hint(hero)
+		stats.auto = hero.auto != null
+		stats.running = hero.running
+	return stats
+
+
+# Report after combat and ammo consumption. P1 needs a local HUD even while
+# waiting for the first guest or after the last guest disconnects.
+func report_vitals(delta: float) -> void:
+	_status_left -= delta
+	if _status_left > 0.0:
+		return
+	_status_left = 0.1
+	bridge.vitals(1, JSON.stringify(_vitals(_host)))
 	for hero in guests.values():
-		var ammo: Dictionary = hero.motion.ammo(hero.rig.primary_weapon_hand())
-		stats[hero.slot] = [hero.health, hero.mana, ammo.get(&"loaded", -1), ammo.get(&"reserve", 0),
-			hero.gold, hero.pack.quick_count(), yard.interaction_hint(hero), hero.auto != null, hero.running]
-	bridge.vitals(JSON.stringify(stats))
+		bridge.vitals(hero.slot, JSON.stringify(_vitals(hero)))
 
 
 func _recover_leader(delta: float) -> void:
@@ -384,10 +425,6 @@ func advance(delta: float) -> void:
 		_host_down = 0.0
 		return
 	_recover_leader(delta)
-	_status_left -= delta
-	if bridge != null and _status_left <= 0.0:
-		_status_left = 0.2
-		_report()
 	var viewport: Rect2 = yard.get_viewport_rect()
 	var world: Transform2D = yard.get_canvas_transform().affine_inverse()
 	for hero in guests.values():

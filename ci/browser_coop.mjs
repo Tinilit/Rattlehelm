@@ -49,29 +49,47 @@ try {
   await guest.goto(link.href);
   await connect(guest, '#join');
   await guest.waitForFunction(() => document.querySelector('#game').videoWidth &&
-    document.querySelector('#vitals').textContent.includes('90 MP'));
+    document.querySelector('#mp').textContent === '90/90');
   const initialFrames = await guest.locator('#game').evaluate(v => v.getVideoPlaybackQuality().totalVideoFrames);
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
   console.log('P2 received the game stream and stats.');
   const owner = n => guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
   assert.match(await guest.locator('#vitals').innerText(), /Q ×0/);
+  for (const [client, slot] of [[host, 'P1'], [guest, 'P2']]) {
+    assert.equal(await client.locator('#hero-slot').innerText(), slot);
+    const box = await client.locator('#vitals').boundingBox();
+    assert.ok(box && box.y < 48 && box.x < 48, slot + ' has a personal upper-left HUD');
+  }
   // The new kit contains just the equipped dagger. Take it off for trade
   // and get a gun and staff from the Yard's training tools explicitly.
   await host.keyboard.press('Tab');
   await owner(1);
+  assert.ok(await guest.locator('#vitals').isHidden(), 'HUD clears the shared inventory');
   await host.mouse.click(237, 542, {button: 'right'});
   await host.keyboard.press('Tab');
   await owner(0);
   await guest.keyboard.press('KeyV');
   const loadout = guest.locator('#settings select').first();
   await loadout.selectOption({label: 'Ember Pistol'});
-  await guest.waitForFunction(() => document.querySelector('#vitals').textContent.includes('/112'));
+  await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('6/6'));
+  await guest.keyboard.press('Escape');
+  await guest.mouse.click(960, 270, {delay: 90});
+  await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));
+  assert.match(await guest.locator('#ammo').innerText(), /112 reserve/);
+  assert.equal(await host.locator('#ammo').innerText(), '');
+  await guest.keyboard.press('KeyV');
+  await guest.getByRole('button', {name: 'Hit me'}).click();
+  await guest.waitForFunction(() => parseInt(document.querySelector('#hp').textContent) < 100);
+  assert.equal(await host.locator('#hp').innerText(), '100/100');
+  await guest.getByRole('button', {name: 'Restore'}).click();
+  await guest.waitForFunction(() => document.querySelector('#hp').textContent === '100/100');
   await loadout.selectOption({label: 'Falchion and Emerald Staff'});
-  await guest.waitForFunction(() => !document.querySelector('#vitals').textContent.includes('/112'));
+  await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
   await guest.keyboard.press('Escape');
   await guest.mouse.click(450, 440, { button: 'right' });
-  await guest.waitForFunction(() => document.querySelector('#vitals').textContent.includes('75 MP'));
-  console.log('Guest cast Renewal and the host charged 15 mana.');
+  await guest.waitForFunction(() => document.querySelector('#mp').textContent === '75/90');
+  assert.equal(await host.locator('#mp').innerText(), '90/90');
+  console.log('Verified separate P1 and P2 health, mana and ammunition after damage, a shot and Renewal.');
   // Both browsers must agree on the same offer. Observe real pack counts
   // after reopening, rather than inferring success from the dialog closing.
   await guest.keyboard.press("KeyE");

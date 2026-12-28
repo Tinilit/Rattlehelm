@@ -430,6 +430,10 @@ func start_coop(bridge = null) -> void:
 		_add_shot_voices(9) # Three guest pistols, up to three voices each.
 		add_child(party)
 		party.setup(self, bridge)
+		# The canvas is also the outgoing video. Personal status is drawn by
+		# each browser, including P1's, outside the shared picture.
+		if bridge != null:
+			$Overlay/Controls/Panel.hide()
 
 
 func _connect_arena(arena: CryptEncounter) -> void:
@@ -903,6 +907,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_refresh_passage()
 	if show_controls:
 		_refresh_training_state(state)
+		if party and party.bridge != null:
+			party.report_vitals(delta)
 	# Finish any automatic door confirmations after all players have moved.
 	if party:
 		party.doors.follow_host()
@@ -2089,6 +2095,12 @@ func _interaction_label(actor: EmberGuard) -> String:
 	return "Trade" if _can_trade(actor) else ""
 
 
+func _set_room_detail(detail := "") -> void:
+	var personal := party != null and party.bridge != null
+	_room_detail.visible = not personal or not detail.is_empty()
+	_room_detail.text = detail if personal else ("%d gold" % _gold + ("   ·   " + detail if detail else ""))
+
+
 func _refresh_passage() -> void:
 	if party and not party.doors.ready.is_empty():
 		party.doors.update()
@@ -2116,7 +2128,7 @@ func _refresh_passage() -> void:
 		_room_status.text = "Market Square"
 		if not _yard_house_done and _autoplay == null:
 			_room_status.text += "   ·   Tap house" if _auto_button != null else "   ·   House open"
-		_room_detail.text = "%d gold" % _gold
+		_set_room_detail()
 		return
 	var wave := _encounter.progress()
 	_boss_health.visible = wave.phase == &"boss" and _health[&"player"] > 0
@@ -2167,9 +2179,9 @@ func _refresh_passage() -> void:
 				destination = _stage.plan.special_plan().location_name()
 		elif not _stage.plan.stand_items.is_empty():
 			destination = "← Weapon rack" if _stage.plan.watchman else "Altar →"
-		_room_detail.text = "%d gold   ·   %s" % [_gold, destination]
+		_set_room_detail(destination)
 	else:
-		_room_detail.text = "%d gold" % _gold if _auto_button != null else "%d gold   ·   %s Restart" % [_gold, restart]
+		_set_room_detail("" if _auto_button != null else "%s Restart" % restart)
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
@@ -2865,11 +2877,9 @@ func _item_label(id: StringName) -> String:
 	return title
 
 
-func _refresh_ammo(state: Dictionary) -> void:
-	if motion.cheats_enabled:
-		_ammo.visible = guard.has_firearm()
-		_ammo.text = "Unlimited ammo"
-		return
+func ammo_label(state: Dictionary, unlimited: bool, reload_hint := "") -> String:
+	if unlimited:
+		return "" if state.ammo.near.is_empty() and state.ammo.far.is_empty() else "Unlimited ammo"
 	var labels := PackedStringArray()
 	var can_reload := false
 	var shared: bool = not state.ammo.near.is_empty() and state.ammo.near.type == state.ammo.far.get(&"type")
@@ -2889,18 +2899,19 @@ func _refresh_ammo(state: Dictionary) -> void:
 			labels.append(label)
 	if shared:
 		labels.append("%d shared" % state.ammo.near.reserve)
-	_ammo.visible = not labels.is_empty()
-	if not _ammo.visible:
-		return
+	if labels.is_empty():
+		return ""
 	if state.state == &"reload":
 		labels.append("Reloading %s  %d%%" % ["main" if state.reload_side == &"near" else "off", roundi(state.reload_progress * 100)])
-	elif can_reload and _auto_button == null:
-		labels.append("B Reload" if _last_input_was_gamepad else "R Reload")
-	_ammo.text = "      ".join(labels)
+	elif can_reload and not reload_hint.is_empty():
+		labels.append(reload_hint)
+	return "      ".join(labels)
 
 
 func _refresh_training_state(state: Dictionary) -> void:
-	_refresh_ammo(state)
+	var reload_hint := "B Reload" if _last_input_was_gamepad else "R Reload"
+	_ammo.text = ammo_label(state, motion.cheats_enabled, "" if _auto_button != null else reload_hint)
+	_ammo.visible = not _ammo.text.is_empty()
 	_health_meter.display(_health.player, MAX_HEALTH, _auto_button != null)
 	var action := str(state.state).replace("_", " ").capitalize()
 	if state.sprinting and state.state == &"run":
