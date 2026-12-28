@@ -47,6 +47,10 @@ var items: Array[Dictionary] = []
 var catalog_size := 0
 var advanced_gear := false
 var worn: Dictionary = {}
+# The active set is always the live equipment. The other set remembers
+# individual backpack copies without reserving or duplicating them.
+var active_preset := 0
+var _spare_hands: Dictionary = {}
 # Quick use remembers a type, not an extra item or a specific grid cell.
 var quick_item: StringName = POTION
 var _stacks: Dictionary[StringName, Dictionary] = {}
@@ -87,6 +91,8 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 # reconcile(), which reserves only what the fresh character is wearing.
 func start_run() -> void:
 	advanced_gear = false
+	active_preset = 0
+	_spare_hands.clear()
 	quick_item = POTION
 	worn.clear()
 	items.resize(catalog_size)
@@ -326,6 +332,11 @@ func sell(index: int, quantity := 1) -> bool:
 	if item.slot == &"ammo":
 		return _ammo.take_reserve(item.id, quantity)
 	item.stock -= quantity
+	if item.slot == &"weapon":
+		# A future pickup can reuse this item's catalogue index.
+		for hand in HANDS:
+			if _spare_hands.get(hand, -1) == index:
+				_spare_hands.erase(hand)
 	reconcile()
 	return true
 
@@ -443,6 +454,31 @@ func remove(slot: StringName) -> bool:
 		_actor.equip_armor(&"")
 	elif slot == &"legs":
 		_actor.equip_leg_set(&"")
+	sync()
+	return true
+
+
+func switch_preset() -> bool:
+	sync()
+	var current := {}
+	for hand in HANDS:
+		if worn.has(hand):
+			current[hand] = worn[hand]
+	var main: StringName = items[_spare_hands.near].id if _spare_hands.has(&"near") else &""
+	var off: StringName = items[_spare_hands.far].id if _spare_hands.has(&"far") else &""
+	if not owns_weapons(main, off):
+		return false
+	var old_main := _actor.held_item(&"near")
+	var old_off := _actor.held_item(&"far")
+	if not _actor.equip_hand(&"near", main):
+		return false
+	if not _actor.equip_hand(&"far", off):
+		_actor.equip_hand(&"near", old_main)
+		_actor.equip_hand(&"far", old_off)
+		return false
+	worn.merge(_spare_hands, true)
+	_spare_hands = current
+	active_preset = 1 - active_preset
 	sync()
 	return true
 

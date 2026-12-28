@@ -261,26 +261,33 @@ func _check_input() -> void:
 	_step(21)
 	_expect(_yard._feedback._ghosts.is_empty(), "Ghosts expire without changing the player rig")
 	_yard.reset_training()
-	# Earlier training checks equipped a pistol and Tesla. Supply only the
-	# axe here, then explicitly stock the rest for the full hotbar test.
-	_yard.inventory.pack.collect(&"battle_axe")
+	# Give the legacy bindings valid targets so missing gear can't mask a switch.
+	var pack = _yard.inventory.pack
+	for weapon in [&"battle_axe", &"rifle", &"shotgun", &"greatsword", &"smg", &"falchion", &"dagger"]:
+		pack.collect(weapon)
+	_key(KEY_3)
+	_expect(_yard.snapshot().loadout == &"near", "Training number keys leave both hands unchanged")
 	_click(MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(_yard.snapshot().loadout == &"battle_axe", "Mouse wheel selects an owned combat weapon")
+	_expect(_yard.snapshot().loadout == &"near", "Scrolling in training leaves both hands unchanged")
+	_key(KEY_E)
+	_expect(pack.active_preset == 1 and _yard.guard.held_item(&"near").is_empty()
+		and _yard.guard.held_item(&"far").is_empty(), "E selects the empty second weapon preset")
+	_yard.set_loadout(&"rifle")
+	_key(KEY_E)
+	_expect(pack.active_preset == 0 and _yard.snapshot().loadout == &"near", "E restores the first preset")
+	_yard.set_loadout(&"battle_axe")
 	_yard._stage.plan = _yard.Stage.Plan.new(_yard.Stage.Plan.PORTAL_STREET, _yard._stage.run_seed)
 	_yard.guard.position = _yard.YARD_DOOR
 	_expect(_yard.request_passage(), "Enter the portal street")
 	_yard._encounter.demon_types = 0
 	_yard.restart_encounter()
-	_key(KEY_4)
-	_key(KEY_0)
-	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.snapshot().buffered_inputs == 0
-		and "4 Rifle" not in _yard._actions.text and "0 Dual" not in _yard._actions.text,
-		"A missing rifle and second falchion are absent from shortcuts and the input buffer")
-	for weapon in [&"rifle", &"shotgun", &"greatsword", &"smg", &"falchion"]:
-		_yard.inventory.pack.collect(weapon)
 	for i in 10:
-		_key(KEY_1 + i if i < 9 else KEY_0)
-		_expect(_yard.snapshot().loadout == _yard.HOTBAR[i], "Arena hotbar slot %d" % (i + 1))
+		_key(KEY_0 + i)
+		_expect(_yard.snapshot().loadout == &"battle_axe", "Arena ignores weapon shortcut %d" % i)
+	_click(MOUSE_BUTTON_WHEEL_UP)
+	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.snapshot().buffered_inputs == 0
+		and "Wheel Weapons" not in _yard._actions.text and "4 Rifle" not in _yard._actions.text,
+		"Scrolling in combat cannot switch weapons and old shortcuts are absent from the HUD")
 	_yard.guard.position = Vector2(640, 548)
 	_key(KEY_F)
 	_expect(not InputMap.has_action(&"yard_execute") and not "Execute" in _yard._actions.text
@@ -289,33 +296,34 @@ func _check_input() -> void:
 
 func _check_buffer() -> void:
 	_yard.restart_encounter()
-	_key(KEY_2)
 	_click()
 	# Queue at contact even when an axe has a longer wind-up than a sword.
 	var active: Vector2 = _yard.motion.snapshot().profile.active
 	_step(roundi((active.x + active.y) * 0.5 / STEP))
 	_yard.motion.hitstop(0.035)
-	_key(KEY_2)
-	_yard._submit(&"equip", &"dual_daggers")
-	_expect(_yard.snapshot().attacking and _yard.snapshot().hitstop > 0.0,
-		"The current loadout and missing equipment leave the paused swing intact")
 	_key(KEY_4)
+	_click(MOUSE_BUTTON_WHEEL_DOWN)
+	_expect(_yard.snapshot().attacking and _yard.snapshot().hitstop > 0.0 and _yard.snapshot().loadout == &"battle_axe",
+		"Legacy shortcuts leave the paused swing intact")
+	_key(KEY_E)
 	_click()
 	_expect(_yard.snapshot().loadout == &"rifle" and _yard.snapshot().buffered_inputs == 0
 		and not _yard.snapshot().attacking and _yard.motion.snapshot().shot_pending,
-		"Changing gear cancels a frozen swing and the next press uses the rifle immediately")
+		"E restores the rifle saved in training, cancels a frozen swing and lets the next press fire immediately")
 	_step(37)
 	_expect(_yard.snapshot().loadout == &"rifle" and _shots == [&"rifle"],
 		"A released trigger after the swap fires once and never starts an endless burst")
+	_yard.set_loadout(&"pistol")
 	_key(KEY_E)
-	_expect(_yard.motion.cast_hand().is_empty() and _yard.request_spell(), "E stays unbound while an API cast can still start")
+	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.motion.cast_hand().is_empty()
+		and _yard.request_spell(), "E restores the axe without casting and the spell API still works")
 	_step(3)
 	_key(KEY_SHIFT)
 	_step(24)
 	_expect(_shots == [&"rifle"], "Dash cancels the cast before release")
-	_key(KEY_5)
+	_yard.set_loadout(&"shotgun")
 	_click()
-	_key(KEY_3)
+	_key(KEY_E)
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_step(48)
 	_expect(_yard.snapshot().loadout == &"pistol" and _yard.snapshot().buffered_inputs == 0 and _shots == [&"rifle"],
@@ -336,7 +344,7 @@ func _check_transitions() -> void:
 	_yard._encounter.demon_types = 1
 	_yard.restart_encounter()
 	_yard.set_training_health(&"player", 96)
-	_key(KEY_4)
+	_yard.set_loadout(&"rifle")
 	var victim = _yard.get_node(^"Demon1")
 	_yard.guard.position = Vector2(640, 548)
 	victim.position = _yard.guard.position + Vector2(68, 0)
@@ -371,7 +379,7 @@ func _check_props() -> void:
 	_step(15)
 	_expect(_yard.guard.position.x <= cask.x - 46.0 and _yard.snapshot().breakables == initial,
 		"Dash cannot bypass or damage a barrel")
-	_key(KEY_1)
+	_yard.set_loadout(&"near")
 	_click()
 	_step(48)
 	_expect(_yard.snapshot().breakables == initial - 1 and _yard._floor.contains(cask),

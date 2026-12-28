@@ -29,7 +29,6 @@ const HEAL := 2
 const JUMP := 4
 const DASH := 8
 const RELOAD := 16
-const SWAP := 32
 # Stable silhouettes per slot. Apply only at join so the Workshop can
 # override them and a room change never replaces a player's choices.
 const LOOKS := {
@@ -303,17 +302,6 @@ func training_hit(hero: Dictionary) -> void:
 		_hurt(hero.rig, yard._reaction_preset, yard._debug_direction, hit.amount, hit.fatal)
 
 
-func _swap(hero: Dictionary) -> void:
-	# X is a shortcut for real spare equipment. A traded copy stays gone.
-	var wanted := &"pistol"
-	if hero.rig.held_item(&"near") == &"pistol":
-		wanted = &"falchion" if hero.pack.owned_count(&"falchion") else &"dagger"
-	for item in hero.pack.items:
-		if item.slot == &"weapon" and item.id == wanted and hero.pack.equip(item.index, &"near"):
-			refresh_gear(hero)
-			return
-
-
 # Host JS assigns the slot from the authenticated connection, never the payload.
 func poll() -> void:
 	if bridge == null:
@@ -345,7 +333,7 @@ func command(event: Array) -> void:
 			var hero: Dictionary = guests[slot]
 			if hero.health <= 0:
 				return
-			var buttons := int(event[6]) & 63
+			var buttons := int(event[6]) & (ATTACK | HEAL | JUMP | DASH | RELOAD)
 			if hero.auto != null and (buttons or event[2] or event[3]):
 				toggle_auto(hero)
 			hero.pressed |= buttons & ~int(hero.held)
@@ -385,7 +373,8 @@ func _vitals(hero: Dictionary) -> Dictionary:
 			var item := rig.held_item(side)
 			if not item.is_empty():
 				gear.append(rig.held_item_info(item).label)
-		stats.gear = "  ·  ".join(gear) if not gear.is_empty() else "Unarmed"
+		stats.gear = "Set %s  ·  %s" % ["I" if hero.pack.active_preset == 0 else "II",
+			"  ·  ".join(gear) if not gear.is_empty() else "Unarmed"]
 		if rig.has_firearm():
 			stats.ammo = yard.ammo_label(motion.snapshot(), motion.cheats_enabled)
 		stats.hint = yard.interaction_hint(hero)
@@ -468,8 +457,6 @@ func advance(delta: float) -> void:
 			motion.aim_at(world * (hero.aim * viewport.size))
 			var pressed: int = hero.pressed
 			hero.pressed = 0
-			if pressed & SWAP:
-				_swap(hero)
 			if pressed & JUMP:
 				if not motion.request_get_up():
 					motion.request_jump(hero.axis, hero.running)

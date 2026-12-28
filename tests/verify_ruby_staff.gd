@@ -39,6 +39,15 @@ func _button(off_hand: bool, down: bool, gamepad := false, target := Vector2.INF
 		root.push_input(mouse, true)
 
 
+func _switch_preset() -> void:
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_E
+	press.pressed = true
+	root.push_input(press, true)
+	press.pressed = false
+	root.push_input(press, true)
+
+
 func _run() -> void:
 	_yard = MAIN.instantiate()
 	root.add_child(_yard)
@@ -55,14 +64,13 @@ func _run() -> void:
 		and _yard.guard.staff_spell().is_empty() and not _yard._mana_meter.visible and _yard.mana == 90
 		and _yard.snapshot().selected_spell.is_empty() and not _yard.request_spell(), "No staff or spell at spawn")
 	_craft(CRYSTAL, &"crystal", &"lightning")
-	var press := InputEventKey.new()
-	press.physical_keycode = KEY_E
-	press.pressed = true
-	root.push_input(press, true)
-	press.pressed = false
-	root.push_input(press, true)
-	_check(_yard.motion.cast_hand().is_empty() and _yard._inputs.is_empty() and "RMB Chain Lightning" in _yard._actions.text,
-		"E is inactive while carrying a staff and the HUD shows RMB")
+	_switch_preset()
+	_check(pack.active_preset == 1 and _yard.guard.staff_hand().is_empty() and _yard.motion.cast_hand().is_empty()
+		and _yard._inputs.is_empty() and not _yard._mana_meter.visible, "E stows the staff without casting")
+	_switch_preset()
+	_check(pack.active_preset == 0 and _yard.guard.held_item(&"near") == &"dagger"
+		and _yard.guard.held_item(&"far") == CRYSTAL and "RMB Chain Lightning" in _yard._actions.text
+		and _yard._mana_meter.visible, "E restores the crafted staff with its dagger, mana bar and RMB hint")
 	_button(true, true)
 	_button(true, false)
 	_yard.tick(CAST.RELEASE, Vector2.ZERO, false)

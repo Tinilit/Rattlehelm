@@ -29,6 +29,8 @@ const GRID_ORIGIN := Vector2(579, 175)
 const CELL := Grid.CELL
 const BOOK := Rect2(399,68,181,40)
 const TOUCH_BOOK := Rect2(527,17,199,92)
+const PRESETS := [Rect2(661,68,44,40), Rect2(712,68,44,40)]
+const TOUCH_PRESETS := [Rect2(30,17,96,92), Rect2(136,17,96,92)]
 const EXIT := Rect2(1090, 73, 38, 36)
 const PREV := Rect2(797, 130, 54, 31)
 const NEXT := Rect2(935, 130, 54, 31)
@@ -160,6 +162,9 @@ func _input(event: InputEvent) -> void:
 			_toggle_book()
 	elif book.visible and book.navigate(event):
 		get_viewport().set_input_as_handled()
+	elif not book.visible and event.is_action_pressed(&"yard_preset"):
+		get_viewport().set_input_as_handled()
+		_switch_preset()
 	elif event.is_action_pressed(&"yard_consume"):
 		get_viewport().set_input_as_handled()
 		if _selected >= 0 and pack.items[_selected].slot == &"consumable":
@@ -167,6 +172,31 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_inventory") or event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
+
+
+func _switch_preset() -> void:
+	if not pack.switch_preset():
+		return
+	# Either hand or a loose item may now occupy a different slot.
+	_holding = false
+	_dragging = false
+	_selected = -1
+	_slot = &""
+	equipment_changed.emit(&"near", _guard.held_item(&"near"))
+	_preview.sync_appearance(_guard)
+	queue_redraw()
+
+
+func _choose_preset(point: Vector2) -> bool:
+	if book.visible:
+		return false
+	var tabs := TOUCH_PRESETS if touch_mode else PRESETS
+	for i in tabs.size():
+		if tabs[i].has_point(point):
+			if i != pack.active_preset:
+				_switch_preset()
+			return true
+	return false
 
 
 func _cell(pos: Vector2) -> Vector2i:
@@ -258,6 +288,8 @@ func _gui_input(event: InputEvent) -> void:
 	if BOOK.has_point(_pointer):
 		_toggle_book()
 		return
+	if _choose_preset(_pointer):
+		return
 	if EXIT.has_point(_pointer):
 		close()
 		return
@@ -339,6 +371,22 @@ func _button(rect: Rect2, title: String, accent := false) -> void:
 
 func _icon(item: Dictionary, rect: Rect2) -> void:
 	Grid.icon(self,item,rect)
+
+
+func _draw_presets() -> void:
+	if not touch_mode:
+		_label("Set [E]", Vector2(590,94), 15, PAPER, 65)
+	var tabs := TOUCH_PRESETS if touch_mode else PRESETS
+	for i in tabs.size():
+		var rect: Rect2 = tabs[i]
+		var active := i == pack.active_preset
+		var title := "I" if i == 0 else "II"
+		if touch_mode:
+			_touch_button(rect, "Set " + title, active)
+		else:
+			_button(rect, title, active)
+		if active:
+			draw_rect(rect, GOLD, false, 3 if touch_mode else 2)
 
 
 func _paper_doll() -> void:
@@ -465,6 +513,7 @@ func _draw() -> void:
 	_label("Inventory",Vector2(149,100),33,PAPER,0,SERIF)
 	_button(BOOK,"Equipment" if book.visible else "Recipe book   [J]",true)
 	if not book.visible:
+		_draw_presets()
 		_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
 		_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()),Vector2(307,152),16,MANA_BLUE)
 		_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
@@ -510,6 +559,8 @@ func _touch(point: Vector2) -> void:
 	if TOUCH_BOOK.has_point(point):
 		_toggle_book()
 		return
+	if _choose_preset(point):
+		return
 	if TOUCH_EXIT.has_point(point):
 		close()
 		return
@@ -552,7 +603,10 @@ func _draw_touch() -> void:
 	_page = mini(_page, pages - 1)
 	_frame(Rect2(10, 8, 1260, 704), Color("1c181b"), BRASS, 3)
 	draw_rect(Rect2(15, 13, 1250, 99), Color("432020"))
-	_label("Inventory", Vector2(35, 77), 41, PAPER, 0, SERIF)
+	if book.visible:
+		_label("Inventory", Vector2(35, 77), 41, PAPER, 0, SERIF)
+	else:
+		_draw_presets()
 	_label("%d HP" % _hp, Vector2(257, 72), 28)
 	_label("%d gold" % _gold, Vector2(372, 72), 28, GOLD)
 	_touch_button(TOUCH_BOOK, "Equipment" if book.visible else "Recipes")

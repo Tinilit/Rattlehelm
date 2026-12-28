@@ -19,6 +19,7 @@ function guest() {
     getBoundingClientRect: () => ({ x: 0, y: 0, width: 100, height: 100 }),
   };
   const video = elements.game = { classList: { toggle() {} }, setPointerCapture() {} };
+  const swap = elements.swap = { dataset: { op: 'preset' } };
   const net = {
     writable: true,
     send(packet) {
@@ -30,7 +31,7 @@ function guest() {
     RattleNet: net, innerWidth: 1280, innerHeight: 720,
     document: {
       getElementById: id => elements[id] ??= { close() {} },
-      querySelectorAll: () => [], addEventListener() {},
+      querySelectorAll: selector => selector === '[data-op]' ? [swap] : [], addEventListener() {},
     },
     navigator: { getGamepads: () => pads },
     performance: { now: () => now },
@@ -50,7 +51,7 @@ function guest() {
   mode(0, 2, false);
   packets.length = 0;
   return {
-    tick, net, packets, mode, video, pad, pads, handlers, elements,
+    tick, net, packets, mode, video, pad, pads, handlers, elements, valid: context.RattleGuest.valid,
     key(code, type = 'keydown') { handlers[type]({ code, type, preventDefault() {} }); },
     advance(ms) {
       now += ms;
@@ -79,6 +80,30 @@ test('P3 joining or leaving preserves P2 controls, but an actual menu pause clea
   assert.equal(g.elements.bag.hidden, true);
   g.mode(0, 2, false);
   assert.deepEqual(g.packets.at(-1).input, [0, 0, .25, .25, 0]);
+});
+
+test('E and the Swap button send one preset change each, with no wheel, number or X weapon commands', () => {
+  const g = guest();
+  const wheel = { clientX: 640, clientY: 360, deltaY: 100, preventDefault() {} };
+  for (const code of ['Digit0', 'Digit1', 'Digit9', 'KeyX']) g.key(code);
+  g.video.onwheel(wheel);
+  assert.deepEqual(g.packets, []);
+  assert.ok(!g.valid(['hotbar', 1]) && !g.valid(['cycle', -1]));
+  g.key('KeyE');
+  g.handlers.keydown({ code: 'KeyE', type: 'keydown', repeat: true, preventDefault() {} });
+  g.key('KeyE', 'keyup');
+  g.elements.swap.onclick();
+  assert.ok(g.valid(['preset']) && !g.valid(['preset', 1]));
+  assert.deepEqual(g.packets, [{action: ['preset']}, {action: ['preset']}]);
+  g.mode(1, 2, false);
+  g.key('KeyE');
+  assert.equal(g.packets.length, 2);
+  g.mode(2, 2, false);
+  g.key('KeyE');
+  g.video.onwheel(wheel);
+  assert.deepEqual(g.packets.slice(2), [
+    {action: ['key', 'KeyE']}, {action: ['pointer', .5, .5, 5, true, false]},
+  ]);
 });
 
 test('immediate aim, one trailing sample and immediate thrust at its own position', () => {
@@ -161,7 +186,7 @@ function lobby(hash = '') {
     disconnect() { attempts.push('disconnect'); },
   };
   const context = {
-    RattleNet: net, RattleGuest: {valid: () => true, start() {}}, RattleExchange: {setup() {}},
+    RattleNet: net, RattleGuest: {valid: () => true, start() {}}, RattleExchange: {setup() {}, active: () => false},
     document: {
       getElementById: id => nodes[id] ??= {},
       documentElement: {classList: new Set()},
@@ -171,11 +196,28 @@ function lobby(hash = '') {
   };
   context.window = context;
   vm.runInNewContext(readFileSync(join(__dirname, '../web/party.js'), 'utf8'), context);
-  return {context, net, nodes, attempts, navigate(next) {
+  return {context, net, nodes, attempts, handlers, navigate(next) {
     context.location.hash = next;
     handlers.hashchange();
   }};
 }
+
+test('the co-op trade shortcut captures X and leaves E for personal presets', () => {
+  const {net, handlers} = lobby('#join=' + 'a'.repeat(32));
+  const commands = [];
+  net.send = packet => commands.push(packet.command[0]);
+  net.onStatus('joined', 'guest');
+  let prevented = false;
+  const press = (code, repeat = false) => handlers.keydown({
+    code, repeat, stopImmediatePropagation() {}, preventDefault() { prevented = true; },
+  });
+  press('KeyE');
+  assert.equal(prevented, false);
+  press('KeyX');
+  press('KeyX', true);
+  assert.equal(prevented, true);
+  assert.deepEqual(commands, ['open']);
+});
 
 test('join progress changes with the network stage and cancelling keeps the invite for retry', () => {
   const code = 'a'.repeat(32);

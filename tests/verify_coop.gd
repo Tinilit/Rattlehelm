@@ -60,6 +60,9 @@ func _run() -> void:
 	var r: Dictionary = group.guests[4]
 	_expect(group.equip(p, &"falchion_emerald_staff", true), "Draw the sparring kit in training")
 	p.pack.collect(&"pistol")
+	group.command([2, "action", "preset"])
+	_expect(group.equip(p, &"pistol"), "Equip the guest's spare set")
+	group.command([2, "action", "preset"])
 	var start: Vector2 = p.rig.position
 	group.command([2, "input", 1, 0, 0.8, 0.5, 0])
 	_step(18)
@@ -107,9 +110,11 @@ func _run() -> void:
 	_step(60)
 	_expect(p.health in range(90, 100), "Host melee deals reduced damage to P2")
 	_step(20)
-	_tap(group.SWAP)
+	group.command([2, "action", "preset"])
 	_step(10)
-	_expect(p.rig.held_item(&"near") == &"pistol", "Guest can change weapon")
+	_expect(p.rig.held_item(&"near") == &"pistol" and p.rig.held_item(&"far").is_empty()
+		and p.pack.active_preset == 1 and yard.inventory.pack.active_preset == 0,
+		"Guest can change both hands without affecting the host")
 	_tap(group.ATTACK)
 	_step(55)
 	_expect(yard._health.player in range(90, 100), "Guest shot can hit host")

@@ -82,7 +82,7 @@ async function exerciseYard(page, output) {
   const startingGear = await readGear();
   await page.keyboard.press('Digit3', { delay: 90 });
   await page.waitForTimeout(130);
-  assert.ok((await readGear()).equals(startingGear), 'The starter dagger does not grant dual falchions');
+  assert.ok((await readGear()).equals(startingGear), 'Number keys leave the starting weapon set alone');
   // Combat auto-relaxes after one second. Capture only the HUD directly
   // from Chromium so screenshot preparation on software WebGL cannot
   // consume most of that window before the second C press.
@@ -100,6 +100,12 @@ async function exerciseYard(page, output) {
   const left = { x: 134, y: 128, width: 406, height: 488 };
   const bagPixels = await page.screenshot({ clip: backpack });
   const gearPanel = await page.screenshot({ clip: left });
+  await page.mouse.click(734, 88); // Set II
+  await page.waitForTimeout(220);
+  assert.ok(!(await page.screenshot({ clip: backpack })).equals(bagPixels), 'The empty second set frees the dagger');
+  await page.keyboard.press('KeyE', { delay: 85 });
+  await page.waitForTimeout(220);
+  assert.ok((await page.screenshot({ clip: backpack })).equals(bagPixels), 'The first set equips the dagger again');
   await page.mouse.click(482, 88);
   await page.waitForTimeout(250);
   const potion = await page.screenshot({ clip: left });
@@ -129,13 +135,15 @@ async function exerciseYard(page, output) {
   assert.ok((await readStance()) === relaxed, 'C returns to the initial stance');
   await cdp.detach();
   const initial = await capture('yard-start');
-  const hitCounter = { x: 24, y: 25, width: 540, height: 30 };
+  const hitCounter = { x: 24, y: 25, width: 630, height: 30 };
   const fresh = await page.screenshot({ clip: hitCounter });
   await page.mouse.move(751, 474);
   await page.keyboard.press('KeyE', { delay: 90 });
-  await page.waitForTimeout(700);
-  const beforeLearning = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-before-learning.png') });
-  assert.ok(fresh.equals(beforeLearning), 'Tapping E does not trigger an attack');
+  await page.waitForTimeout(200);
+  assert.ok(!(await readGear()).equals(startingGear), 'E switches to the empty second set in the Yard');
+  await page.keyboard.press('KeyE', { delay: 90 });
+  await page.waitForTimeout(200);
+  assert.ok(fresh.equals(await page.screenshot({ clip: hitCounter })), 'E restores the original gear without attacking');
   await page.keyboard.press('Space', { delay: 60 });
   await page.waitForTimeout(210);
   const jumping = await capture('yard-jump');
@@ -247,15 +255,17 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(940);
   const recovered = await capture('yard-get-up');
   assert.ok(!recovered.equals(fallen), 'The fallen opponent recovers');
-  // Changing weapons in the Workshop must not reactivate the old spell key.
+  // Keep both hands as fitted in the Workshop, even across a long keypress.
   const locked = await page.screenshot({ clip: hitCounter });
   await hold(page, ['KeyE'], 630);
-  const untrained = await page.screenshot({ clip: hitCounter, path: join(output, 'yard-untrained.png') });
-  assert.ok(locked.equals(untrained), 'Holding E after leaving the Workshop has no effect');
+  assert.ok(!(await page.screenshot({ clip: hitCounter })).equals(locked), 'Holding E switches to the other set');
+  await page.keyboard.press('KeyE', { delay: 90 });
+  await page.waitForTimeout(200);
+  assert.ok((await page.screenshot({ clip: hitCounter })).equals(locked), 'Both Workshop weapons return together');
   await page.mouse.move(1050, 400);
   await hold(page, ['KeyA'], 320);
   await page.waitForTimeout(450);
-  // Explicitly unlock late-game training kits for this shortcut check.
+  // Explicitly unlock late-game training kits for the preset check.
   // Otherwise the picker skips locked entries when moving with the arrows.
   await page.keyboard.press('KeyL', { delay: 90 });
   const beforePanel = await page.screenshot();
@@ -263,12 +273,16 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(120);
   const panel = await page.screenshot({ path: join(output, 'yard-debug.png') });
   assert.ok(!panel.equals(beforePanel), 'The exported game opens its debug controls');
-  // The Training Tools fitting grants each kit to the pack. Bring those
-  // weapons into the arena to exercise the inventory-aware shortcuts.
+  // Prepare a shotgun in set I and a rifle in set II. Keep a spare axe
+  // in the bag so a legacy shortcut would visibly change the equipment.
   const loadoutRow = 116;
   const loadoutLabel = { x: 965, y: loadoutRow - 9, width: 235, height: 18 };
   await changeEquipment(page, loadoutRow, 7, 'battle axe loadout', loadoutLabel);
   await changeEquipment(page, loadoutRow, 8, 'shotgun loadout', loadoutLabel);
+  await page.keyboard.press('KeyV', { delay: 90 });
+  await page.keyboard.press('KeyE', { delay: 90 });
+  await page.keyboard.press('KeyV', { delay: 90 });
+  await page.waitForTimeout(120);
   await changeEquipment(page, loadoutRow, 14, 'rifle loadout', loadoutLabel);
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.keyboard.press('KeyL', { delay: 90 });
@@ -284,37 +298,32 @@ async function exerciseYard(page, output) {
   await page.waitForTimeout(260);
   const crypt = await capture('watch-crypt');
   assert.ok(!crypt.equals(gate), 'The east passage opens the demon arena');
-  // Each capture can take seconds under SwiftShader. Restart between
-  // loadouts to keep a demon hit from locking the hotbar during the check.
-  // Restart retains the equipment, so only the requested slot changes this crop.
+  // Restart preserves both sets and keeps the gear visible on slow software renderers.
   const restart = () => page.keyboard.press('Backspace', { delay: 90 });
-  const slot = key => () => page.keyboard.press(key, { delay: 90 });
-  async function checkSwitch(previous, select, weapon) {
+  async function checkSwitch(previous, weapon) {
     await restart();
-    await select();
+    await page.keyboard.press('KeyE', { delay: 90 });
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(150);
       const current = await readGear();
       if (!current.equals(previous)) return current;
     }
-    assert.fail(`The arena weapon shortcut did not equip the ${weapon}`);
+    assert.fail(`The arena preset switch did not equip the ${weapon}`);
   }
   await restart();
   const rifle = await readGear();
-  await slot('Digit3')();
+  await page.keyboard.press('Digit2', { delay: 90 });
   await page.waitForTimeout(150);
-  assert.ok((await readGear()).equals(rifle), 'The arena pistol slot requires an owned pistol');
-  const axe = await checkSwitch(rifle, slot('Digit2'), 'battle axe');
-  const wheelRifle = await checkSwitch(axe, async () => {
-    await page.mouse.move(750, 475);
-    await page.mouse.wheel(0, 100);
-  }, 'rifle');
-  assert.ok(wheelRifle.equals(rifle), 'The wheel skips the unowned pistol between the axe and rifle');
-  const shotgun = await checkSwitch(wheelRifle, slot('Digit5'), 'shotgun');
+  assert.ok((await readGear()).equals(rifle), 'Digit2 leaves the spare axe in the bag');
+  await page.mouse.move(750, 475);
+  await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(150);
+  assert.ok((await readGear()).equals(rifle), 'The wheel leaves the rifle equipped');
+  const shotgun = await checkSwitch(rifle, 'shotgun');
   await page.mouse.move(920, 435);
   await page.mouse.click(920, 435, { delay: 70 });
   await capture('arena-shotgun');
-  await checkSwitch(shotgun, slot('Digit4'), 'rifle');
+  assert.ok((await checkSwitch(shotgun, 'rifle')).equals(rifle), 'Two E presses restore the rifle');
   await page.keyboard.press('Backspace', { delay: 90 });
   await page.mouse.move(920, 435);
   await page.mouse.down();

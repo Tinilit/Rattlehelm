@@ -284,14 +284,23 @@ func _controls() -> void:
 	group.command([2, "action", "pace"])
 	_check(not hero.running and yard._run_locked, "Pace switches independently")
 	group.command([2, "action", "pace"])
-	group.command([2, "action", "hotbar", 2])
-	_check(hero.rig.held_item(&"near") == &"dagger" and hero.rig.held_item(&"far").is_empty(),
-		"Hotbar rejects unowned extra swords")
 	hero.pack.collect(&"greatsword")
+	group.command([2, "action", "hotbar", 5])
 	group.command([2, "action", "cycle", 1])
+	_check(hero.rig.held_item(&"near") == &"dagger" and hero.rig.held_item(&"far").is_empty(),
+		"Legacy wheel and number commands cannot change even an owned weapon")
+	group.command([2, "action", "inventory"])
+	group.command([2, "action", "key", "KeyE"])
+	_check(hero.pack.active_preset == 1 and hero.rig.held_item(&"near").is_empty()
+		and yard.inventory.pack.active_preset == 0, "E in P2's inventory selects P2's empty second set")
+	group.command([2, "action", "close"])
+	_check(group.equip(hero, &"greatsword"), "Set up the guest's second set")
+	group.command([2, "action", "preset"])
+	_check(hero.rig.held_item(&"near") == &"dagger", "E restores the starter set")
+	group.command([2, "action", "preset"])
 	_check(hero.rig.held_item(&"near") == &"greatsword" and hero.rig.held_item(&"far").is_empty(),
-		"Wheel selects an owned loadout")
-	_check(group.equip(hero, &"dagger"), "Restore the guest's starter dagger")
+		"The guest's two-handed weapon survives switching back and forth")
+	group.command([2, "action", "preset"])
 
 
 func _camera() -> void:

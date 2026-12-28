@@ -122,6 +122,20 @@ try {
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));
   assert.match(await guest.locator('#ammo').innerText(), /112 reserve/);
   assert.equal(await host.locator('#ammo').innerText(), '');
+  // P2's second set starts empty. Switch back while editing the guest's own pack.
+  const hostGear = await host.locator('#gear').innerText();
+  await guest.keyboard.press('KeyE');
+  await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
+  assert.match(await guest.locator('#gear').innerText(), /Set II.*Unarmed/);
+  assert.equal(await host.locator('#gear').innerText(), hostGear);
+  await guest.keyboard.press('Tab');
+  await owner(2);
+  await guest.keyboard.press('KeyE');
+  await guest.keyboard.press('Tab');
+  await owner(0);
+  await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));
+  assert.match(await guest.locator('#gear').innerText(), /Set I .*Pistol/);
+  assert.equal(await host.locator('#gear').innerText(), hostGear);
   // Preview an advanced kit in training with cheats, then test a paid cast.
   await guest.keyboard.press('KeyL');
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('Unlimited'));
@@ -146,7 +160,7 @@ try {
   console.log('Verified separate P1 and P2 health, mana and ammunition after damage, a shot and Renewal.');
   // Both browsers must agree on the same offer. Observe real pack counts
   // after reopening, rather than inferring success from the dialog closing.
-  await guest.keyboard.press("KeyE");
+  await guest.keyboard.press("KeyX");
   await guest.click('#exchange [data-action=invite][data-index="1"]');
   await host.click('#exchange [data-action=accept]');
   function item(client, side, file, incoming = false) {

@@ -20,7 +20,8 @@
     }
     function queueInput(slot, input) {
         if (!slot || menuOwner || paused || !Array.isArray(input) || input.length !== 5 ||
-                !input.every(Number.isFinite) || input.some(v => Math.abs(v) > 63)) return;
+                !input.every(Number.isFinite) || input.some(v => Math.abs(v) > 31) ||
+                !Number.isInteger(input[4]) || input[4] < 0) return;
         const last = samples.get(slot);
         if (last && last[6] === input[4] && Math.sign(last[2]) === Math.sign(input[0]) &&
                 Math.sign(last[3]) === Math.sign(input[1])) {
@@ -185,7 +186,7 @@
         showHud();
         if (myId && wasPaused !== paused) RattleGuest.mode(menuOwner, slot, paused);
         $("trade").textContent = first && ![first, second].includes(slot)
-            ? "Paused · P" + first + " trading" : "Trade · E";
+            ? "Paused · P" + first + " trading" : "Trade · X";
     }
     function showExchange(state) {
         serial = state.session;
@@ -206,7 +207,7 @@
     $("trade").onclick = () => tradeAction("open");
     addEventListener("keydown", e => {
         if (!playing || menuOwner || $("training").open || !(party.hosting || myId)) return;
-        if (e.code === "KeyE" || (e.key === "Escape" && exchange.active())) {
+        if (e.code === "KeyX" || (e.key === "Escape" && exchange.active())) {
             e.stopImmediatePropagation();
             e.preventDefault();
             if (!e.repeat) tradeAction(exchange.active() ? "cancel" : "open");

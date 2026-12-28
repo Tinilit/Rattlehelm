@@ -8,7 +8,7 @@
     const panel = $("training");
     const touch = matchMedia("(any-pointer:coarse)").matches;
     const actions = {
-        Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "potion",
+        Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "potion", KeyE: "preset",
         CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools"
     };
     const aliases = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
@@ -18,7 +18,6 @@
         const [op, arg, n, button, pressed, double] = a;
         if (a.length === 1) return simple.has(op);
         if (a.length === 2 && op === "key") return typeof arg === "string" && arg.length < 16;
-        if (a.length === 2 && (op === "hotbar" || op === "cycle")) return Number.isInteger(arg) && Math.abs(arg) <= 10;
         if (a.length === 3 && op === "training") return typeof arg === "string" && arg.length < 16 &&
             Number.isInteger(n) && Math.abs(n) <= 64;
         return a.length === 6 && op === "pointer" && [arg,n].every(v => Number.isFinite(v) && v >= 0 && v <= 1) &&
@@ -41,7 +40,7 @@
         const dx = down("KeyD") - down("KeyA") + stick[0] + gamepad[0];
         const dy = down("KeyS") - down("KeyW") + stick[1] + gamepad[1];
         const buttons = down("Attack") | down("Heal") << 1 | down("Space") << 2 |
-            (down("ShiftLeft") || down("ShiftRight")) << 3 | down("KeyR") << 4 | down("KeyX") << 5;
+            (down("ShiftLeft") || down("ShiftRight")) << 3 | down("KeyR") << 4;
         const input = [dx, dy, ...aim, buttons];
         const now = performance.now();
         const changed = input.some((v, i) => v !== lastInput[i]);
@@ -118,16 +117,12 @@
         }
         if (blocked) return;
         const code = aliases[e.code] || e.code;
-        const digit = /^Digit[0-9]$/.test(code);
-        if (actions[code] || digit) {
+        if (actions[code]) {
             e.preventDefault();
-            if (!e.repeat && e.type === "keydown") {
-                if (digit) action("hotbar", (+code.at(-1) + 9) % 10);
-                else action(actions[code]);
-            }
+            if (!e.repeat && e.type === "keydown") action(actions[code]);
             return;
         }
-        if (!["KeyW","KeyA","KeyS","KeyD","KeyR","KeyX","Space","ShiftLeft","ShiftRight"].includes(code)) return;
+        if (!["KeyW","KeyA","KeyS","KeyD","KeyR","Space","ShiftLeft","ShiftRight"].includes(code)) return;
         e.preventDefault();
         if (e.repeat) return;
         if (e.type === "keydown") keys.add(code);
@@ -251,7 +246,7 @@
             if (editing) {
                 point(e);
                 action("pointer", ...aim, e.deltaY < 0 ? 4 : 5, true, false);
-            } else if (!blocked) action("cycle", Math.sign(e.deltaY));
+            }
         };
         bind(video);
         document.querySelectorAll("[data-key]").forEach(el => bind(el, el.dataset.key));

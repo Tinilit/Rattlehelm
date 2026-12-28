@@ -17,7 +17,7 @@ Choose **Co-op** to host a room and use **Copy invite** to send a private link t
 
 ### Guest controls
 
-- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. The wheel and number keys select owned loadouts. **X** swaps between an owned pistol and a falchion or dagger. In Market Square, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
+- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. **E** switches between your two weapon sets. Set up each one in **Tab**. In Market Square, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
 - **Touch** — Move with the pad. Use **Attack**, **Off hand**, **Swap**, **Reload**, **Dash**, **Jump** and **Drink**. Tap the nearby action prompt to interact, **Bag** to manage equipment and **Trade** to exchange items.
 - **Controller** — On a standard browser gamepad, move with the left stick or D-pad and aim with the right stick. Use the combat buttons in the table below. In a shared menu, move with the D-pad, confirm with **A** and close with **B** or **LB**.
 - **Auto** — Follow P1 through doors, fight, reload, heal and collect nearby loot. Move or attack to take over.
@@ -26,9 +26,9 @@ Use **Enable sound** to hear the game as a guest. The host streams the shared vi
 
 ### Trading with a teammate
 
-1. Press **E** or choose **Trade**. Pick a living teammate, including another guest. They have 25 seconds to accept. The game pauses for everyone during the exchange.
+1. Press **X** or choose **Trade**. Pick a living teammate, including another guest. They have 25 seconds to accept. The game pauses for everyone during the exchange.
 2. Your backpack is on the right and your teammate’s is on the left. Drag an item or stack between them in either direction, or double-click it. Drag a green **+** item back to undo the move. Select a stack and choose **Move 1** to transfer one unit. You can give items without asking for anything in return. Unequip gear before offering it. Loaded rounds, the base outfit and gold stay with their owner.
-3. Check **You give** and **You receive**, then both choose **Confirm trade**. Any edit clears both confirmations. Cancel with **Esc** or **E**. Nothing changes hands if either player cancels, disconnects or lets the offer time out.
+3. Check **You give** and **You receive**, then both choose **Confirm trade**. Any edit clears both confirmations. Cancel with **Esc** or **X**. Nothing changes hands if either player cancels, disconnects or lets the offer time out.
 
 ## Controls
 
@@ -47,8 +47,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Toggle unlimited HP, ammunition and mana | L | — |
 | Sprint at triple run speed for 4 s after a Crystal Staff hit | Automatic | Automatic |
 | Dash through enemies | Shift | LT |
-| Cycle owned weapon loadouts | Mouse wheel | — |
-| Equip an owned arena loadout | 1–0 | — |
+| Switch between weapon sets I and II | E | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
 | One-handed combo or two-handed heavy cut | Left click | A |
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
@@ -66,7 +65,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Search, trade, loot, drink or use a door | F | RT |
-| Trade with another player in co-op | E or **Trade** | — |
+| Trade with another player in co-op | X or **Trade** | — |
 | Restart the room while everyone is alive | Backspace | Menu/Start |
 | Navigate a menu and confirm | Arrows or Tab, Enter | D-pad, A |
 
@@ -211,11 +210,13 @@ Break wooden barrels for a **65%** chance of loose ammunition. Walk over the glo
 
 Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each barrel, crate and urn drops **10 gold** once. Walk or run over the pile to pick it up. Collected gold stays with you across room changes and restarts for the current play session. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
 
-| Arena key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Weapon | Falchion | Axe | Pistol | Rifle | Shotgun | Greatsword | Falchion + pistol | SMG | Tesla | Two falchions |
+### Weapon sets
 
-The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers. Changing equipment interrupts your current action immediately, including a buffered attack, burst, cast or reload. You keep your jump trajectory, current hit reaction and weapon cooldowns.
+Press **E** to switch both hands between **I** and **II**. Open **Tab** and select a set to edit it. On touchscreens, tap **Set I** or **Set II** in the inventory. Each player starts with a dagger in set I and empty hands in set II. Equipping or removing a weapon updates the selected set automatically. Armor, amulets and the quick slot stay the same.
+
+The inactive set remembers items in your backpack. You can use the same weapon in both sets. Selling or trading it clears its place in the spare set. Both sets survive room changes and reset on a new run.
+
+Changing equipment interrupts your current action immediately, including a buffered attack, burst, cast or reload. You keep your jump trajectory, current hit reaction and weapon cooldowns.
 
 A dagger deals **1 damage** per hit in either hand, or **2** on a critical hit.
 
@@ -238,11 +239,11 @@ Each trading house stocks exactly one amulet for **36 gold**, starting on street
 - **Mana Amulet** doubles maximum mana from **90 to 180**. One mana potion fills all 180 points. Equipping or removing it preserves the fraction of mana remaining, rounded down. Wells fill the entire pool. Spell costs and finisher rewards stay the same.
 - **Critical Medallion** raises your critical chance from **5% to 25%**. The damage multiplier stays at ×2.
 
-Take a guaranteed **Oak Buckler** from the Watchman’s Hut on street 1. After the portal, check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+Take a guaranteed **Oak Buckler** from the Watchman’s Hut on street 1. After the portal, check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. To keep a sword and shield ready, equip the shield in the main hand and a falchion in the off hand of the same set.
 
 Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. Any equipped shield adds 20 percentage points of passive armor. A successful frontal block adds 30 more. Full plate including the helmet plus a raised shield stops 100% of a frontal weapon hit. Attacks from behind, spells and fire bypass the active block but still meet passive armor.
 
-The Workshop and Training Tools follow the weapon unlocks. Enabling cheats with **L** opens the entire training list. Number keys and the mouse wheel only use weapons you own, counting both hands and the backpack. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard draws a chest weapon only when both hands are empty. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
+The Workshop and Training Tools follow the weapon unlocks. Enabling cheats with **L** opens the entire training list. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard draws a chest weapon only when both hands are empty. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
 ## Attacks and movement
 
@@ -264,7 +265,6 @@ All firearms can begin or continue firing in a jump or double jump. The guard ke
 
 | Training shortcut | Action |
 | --- | --- |
-| 1 / 2 / 3 / 4 / 5 / 6 | Main falchion / off-hand falchion / two falchions / main dagger / two daggers / falchion and dagger |
 | 7 / 8 / 9 / 0 / [ / ] | Light hit / stagger / ground knockback / airborne knockback / knockdown / fatal hit |
 | T | Switch between straw and the sparring guard |
 | Y / G | Apply the selected hit to the sparring guard / the player |

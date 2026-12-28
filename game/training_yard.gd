@@ -107,15 +107,6 @@ const LOADOUTS := {
 	EmberGuard.EMERALD_STAFF: [&"", EmberGuard.EMERALD_STAFF],
 	&"falchion_emerald_staff": [&"falchion", EmberGuard.EMERALD_STAFF],
 }
-# 1–0 in the arena. Put these first in the wheel order in both rooms.
-const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
-	&"falchion_pistol", &"smg", Guns.TESLA, &"dual"]
-const HOTBAR_NAMES := ["Sword", "Axe", "Pistol", "Rifle", "Shotgun", "Greatsword",
-	"Sword+Pistol", "SMG", "Tesla", "Dual"]
-const LOADOUT_KEYS := {
-	&"yard_near": &"near", &"yard_far": &"far", &"yard_dual": &"dual",
-	&"yard_dagger": &"dagger", &"yard_dual_daggers": &"dual_daggers", &"yard_mixed": &"mixed",
-}
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
 	&"dagger": "Main dagger", &"dual_daggers": "Dual daggers", &"mixed": "Falchion and dagger",
@@ -684,17 +675,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_submit(&"yard_far_attack", &"far", direction)
 	elif event.is_action_pressed(&"yard_thrust"):
 		_submit(&"thrust", &"", direction)
-	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		_cycle_weapon(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
-	elif _in_crypt and event is InputEventKey and event.pressed and event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9:
-		_submit(&"equip", HOTBAR[posmod(event.physical_keycode - KEY_1, 10)])
-	elif not _in_crypt:
-		for action: StringName in LOADOUT_KEYS:
-			if event.is_action_pressed(action):
-				_submit(&"equip", LOADOUT_KEYS[action])
-				get_viewport().set_input_as_handled()
-				return
-		return
+	elif event.is_action_pressed(&"yard_preset"):
+		if not _menu_navigation and not trade.visible and _health.player > 0 and inventory.pack.switch_preset():
+			_manual_equipment_changed(&"near", guard.held_item(&"near"))
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -707,35 +690,9 @@ func _owns_loadout(id: StringName) -> bool:
 	return inventory.pack.owns_weapons(pair[0], pair[1])
 
 
-func _cycle_weapon(step: int) -> void:
-	var previous := _loadout
-	# The same lone weapon in the other hand is not another weapon.
-	# Keep explicit off-hand selection on the Yard keys and in inventory.
-	var order := HOTBAR.duplicate()
-	for id: StringName in LOADOUTS:
-		if id not in HOTBAR and not LOADOUTS[id][0].is_empty():
-			order.append(id)
-	if previous == &"far":
-		previous = &"near"
-	elif previous == &"far_pistol":
-		previous = &"pistol"
-	var start := order.find(previous)
-	if start < 0 and step < 0:
-		start = 0
-	for distance in range(1, order.size() + 1):
-		var candidate: StringName = order[posmod(start + step * distance, order.size())]
-		if candidate != previous and _owns_loadout(candidate):
-			_submit(&"equip", candidate)
-			return
-
-
 # A successful equipment change immediately supersedes buffered actions.
 # Accepted commands leave this queue immediately, even if Motion queues a combo.
 func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -> void:
-	if action == &"equip":
-		if _owns_loadout(item):
-			set_loadout(item)
-		return
 	if action == &"dash":
 		if motion.snapshot().dash_cooldown > input_buffer_time:
 			return
@@ -2942,7 +2899,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
-		if gamepad else "1–6 Loadout    7–0, [, ] Damage    T Target    U Impulse")
+		if gamepad else "E Weapon set    7–0, [, ] Damage    T Target    U Impulse")
 
 
 func _firearm_hint(side: StringName) -> String:
@@ -2983,27 +2940,23 @@ func _refresh_action_hint() -> void:
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 	_actions.text = actions
-	if _in_crypt and not _last_input_was_gamepad:
-		var shortcuts := PackedStringArray(["Wheel Weapons"])
-		for i in HOTBAR.size():
-			if _owns_loadout(HOTBAR[i]):
-				shortcuts.append("%d %s" % [(i + 1) % 10, HOTBAR_NAMES[i]])
-		_actions.text += "\n" + "   ".join(shortcuts)
 
 
 func _refresh_controls() -> void:
 	_refresh_action_hint()
 	var near := _item_label(guard.held_item(&"near"))
+	var preset := "I" if inventory.pack.active_preset == 0 else "II"
 	var far := _item_label(guard.held_item(&"far")) if guard.two_handed_item().is_empty() else "Two-handed grip"
 	if _auto_button != null:
-		_equipment.text = near if guard.held_item(&"far").is_empty() else "%s · %s" % [near, far]
+		_equipment.text = "Set %s · " % preset + (near if guard.held_item(&"far").is_empty() else "%s · %s" % [near, far])
 		return
+	var set_hint := "Set %s     " % preset if _last_input_was_gamepad else "[E] Set %s     " % preset
 	var legs: Dictionary = guard.leg_set_info(guard.equipped_leg_set())
 	if _in_crypt:
 		var armor: Dictionary = guard.armor_info(guard.armor_id())
-		_equipment.text = "Main  %s     Off  %s     Armor  %s" % [near, far, armor.get(&"label", "Ember Guard")]
+		_equipment.text = set_hint + "Main  %s     Off  %s     Armor  %s" % [near, far, armor.get(&"label", "Ember Guard")]
 		return
-	_equipment.text = "Main  %s     Off  %s     Legs  %s     Hits  %d" % [
+	_equipment.text = set_hint + "Main  %s     Off  %s     Legs  %s     Hits  %d" % [
 		near, far, legs.get(&"label", "Ember Guard"), practice_target.hits + _opponent_hits,
 	]
 

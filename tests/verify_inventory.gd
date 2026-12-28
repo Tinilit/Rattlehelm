@@ -33,7 +33,7 @@ func _run() -> void:
 	_check_grades()
 	_check_modal()
 	_check_shields()
-	_check_weapon_shortcuts()
+	_check_weapon_presets()
 	_check_active_swaps()
 	# Reserve room for the drag and chest tests by collecting only the outfit under test.
 	var outfit := {&"helmet": &"leather_cap", &"armor": &"plate", &"legs": &"chainmail"}
@@ -55,6 +55,7 @@ func _run() -> void:
 	_check_armor_upgrades()
 	_check_chest_stock()
 	_check_supplies()
+	_check_preset_reset()
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -118,6 +119,10 @@ func _check_modal() -> void:
 	_key(KEY_SHIFT)
 	_key(KEY_SPACE)
 	_key(KEY_E)
+	_expect(_pack.active_preset == 1 and _guard.held_item(&"near").is_empty()
+		and _item(&"weapon", &"dagger").available == 1, "Set II starts empty with the dagger available")
+	_click(INVENTORY.PRESETS[0].get_center())
+	_expect(_pack.active_preset == 0 and _starter_bag(), "Picking set I restores the actual starter dagger")
 	_key(KEY_I)
 	_key(KEY_F)
 	_click(Vector2(554, 619))
@@ -159,23 +164,23 @@ func _check_active_swaps() -> void:
 	_expect(not _yard.snapshot().attacking and _guard.held_item(&"far") == &"falchion",
 		"Swapping hands cancels a live attack")
 	_key(KEY_TAB)
-	_key(KEY_1)
+	_yard.set_loadout(&"near")
 	_expect(not _yard.request_attack(), "Re-equipping the same blade cannot skip its original cooldown")
 	_yard.tick(.6, Vector2.ZERO, false)
 	_expect(_yard.request_jump(Vector2.RIGHT, true), "Jump before swapping weapons")
 	_yard.tick(.20, Vector2.RIGHT, true)
 	_expect(_yard.request_attack(), "Start an aerial swing")
 	var airborne: Dictionary = motion.snapshot()
-	_click(Vector2(905,430), MOUSE_BUTTON_WHEEL_DOWN)
+	_key(KEY_E)
 	var changed: Dictionary = motion.snapshot()
 	_expect(airborne.airborne_attack and airborne.visual_height > 0.0 and not changed.attacking
 		and changed.jump_count == 1 and changed.visual_height == airborne.visual_height
 		and changed.vertical_speed == airborne.vertical_speed and _guard.two_handed_item() == &"shotgun",
-		"Wheel switches to a two-handed gun without changing jump height, speed or jump count")
+		"E switches to a two-handed gun without changing jump height, speed or jump count")
 	_yard.tick(.04, Vector2.RIGHT, true)
 	_expect(_yard.request_jump() and motion.snapshot().jump_count == 2, "Can still use the second jump")
 	_yard.tick(.1, Vector2.ZERO, false)
-	_key(KEY_1)
+	_key(KEY_E)
 	_expect(not _yard.request_jump() and motion.snapshot().jump_count == 2, "A second swap cannot grant a third jump")
 	_yard.tick(1.0, Vector2.ZERO, false)
 	_expect(not motion.is_jumping(), "Land naturally with the new gear")
@@ -201,9 +206,12 @@ func _check_active_swaps() -> void:
 	_key(KEY_TAB)
 	_yard.tick(.9, Vector2.ZERO, false)
 	_expect(_yard.mana == mana, "An interrupted wind-up releases no spell")
+	_key(KEY_E)
+	_yard.set_loadout(&"dagger")
+	_key(KEY_E)
 	_expect(motion.request_dash(Vector2.RIGHT), "Dash before changing weapons")
 	_yard.tick(.04, Vector2.RIGHT, true)
-	_key(KEY_4)
+	_key(KEY_E)
 	_expect(not motion.is_dashing() and not motion.request_dash(Vector2.RIGHT),
 		"Switching ends the dash without resetting its cooldown")
 	_yard.tick(.8, Vector2.ZERO, false)
@@ -211,14 +219,14 @@ func _check_active_swaps() -> void:
 	var record := func() -> void: impacts.append(true)
 	motion.finisher_impact.connect(record)
 	_expect(motion.request_finisher(1, .45), "Start a finisher with a pending lethal contact")
-	_key(KEY_1)
+	_key(KEY_E)
 	_yard.tick(.6, Vector2.ZERO, false)
 	_expect(impacts.size() == 1 and not motion.execution_invulnerable,
 		"Switching during a finisher settles its lethal contact once and ends invulnerability")
 	motion.finisher_impact.disconnect(record)
 	_yard.apply_training_hit(&"player")
 	var hurt: Dictionary = motion.snapshot()
-	_key(KEY_4)
+	_key(KEY_E)
 	_expect(_guard.held_item(&"near") == &"dagger" and not hurt.reaction.is_empty()
 		and motion.snapshot().reaction == hurt.reaction and not _yard.request_attack(),
 		"Gear changes during hitstun cannot cancel incoming damage or recovery")
@@ -233,9 +241,11 @@ func _check_shields() -> void:
 	_key(KEY_1)
 	_click(Vector2(905,430), MOUSE_BUTTON_WHEEL_DOWN)
 	_expect(_yard.snapshot().loadout == &"dagger" and _starter_bag(), "Cycling cannot grant a sword or shield")
-	# Test the sword-and-shield shortcuts with one owned sword and no other blade.
 	_pack.collect(&"falchion")
-	_key(KEY_1)
+	_key(KEY_E)
+	_key(KEY_TAB)
+	_click(_item_point(_item(&"weapon", &"falchion")), MOUSE_BUTTON_RIGHT)
+	_key(KEY_TAB)
 	_expect(_guard.held_item(&"near") == &"falchion" and _pack.sell(_item(&"weapon", &"dagger").index),
 		"Equip the collected sword before selling the starting dagger")
 	_key(KEY_TAB)
@@ -264,33 +274,37 @@ func _check_shields() -> void:
 	_expect(_guard.held_item(&"far") == &"falchion" and _yard.request_selected_attack()
 		and _yard.motion.snapshot().attack_side == &"far", "Default attack uses the sword beside the shield")
 	_yard.tick(1.0, Vector2.ZERO, false)
-	_key(KEY_1)
+	_key(KEY_E)
+	_expect(_guard.held_item(&"near").is_empty(), "Selling the dagger cleared it from set I")
+	_key(KEY_TAB)
+	_click(_item_point(_item(&"weapon", &"falchion")), MOUSE_BUTTON_RIGHT)
+	_key(KEY_TAB)
 	_expect(_starter_bag(true), "Changing back to the sword returns all three acquired shields to the backpack")
 
 
-func _check_weapon_shortcuts() -> void:
+func _check_weapon_presets() -> void:
 	var pointer := Vector2(905, 430)
-	for code: Key in [KEY_3, KEY_4, KEY_5, KEY_6]:
-		_key(code)
-	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(_guard.held_item(&"near") == SHIELDS[0] and _guard.held_item(&"far") == &"falchion"
-		and _valid_grid(), "The wheel pairs an owned shield with the off-hand sword")
-	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
-	_expect(_yard.snapshot().loadout == &"near" and _yard.snapshot().buffered_inputs == 0
-		and _starter_bag(true), "The Yard keys and wheel never grant unowned weapons")
 	_pack.collect(&"shotgun")
-	_click(pointer, MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(_guard.two_handed_item() == &"shotgun" and _item(&"weapon", &"falchion").available == 1,
-		"Forward wheel skips missing weapons and gives the worn sword back to the bag")
-	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
-	_expect(_yard.snapshot().loadout == &"near" and _item(&"weapon", &"shotgun").available == 1,
-		"Reverse wheel restores the previous weapon")
 	_pack.collect(&"dagger")
-	_key(KEY_6)
-	_key(KEY_5)
-	_expect(_yard.snapshot().loadout == &"mixed" and _item(&"weapon", &"dagger").stock == 1,
-		"Mixed equipment can reuse the sword in hand but dual daggers require two copies")
-	_key(KEY_1)
+	for code: Key in [KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_X]:
+		_key(code)
+		_expect(_yard.snapshot().loadout == &"near", "Key %d cannot change weapons" % code)
+	for button in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+		_click(pointer, button)
+		_expect(_yard.snapshot().loadout == &"near" and _yard.snapshot().buffered_inputs == 0,
+			"The wheel leaves the active weapons intact")
+	_key(KEY_E)
+	_expect(_guard.held_item(&"near") == SHIELDS[-1] and _guard.held_item(&"far") == &"falchion"
+		and _pack.owned_count(&"falchion") == 1 and _valid_grid(),
+		"Sets I and II can use the same sword in different hands without duplication")
+	_key(KEY_TAB)
+	_click(_item_point(_item(&"weapon", &"shotgun")), MOUSE_BUTTON_RIGHT)
+	_key(KEY_TAB)
+	_expect(_guard.two_handed_item() == &"shotgun" and _item(&"weapon", &"falchion").available == 1,
+		"Replacing set II with a two-handed gun releases both weapons")
+	_key(KEY_E)
+	_expect(_yard.snapshot().loadout == &"near" and _item(&"weapon", &"shotgun").available == 1,
+		"Set I survives changes to set II")
 
 
 func _check_armor_slots() -> void:
@@ -585,6 +599,14 @@ func _check_supplies() -> void:
 	_yard.set_loadout(&"dual_pistols")
 	_expect(_yard.motion.ammo(&"near").loaded == 6 and _yard.motion.ammo(&"far").loaded == 5,
 		"A second pistol has its own loaded magazine")
+	var copies := [_pack.worn.near, _pack.worn.far]
+	var armor := _guard.armor_rating()
+	_key(KEY_E)
+	_pack.arrange()
+	_key(KEY_E)
+	_expect(_pack.worn.near == copies[0] and _pack.worn.far == copies[1] and _guard.armor_rating() == armor
+		and _yard.motion.ammo(&"near").loaded == 6 and _yard.motion.ammo(&"far").loaded == 5,
+		"Switching and sorting keeps both pistol copies, individual magazines and armor")
 	_yard.set_loadout(&"far_pistol")
 	_expect(_yard.motion.ammo(&"far").loaded == 5, "Stowing the other gun keeps the off-hand magazine")
 	var light := _item(&"ammo", &"light")
@@ -594,6 +616,19 @@ func _check_supplies() -> void:
 	_expect(light.available == prior and prior == _yard.motion.ammo(&"near").reserve,
 		"Changing light weapons never grants another reserve")
 	_expect(_valid_grid(), "All stacks and equipment still fit the grid")
+
+
+func _check_preset_reset() -> void:
+	_yard._new_run()
+	_inventory.touch_mode = true
+	_key(KEY_TAB)
+	_inventory._touch(INVENTORY.TOUCH_PRESETS[1].get_center())
+	_expect(_pack.active_preset == 1 and _guard.held_item(&"near").is_empty() and _guard.held_item(&"far").is_empty()
+		and _pack.owned_count(&"pistol") == 0, "Touch selects a fresh set II with no gear from the old run")
+	_inventory._touch(INVENTORY.TOUCH_PRESETS[0].get_center())
+	_expect(_pack.active_preset == 0 and _starter_bag() and _guard.held_item(&"near") == &"dagger",
+		"Touch restores the new run's only dagger")
+	_key(KEY_TAB)
 
 
 func _item(kind: StringName, id: StringName) -> Dictionary:

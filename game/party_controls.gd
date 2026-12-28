@@ -4,7 +4,7 @@ extends RefCounted
 const MENU_KEYS := {
 	"Tab": KEY_TAB, "Escape": KEY_ESCAPE, "Enter": KEY_ENTER, "KeyJ": KEY_J, "KeyQ": KEY_Q,
 	"ArrowUp": KEY_UP, "ArrowDown": KEY_DOWN, "ArrowLeft": KEY_LEFT, "ArrowRight": KEY_RIGHT,
-	"Space": KEY_SPACE, "KeyI": KEY_I, "KeyF": KEY_F,
+	"Space": KEY_SPACE, "KeyI": KEY_I, "KeyF": KEY_F, "KeyE": KEY_E,
 }
 var party
 var yard
@@ -116,37 +116,17 @@ func action(slot: int, event: Array) -> void:
 			motion.cheats_enabled = not motion.cheats_enabled
 			hero.health = yard.MAX_HEALTH
 			hero.mana = hero.max_mana
-		"cycle":
-			if event.size() == 4:
-				_cycle(hero, signi(int(event[3])))
-		"hotbar":
-			if event.size() == 4:
-				var i := int(event[3])
-				var order: Array = yard.HOTBAR if yard._in_crypt else yard.LOADOUT_KEYS.values()
-				if i >= 0 and i < order.size():
-					party.equip(hero, order[i])
+		"preset":
+			if not yard._stage.falling:
+				if hero.auto != null:
+					party.toggle_auto(hero)
+				if hero.pack.switch_preset():
+					party.refresh_gear(hero)
 		"auto":
 			party.toggle_auto(hero)
 		"tools", "training":
 			if not yard._in_crypt:
 				_training(hero, event)
-
-
-func _cycle(hero: Dictionary, step: int) -> void:
-	var order: Array = yard.HOTBAR.duplicate()
-	for id: StringName in yard.LOADOUTS:
-		if id not in order and not yard.LOADOUTS[id][0].is_empty():
-			order.append(id)
-	var pair := [hero.rig.held_item(&"near"), hero.rig.held_item(&"far")]
-	if pair[0] == &"" and pair[1] in [&"falchion", &"pistol"]:
-		pair.reverse()
-	var start := order.find(yard.LOADOUTS.find_key(pair))
-	if start < 0 and step < 0:
-		start = 0
-	for n in range(1, order.size() + 1):
-		var id: StringName = order[posmod(start + n * step, order.size())]
-		if yard.LOADOUTS[id] != pair and party.equip(hero, id):
-			return
 
 
 func _training(hero: Dictionary, event: Array) -> void:

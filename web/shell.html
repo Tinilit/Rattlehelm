@@ -55,14 +55,15 @@ $GODOT_HEAD_INCLUDE
     <span>Friendly fire</span> <b id="fire-state">On</b>
   </button>
   <button id="sound" hidden>Enable sound</button>
-  <button id="trade" title="Party trade (E)">Trade · E</button>
+  <button id="trade" title="Party trade (X)">Trade · X</button>
   <button id="help" aria-expanded="false">Controls</button>
   <button id="leave">Leave</button>
   <aside id="instructions" hidden>
-    <div id="guestKeys">WASD / arrows move · Shift dash · Space jump / stand up<br>Left click attack · Right click off hand · Middle thrust<br>Wheel / numbers equip · X sword / pistol · R reload<br>Caps Lock pace · C stance · V training · I Workshop</div>
+    <div id="guestKeys">WASD / arrows move · Shift dash · Space jump / stand up<br>Left click attack · Right click off hand · Middle thrust<br>R reload · Caps Lock pace · C stance · V training · I Workshop</div>
     <div id="hostKeys">Copy the invite and send it to friends. Keep this tab open.</div>
     F interact · Tab inventory · J recipes · Q drink<br>Press F at the same door. Guests on Auto follow P1.<br>
-    E opens trade. Drag between backpacks, then both confirm.<br>
+    E swaps weapon sets I and II. Equip each set in your inventory.<br>
+    X opens trade. Drag between backpacks, then both confirm.<br>
     The host toggles friendly fire (FF). Allies take 25% damage when it’s on. Shots pass through them when it’s off.<br>
     The green staff restores nearby allies.
   </aside>
@@ -76,7 +77,7 @@ $GODOT_HEAD_INCLUDE
   <div id="pad" aria-label="Move"><i></i></div>
   <div id="skills">
     <button data-op="potion">Drink</button><button data-key="KeyR">Reload</button>
-    <button data-key="KeyX">Swap</button><button data-key="ShiftLeft">Dash</button>
+    <button data-op="preset">Swap</button><button data-key="ShiftLeft">Dash</button>
     <button data-key="Space">Jump</button><button data-key="Heal">Off hand</button>
     <button data-key="Attack">Attack</button>
   </div>

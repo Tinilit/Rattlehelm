@@ -6,6 +6,8 @@ The host creates a random 128-bit room ID. Anyone with the link can join one of 
 
 ## Shared view and controls
 
+Each player has two weapon sets. Press **E** or tap **Swap** to change sets. Guests send each change as a single ordered action. In the inventory, **E** goes to the menu owner’s equipment panel. **X** opens or cancels player trade.
+
 Every browser draws its own upper-left HUD outside the shared video. The host sends each guest only their own health, mana, equipment, ammunition and supplies. Two guns show separate magazines and a single reserve if they use the same ammunition. The HUD clears while an inventory or trade is open.
 
 Only the host runs Godot. The camera follows the group. P1 and guests under manual control confirm the same door using **F**, **RT** or the touch prompt. After P1 confirms, guests on **Auto** approach that entrance and confirm as soon as they can use it. Walking away releases the player’s confirmation. If P1 leaves the doorway, followers withdraw their confirmations too. The host streams the game canvas and the Web Audio mix to guests over WebRTC. The browser never requests microphone, camera or desktop access. Guests select **Enable sound** to unmute.
@@ -25,7 +27,7 @@ The host assigns each connection a player slot. Keyboard, mouse, touch and stand
 
 **Tab**, **J**, **I** and **F** at the merchant open the same Godot menus used in Solo. The screen pauses for everyone. The [menu owner](../game/party_menus.gd) alone can interact with the open panel. Guest pointer coordinates travel relative to the visible playfield, including on letterboxed screens. The host maps them to the 1280 × 720 logical viewport and applies actions to the owner’s backpack. Closing the panel or losing its owner releases the pause.
 
-**E** opens a two-player exchange between any living pair. After acceptance each player sees their own 10 × 6 backpack on the right and the other player’s on the left. Drag between grids in either direction to propose an entire stack, or select a stack to move one unit. Green cells show proposed transfers. Drag one back to undo it. The [host](../game/party_exchange.gd) checks the sender, item availability and offer revision. Each edit invalidates both confirmations. Both parties must confirm the same offer before the host transfers items. Cancellation, timeout or either participant leaving discards the pending offer.
+**X** opens a two-player exchange between any living pair. After acceptance each player sees their own 10 × 6 backpack on the right and the other player’s on the left. Drag between grids in either direction to propose an entire stack, or select a stack to move one unit. Green cells show proposed transfers. Drag one back to undo it. The [host](../game/party_exchange.gd) checks the sender, item availability and offer revision. Each edit invalidates both confirmations. Both parties must confirm the same offer before the host transfers items. Cancellation, timeout or either participant leaving discards the pending offer.
 
 ## Connectivity
 

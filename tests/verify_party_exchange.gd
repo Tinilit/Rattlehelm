@@ -59,6 +59,9 @@ func _run() -> void:
 	guest.collect(&"pistol")
 	guest.collect(&"light", &"ammo", 20)
 	_check(party.equip(party.guests[2], &"near"), "Carry a falchion and offer the spare pistol")
+	party.command([2, "action", "preset"])
+	_check(party.equip(party.guests[2], &"pistol"), "Use the pistol in set II before trading it")
+	party.command([2, "action", "preset"])
 	_barter()
 	_gift()
 	_proposals()
@@ -116,10 +119,11 @@ func _barter() -> void:
 	_check(yard.motion.ammunition().reserve(&"light") == 7
 		and party.guests[2].motion.ammunition().reserve(&"light") == rounds - 7,
 		"Partial ammunition trade updates both real reserves")
-	party.command([2, "input", 0, 0, 0.8, 0.5, party.SWAP])
+	party.command([2, "action", "preset"])
 	yard.tick(1.0 / 60, Vector2.ZERO, true)
-	_check(party.guests[2].rig.held_item(&"near") == &"falchion" and not guest.owned_count(&"pistol"),
-		"X cannot recreate a traded pistol")
+	_check(guest.active_preset == 1 and party.guests[2].rig.held_item(&"near").is_empty()
+		and not guest.owned_count(&"pistol"), "Set II cannot recreate a traded pistol")
+	party.command([2, "action", "preset"])
 	# An older guest page must not bypass the normal inventory or drink action.
 	var hero: Dictionary = party.guests[2]
 	hero.health = yard.MAX_HEALTH - 20
