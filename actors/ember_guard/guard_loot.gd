@@ -71,6 +71,13 @@ static func sample(base: Dictionary, time: float, reward: StringName, side: Stri
 	pose.far_grip = (base.far_grip as Vector2).lerp(latch, reach)
 	pose.far_hand_deg = lerpf(base.far_hand_deg, 29.0 - 43.0 * lift + 17.0 * dip, reach)
 	pose.far_empty_style = &"support" if time >= 0.12 and time < TAKE else &"closed"
+	if reward.is_empty():
+		# Search with the same kneel, closing the fingers at TAKE. Never
+		# register a weapon grip for a handful of loose materials.
+		var pickup := Vector2(64, -28).lerp(Vector2(45, -55), gather)
+		pose.far_grip = (base.far_grip as Vector2).lerp(pickup, reach)
+		pose.far_hand_deg = lerpf(base.far_hand_deg, 25.0 - 35.0 * gather, reach)
+		return pose
 	var weapon := item(reward)
 	if not weapon.has(&"grip_px"):
 		# The weapon's authored axis runs along a blade or down a gun handle.

@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercise painted sites and the autoplay route through a cleared street.
 
 const MAIN := preload("res://game/Main.tscn")
+const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const Search := preload("res://game/scenery_search.gd")
 const Plan := preload("res://game/depth_room.gd")
 const STEP := 1.0 / 60.0
@@ -20,6 +21,7 @@ func _check(ok: bool, detail: String) -> void:
 
 func _run() -> void:
 	_sites()
+	_search()
 	_visit()
 	_caster()
 	print("Scavenging failures: %d" % _failed)
@@ -51,26 +53,87 @@ func _sites() -> void:
 	search.free()
 
 
-func _visit() -> void:
-	var yard = MAIN.instantiate()
-	root.add_child(yard)
-	yard.set_physics_process(false)
-	yard.set_combat_effects(false)
-	yard.guard.position = Vector2(550, 487)
-	yard.tick(STEP, Vector2.ZERO, false)
-	_check(yard._passage.text.begins_with("F ") and "Search" in yard._passage.text,
-		"Show F at an unsearched spot in the square")
+func _press_f() -> void:
 	var interact := InputEventKey.new()
 	interact.physical_keycode = KEY_F
 	interact.pressed = true
 	root.push_input(interact, true)
 	interact.pressed = false
 	root.push_input(interact, true)
-	var stock := 0
-	for item in yard.inventory.pack.items:
-		if item.slot == &"resource":
-			stock += item.stock
-	_check(stock > 0 and not yard.request_interaction(), "Collect the site once into the backpack")
+
+
+func _materials(pack) -> Array:
+	return pack.items.filter(func(item): return item.slot == &"resource" and item.stock > 0)
+
+
+func _search() -> void:
+	var yard = MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	var spot := Vector2(585, 487)
+	var pack = yard.inventory.pack
+	var sounds: Array[StringName] = []
+	var chest_events: Array[StringName] = []
+	yard.sound_event.connect(func(id, _where): sounds.append(id))
+	yard.motion.loot_opened.connect(func(): chest_events.append(&"open"))
+	yard.motion.loot_taken.connect(func(): chest_events.append(&"take"))
+	yard.guard.position = spot
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(yard._passage.text.begins_with("F ") and "Search" in yard._passage.text,
+		"Show F at an unsearched spot in the square")
+	_press_f()
+	yard.tick(Loot.OPEN, Vector2.ZERO, false)
+	_check(yard.motion.combat_state() == &"loot" and yard.apply_training_hit(&"player", &"stagger"),
+		"A training hit interrupts the search before the pickup")
+	yard.tick(Loot.DURATION, Vector2.ZERO, false)
+	_check(yard._props.search.nearby(spot) and _materials(pack).is_empty()
+		and yard._loot_popups.active_count() == 0 and not sounds.has(&"loot_pickup"),
+		"An interrupted search grants nothing and preserves the site")
+
+	yard.reset_training()
+	yard.set_loadout(&"mixed")
+	yard.guard.position = spot
+	_press_f()
+	yard.tick(Loot.OPEN + 0.01, Vector2.RIGHT, true)
+	_check(yard.motion.combat_state() == &"loot" and yard.motion.facing() == -1
+		and yard.guard.position == spot and yard.guard.diagnostics().joints.near_shin.y > -16.0
+		and not yard.guard.get_part(&"near_item").visible and not yard.guard.get_part(&"far_item").visible,
+		"Search faces the site, kneels in place and frees both hands")
+	_press_f()
+	yard.tick(Loot.TAKE - Loot.OPEN - 0.02, Vector2.ZERO, false)
+	_check(_materials(pack).is_empty() and yard._props.search.nearby(spot)
+		and yard._loot_popups.active_count() == 0 and not sounds.has(&"loot_pickup"),
+		"No resources, popup or pickup sound before the gathering pose")
+	yard.tick(0.02, Vector2.ZERO, false)
+	var items := _materials(pack)
+	_check(items.size() == 1 and not yard._props.search.nearby(spot)
+		and yard._loot_popups.active_count() == 1 and sounds.count(&"loot_pickup") == 1,
+		"The gathering pose awards one stack with a popup and one pickup sound")
+	var count := int(items[0].stock) if not items.is_empty() else 0
+	if count > 0 and yard._loot_popups.active_count() == 1:
+		var popup = yard._loot_popups._live[0]
+		_check(popup.label == items[0].label and popup.count == count and popup.icon == items[0].icon
+			and popup.point.is_equal_approx(yard.guard.global_position), "The pickup describes the actual drop at the hero")
+	_press_f()
+	yard.tick(Loot.DURATION - Loot.TAKE + 0.2, Vector2.ZERO, false)
+	_check(yard.motion.combat_state() == &"idle" and not yard.request_interaction()
+		and _materials(pack).size() == 1 and items[0].stock == count and sounds.count(&"loot_pickup") == 1,
+		"Repeated F cannot duplicate or delay the reward")
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"dagger"
+		and yard.guard.get_part(&"near_item").visible and yard.guard.get_part(&"far_item").visible
+		and chest_events.is_empty() and not yard.chest.is_open() and yard.chest.has_loot(),
+		"Both weapons return and the real chest is untouched")
+	yard.tick(yard._loot_popups.DURATION, Vector2.ZERO, false)
+	_check(yard._loot_popups.active_count() == 0, "The label fades away on the simulation clock")
+	yard.free()
+
+
+func _visit() -> void:
+	var yard = MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
 	var plan := Plan.new(2, 97)
 	plan.enemies.clear()
 	plan.chest_reward = &""
@@ -78,12 +141,29 @@ func _visit() -> void:
 	yard._stage.plan = plan
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Reach the cleared trading street")
+	var rounds: int = yard.inventory.pack.item_count(&"light")
+	var pickups: Array[StringName] = []
+	yard.sound_event.connect(func(id, _point): pickups.append(id))
+	yard._props._drops[0].drop(&"light", yard.guard.position)
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(yard.inventory.pack.item_count(&"light") == rounds + yard.AmmoDrop.TYPES.light.count
+		and yard.motion.combat_state() != &"loot", "Walking over loose rounds still picks them up immediately")
+	var supply: Dictionary = yard.AmmoDrop.TYPES.light
+	_check(yard._loot_popups.active_count() == 1 and yard._loot_popups._live[0].icon == supply.icon
+		and yard._loot_popups._live[0].count == supply.count and pickups.count(&"loot_pickup") == 1,
+		"The loose ammo pickup shows its actual bundle size and plays once")
 	var swings: Array[StringName] = []
 	yard.motion.attack_started.connect(func(kind, _hand, _serial): swings.append(kind))
 	yard.set_autoplay(true)
 	var at_shop := 0
 	for frame in 60 * 45:
+		var before: int = yard._gold
 		yard.tick(STEP, Vector2.ZERO, false)
+		if yard._gold > before:
+			var gained: int = yard._gold - before
+			_check(yard._loot_popups._live.any(func(row):
+				return row.label == "Gold" and row.icon != null and row.count == gained and row.age <= 0.0),
+				"Gold collected on the move shows the actual amount and coin icon")
 		if yard._stage.plan.merchant and yard._can_trade():
 			at_shop += 1
 		if yard._stage.plan.number == 3:

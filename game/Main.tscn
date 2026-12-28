@@ -19,6 +19,8 @@
 
 [ext_resource type="AudioStream" path="res://content/audio/staff_thunder.wav" id="16"]
 
+[ext_resource type="AudioStream" path="res://content/audio/loot_pickup.wav" id="17"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restart"]
 bg_color = Color(0.21, 0.092, 0.068, 0.98)
 border_width_left = 2
@@ -164,6 +166,10 @@ volume_db = -13.0
 [node name="StaffThunder" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("16")
 volume_db = -13.0
+
+[node name="LootPickup" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("17")
+volume_db = -14.0
 
 [node name="CraftSound" type="AudioStreamPlayer2D" parent="."]
 stream = ExtResource("12")

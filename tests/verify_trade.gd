@@ -133,7 +133,19 @@ func _run() -> void:
 	yard.guard.position = site
 	_advance(1)
 	_check(yard._passage.text.contains("Search") and yard.request_interaction(), "Search a real painted object")
-	_check(not yard.request_interaction() and yard._stage.plan.searches_taken == 2, "Search has a single reward")
+	_advance(44)
+	_check(yard.motion.combat_state() == &"loot" and yard._stage.plan.searches_taken == 0
+		and yard.restart_encounter(), "Restart just before taking the item")
+	_advance(75)
+	_check(yard._stage.plan.searches_taken == 0 and yard._props.search.nearby(site),
+		"Restart leaves the interrupted shop search available")
+	yard.guard.position = site
+	_check(yard.request_interaction(), "Search the shop site again")
+	_advance(45)
+	_check(yard._stage.plan.searches_taken == 2 and not yard.request_interaction(),
+		"Take the second site's reward once while kneeling")
+	_advance(32)
+	_check(not yard.request_interaction() and not shop.visible, "No duplicate reward after standing")
 	for id in Pack.MATERIALS:
 		var prior := _count(id)
 		pack.add_resource(id, 2)

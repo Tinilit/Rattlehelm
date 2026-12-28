@@ -192,16 +192,31 @@ func _check_depth_chest() -> void:
 		"A generated chest is grounded and sorts with the player")
 	if chest == null:
 		return
+	var sounds: Array[StringName] = []
+	yard.sound_event.connect(func(id, _point): sounds.append(id))
 	var approach := chest.position + Chest.LOOT.CHEST_OFFSET * Vector2(-1, -1)
 	yard.guard.position = approach
 	_step(1)
 	_check(yard._floor.contains(approach) and not yard._floor.contains(chest.position)
 		and yard.request_chest(), "The floor blocks the chest and leaves its pickup point accessible")
-	_step(125)
+	_step(40)
+	_check(yard._loot_popups.active_count() == 0 and not sounds.has(&"loot_pickup"),
+		"The lid alone does not award anything")
+	_step(85)
+	var cards: Dictionary = {}
+	for item in yard._loot_popups._live:
+		cards[item.icon] = item.count
+	var weapon: Dictionary = yard.guard.held_item_info(chest.reward())
+	var ammo: Dictionary = yard.AmmoDrop.TYPES.rifle_round
+	_check(cards.size() == 4 and cards.get(Chest.GRIMOIRE) == 1 and cards.get(weapon.icon) == 1
+		and cards.get(ammo.icon) == 6 and sounds.count(&"loot_pickup") == 1,
+		"Four distinct rewards use their own art and quantities with one chest sound")
 	var extras := 0
 	for item: Dictionary in yard.inventory.pack.items:
 		if item.slot in [&"helmet", &"armor", &"legs"]:
 			extras += item.available
+			if item.available:
+				_check(cards.get(item.icon) == 1, "The chest popup matches the awarded armor")
 	_check(yard.knows_lightning and extras == 1 and yard.guard.two_handed_item() == chest.reward(),
 		"The seeded chest grants an outfit piece in the bag and equips its weapon")
 	_check(chest.reward() == &"rifle" and yard.motion.ammo(&"near").reserve == 14,

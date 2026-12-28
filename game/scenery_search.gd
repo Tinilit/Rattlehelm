@@ -75,6 +75,14 @@ func nearby(feet: Vector2) -> bool:
 	return _closest(feet) >= 0
 
 
+func facing(feet: Vector2, fallback: int) -> int:
+	var i := _closest(feet)
+	if i < 0:
+		return 0
+	var dx := _sites[i].x - feet.x
+	return fallback if absf(dx) < 1.0 else signi(roundi(dx))
+
+
 func take(feet: Vector2) -> Dictionary:
 	var i := _closest(feet)
 	if i < 0:

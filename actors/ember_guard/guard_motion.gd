@@ -10,6 +10,7 @@ signal jump_landed(world_position: Vector2)
 signal finisher_impact
 signal loot_opened
 signal loot_taken
+signal search_taken
 signal potion_drunk
 signal spell_released(spell: StringName, palm: Vector2, facing: int, frame_remaining: float)
 
@@ -729,7 +730,18 @@ func request_craft() -> bool:
 
 
 func request_loot(spot: Vector2, facing_direction: int, reward: StringName) -> bool:
-	if not can_switch_stance() or not spot.is_finite() or reward not in LOOT.REWARDS:
+	if reward not in LOOT.REWARDS or not spot.is_finite():
+		return false
+	return _begin_loot(spot, facing_direction, reward)
+
+
+func request_search(facing_direction: int) -> bool:
+	# Search from the curb. Walking to the painted object would leave the floor.
+	return _begin_loot(_rig.position, facing_direction, &"")
+
+
+func _begin_loot(spot: Vector2, facing_direction: int, reward: StringName) -> bool:
+	if not can_switch_stance():
 		return false
 	_loot_reward = reward
 	_loot_spot = spot
@@ -1519,15 +1531,19 @@ func _approach_loot(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 func _step_loot(step: float) -> void:
 	var before := _state_time
 	_state_time += step
-	var side := LOOT.pickup_hand(_loot_reward, _rig.held_item(&"near"))
+	var searching := _loot_reward.is_empty()
+	var side := &"" if searching else LOOT.pickup_hand(_loot_reward, _rig.held_item(&"near"))
 	var pose := LOOT.sample(_rig.motion_base_pose(true), _state_time, _loot_reward, side)
-	if before < LOOT.OPEN and _state_time >= LOOT.OPEN:
+	if not searching and before < LOOT.OPEN and _state_time >= LOOT.OPEN:
 		loot_opened.emit()
 	if before < LOOT.TAKE and _state_time >= LOOT.TAKE:
-		loot_taken.emit()
+		if searching:
+			search_taken.emit()
+		else:
+			loot_taken.emit()
 	# Autoplay may pack the reward and keep the chosen loadout. Keep
 	# that loadout stowed until the guard stands up again.
-	if _state_time < LOOT.TAKE or _rig.held_item(side) != _loot_reward:
+	if searching or _state_time < LOOT.TAKE or _rig.held_item(side) != _loot_reward:
 		pose[&"hands_free"] = true
 	_apply_pose(pose, step)
 

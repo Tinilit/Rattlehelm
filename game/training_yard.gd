@@ -29,6 +29,7 @@ const SHOTGUN_SHOT := preload("res://content/audio/shotgun_shot.wav")
 const SHOTGUN_RELOAD := preload("res://content/audio/shotgun_reload.wav")
 const RETICLE := preload("res://ui/ranged-reticle.png")
 const Feedback := preload("res://game/combat_feedback.gd")
+const LootPopups := preload("res://game/loot_popups.gd")
 const Stage := preload("res://game/depth_stage.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
 const Props := preload("res://game/arena_props.gd")
@@ -226,6 +227,7 @@ var mana := MAX_MANA:
 var _magic := SpellEffects.new()
 var _next_arc := 0.0
 var _feedback := Feedback.new()
+var _loot_popups := LootPopups.new()
 var _props := Props.new()
 var _inputs: Array[Dictionary] = []
 var _shake_age := INF
@@ -267,6 +269,7 @@ func _ready() -> void:
 	_effects.draw.connect(_draw_effects)
 	_effects.add_child(_magic)
 	_effects.add_child(_feedback)
+	add_child(_loot_popups)
 	_props.setup(self)
 	_props.broken.connect(_on_prop_broken)
 	_props.ammo_collected.connect(_collect_ammo)
@@ -303,6 +306,7 @@ func _ready() -> void:
 		var box := _active_chest()
 		box.open(box != chest and not knows_lightning))
 	motion.loot_taken.connect(_take_chest_loot)
+	motion.search_taken.connect(_take_search_loot)
 	motion.potion_drunk.connect(_on_potion_drunk)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
@@ -693,6 +697,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
+	_loot_popups.advance(delta)
 	if _notice_time > 0.0:
 		_notice_time = maxf(0.0, _notice_time - delta)
 		_loot_notice.modulate.a = minf(1.0, _notice_time * 3.0)
@@ -732,7 +737,12 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		if _stage.falling:
 			_release_inputs(false)
 		_props.update_visibility(guard.position)
-		_gold += _props.advance_loot(delta, guard.position, _health[&"player"] > 0 and state.visual_height <= 0.0 and not _stage.falling)
+		var can_collect: bool = _health.player > 0 and state.visual_height <= 0.0 and not _stage.falling
+		var coins := _props.advance_loot(delta, guard.position, can_collect)
+		if coins > 0:
+			_gold += coins
+			# The gold pile already plays its own coin jingle.
+			_loot_popups.show_item(guard.global_position, Props.GoldPile.icon(), "Gold", coins)
 	else:
 		# Split the first demon's setup across the approach to the east
 		# passage. No rig is spawned into combat before crossing the door.
@@ -1252,14 +1262,14 @@ func _take_chest_loot() -> void:
 	if not box.in_reach(guard.global_position) or not box.take_loot():
 		return
 	if box.has_grimoire and learn_lightning():
-		_show_loot("Блискавку вивчено")
+		_loot_popups.show_item(guard.global_position, LootChest.GRIMOIRE, "Lightning book", 1)
 	inventory.pack.collect(box.reward())
+	_item_popup(guard.held_item_info(box.reward()))
+	_play_pickup()
 	if _autoplay == null or (not _inventory_hands and guard.ruby_staff_hand().is_empty()):
 		var side := LootChest.LOOT.pickup_hand(box.reward(), guard.held_item(&"near"))
 		guard.equip_hand(side, box.reward())
 		_on_equipment_changed(side, box.reward())
-	else:
-		_show_loot(_item_label(box.reward()))
 	# The training chest recycles practice weapons. Only its first opening
 	# can give loose rounds. A generated chest also grants an outfit piece.
 	if box == chest and _yard_supplies_checked:
@@ -1271,16 +1281,39 @@ func _take_chest_loot() -> void:
 	if box == _stage.room_chest:
 		var armor := inventory.pack.roll_armor(rng)
 		inventory.pack.collect(armor.id, armor.slot)
-		_show_loot(armor.label)
+		_item_popup(armor)
 	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
 	if not kind.is_empty():
-		_collect_ammo(kind)
+		_collect_ammo(kind, true)
 
 
-func _collect_ammo(kind: StringName) -> void:
+func _take_search_loot() -> void:
+	# The search site remains available until the hand closes on the item.
+	var found := _props.search.take(guard.position)
+	if found.is_empty():
+		return
+	inventory.pack.add_resource(found.id, found.amount)
+	_item_popup(inventory.pack.entry(found.id), found.amount)
+	_play_pickup()
+
+
+func _collect_ammo(kind: StringName, from_chest := false) -> void:
 	var supply: Dictionary = AmmoDrop.TYPES[kind]
 	motion.ammunition().collect(kind, supply.count)
-	_show_loot("%s ×%d" % [supply.label, supply.count])
+	_item_popup(supply, supply.count)
+	if not from_chest:
+		_play_pickup()
+
+
+func _item_popup(item: Dictionary, count := 1) -> void:
+	_loot_popups.show_item(guard.global_position, item.icon, item.label, count)
+
+
+func _play_pickup() -> void:
+	# One sound per pickup, even for a chest with several rewards.
+	sound_event.emit(&"loot_pickup", guard.global_position)
+	if effects_enabled:
+		$LootPickup.play()
 
 
 func _show_loot(title: String) -> void:
@@ -1304,12 +1337,9 @@ func request_interaction() -> bool:
 	if _autoplay == null and request_passage():
 		return true
 	if _autoplay == null:
-		var found := _props.search.take(guard.position)
-		if not found.is_empty():
-			inventory.pack.add_resource(found.id, found.amount)
-			_show_loot("%s ×%d" % [Inventory.Backpack.MATERIALS[found.id].label, found.amount])
-			_refresh_passage()
-			return true
+		var facing := _props.search.facing(guard.position, motion.facing())
+		if facing != 0:
+			return motion.request_search(facing)
 	if not _can_trade():
 		return false
 	_release_inputs(false)
@@ -1495,6 +1525,7 @@ func _set_room(crypt: bool) -> void:
 func _place_player(point: Vector2, facing: int) -> void:
 	_inputs.clear()
 	_feedback.clear()
+	_loot_popups.clear()
 	_shake_age = INF
 	_magic.clear()
 	_stage.end_fall(guard)
@@ -1758,6 +1789,8 @@ func set_combat_effects(enabled: bool) -> void:
 	_camera.offset = Vector2.ZERO
 	_sounds.stop()
 	_impact_sound.stop()
+	$StaffThunder.stop()
+	$LootPickup.stop()
 	_ground_sound.stop()
 	_craft_sound.stop()
 	for target: StringName in COMBATANTS:
@@ -1805,6 +1838,7 @@ func reset_training(target: StringName = &"both") -> bool:
 	if target != &"opponent":
 		_inputs.clear()
 		_feedback.clear()
+		_loot_popups.clear()
 		_shake_age = INF
 		equipment_stand.close()
 		chest.close()

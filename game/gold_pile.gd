@@ -21,9 +21,15 @@ var _taken_at := -1.0
 var _target := Vector2.ZERO
 
 
-func _ready() -> void:
+static func icon() -> ImageTexture:
 	if not _coin:
 		_coin = _mint_coin()
+	return _coin
+
+
+func _ready() -> void:
+	if not _chime:
+		icon()
 		_chime = _coin_jingle()
 		_shine = GradientTexture2D.new()
 		_shine.width = 32
