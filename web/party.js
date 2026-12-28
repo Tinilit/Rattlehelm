@@ -148,15 +148,20 @@
         }, { capture: true, passive: false });
     }
     function showPause(first, second) {
+        const wasPaused = paused;
         paused = !!first;
         showHud();
-        if (myId) RattleGuest.mode(menuOwner, slot, paused);
+        if (myId && wasPaused !== paused) RattleGuest.mode(menuOwner, slot, paused);
         $("trade").textContent = first && ![first, second].includes(slot)
             ? "Paused · P" + first + " trading" : "Trade · E";
     }
     function showExchange(state) {
         serial = state.session;
         revision = state.revision;
+        // The host sends participants their close message before broadcasting
+        // the resume to spectators. Restore input in the same event as closing
+        // so the first Tab or movement key is never lost between packets.
+        if (myId && exchange.active() && state.phase === "closed") showPause(0, 0);
         exchange.render(state);
         if (!exchange.active() && party.hosting) canvas.focus();
     }

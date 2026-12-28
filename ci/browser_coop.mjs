@@ -53,7 +53,14 @@ try {
   const initialFrames = await guest.locator('#game').evaluate(v => v.getVideoPlaybackQuality().totalVideoFrames);
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
   console.log('P2 received the game stream and stats.');
-  const owner = n => guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
+  async function owner(n) {
+    try {
+      await guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
+    } catch (error) {
+      const current = await guest.locator('#game').getAttribute('data-menu-owner');
+      throw new Error('Expected menu owner ' + n + ', received ' + current + '. ' + error.message);
+    }
+  }
   assert.match(await guest.locator('#vitals').innerText(), /Q ×0/);
   for (const [client, slot] of [[host, 'P1'], [guest, 'P2']]) {
     assert.equal(await client.locator('#hero-slot').innerText(), slot);
@@ -145,6 +152,8 @@ try {
   await guest.locator('#exchange-mine .item[data-count="111"]:has(img[src$="ammo-light.png"])').waitFor();
   await guest.keyboard.press('Escape');
   await guest.locator('#exchange').waitFor({ state: 'hidden' });
+  assert.equal(await guest.locator('#bag').evaluate(b => b.hidden), false,
+    'Guest controls must be available as soon as the exchange closes');
   console.log("Exchanged a dagger for one round and verified guest inventory.");
   const resolution = () => guest.locator('#game').evaluate(v => v.videoWidth + '×' + v.videoHeight);
   const afterTrade = await resolution();
