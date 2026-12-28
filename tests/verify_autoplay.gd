@@ -140,6 +140,7 @@ func _run() -> void:
 	yard.free()
 	_crafted_staff(&"crystal", &"crystal_staff", &"falchion_crystal_staff", &"lightning")
 	_crafted_staff(&"ruby", &"ruby_staff", &"falchion_staff", &"fire_breath")
+	_emerald_staff()
 	_magic()
 	_touch_pack()
 	print("Autoplay failures: %d" % _failed)
@@ -174,6 +175,23 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 	_check(yard._in_crypt and not yard.knows_lightning and released.has(spell) and yard.mana == 60,
 		"Autoplay pays 30 mana on the first patrol before finding a book (street %s, learned %s, spells %s, mana %d)"
 		% [yard._in_crypt, yard.knows_lightning, released, yard.mana])
+	yard.free()
+
+
+func _emerald_staff() -> void:
+	var yard := MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.inventory.pack.collect(&"emerald_staff")
+	yard.set_loadout(&"emerald_staff")
+	yard.set_autoplay(true)
+	yard._autoplay._prepare_weapon()
+	yard._autoplay._try_magic(Vector2(90, 0))
+	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"emerald_staff"
+		and yard.motion.cast_hand().is_empty(), "Autoplay pairs a lone healing staff with a sword and saves mana at full HP")
+	yard.set_training_health(&"player", 54)
+	yard._autoplay._try_magic(Vector2(90, 0))
+	_check(yard.motion.cast_hand() == &"far", "Autoplay uses renewal when wounded")
 	yard.free()
 
 

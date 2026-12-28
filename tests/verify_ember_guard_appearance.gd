@@ -378,15 +378,15 @@ func _check_workshop_weapons(stand: Node, guard: EmberGuard, figure: EmberGuard)
 	var main := stand.get_node(^"%MainHand") as OptionButton
 	var off := stand.get_node(^"%OffHand") as OptionButton
 	var modes := stand.get_node(^"%PreviewMode") as OptionButton
-	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"pistol", &"smg", &"tesla", &"hand_launcher"]
+	var single_hand := [&"", &"falchion", &"dagger", &"ruby_staff", &"crystal_staff", &"emerald_staff", &"pistol", &"smg", &"tesla", &"hand_launcher"]
 	var main_items := [&""] + guard.held_item_ids()
-	main_items.erase(&"ruby_staff")
-	main_items.erase(&"crystal_staff")
+	for id in EmberGuard.STAFFS:
+		main_items.erase(id)
 	_expect(_picker_items(main) == main_items and _picker_items(off) == single_hand,
 		"The Workshop offers the single-shot launcher on either side and the flamethrower only in the main hand")
 	var main_single := single_hand.duplicate()
-	main_single.erase(&"ruby_staff")
-	main_single.erase(&"crystal_staff")
+	for id in EmberGuard.STAFFS:
+		main_single.erase(id)
 	for near: StringName in main_single:
 		for far: StringName in single_hand:
 			var equipped: bool = stand.select_item(&"near", near) and not off.disabled and stand.select_item(&"far", far)

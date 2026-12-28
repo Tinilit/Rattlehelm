@@ -372,6 +372,8 @@ func _hint(item: Dictionary) -> String:
 		return "%s   ·   %d%% armor" % [String(item.slot).capitalize(), Pack.armor_bonus(item)]
 	if item.shield:
 		return "Main hand   ·   %d%% block" % EmberGuard.shield_value(item.id)
+	if item.id == EmberGuard.EMERALD_STAFF:
+		return "Off hand   ·   Renewal"
 	if item.id == &"ruby_staff":
 		return "Off hand   ·   Fire breath"
 	if item.id == &"crystal_staff":

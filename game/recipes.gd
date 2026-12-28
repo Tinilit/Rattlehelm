@@ -18,32 +18,32 @@ const ALL := {
 	},
 	&"light": {
 		description = "Ammunition for the Ember Pistol and SMG.",
-		count = 6,
+		count = 12,
 		ingredients = {&"casings": 6, &"powder": 1},
 	},
 	&"rifle_round": {
 		description = "Heavy rounds for the Ember Rifle.",
-		count = 3,
+		count = 6,
 		ingredients = {&"casings": 3, &"powder": 1, &"ingot": 1},
 	},
 	&"shell": {
 		description = "Scattershot shells for the Ember Shotgun.",
-		count = 2,
+		count = 4,
 		ingredients = {&"casings": 2, &"powder": 2},
 	},
 	&"battery": {
 		description = "Power cells for the Tesla Gun.",
-		count = 4,
+		count = 8,
 		ingredients = {&"ingot": 1, &"mint": 1},
 	},
 	&"grenade": {
 		description = "Explosive rounds for both launchers.",
-		count = 4,
+		count = 8,
 		ingredients = {&"ingot": 1, &"powder": 2, &"casings": 4},
 	},
 	&"fuel": {
 		description = "Fuel for the Flamethrower.",
-		count = 25,
+		count = 50,
 		ingredients = {&"powder": 1, &"yarrow": 1},
 	},
 	&"ruby_staff": {
@@ -55,5 +55,10 @@ const ALL := {
 		description = "Off-hand chain lightning.\n%d × %d targets for %d mana." % [Spells.CHAIN_DAMAGE, Spells.CHAIN_TARGETS, Spells.CHAIN_COST],
 		count = 1,
 		ingredients = {&"ingot": 2, &"crystal": 1},
+	},
+	&"emerald_staff": {
+		description = "Full heal for you and allies.\nRepel foes for %d mana." % Spells.RENEWAL_COST,
+		count = 1,
+		ingredients = {&"ingot": 2, &"sage": 1},
 	},
 }

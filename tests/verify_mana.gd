@@ -96,7 +96,7 @@ func _cheats() -> void:
 		var before: Dictionary = motion.ammo(&"near")
 		_check(before.weapon == gun and motion.consume_round(&"near") and motion.ammo(&"near") == before,
 			"Unlimited rounds including cells for %s" % gun)
-	for staff in [&"ruby_staff", &"crystal_staff"]:
+	for staff in EmberGuard.STAFFS:
 		_yard.reset_training()
 		_check(_yard.set_loadout(staff) and _yard.request_spell(), "Cast with %s" % staff)
 		_tick(1.0)

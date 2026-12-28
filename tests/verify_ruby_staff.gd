@@ -1,10 +1,11 @@
 extends SceneTree
-## Exercise both off-hand staff spells, their painted origins and combat clocks.
+## Exercise the off-hand staff spells, their painted origins and combat clocks.
 
 const MAIN := preload("res://game/Main.tscn")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const CRYSTAL := &"crystal_staff"
 const RUBY := &"ruby_staff"
+const EMERALD := &"emerald_staff"
 var _exhales: Array[Vector2] = []
 var _thunder: Array[Vector2] = []
 var _failed := 0
@@ -50,7 +51,7 @@ func _run() -> void:
 			_exhales.append(point))
 	var pack = _yard.inventory.pack
 	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far").is_empty()
-		and not pack.owns_weapons(&"", CRYSTAL) and not pack.owns_weapons(&"", RUBY)
+		and not pack.owns_weapons(&"", CRYSTAL) and not pack.owns_weapons(&"", RUBY) and not pack.owns_weapons(&"", EMERALD)
 		and _yard.guard.staff_spell().is_empty() and not _yard._mana_meter.visible and _yard.mana == 90
 		and _yard.snapshot().selected_spell.is_empty() and not _yard.request_spell(), "No staff or spell at spawn")
 	_craft(CRYSTAL, &"crystal", &"lightning")
@@ -81,10 +82,12 @@ func _run() -> void:
 		"Stowing the staff leaves the unlearned palm spell locked")
 	_check(is_zero_approx(_yard.motion.snapshot().lightning_sprint_left),
 		"Removing the crystal immediately discards the charge")
+	_craft(EMERALD, &"sage", &"renewal")
+	_renewal()
 	_craft(RUBY, &"ruby", &"fire_breath")
 	_breath()
 	_yard.learn_lightning()
-	for staff in [CRYSTAL, RUBY]:
+	for staff in [CRYSTAL, RUBY, EMERALD]:
 		_low_mana(staff)
 		_shield(staff)
 	for facing: int in [-1, 1]:
@@ -94,8 +97,9 @@ func _run() -> void:
 	_chain()
 	_cone()
 	_retarget_breath()
+	_renewal_patrol()
 	_yard.free()
-	print("Crystal and Ruby Staff failures: %d" % _failed)
+	print("Staff spell failures: %d" % _failed)
 	quit(int(_failed != 0))
 
 
@@ -273,7 +277,7 @@ func _shield(staff: StringName) -> void:
 		_button(true, false, pad)
 		_yard.tick(CAST.RELEASE, Vector2.ZERO, false)
 		var hint := "Hold A Block   X " if pad else "Hold LMB Block   RMB "
-		hint += "Chain Lightning" if staff == CRYSTAL else "Fire Breath"
+		hint += {CRYSTAL: "Chain Lightning", RUBY: "Fire Breath", EMERALD: "Renewal"}[staff]
 		_check(hint in _yard._actions.text and not _yard.motion.is_blocking() and _yard.mana == 60,
 			"Shield and staff use separate inputs on mouse and gamepad: " + hint)
 
@@ -417,3 +421,55 @@ func _retarget_breath() -> void:
 	_yard.tick(0.4, Vector2.ZERO, false)
 	_check(not _yard.guard._exhale.visible and not _yard._breath.visible and _yard.mana == 60
 		and _exhales.size() == 1, "End the jet and close the mouth, paying for one cast")
+
+
+func _renewal() -> void:
+	_yard.reset_training()
+	var hits: Array[Vector2] = []
+	_yard.renewal_cast.connect(func(origin: Vector2, radius: float) -> void:
+		_check(radius == 330.0, "Allies and demons use the same renewal range")
+		hits.append(origin))
+	_yard.set_training_health(&"player", 5)
+	_button(true, true)
+	_button(true, false)
+	_yard.tick(CAST.RELEASE - 0.01, Vector2.ZERO, false)
+	var staff: Sprite2D = _yard.guard.get_part(&"far_item")
+	_check(_yard._health.player == 5 and _yard.mana == 90 and hits.is_empty()
+		and _yard._magic._palm.distance_to(staff.to_global(staff.offset + Vector2(888, 112))) < 0.1
+		and _yard._magic._charging == &"renewal" and _yard.motion.cast_hand() == &"far",
+		"Emerald windup raises the off-hand staff before healing or spending mana")
+	_yard.tick(0.01, Vector2.ZERO, false)
+	_check(_yard._health.player == 100 and _yard.mana == 60 and hits == [_yard.guard.position]
+		and _yard._magic._renewals.size() == 1 and _yard._magic._beams.is_empty()
+		and _yard.practice_target.hits == 0, "One pulse heals to full without striking the target under the cursor")
+	_yard.tick(1.99 - CAST.RELEASE, Vector2.ZERO, false)
+	_check(not _yard.request_spell() and _yard._magic._renewals.is_empty(), "Renewal respects the staff cooldown")
+	_yard.tick(0.02, Vector2.ZERO, false)
+	_check(_yard.request_spell(), "Renewal becomes available after two seconds")
+	_yard.reset_training()
+	var feet: Vector2 = _yard.guard.position
+	_yard.set_training_health(&"player", 21)
+	_yard.release_renewal(feet + Vector2(330, 1))
+	_check(_yard._health.player == 21, "A friendly pulse beyond the radius cannot heal")
+	_yard.release_renewal(feet + Vector2(330, 0))
+	_check(_yard._health.player == 100 and _yard.mana == 90, "The ally on the edge heals without paying mana")
+	_yard._health.player = 0
+	_yard.release_renewal(feet)
+	_check(_yard._health.player == 0, "Renewal cannot resurrect a fallen ally")
+	_yard.reset_training()
+	_yard.set_loadout(&"near")
+
+
+func _renewal_patrol() -> void:
+	var arena = _yard._encounter
+	var feet: Vector2 = _yard.guard.position
+	_patrol(PackedVector2Array([feet - Vector2(130, 0), feet + Vector2(130, 0), feet + Vector2(331, 0)]))
+	_check(_yard.set_loadout(&"falchion_emerald_staff") and _yard.request_spell(), "Cast without aiming in a crowd")
+	_yard.motion.advance_2d(CAST.RELEASE, Vector2.ZERO, false, _yard._floor)
+	for i in 3:
+		var enemy = arena._enemies[i]
+		_check(enemy.health == enemy.health_max and enemy.propelled == (i < 2),
+			"Only nearby enemies are pushed and no health is removed (%d)" % i)
+	arena.tick(0.08)
+	_check(arena._enemies[0].rig.position.x < feet.x - 130 and arena._enemies[1].rig.position.x > feet.x + 130,
+		"Renewal drives enemies on both sides away from the caster")

@@ -36,7 +36,7 @@ func _run() -> void:
 	# Reserve room for the drag and chest tests by collecting only the outfit under test.
 	var outfit := {&"helmet": &"leather_cap", &"armor": &"plate", &"legs": &"chainmail"}
 	for item in _pack.items.duplicate():
-		if item.slot == &"weapon" and item.id not in [&"greatsword", &"dagger", &"ruby_staff", &"crystal_staff"]:
+		if item.slot == &"weapon" and item.id not in [&"greatsword", &"dagger"] and item.id not in EmberGuard.STAFFS:
 			continue
 		if item.slot not in [&"weapon", &"ammo"] and outfit.get(item.slot) != item.id:
 			continue
@@ -59,8 +59,9 @@ func _run() -> void:
 
 
 func _starter_bag(with_shields := false) -> bool:
-	if _pack.owned_count(&"ruby_staff") or _pack.owned_count(&"crystal_staff"):
-		return false
+	for id in EmberGuard.STAFFS:
+		if _pack.owned_count(id):
+			return false
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
 		var expected := 1 if shield and with_shields else 0
@@ -256,7 +257,7 @@ func _check_armor_upgrades() -> void:
 
 func _check_hands() -> void:
 	_key(KEY_TAB)
-	for id in [&"ruby_staff", &"crystal_staff"]:
+	for id in EmberGuard.STAFFS:
 		var staff := _item(&"weapon", id)
 		_drag(_item_point(staff), _slot_center(&"near"))
 		_expect(_guard.held_item(&"near") == &"falchion" and staff.available == 1,

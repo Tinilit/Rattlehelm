@@ -69,7 +69,12 @@ func _draw() -> void:
 		return
 	var pulse := sin(_time * 4.5)
 	var glint := Vector2(130, 9) if _plan.watchman else Vector2(186, 31)
-	var color := Color("8beaff") if _plan.stand_items[0] == EmberGuard.CRYSTAL_STAFF else Color("ffb452")
+	var color := Color("ffb452")
+	match _plan.stand_items[0]:
+		EmberGuard.CRYSTAL_STAFF:
+			color = Color("8beaff")
+		EmberGuard.EMERALD_STAFF:
+			color = Color("74ff9c")
 	draw_set_transform(glint - FEET, 0.0, Vector2.ONE * (0.94 + 0.17 * pulse))
 	draw_texture_rect(AURA, Rect2(-37, -37, 74, 74), false, Color(color, 0.8))
 	draw_colored_polygon(PackedVector2Array(Search.GLINT), Color("fff8cf"))

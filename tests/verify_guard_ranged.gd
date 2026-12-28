@@ -470,7 +470,9 @@ func _check_automatics(rig: EmberGuard) -> void:
 		for shot in _released:
 			aligned = aligned and shot.kind == &"rifle" and shot.from.distance_to(at_rest) < 0.1 \
 				and shot.direction.dot(Vector2(facing, 0)) > 0.9999
+		var remaining: Dictionary = _yard.motion.ammo(&"near")
 		_check(fitted and recoil > 2.0 and aligned and _released.size() == 8
+			and remaining.loaded == 22 and remaining.reserve == 120
 			and rig.pistol_origin().distance_to(at_rest) < 0.1,
 			"Rifle fires eight rounds in a second and both grips follow recoil facing %d" % facing)
 		if facing == 1:

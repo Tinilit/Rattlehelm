@@ -219,7 +219,8 @@ func _scavenge() -> bool:
 			break
 	if hand.is_empty():
 		hand = _prepare_weapon()
-	var magic: bool = hand.is_empty() and not _motion.is_reloading() and _yard._can_afford_spell(_yard.selected_spell())
+	var magic: bool = hand.is_empty() and not _motion.is_reloading() \
+		and _yard.selected_spell() != &"renewal" and _yard._can_afford_spell(_yard.selected_spell())
 	if hand.is_empty() and not magic:
 		return true
 	var ranged := magic or _hero.is_firearm(hand)
@@ -317,6 +318,8 @@ func _escape_crowd(foes: Dictionary[int, Vector2]) -> bool:
 
 func _try_magic(offset: Vector2) -> void:
 	if _motion.is_reloading() or not _motion.cast_hand().is_empty():
+		return
+	if _hero.staff_spell() == &"renewal" and _yard._health.player > _yard.MAX_HEALTH * 0.6:
 		return
 	if _hero.staff_spell() == &"fire_breath" and offset.length() > _yard.SpellBook.BREATH_RANGE:
 		return
@@ -427,9 +430,12 @@ func _prepare_weapon() -> StringName:
 		return &""
 	if not blade.is_empty():
 		return blade
-	# A lone staff can cast without a main-hand weapon. Keep it equipped until
-	# the player needs a physical attack again.
-	if not _hero.staff_hand().is_empty() and _yard._can_afford_spell(_yard.selected_spell()):
+	# Renewal cannot deal damage. Keep it alongside a sword where possible.
+	if _hero.staff_spell() == &"renewal":
+		if _yard._owns_loadout(&"falchion_emerald_staff"):
+			_yard.set_loadout(&"falchion_emerald_staff")
+			return &""
+	elif not _hero.staff_hand().is_empty() and _yard._can_afford_spell(_yard.selected_spell()):
 		return &""
 	# Keep the player's shield when the other hand needs a replacement.
 	var main := _hero.held_item(&"near")

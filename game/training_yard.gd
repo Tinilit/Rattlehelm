@@ -1,11 +1,14 @@
 extends Node2D
 ## Active blade sweeps are supplied by the same motion controller used for reviews.
 
+signal renewal_cast(origin: Vector2, radius: float)
 signal strike_contact(side: StringName, attack_id: int, position: Vector2)
 signal sound_event(id: StringName, position: Vector2)
 signal damage_event(target: StringName, kind: StringName, direction: Vector2, amount: int, fatal: bool)
 signal ground_contact(target: StringName, position: Vector2, fatal: bool)
 
+const Party := preload("res://game/coop_party.gd")
+const PlayerVitals := preload("res://game/player_vitals.gd")
 const Autoplay := preload("res://game/autoplay.gd")
 const AutoButton := preload("res://game/autoplay_button.gd")
 const QuickSlot := preload("res://game/quick_slot.gd")
@@ -94,6 +97,8 @@ const LOADOUTS := {
 	Guns.FLAMETHROWER: [Guns.FLAMETHROWER, &""],
 	Guns.HAND_LAUNCHER: [Guns.HAND_LAUNCHER, &""],
 	&"far_hand_launcher": [&"", Guns.HAND_LAUNCHER],
+	EmberGuard.EMERALD_STAFF: [&"", EmberGuard.EMERALD_STAFF],
+	&"falchion_emerald_staff": [&"falchion", EmberGuard.EMERALD_STAFF],
 }
 # 1–0 in the arena. Put these first in the wheel order in both rooms.
 const HOTBAR := [&"near", &"battle_axe", &"pistol", &"rifle", &"shotgun", &"greatsword",
@@ -123,6 +128,13 @@ const LOADOUT_LABELS := {
 	Guns.FLAMETHROWER: Guns.ITEMS[Guns.FLAMETHROWER].label,
 	Guns.HAND_LAUNCHER: Guns.ITEMS[Guns.HAND_LAUNCHER].label,
 	&"far_hand_launcher": "Off-hand launcher",
+	EmberGuard.EMERALD_STAFF: "Emerald Staff",
+	&"falchion_emerald_staff": "Falchion and Emerald Staff",
+}
+const STAFF_ACTIONS := {
+	&"lightning": "Chain Lightning",
+	&"fire_breath": "Fire Breath",
+	&"renewal": "Renewal",
 }
 const ATTACK_LABELS := {
 	&"": "Combo",
@@ -227,6 +239,7 @@ var _street_stage := _stage
 var _home_stage: Stage
 var _shop_plan: Stage.Plan
 var _street_started := false
+var party: Party
 var _home_encounter: CryptEncounter
 var _from_yard := false
 var _yard_house_done := false
@@ -398,6 +411,18 @@ func _ready() -> void:
 	_refresh_training_state(motion.snapshot())
 	_refresh_stand()
 	_refresh_passage()
+	add_child(PlayerVitals.new())
+	if OS.has_feature("web"):
+		var bridge = JavaScriptBridge.get_interface("RattleParty")
+		if bridge != null and bridge.hosting:
+			start_coop(bridge)
+
+
+func start_coop(bridge = null) -> void:
+	if party == null:
+		party = Party.new()
+		add_child(party)
+		party.setup(self, bridge)
 
 
 func _connect_arena(arena: CryptEncounter) -> void:
@@ -406,6 +431,7 @@ func _connect_arena(arena: CryptEncounter) -> void:
 	arena.feedback.connect(_feedback_event)
 	arena.impact.connect(_show_impact.bind(GUARD_SOUND))
 	arena.swing.connect(_play_swing)
+	arena.breath_started.connect(_play_breath)
 	arena.ground_impact.connect(_on_ground_impact)
 	arena.player_hit.connect(_on_crypt_player_hit)
 	arena.enemy_hit.connect(damage_event.emit)
@@ -757,6 +783,8 @@ func _reward_critical() -> void:
 
 
 func tick(delta: float, move_axis: Variant, running: bool) -> void:
+	if party:
+		party.poll()
 	if trade.visible or inventory.visible:
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
@@ -780,6 +808,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		axis = _autoplay.drive(delta)
 		running = true
 	_drain_inputs(delta)
+	if party:
+		party.advance(delta)
 	if _in_crypt:
 		_encounter.tick(delta)
 		if _stage.plan.has_portal:
@@ -946,6 +976,8 @@ func _refresh_mana() -> void:
 
 
 func _spell_cost(kind: StringName) -> int:
+	if kind == &"renewal":
+		return SpellBook.RENEWAL_COST
 	if kind == &"fire_breath":
 		return SpellBook.BREATH_COST
 	if kind == &"lightning" and not guard.staff_hand().is_empty():
@@ -964,7 +996,7 @@ func _cast(kind: StringName, held := false) -> bool:
 		return false
 	var hand := motion.cast_hand()
 	_magic.stop_channel(hand)
-	if kind != &"fire_breath":
+	if kind == &"lightning":
 		_play_spell(kind, 0, guard.spell_origin(hand))
 	return true
 
@@ -983,15 +1015,33 @@ func learn_lightning() -> bool:
 	return true
 
 
+# Each caster pays on their own release frame. Both local and remote waves
+# use feet in room coordinates and never query the offensive aiming system.
+func release_renewal(origin: Vector2) -> void:
+	const RADIUS := SpellBook.RENEWAL_RADIUS
+	if _health.player > 0 and guard.position.distance_squared_to(origin) <= RADIUS * RADIUS:
+		set_training_health(&"player", MAX_HEALTH)
+	if _in_crypt:
+		_encounter.repel_enemies(origin, RADIUS)
+	elif _training_target == &"opponent" and _health.opponent > 0:
+		var offset := opponent.position - origin
+		if offset.length_squared() <= RADIUS * RADIUS:
+			var direction := offset.normalized() if not offset.is_zero_approx() else Vector2(-opponent_motion.facing(), 0)
+			opponent_motion.receive_hit(GuardDamageProfile.preset(&"ground_knockback"), direction)
+	_magic.show_renewal(to_global(origin), RADIUS)
+	renewal_cast.emit(origin, RADIUS)
+
+
 func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_remaining: float) -> void:
-	if kind == &"fire_breath":
+	if kind in [&"renewal", &"fire_breath"]:
 		if not _can_afford_spell(kind):
 			motion.cancel_cast()
 			return
-		mana -= SpellBook.BREATH_COST
-		sound_event.emit(&"ruby_breath", source)
-		if effects_enabled:
-			$RubyBreathSound.play()
+		mana -= _spell_cost(kind)
+		if kind == &"renewal":
+			release_renewal(guard.position)
+			return
+		_play_breath($RubyBreathSound, source)
 		return
 	var direction := motion.ranged_direction(kind)
 	if kind == &"lightning" and motion.channel_active():
@@ -1024,6 +1074,17 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
 
 
+func _play_breath(voice: AudioStreamPlayer, source: Vector2) -> void:
+	sound_event.emit(&"ruby_breath", source)
+	if effects_enabled:
+		var reference: AudioStreamPlayer = $RubyBreathSound
+		if voice.stream != reference.stream:
+			voice.stream = reference.stream
+			voice.volume_db = reference.volume_db
+			voice.bus = reference.bus
+		voice.play()
+
+
 func _stop_breath() -> void:
 	_breath.hide()
 	$RubyBreathSound.stop()
@@ -1040,6 +1101,8 @@ func _fire_cone(kind: StringName, source: Vector2, axis: Vector2, reach: float) 
 		var back := clampf((source - guard.global_position).x * motion.facing(), 0.0, 65.0)
 		source -= axis * back
 		reach += back
+		if party:
+			party.flame(kind, source, axis, reach)
 	if _in_crypt:
 		for id in _encounter.flame_contacts(source, axis, reach):
 			_on_spell_struck(id, kind, _encounter.aim_point(id), axis, {})
@@ -1053,13 +1116,13 @@ func _fire_cone(kind: StringName, source: Vector2, axis: Vector2, reach: float) 
 		_on_spell_struck(0, kind, opponent.global_position - Vector2(0, 95), axis, {})
 
 
-func _spell_blockers(kind: StringName, source: Vector2) -> Array[Rect2]:
+func _spell_blockers(kind: StringName, source: Vector2, shooter: EmberGuard = guard) -> Array[Rect2]:
 	var obstacles: Array[Rect2] = []
 	if not _in_crypt:
 		var rack := equipment_stand.get_node(^"Rack") as Sprite2D
 		var base: Rect2 = equipment_stand.footprint()
 		var picture := rack.global_transform * rack.get_rect()
-		var height := guard.global_position.y - source.y
+		var height := shooter.global_position.y - source.y
 		if height <= base.get_center().y - picture.position.y:
 			obstacles.append(base.grow(float(SpellBook.projectile(kind).radius)))
 	return obstacles
@@ -1243,6 +1306,13 @@ func _update_tesla(delta: float) -> void:
 
 
 func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
+	var hit := _world_contact(height, start, end, radius, firearm)
+	if party and firearm:
+		return party.trace_shot(1, hit, height, start, end, radius)
+	return hit
+
+
+func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
 	if _in_crypt:
 		var enemy := _encounter.spell_contact(height, start, end, radius, firearm)
 		var prop := _props.contact(height, start, end, radius)
@@ -1265,6 +1335,8 @@ func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, 
 
 func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2,
 		shell_rolls: Dictionary, sustained := false, chained := false) -> bool:
+	if party and target < Party.PLAYER_TARGET:
+		return party.shot_friend(target, kind, point, direction)
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
 	spec.pause = spec.get(&"pause", firearm_pause if firearm else spell_pause)
@@ -1323,6 +1395,8 @@ func _clear_remains() -> void:
 
 
 func _on_detonation(point: Vector2, target: int) -> void:
+	if party:
+		party.blast(point, target)
 	_feedback_event(&"explosion", point, Vector2.UP)
 	if _in_crypt:
 		_encounter.detonate(point, target)
@@ -1591,8 +1665,10 @@ func request_passage() -> bool:
 	if _menu_navigation or equipment_stand.is_open() or not _can_equip() or not _near_passage():
 		return false
 	if _near_well():
-		if mana < max_mana():
+		if mana < max_mana() or (party and party.needs_mana()):
 			refill_mana()
+			if party:
+				party.refill()
 			_stage.plan.well_spent = true
 			_stage.well.spent = true
 			_show_loot("Mana restored")
@@ -1715,7 +1791,7 @@ func restart_encounter() -> bool:
 	motion.reset_ammo()
 	refill_mana()
 	_stage.configure(true)
-	_place_player(_stage.plan.entry, 1)
+	_place_player(_stage.plan.entry, 1, true)
 	_reset_room_props(true)
 	_encounter.reset()
 	_health[&"player"] = MAX_HEALTH
@@ -1763,7 +1839,7 @@ func _set_room(crypt: bool) -> void:
 	_refresh_passage()
 
 
-func _place_player(point: Vector2, facing: int) -> void:
+func _place_player(point: Vector2, facing: int, restart := false) -> void:
 	_clear_remains()
 	_sprint_trail.clear()
 	_inputs.clear()
@@ -1774,6 +1850,8 @@ func _place_player(point: Vector2, facing: int) -> void:
 	_stage.end_fall(guard)
 	guard.position = point
 	motion.reset(facing)
+	if party:
+		party.relocate(restart)
 	_craft_sound.stop()
 	guard.reset_physics_interpolation()
 	guard.modulate = Color.WHITE
@@ -1829,7 +1907,7 @@ func _refresh_passage() -> void:
 	elif search:
 		label = "Search"
 	elif _near_well():
-		label = "Drink · Restore mana" if mana < max_mana() else "Mana full"
+		label = "Drink · Restore mana" if mana < max_mana() or (party and party.needs_mana()) else "Mana full"
 	elif _near_house():
 		label = "Enter house"
 		if _in_crypt and _stage.plan.merchant_house:
@@ -2049,6 +2127,7 @@ func set_combat_effects(enabled: bool) -> void:
 	for voice in _shot_voices:
 		voice.stop()
 	_impact_sound.stop()
+	_encounter.stop_breath_audio()
 	$RubyBreathSound.stop()
 	_burner.stop()
 	$StaffThunder.stop()
@@ -2124,6 +2203,8 @@ func reset_training(target: StringName = &"both") -> bool:
 		_combatant_motion(id).reset(1 if id == &"player" else -1)
 		actor.reset_physics_interpolation()
 	if target != &"opponent":
+		if party:
+			party.relocate(true)
 		_last_swing = -1
 		_last_opponent_attack = -1
 		practice_target.last_attack_id = -1
@@ -2249,8 +2330,7 @@ func _on_equipment_changed(_slot: StringName, _item: StringName) -> void:
 	var heavy := _heavy_only()
 	(%MainAttack as Button).text = "Heavy attack" if heavy else "Main attack"
 	(%FarAttack as Button).visible = not heavy
-	(%FarAttack as Button).text = {&"lightning": "Chain lightning", &"fire_breath": "Fire breath"}.get(
-		guard.staff_spell(), "Far attack")
+	(%FarAttack as Button).text = STAFF_ACTIONS.get(guard.staff_spell(), "Far attack")
 	for i in _attack_picker.item_count:
 		_attack_picker.set_item_disabled(i, (ATTACK_LABELS.keys()[i] == &"heavy") != heavy)
 	if heavy or _attack_selection == &"heavy":
@@ -2528,7 +2608,7 @@ func _refresh_action_hint() -> void:
 		if not guard.staff_hand().is_empty():
 			if guard.has_shield():
 				buttons = "Hold A Block" if _last_input_was_gamepad else "Hold LMB Block"
-			var name := "Fire Breath" if guard.staff_spell() == &"fire_breath" else "Chain Lightning"
+			var name: String = STAFF_ACTIONS[guard.staff_spell()]
 			buttons += ("   X " if _last_input_was_gamepad else "   RMB ") + name + " (2s)"
 		elif guard.has_shield():
 			buttons += "   Hold X Block" if _last_input_was_gamepad else "   Hold RMB Block"

@@ -13,6 +13,7 @@ var _hero := Guard.instantiate() as EmberGuard
 var _motion: Motion
 var _brute: Encounter.Demon
 var _errors := 0
+var _exhales := 0
 
 
 func _initialize() -> void:
@@ -30,6 +31,12 @@ func _run() -> void:
 	stage.add_child(_arena)
 	_motion = Motion.new(_hero)
 	_arena.setup(_hero, _motion, FLOOR)
+	_arena.breath_started.connect(func(voice: AudioStreamPlayer, origin: Vector2) -> void:
+		_exhales += 1
+		_check(voice == _brute.special.breath_voice and origin.is_equal_approx(Move.DemonSkin.mouth(_brute.rig)),
+			"Fire audio belongs to the breathing demon")
+		voice.stream = preload("res://content/audio/ruby_breath.wav")
+		voice.play())
 	_arena.set_active(true, 100)
 	for side: int in [-1, 1]:
 		_check_rush(side)
@@ -126,23 +133,28 @@ func _check_sprint() -> void:
 
 
 func _check_breath(side: int) -> void:
+	_exhales = 0
 	_place(205, side)
 	_ticks(31)
 	_check(_brute.intent == Move.FIRE and _arena._player_health == 100 and _brute.motion.facing() == side
 		and _brute.rig.get_part(&"head").texture == Move.DemonSkin.SKINS.brute.roar, "The mouth opens before damage")
+	_check(_exhales == 0, "No fire audio during the inhale")
 	_motion.execution_invulnerable = true
 	_ticks(20)
+	_check(_exhales == 1, "The first visible flame triggers sound without requiring damage")
 	_check(_arena._player_health == 100 and not _brute.special.dealt_damage, "Invulnerability blocks fire")
 	_motion.execution_invulnerable = false
 	_ticks(36)
 	_check(_arena._player_health == 82 and _brute.special.dealt_damage, "One hit for the full exhale")
 	_ticks(18)
+	_check(_exhales == 1 and not _brute.special.breath_voice.playing, "Sound plays once and stops in recovery")
 	_check(not _brute.special.visible and _brute.rig.get_part(&"head").texture == Move.DemonSkin.SKINS.brute.head,
 		"Recovery clears the flames and closes the mouth")
 	_place(205, side)
 	_ticks(28)
 	_hero.position.y -= 70
 	_ticks(57)
+	_check(_exhales == 2, "A missed breath still makes one sound")
 	_check(_arena._player_health == 100, "Stepping out of the fire lane avoids damage")
 
 
@@ -156,6 +168,7 @@ func _check_interrupts() -> void:
 	_place(205, -1)
 	_ticks(35)
 	_arena.spell_hit(4, {damage = 500, reaction = &"hit_reaction"}, Vector2.RIGHT)
+	_check(not _brute.special.breath_voice.playing, "Death cuts off the sound immediately")
 	_ticks(60)
 	_check(not _brute.special.visible and _arena._player_health == 100, "No lingering fire after death")
 	_place(205, -1)

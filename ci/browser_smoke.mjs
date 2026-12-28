@@ -45,6 +45,7 @@ try {
 
   try {
     await page.goto(url.href);
+    if (await page.locator('#solo').count()) await page.locator('#solo').click();
     await page.waitForFunction(() => {
       const canvas = document.getElementById('canvas');
       return canvas?.width > 0 && canvas.height > 0 && !document.getElementById('status');

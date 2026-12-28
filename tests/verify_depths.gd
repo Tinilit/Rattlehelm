@@ -312,8 +312,8 @@ func _check_depth_chest() -> void:
 	_check(yard.knows_lightning and extras == 1 and yard.guard.armor_rating() > 0
 		and yard.guard.held_item(&"near") == &"falchion" and yard.inventory.pack.owned_count(chest.reward()) == 1,
 		"The seeded chest equips the armor upgrade and packs the new weapon")
-	_check(chest.reward() == &"rifle" and yard.inventory.pack.item_count(&"rifle_round") == ammo.count
-		and yard.set_loadout(&"rifle") and yard.motion.ammo(&"near").reserve == 64 + ammo.count,
+	_check(chest.reward() == &"rifle" and ammo.count == 45 and yard.inventory.pack.item_count(&"rifle_round") == ammo.count
+		and yard.set_loadout(&"rifle") and yard.motion.ammo(&"near").reserve == 120 + ammo.count,
 		"Opening the chest adds loose rounds and equipping its rifle grants the starting reserve once")
 	_check(not chest.has_loot() and not yard.request_chest(), "The usual chest interaction claims the reward once")
 	stage._configure_room_chest(true)

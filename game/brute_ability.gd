@@ -1,5 +1,7 @@
 extends Node2D
 ## Brute and Sovereign specials share one clock and movement controller.
+signal breath_started(voice: AudioStreamPlayer, origin: Vector2)
+
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const AURA := preload("res://actors/demon/art/aura.png")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
@@ -42,6 +44,7 @@ var _recovery_facing := 1
 var _blade := Vector2.ZERO
 var _rush_delay := 0.0
 var _fire_delay := 0.0
+var breath_voice := AudioStreamPlayer.new()
 var _mouth := Vector2.ZERO
 var _floor := Vector2.ZERO
 var _length := 0.0
@@ -49,6 +52,7 @@ var _aim := Vector2.INF
 
 
 func _init() -> void:
+	add_child(breath_voice)
 	z_index = 2
 	hide()
 
@@ -65,6 +69,7 @@ func cancel(rig: EmberGuard) -> void:
 		_spin_delay = Spin.COOLDOWN
 		_double_spin = false
 	if kind == FIRE:
+		breath_voice.stop()
 		DemonSkin.breathe(rig, false)
 	kind = &""
 	return_pass = false
@@ -259,7 +264,14 @@ func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) ->
 	var open := time > -0.12 and time < EXHALE + 0.04
 	DemonSkin.breathe(rig, open)
 	_mouth = to_local(DemonSkin.mouth(rig))
+	# contact() runs once per living hero. Only the first visible flame
+	# starts this demon's voice, even on a miss or an invulnerable target.
+	var burning := _length > 0.0
 	_length = _reach * smoothstep(0.0, 0.20, time) * (1.0 - smoothstep(EXHALE - 0.16, EXHALE, time))
+	if not burning and _length > 0.0:
+		breath_started.emit(breath_voice, to_global(_mouth))
+	elif burning and _length <= 0.0:
+		breath_voice.stop()
 	if dealt_damage or _length <= 0:
 		return false
 	var forward := (target.x - _mouth.x) * direction

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191114">
+<title>$GODOT_PROJECT_NAME</title>
+<link rel="stylesheet" href="party.css">
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Rattlehelm game"></canvas>
+<video id="game" playsinline muted autoplay hidden></video>
+<main id="status">
+  <section>
+    <div class="ornament" aria-hidden="true"><i></i></div>
+    <h1>Rattlehelm</h1>
+    <div id="options">
+      <button id="solo" class="choice">
+        <span>Solo</span><small>Play on your own</small>
+      </button>
+      <button id="host" class="choice">
+        <span>Co-op</span><small>Create room · 2–4 players</small>
+      </button>
+      <button id="join" class="choice" hidden><span>Join party</span><small>Enter your friend's room</small></button>
+      <button id="back" hidden>Start my own game</button>
+    </div>
+    <div id="loading" hidden><progress id="progress"></progress><button id="cancel">Cancel</button></div>
+    <p id="notice" role="status"></p>
+  </section>
+</main>
+<nav id="party" aria-label="Room controls" hidden>
+  <strong id="players">P1 · 1/4</strong>
+  <span id="vitals" hidden></span>
+  <button id="copy" hidden>Copy invite</button>
+  <button id="sound" hidden>Enable sound</button>
+  <button id="help" aria-expanded="false">Controls</button>
+  <button id="leave">Leave</button>
+  <aside id="instructions" hidden>
+    <div id="guestKeys">WASD move · Shift dash · Space jump / stand up<br>Left click attack · Right click heal · X sword / pistol · R reload</div>
+    <div id="hostKeys">Copy the invite and send it to friends. Keep this tab open.</div>
+    P1 leads the camera, opens doors and manages loot.<br>
+    Friendly fire deals 25% damage. The green staff restores nearby allies.
+  </aside>
+</nav>
+<div id="touch" hidden>
+  <div id="pad" aria-label="Move"><i></i></div>
+  <div id="skills">
+    <button data-key="KeyX">Swap</button><button data-key="ShiftLeft">Dash</button>
+    <button data-key="Space">Jump</button><button data-key="Heal">Heal</button>
+    <button data-key="Attack">Attack</button>
+  </div>
+</div>
+<script src="$GODOT_URL"></script>
+<script>window.gameConfig = $GODOT_CONFIG;</script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="coop.js"></script>
+<script src="party.js"></script>
+</body>
+</html>

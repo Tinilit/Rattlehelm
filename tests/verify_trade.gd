@@ -164,7 +164,8 @@ func _check_selection() -> void:
 				supplies[item.id] = true
 		_check(offers.size() == 6 and armor == 1 and weapons == 1
 			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
-			and not ids.has(EmberGuard.RUBY_STAFF) and not ids.has(EmberGuard.CRYSTAL_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
+			and not ids.has(EmberGuard.RUBY_STAFF) and not ids.has(EmberGuard.CRYSTAL_STAFF)
+			and not ids.has(EmberGuard.EMERALD_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
 	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
 		&"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
 		"Different houses can sell every ammo type, shields, armor, blades and firearms")
@@ -288,9 +289,13 @@ func _run() -> void:
 		"Bad fits and incompatible swaps leave both items and gold untouched")
 	var ammunition := _count(&"grenade")
 	_drag(_offer_point(&"grenade", &"ammo"), Trade.RIGHT.get_center())
-	_check(_count(&"grenade") == ammunition+4 and yard._gold == 48, "Drop a bundle into the backpack")
+	_check(_count(&"grenade") == ammunition+8 and yard._gold == 44, "Drop a bundle into the backpack")
 	_click(_offer_point(&"grenade", &"ammo"), true)
-	_check(_count(&"grenade") == ammunition+8 and yard._gold == 42, "Ammunition packs share the live reserve")
+	_check(_count(&"grenade") == ammunition+16 and yard._gold == 34, "Ammunition packs share the live reserve")
+	# Sell one of the larger packs back piece by piece to fund the swords.
+	for i in 8:
+		_click(_bag_point(pack.entry(&"grenade")), true)
+	_check(_count(&"grenade") == ammunition+8 and yard._gold == 42, "One pack remains in reserve")
 	_check(_offer(&"falchion") >= 0 and shop.transact() and shop.transact() and _count(&"falchion") == 3,
 		"Buy two spare swords")
 	var spare := _spare(&"falchion")

@@ -70,9 +70,9 @@ const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0
 const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0,
 	LAUNCHER: 0.36, HAND_LAUNCHER: 0.28, FLAMETHROWER: 0.09}
 # Magazine capacity / starting loose rounds, granted once per ammo type.
-const AMMUNITION := {PISTOL.ID: Vector2i(6, 56), SMG: Vector2i(14, 56),
-	RIFLE: Vector2i(16, 64), SHOTGUN: Vector2i(3, 15), TESLA: Vector2i(10, 35), LAUNCHER: Vector2i(4, 8),
-	HAND_LAUNCHER: Vector2i(1, 8), FLAMETHROWER: Vector2i(50, 150)}
+const AMMUNITION := {PISTOL.ID: Vector2i(6, 112), SMG: Vector2i(14, 112),
+	RIFLE: Vector2i(30, 120), SHOTGUN: Vector2i(3, 30), TESLA: Vector2i(10, 70), LAUNCHER: Vector2i(4, 16),
+	HAND_LAUNCHER: Vector2i(1, 16), FLAMETHROWER: Vector2i(50, 300)}
 const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round",
 	SHOTGUN: &"shell", TESLA: &"battery", LAUNCHER: &"grenade", HAND_LAUNCHER: &"grenade", FLAMETHROWER: &"fuel"}
 

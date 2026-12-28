@@ -21,6 +21,7 @@ func _run() -> void:
 	_check_batches(ammo)
 	_check_staff(guard, &"ruby_staff", &"ruby")
 	_check_staff(guard, &"crystal_staff", &"crystal")
+	_check_staff(guard, &"emerald_staff", &"sage")
 	_check(_bag.entry(&"ruby").icon != _bag.entry(&"crystal").icon
 		and _bag.recipe_product(&"ruby_staff").icon != _bag.recipe_product(&"crystal_staff").icon,
 		"Both the gems and the crafted weapons have distinct artwork")
@@ -122,16 +123,16 @@ func _check_reload(guard: EmberGuard, ammo: PACK.Ammo) -> void:
 		and not _bag.craft(&"light") and _bag.item_count(&"casings") == 6
 		and _bag.item_count(&"light") == before.reserve, "6/6 casings and 0/1 powder spend nothing")
 	_bag.add_resource(&"powder", 2)
-	_check(_bag.craft(&"light") and _bag.item_count(&"light") == before.reserve + 6
+	_check(_bag.craft(&"light") and _bag.item_count(&"light") == before.reserve + 12
 		and _bag.item_count(&"powder") == 1 and _bag.item_count(&"casings") == 0
 		and ammo.snapshot(&"near", &"pistol").loaded == before.loaded - 1,
-		"Crafting adds six rounds to reserves without reloading or wasting spare powder")
+		"Crafting adds twelve rounds to reserves without reloading or wasting spare powder")
 	ammo.refill(&"near", &"pistol")
 	guard.equip_hand(&"near", &"")
 	guard.equip_hand(&"near", &"pistol")
 	_bag.reconcile()
-	_check(ammo.snapshot(&"near", &"pistol").reserve == before.reserve + 5
-		and _bag.item_count(&"light") == before.reserve + 5,
+	_check(ammo.snapshot(&"near", &"pistol").reserve == before.reserve + 11
+		and _bag.item_count(&"light") == before.reserve + 11,
 		"Reloading and re-equipping spend exactly one round from the same stack")
 	var stack := _bag.entry(&"light")
 	for remaining in range(stack.available - 1, -1, -1):

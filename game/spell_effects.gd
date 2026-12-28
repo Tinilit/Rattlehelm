@@ -12,6 +12,10 @@ const FLIGHT := preload("res://game/ranged_trajectory.gd")
 const BEAM_LIFE := 0.12
 const TRACER_LIFE := 0.055
 const BURST_LIFE := 0.22
+const RENEWAL_LIFE := 0.72
+const AURA := preload("res://actors/demon/art/aura.png")
+const EMERALD := Color("49ff96")
+const MINT := Color("d3ffb2")
 const WHITE := Color("fff6df")
 const IMPACT_RAY_COUNT := 7
 
@@ -23,6 +27,7 @@ var _blasts: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _channels: Dictionary = {}
 var _bursts: Array[Dictionary] = []
+var _renewals: Array[Dictionary] = []
 var _charging := &""
 var _palm := Vector2.ZERO
 var _charge_time := 0.0
@@ -41,6 +46,11 @@ func show_charge(kind: StringName, palm: Vector2, direction: Vector2, time: floa
 	queue_redraw()
 
 
+func show_renewal(origin: Vector2, radius: float) -> void:
+	_renewals.append({position = origin, radius = radius, age = 0.0})
+	queue_redraw()
+
+
 func clear() -> void:
 	for shot in _shots:
 		_reclaim(shot)
@@ -50,6 +60,7 @@ func clear() -> void:
 	_beams.clear()
 	_channels.clear()
 	_bursts.clear()
+	_renewals.clear()
 	_charging = &""
 	queue_redraw()
 
@@ -141,12 +152,14 @@ func _launch(kind: StringName, source: Vector2, direction: Vector2, height: floa
 
 func advance(delta: float) -> void:
 	# Charges and sustained channels request a redraw when their owner updates them.
-	if _shots.is_empty() and _tracers.is_empty() and _beams.is_empty() and _bursts.is_empty() and _blasts.is_empty():
+	if _shots.is_empty() and _tracers.is_empty() and _beams.is_empty() and _bursts.is_empty() \
+			and _blasts.is_empty() and _renewals.is_empty():
 		return
 	_age(_blasts, delta, Grenade.LIFE)
 	_age(_tracers, delta, TRACER_LIFE)
 	_age(_beams, delta, BEAM_LIFE)
 	_age(_bursts, delta, BURST_LIFE)
+	_age(_renewals, delta, RENEWAL_LIFE)
 	for index in range(_shots.size() - 1, -1, -1):
 		var shot := _shots[index]
 		if _step_shot(shot, float(shot.speed) * delta):
@@ -242,10 +255,15 @@ func _draw() -> void:
 		var phase := smoothstep(0.025, 0.19, _charge_time)
 		var center := local * _palm + _direction * 4.0
 		var flicker := sin(_charge_time * 85.0)
-		_arc(PackedVector2Array([center + Vector2(-5, -5), center + Vector2(0, -1),
-			center + Vector2(-1, 3), center + Vector2(6, flicker * 4.0)]), phase)
-		_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
-			center + Vector2(5, 0)]), phase * 0.7)
+		if _charging == &"renewal":
+			var radius := 7.0 + phase * 17.0 + flicker
+			draw_texture_rect(AURA, Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, EMERALD)
+			draw_circle(center, 4.0 * phase, MINT)
+		else:
+			_arc(PackedVector2Array([center + Vector2(-5, -5), center + Vector2(0, -1),
+				center + Vector2(-1, 3), center + Vector2(6, flicker * 4.0)]), phase)
+			_arc(PackedVector2Array([center + Vector2(3, -7), center + Vector2(1, -2),
+				center + Vector2(5, 0)]), phase * 0.7)
 	for shot: Dictionary in _shots:
 		if BOOK.GUNS.is_launcher(shot.kind):
 			Grenade.draw_round(self, local * shot.origin, local * shot.position, shot.direction)
@@ -265,6 +283,28 @@ func _draw() -> void:
 		_draw_burst(burst, local * burst.position)
 	for blast: Dictionary in _blasts:
 		Grenade.draw_blast(self, local * blast.position, blast.age)
+	for wave in _renewals:
+		_draw_renewal(local * wave.position, wave.radius, wave.age / RENEWAL_LIFE)
+
+
+func _draw_renewal(feet: Vector2, radius: float, phase: float) -> void:
+	# The swift ground pulse fades first, leaving a trail of rising sparks.
+	var spread := 1.0 - pow(1.0 - phase, 6.0)
+	var reach := maxf(4.0, radius * spread)
+	var glow := 1.0 - smoothstep(0.13, 0.8, phase)
+	draw_set_transform(feet, 0.0, Vector2(1.0, 0.28))
+	draw_circle(Vector2.ZERO, reach, Color(EMERALD, glow * 0.14))
+	draw_arc(Vector2.ZERO, reach, 0.0, TAU, 70, Color(EMERALD, glow * 0.5), 14.0, true)
+	draw_arc(Vector2.ZERO, reach, 0.0, TAU, 70, Color(MINT, glow), 4.0, true)
+	draw_set_transform(Vector2.ZERO)
+	for i in 22:
+		var radial := Vector2.from_angle(TAU * i / 22.0) * reach * (0.5 + (i % 4) * 0.15)
+		var point := feet + radial * Vector2(1.0, 0.28) + Vector2.UP * phase * (65 + i % 5 * 26)
+		var size := (3.0 + i % 4) * sin(PI * phase)
+		var extent := Vector2.ONE * size * 2.8
+		draw_texture_rect(AURA, Rect2(point - extent, extent * 2), false, EMERALD)
+		draw_line(point - Vector2.UP * size, point + Vector2.UP * size, MINT, 2.4, true)
+		draw_line(point - Vector2.RIGHT * size, point + Vector2.RIGHT * size, MINT, 2.4, true)
 
 
 func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> void:

@@ -1,6 +1,17 @@
 # Rattlehelm
 
-Rattlehelm is a Godot 4.7.2 project. The Web playtest opens in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a falchion in the main hand and the off hand free. Equip a Crystal Staff or Ruby Staff in the off hand and right-click to cast chain lightning or breathe fire. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
+Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser to start in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. The Ember Guard starts with a falchion in the main hand and the off hand free. Equip a staff in the off hand and right-click to cast lightning, breathe fire or heal your party. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
+
+## Browser co-op
+
+Choose **Co-op** to host a room and use **Copy invite** to send a private link to up to three friends. They open the link and press **Join party**. Anyone with the link can join an available slot. Keep the host tab open and active. **Leave** ends the room for everyone if you are the host.
+
+- **P1** runs the world, leads the shared camera and moves the party between rooms. The host handles doors, loot, inventory and trading. Opening the backpack or shop pauses the party.
+- **P2–P4** control individual guards. Use **WASD** to move, **Space** to jump or get up, **Shift** to dash, **X** to swap falchion and pistol, **LMB** to attack, **R** to reload and **RMB** to cast Renewal. Touch controls include a movement pad and action buttons. Use **Enable sound** to hear the game.
+- Each guard has segmented red HP and blue mana bars overhead, including in Solo. A guest starts with an Emerald Staff. Wells refill the party's mana. If anyone survives, a fallen player returns after five seconds. P1 can restart after a wipe.
+- Blades, bullets, grenades and the flamethrower can hurt allies for 25% base damage before armour. Spells never auto-target allies. Healing reaches living allies inside the circle.
+
+Guest browsers receive the game canvas and audio through WebRTC. Connection quality depends on the host's upload speed and the network. [Networking and service requirements](web/README.md)
 
 ## Controls
 
@@ -34,7 +45,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Open or close the recipe book | J or **Recipes** in the inventory | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
-| Cast chain lightning (Crystal Staff) or breathe fire (Ruby Staff) | Right click | X |
+| Cast chain lightning, breathe fire or heal allies with a staff | Right click | X |
 | Start getting up while grounded | K | B |
 | Open or close training tools | V | Menu/Start |
 | Search, trade, loot, drink or use a door | F | RT |
@@ -47,12 +58,13 @@ The Training Tools button also opens the panel with the mouse. The panel selects
 
 **E** is currently unbound. Autoplay can still channel lightning from the palm after learning the spell from the book.
 
-**Staves** fit only in the off hand. Both have green names. Craft a staff from two iron ingots and the matching gem or take one from the altar in the Wise Woman’s House. Havel buys spare staves for 18 gold each and never sells them. To try either in Market Square, open **V → Loadout**. Press **RMB** or **X** once to cast. Both spells cost 30 mana and have a two-second cooldown. A full meter allows three casts, or six with a Mana Amulet.
+**Staves** fit only in the off hand. All three have green names. Craft a staff from two iron ingots and the matching gem or sage or take one from the altar in the Wise Woman’s House. Havel buys spare staves for 18 gold each and never sells them. To try any of them in Market Square, open **V → Loadout**. Press **RMB** or **X** once to cast. All three spells cost 30 mana and have a two-second cooldown. A full meter allows three casts, or six with a Mana Amulet.
 
+- **Emerald Staff** — Renewal fully restores the caster and all living allies within 330 pixels of the caster’s feet at release. The wave pushes every enemy in the circle away, including the boss, without causing damage.
 - **Ruby Staff** — Aim with the cursor and steer the fire up, down or behind you throughout the cast. The ruby glows during the windup and the guard exhales a widening jet for 0.96 seconds. The guard opens his mouth as the flame starts. Each of four pulses deals 40 base damage to every enemy touched by the current jet. You can move during the breath.
 - **Crystal Staff** — A single thick bolt fires from the blue crystal. At release the bolt strikes the nearest living enemy in the room, even behind you or in another lane. Each jump selects the closest remaining enemy to the last one, for up to three distinct targets. Each hit deals 160 base damage and knocks survivors down. A summoner’s barrier can absorb its own hit, but the bolt keeps jumping. Thunder sounds once at the first impact.
 
-The red **HP** meter shows current and maximum health from the start. The blue **Mana** meter appears below it when you learn lightning, equip either staff or wear the Mana Amulet. You start with 90 mana. Lightning from the palm costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores 30 mana. The Tesla Gun uses cells only.
+The red **HP** meter shows current and maximum health from the start. The blue **Mana** meter appears below it when you learn lightning, equip a staff or wear the Mana Amulet. You start with 90 mana. Lightning from the palm costs 6 per pulse every 0.25 seconds. A cast interrupted before release costs nothing. Mana carries between rooms and never regenerates on its own. A successful finisher restores 30 mana. The Tesla Gun uses cells only.
 
 Press **L** during play to toggle cheats. While **Cheats ON** is visible, the player has full HP and mana and can fire any gun, including the Tesla Gun, without reloading. The mode lasts across rooms and restarts. Press **L** again to return to the actual magazine counts and normal resource use. Casting still requires a spell or staff and respects cooldowns.
 
@@ -76,14 +88,14 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 
 | Weapon | Magazine | Starting reserve | Ammo type | Pickup |
 | --- | ---: | ---: | --- | ---: |
-| Ember Pistol | 6 | 56 | Light rounds | 20 |
-| Ember SMG | 14 | 56 | Light rounds | 20 |
-| Ember Rifle | 16 | 64 | Rifle rounds | 24 |
-| Ember Shotgun | 3 | 15 | Shotgun shells | 8 |
-| Tesla Gun | 10 | 35 | Tesla cells | 16 |
-| Ember Launcher | 4 | 8 | Grenades | 4 |
-| Hand Launcher | 1 | 8 | Grenades | 4 |
-| Flamethrower | 50 | 150 | Fuel | 50 |
+| Ember Pistol | 6 | 112 | Light rounds | 40 |
+| Ember SMG | 14 | 112 | Light rounds | 40 |
+| Ember Rifle | 30 | 120 | Rifle rounds | 45 |
+| Ember Shotgun | 3 | 30 | Shotgun shells | 16 |
+| Tesla Gun | 10 | 70 | Tesla cells | 32 |
+| Ember Launcher | 4 | 16 | Grenades | 8 |
+| Hand Launcher | 1 | 16 | Grenades | 8 |
+| Flamethrower | 50 | 300 | Fuel | 100 |
 
 Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
@@ -95,20 +107,21 @@ You start with two healing potions assigned to **Q**. Choose a stack in the inve
 
 The guard drinks once during the one-second animation. A hit or a change of quick item before the sip at 0.5 seconds saves the potion. A full health or mana meter also prevents spending the corresponding bottle. Autoplay uses the assigned potion when a full dose fits and the guard is clear of nearby enemies and incoming special attacks. It saves mana potions until a spell is available.
 
-Press **J** to open recipes directly, or open **Tab** and choose **Recipe book** (**Recipes** on touch). The book replaces the character and worn equipment on the left. The backpack keeps its layout, selected item and current page. Choose a recipe using the illustrated tabs. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **F** or **RT** to gather materials. You can read the book during combat. Crafting requires a safe room or a finished encounter, including all portal waves and the boss. In Market Square, switch the sparring opponent back to the straw target to craft.
+Press **J** to open recipes directly, or open **Tab** and choose **Recipe book** (**Recipes** on touch). The book replaces the character and worn equipment on the left. The backpack keeps its layout, selected item and current page. Choose a recipe from two rows of illustrated tabs. Check **Have materials** or press **F** in the open book to dim and disable recipes with missing ingredients. After each craft the book checks the remaining supplies and skips unavailable recipes. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **F** or **RT** to gather materials. You can read the book during combat. Crafting requires a safe room or a finished encounter, including all portal waves and the boss. In Market Square, switch the sparring opponent back to the straw target to craft.
 
 | Recipe | Yield | Cost per batch |
 | --- | ---: | --- |
 | Healing potion | 1 | 1 sage, 1 yarrow |
 | Mana potion | 1 | 1 mint, 1 sage |
-| Light rounds | 6 | 6 brass casings, 1 gunpowder |
-| Rifle rounds | 3 | 3 brass casings, 1 gunpowder, 1 iron ingot |
-| Shotgun shells | 2 | 2 brass casings, 2 gunpowder |
-| Tesla cells | 4 | 1 iron ingot, 1 mint |
-| Grenades | 4 | 4 brass casings, 2 gunpowder, 1 iron ingot |
-| Fuel | 25 | 1 gunpowder, 1 yarrow |
+| Light rounds | 12 | 6 brass casings, 1 gunpowder |
+| Rifle rounds | 6 | 3 brass casings, 1 gunpowder, 1 iron ingot |
+| Shotgun shells | 4 | 2 brass casings, 2 gunpowder |
+| Tesla cells | 8 | 1 iron ingot, 1 mint |
+| Grenades | 8 | 4 brass casings, 2 gunpowder, 1 iron ingot |
+| Fuel | 50 | 1 gunpowder, 1 yarrow |
 | Ruby Staff | 1 | 2 iron ingots, 1 ruby |
 | Crystal Staff | 1 | 2 iron ingots, 1 crystal |
+| Emerald Staff | 1 | 2 iron ingots, 1 sage |
 
 Click **Craft** or use the arrow keys and **Enter**. Each batch consumes ingredients and updates the backpack or ammunition reserve immediately. Choose **Equipment** to return to the character. Within the inventory, **J** switches between the two views. If you opened recipes directly from the game, **J** closes the window. **Tab**, **Esc** or the close button returns to play from either view. When free, the guard plays the crafting animation once after closing the inventory.
 
@@ -154,7 +167,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Houses** have a brass house marker above the door. Try the one in Market Square right away or clear a street with a marked door. Press **F** or **RT** at the door. Inside, a single central door serves as both entrance and exit. In a combat house, defeat the four guards and any reinforcements to unlock the equipment chest and reopen the door. Loot the chest before returning outside. Each combat house opens only once.
 
 - **Watchman's Hut** appears on streets **1, 9, 17** and every eighth street thereafter. Look for a shield over the door. Walk left to the rack and press **F** or **RT** to take an Oak Buckler, a Falchion and an Ember Pistol together.
-- **Wise Woman's House** appears on streets **3, 11, 19** and every eighth street thereafter. A crescent marks the door. Press **F** or **RT** beside the altar on the right to take the staff it displays. Each house rolls either a Ruby Staff or a Crystal Staff once. Both types of safe house let you leave and return, and the stands stay empty after looting.
+- **Wise Woman's House** appears on streets **3, 11, 19** and every eighth street thereafter. A crescent marks the door. Press **F** or **RT** beside the altar on the right to take the staff it displays. Each house rolls a Ruby, Crystal or Emerald Staff once. Both types of safe house let you leave and return, and the stands stay empty after looting.
 - **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. His wares appear on the left, your backpack on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (including shields), one weapon, two distinct ammunition bundles and both potions. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag still sell one unit at a time. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **F** or **RT**. The guard kneels and picks up the item at the same moment as when looting a chest. If interrupted before the pickup, you can try again. Each site gives iron ingots, gunpowder, brass casings, sage, mint, yarrow, a ruby (2.5%) or a crystal (2.5%). Returning or restarting keeps the site searched. A pickup sound plays and the item icon, name and quantity float above the guard. Chest rewards appear in separate rows. Walk over loose ammunition and coins to collect them without stopping.
 
@@ -184,7 +197,7 @@ Press **Tab** to pause anywhere in town. The left panel shows your current outfi
 
 The equipment chest on **Lantern Row** also holds a **Mana Amulet**. Put it in the amulet slot to double your maximum mana from **90 to 180** and the amount restored by a mana potion from **30 to 60**. Equipping or removing it preserves the fraction of mana remaining, rounded down. Wells fill the entire pool. Spell costs and finisher rewards stay the same.
 
-You start with a falchion and the Ember Guard outfit equipped. The backpack starts with only two **Healing potions**. Take a guaranteed **Oak Buckler** from the first hut or check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and either staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+You start with a falchion and the Ember Guard outfit equipped. The backpack starts with only two **Healing potions**. Take a guaranteed **Oak Buckler** from the first hut or check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
 
 Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. A raised buckler adds 60 percentage points, a Griffin Shield 65 and a Ram Shield 70 against frontal weapon hits. At 100% a block prevents all damage. Spells and fire bypass the shield.
 
@@ -223,6 +236,8 @@ The archived gameplay review shows eight-way movement, attack depth, jump, equip
 
 ## Verification
 
+After exporting the **Web Playtest** preset, run `ci/stage_web.sh build/web` to include the start screen and co-op assets. Serve the directory over HTTP on localhost. From the repository root, run `npm ci --prefix ci` and install Chromium with `ci/node_modules/.bin/playwright install chromium`. Run `node ci/browser_coop.mjs http://127.0.0.1:8786/` against a server on that port to verify an invite, two sessions, a guest cast and disconnection. The workflow can also check this on Pages using **verify_live_coop**.
+
 ```sh
 godot --headless --path . --import
 godot --headless --path . --quit-after 60
@@ -249,6 +264,8 @@ godot --headless --path . --script tests/verify_guard_reload.gd
 godot --headless --path . --script tests/verify_inventory.gd
 godot --headless --path . --script tests/verify_skeleton_swordsman.gd
 godot --headless --path . --script tests/verify_watch_crypt.gd
+godot --headless --path . --script tests/verify_party_combat.gd
+godot --headless --path . --script tests/verify_coop.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
 godot --headless --path . --script tests/verify_town.gd
 godot --headless --path . --script tests/verify_brute.gd

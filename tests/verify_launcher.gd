@@ -87,7 +87,7 @@ func _yard_blast() -> void:
 	_step(5)
 	_check(blasts.size() == 1 and yard.snapshot().opponent_health == 8 and not yard.request_pistol(),
 		"Only one detonation and damage sample when the target overlaps the barrel")
-	_check(yard.motion.ammo(&"near").loaded == 3 and yard.motion.ammo(&"near").reserve == 8,
+	_check(yard.motion.ammo(&"near").loaded == 3 and yard.motion.ammo(&"near").reserve == 16,
 		"Single press spends exactly one grenade")
 	yard.reset_training()
 	yard.set_training_target(&"straw")
@@ -165,10 +165,10 @@ func _hand_launcher() -> void:
 			and not yard.request_selected_attack(side), "One grenade, one explosion and no shot when dry")
 		_check(yard.motion.request_reload(), "Manually reload the hand launcher")
 		_step(120)
-		_check(yard.motion.ammo(side).loaded == 1 and yard.motion.ammo(side).reserve == 7,
+		_check(yard.motion.ammo(side).loaded == 1 and yard.motion.ammo(side).reserve == 15,
 			"Exactly one grenade leaves the shared reserve")
 		yard.set_loadout(Guns.LAUNCHER)
-		_check(yard.motion.ammo(&"near").reserve == 7, "Both launchers share the same grenades")
+		_check(yard.motion.ammo(&"near").reserve == 15, "Both launchers share the same grenades")
 
 
 func _flamethrower() -> void:

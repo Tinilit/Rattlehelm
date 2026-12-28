@@ -423,6 +423,8 @@ func _description(item: Dictionary) -> String:
 		return "%d in reserve" % item.available
 	if item.slot == &"resource":
 		return "Material   /   %d gold each" % item.value
+	if item.id == EmberGuard.EMERALD_STAFF:
+		return "Full heal + repel · %d MP" % Spells.RENEWAL_COST
 	if item.id == &"ruby_staff":
 		return "Fire breath · %d×%d · %d MP" % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST]
 	if item.id == &"crystal_staff":

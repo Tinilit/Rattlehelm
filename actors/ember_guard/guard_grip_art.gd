@@ -205,4 +205,10 @@ const ITEMS := {
 		"units_per_px": 0.138,
 		"pivot_px": Vector2(443, 120), "end_px": Vector2(988, 120),
 	},
+	&"emerald_staff": {
+		"label": "Emerald Staff", "profile": &"none",
+		"texture": preload("res://actors/ember_guard/art/props/emerald-staff.svg"),
+		"units_per_px": 0.138,
+		"pivot_px": Vector2(443, 120), "end_px": Vector2(888, 112),
+	},
 }

@@ -76,7 +76,7 @@ func _run() -> void:
 		"Missing powder leaves all six casings intact")
 	pack.add_resource(&"powder",1)
 	_click(book,book.CRAFT.get_center())
-	_check(pack.item_count(&"light") == 6 and not pack.item_count(&"powder") and not pack.item_count(&"casings"),
+	_check(pack.item_count(&"light") == 12 and not pack.item_count(&"powder") and not pack.item_count(&"casings"),
 		"Clicking the recipe spends once and adds to the live reserve")
 	_key(KEY_UP)
 	_check(book.product == Pack.MANA_POTION, "Mana sits next to the healing potion")
@@ -158,8 +158,11 @@ func _run() -> void:
 	_check(not paused, "Direct J shortcut toggles the window")
 	_advance(120)
 	_check_staff_recipe(yard.inventory, &"ruby_staff", &"ruby", false)
+	_check_staff_recipe(yard.inventory, &"emerald_staff", &"sage", false)
 	_check_staff_recipe(yard.inventory, &"crystal_staff", &"crystal", true)
 	_check_pages(yard.inventory)
+	for touch in [false, true]:
+		_check_filter(yard.inventory, touch)
 	yard.free()
 	print("Crafting interface failures: ",_failures)
 	quit(int(_failures > 0))
@@ -167,20 +170,66 @@ func _run() -> void:
 
 func _check_tabs(book: Inventory.Book, touch: bool) -> void:
 	var keys := Pack.Recipes.ALL.keys()
-	_check(keys.size() == 10 and &"grenade" in keys and &"fuel" in keys, "The book includes grenades and fuel")
+	_check(keys.size() == 11 and &"grenade" in keys and &"fuel" in keys and &"emerald_staff" in keys,
+		"The book includes grenades, fuel and the Emerald Staff")
 	for i in keys.size():
 		var tab := book.tab(i)
-		_check(Rect2(Vector2.ZERO,book.size).encloses(tab) and (i == 0 or not tab.intersects(book.tab(i-1)))
-			and tab.size.x * book.scale.x >= (44 if touch else 40), "Visible and distinct recipe tab %s" % keys[i])
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.position = (book.get_global_transform_with_canvas() * tab.get_center()).round()
-		event.global_position = event.position
-		event.pressed = true
-		root.push_input(event, true)
-		event.pressed = false
-		root.push_input(event, true)
-		_check(book.product == keys[i], "Select %s at %s through the viewport" % [keys[i], event.position])
+		var overlaps := tab.intersects(book.FILTER)
+		for previous in i:
+			overlaps = overlaps or tab.intersects(book.tab(previous))
+		var shortest := minf(tab.size.x, tab.size.y) * book.scale.x
+		_check(book.TAB_AREA.encloses(tab) and Rect2(Vector2.ZERO, book.size).encloses(tab)
+			and not overlaps and shortest >= (44 if touch else 40), "Visible and distinct recipe tab %s" % keys[i])
+		_book_click(book, tab.get_center())
+		_check(book.product == keys[i], "Select %s through the viewport" % keys[i])
+
+
+func _book_click(book: Inventory.Book, point: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = (book.get_global_transform_with_canvas() * point).round()
+	event.global_position = event.position
+	event.pressed = true
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+
+func _check_filter(inv: Inventory, touch: bool) -> void:
+	inv.touch_mode = touch
+	yard._open_inventory(true)
+	var book := inv.book
+	var first_tab := book.tab(0)
+	var selected := inv._selected
+	_check(not book.ingredients_only, "The book starts with all recipes enabled")
+	_book_click(book, book.FILTER.get_center())
+	_book_click(book, first_tab.get_center())
+	_check(book.ingredients_only and book.product.is_empty() and not book.craft() and inv._selected == selected,
+		"An empty filter disables every recipe and preserves the backpack selection")
+	inv.close()
+	pack.add_resource(&"sage", 1)
+	pack.add_resource(&"yarrow", 1)
+	pack.add_resource(&"ingot", 2)
+	pack.add_resource(&"crystal", 1)
+	yard._open_inventory(true)
+	_book_click(book, first_tab.get_center())
+	_book_click(book, book.tab(1).get_center())
+	_check(book.product == Pack.POTION and book.tab(0) == first_tab, "A disabled tab ignores clicks without moving")
+	_key(KEY_RIGHT)
+	_check(book.product == &"crystal_staff", "Navigation skips missing recipes in both rows")
+	_key(KEY_LEFT)
+	_check(book.product == Pack.POTION and book.craft() and book.product == &"crystal_staff",
+		"Using the last sage switches to the remaining recipe")
+	_key(KEY_RIGHT)
+	_check(book.product == &"crystal_staff", "Shared ingredients disable other recipes immediately")
+	_book_click(book, book.CRAFT.get_center())
+	_check(book.product.is_empty() and not book.craft(), "The last craft clears the detail pane")
+	_book_click(book, book.FILTER.get_center())
+	_book_click(book, book.tab(1).get_center())
+	_check(not book.ingredients_only and book.product == Pack.MANA_POTION and not book.craft(),
+		"Unchecking restores ingredient inspection without allowing a free craft")
+	inv.close()
+	_advance(120)
 
 
 func _check_staff_recipe(inv: Inventory, id: StringName, gem: StringName, touch: bool) -> void:

@@ -1,0 +1,58 @@
+@font-face{font-family:Display;src:url(DisplaySerif.ttf)}
+@font-face{font-family:Interface;src:url(InterfaceSans.ttf)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:#120d10;color:#ffedcf;height:100%;overflow:hidden;font-family:Interface,sans-serif}
+body{user-select:none;-webkit-user-select:none}
+canvas,video,#status{position:fixed;inset:0;width:100%;height:100%;outline:0}
+video{object-fit:contain;touch-action:none;background:#100d10;cursor:crosshair}
+#status{display:flex;align-items:center;background:linear-gradient(90deg,#100b10f5,#190f13dc 27%,#190f130a 58%),linear-gradient(0deg,#100912a0,transparent 34%),url(company.webp) center/cover;overflow:auto}
+section{width:min(43%,46rem);text-align:center;margin: auto 0 auto 3%;padding:1rem 0;filter:drop-shadow(0 4px 8px #0e080c)}
+.ornament{display:flex;align-items:center;justify-content:center;gap:1rem}
+.ornament:before,.ornament:after{content:"";height:1px;width:24%;background:linear-gradient(90deg,transparent,#d39048)}
+.ornament:after{transform:scaleX(-1)}
+.ornament i{display:block;width:14px;height:14px;background:#efb665;border:3px double #542919;outline:1px solid #ffc777;transform:rotate(45deg)}
+h1{font:normal min(6.8vw,7rem)/1.2 Display,serif;letter-spacing:-.045em;margin:.18em 0 .54em;text-shadow:0 3px #75371d,0 5px #1c1010;color:#ffe5b3}
+button{font:inherit;color:inherit;border:1px solid #a8784a;border-radius:4px;background:#301d20;padding:.4em .85em;cursor:pointer;touch-action:manipulation}
+button:hover,button:focus-visible{outline:2px solid #ffd594;outline-offset:2px;background:#543121}
+.choice{display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(86%,26rem);margin:0 auto 14px;padding:clamp(8px,2vh,20px) 6%;border:1px solid #db9a56;box-shadow:inset 0 0 0 3px #211112,inset 0 0 0 4px #af713755,0 3px 0 #12090c;background:linear-gradient(#46291ef5,#241619fa);text-align:left}
+.choice span{font:normal clamp(20px,2.45vw,34px) Display,serif}
+.choice small{color:#e7c9a3;font-size:clamp(12px,1.1vw,17px)}
+#solo,#join{background:linear-gradient(#a74925,#672816);border-color:#f0b962}
+.choice:hover,.choice:focus-visible{filter:brightness(1.24)}
+#notice{font-size:clamp(12px,1.2vw,18px);line-height:1.45;color:#f4ceb0;max-width:90%;margin:1rem auto 0;min-height:1.6em}
+progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#edac52}
+#party,#instructions{border:1px solid #805832;background:#1f1417ee;box-shadow:0 2px 10px #0e090b88;border-radius:6px}
+#party{position:fixed;bottom:max(6px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:clamp(11px,1.1vw,15px);padding:3px 4px 3px 11px}
+#players{color:#ffcd71;margin-right:4px}
+#instructions{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(32rem,95vw);padding:14px;line-height:1.55;white-space:normal}
+#instructions div{color:#ffc57f;margin-bottom:.6em}
+#pad,#skills{position:fixed;touch-action:none;bottom:10%;font-size:12px}
+#pad{left:6%;border-radius:50%;width:min(25vw,31vh);aspect-ratio:1;background:#25161d88;border:2px solid #ffdd9166;display:grid;place-items:center}
+#pad i{border-radius:50%;width:46%;aspect-ratio:1;background:#ffc478aa;pointer-events:none}
+#skills{right:3%;display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+#skills button{background:#311b1dd9;min-height:40px;touch-action:none}
+#skills button:last-child{grid-column:span 2;background:#983822df}
+@media(max-aspect-ratio:6/5){
+  #status{background:linear-gradient(0deg,#130d11 5%,#180e14dc 45%,transparent 74%),url(company.webp) 84% 0/auto 60% no-repeat;align-items:end}
+  section{width:100%;margin:auto 0 4vh}
+  h1{font-size:min(13vw,5rem)}
+}
+@media(max-height:490px) and (orientation:landscape){
+  .choice{width:95%;padding:10px 6%}
+  #party{gap:3px}
+  #party button{padding:.38em .52em}
+  .choice small{font-size:11px}
+}
+
+#vitals{font-variant-numeric:tabular-nums;color:#ffedcf}
+#party.leader{left:auto;right:12px;transform:none}
+.leader #instructions{left:auto;right:0;transform:none}
+@media(max-width:1050px),(pointer:coarse){
+  #party.leader{left:50%;right:auto;transform:translateX(-50%);bottom:11%}
+  .leader #instructions{left:50%;right:auto;transform:translateX(-50%)}
+}
+@media(max-width:570px){
+  #party{flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
+  #vitals{position:absolute;bottom:105%;padding:3px 8px;background:#201415eb;border-radius:4px}
+}

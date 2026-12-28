@@ -4,17 +4,17 @@ const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const BARREL_CHANCE := 0.65
 const CHEST_CHANCE := 0.90
 const TYPES := {
-	&"light": {label = "Light rounds", fits = "Ember Pistol / SMG", count = 20,
+	&"light": {label = "Light rounds", fits = "Ember Pistol / SMG", count = 40,
 		icon = preload("res://content/ammo/light.svg")},
-	&"rifle_round": {label = "Rifle rounds", fits = "Ember Rifle", count = 24,
+	&"rifle_round": {label = "Rifle rounds", fits = "Ember Rifle", count = 45,
 		icon = preload("res://content/ammo/rifle.svg")},
-	&"shell": {label = "Shotgun shells", fits = "Ember Shotgun", count = 8,
+	&"shell": {label = "Shotgun shells", fits = "Ember Shotgun", count = 16,
 		icon = preload("res://content/ammo/shell.svg")},
-	&"battery": {label = "Tesla cells", fits = "Tesla Gun", count = 16,
+	&"battery": {label = "Tesla cells", fits = "Tesla Gun", count = 32,
 		icon = preload("res://content/ammo/battery.svg")},
-	&"grenade": {label = "Grenades", fits = "Ember / Hand Launcher", count = 4,
+	&"grenade": {label = "Grenades", fits = "Ember / Hand Launcher", count = 8,
 		icon = preload("res://content/ammo/grenade.svg")},
-	&"fuel": {label = "Fuel", fits = "Flamethrower", count = 50,
+	&"fuel": {label = "Fuel", fits = "Flamethrower", count = 100,
 		icon = preload("res://content/ammo/fuel.svg")},
 }
 const REACH := Vector2(41, 25)

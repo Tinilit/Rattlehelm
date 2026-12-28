@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240" viewBox="0 0 1000 240">
+  <!-- The two gold fronds cradle a cut emerald. The grip runs through y=120. -->
+  <g stroke="#181628" stroke-linejoin="round" stroke-width="10">
+    <path fill="#532b21" d="M44 100L661 94L710 120L661 146L44 140Z"/>
+    <path fill="#b96731" stroke="none" d="M54 107L663 99L689 120L603 114L616 123L52 125Z"/>
+    <path fill="#f3b153" stroke="none" d="M543 105L646 101L608 110L553 113Z"/>
+    <path fill="#25353d" d="M8 120L35 87L76 91L96 120L76 149L35 153Z"/>
+    <path fill="#778e8c" stroke="none" d="M17 118L38 93L70 97L47 105L31 120Z"/>
+    <path fill="#6fff96" stroke-width="6" d="M31 120L53 104L72 120L53 136Z"/>
+    <path fill="#332131" d="M98 98L512 94V146L98 142Z"/>
+    <path fill="#76414a" stroke="none" d="M110 104L507 100V117L115 122Z"/>
+    <path fill="none" stroke="#211628" stroke-width="7" d="M121 141L154 97M160 141L193 97M199 141L232 97M238 141L271 97M277 141L310 97M316 141L349 97M355 141L388 97M394 141L427 97M433 141L466 97M472 141L505 97"/>
+    <path fill="#ae6022" d="M73 92L119 89V151L73 148ZM501 89L546 93V147L501 151ZM577 92H604V148H577Z"/>
+    <path fill="#ffdf79" stroke="none" d="M79 98L112 96V118H79ZM508 96L540 99V116H508ZM583 98H598V116H583Z"/>
+    <path fill="#23353d" d="M637 87L698 83L776 51L826 120L776 189L698 157L637 153Z"/>
+    <path fill="#6c9393" stroke="none" d="M643 95L701 89L773 59L735 92L652 118Z"/>
+    <path fill="#ba7426" d="M633 85L662 82L696 120L662 158L633 155L654 120ZM703 91Q769 3 867 12L833 36L878 38L806 59Q774 71 763 120Q774 169 806 181L878 202L833 204L867 228Q769 237 703 149Z"/>
+    <path fill="#ffda73" stroke="none" d="M644 90L661 89L684 117L662 108ZM714 91Q770 22 842 19L807 32Q763 45 742 90ZM721 153Q783 214 846 221Q764 223 721 153Z"/>
+    <path fill="#085348" d="M742 120L824 57L923 47L989 120L923 193L824 183Z"/>
+    <g stroke="none">
+      <path fill="#10a956" d="M753 120L826 62L920 53L980 120L919 146L830 149Z"/>
+      <path fill="#59f48a" d="M753 120L855 93L922 53L980 120L892 143L837 128Z"/>
+      <path fill="#ddffcc" d="M761 114L826 62L917 53L852 78L819 103ZM928 72L980 120L936 106Z"/>
+      <path fill="#0a755a" d="M753 122L838 134L891 149L836 178Z"/>
+      <path fill="#26d674" d="M838 178L898 145L981 120L921 186Z"/>
+      <path fill="#f6ffdf" d="M888 73L896 105L922 112L896 120L888 151L880 120L855 112L880 105Z"/>
+    </g>
+    <path fill="#e29b30" d="M675 120L708 78Q761 80 812 120Q761 160 708 162Z"/>
+    <path fill="#25483e" stroke-width="6" d="M701 120Q732 75 784 120Q732 165 701 120Z"/>
+    <path fill="#95ff91" stroke="none" d="M713 118Q732 91 774 120L735 114Z"/>
+  </g>
+</svg>
