@@ -56,7 +56,7 @@ func _run() -> void:
 	yard._encounter.wave_max = 10
 	# Fix combat rolls separately from the chest pool. This duel includes
 	# both a successful sidestep and a breath that catches the player.
-	seed(55)
+	seed(58)
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
@@ -244,6 +244,15 @@ func _touch_pack() -> void:
 	_tap(bag, bag._card(0).get_center())
 	_tap(bag, bag.TOUCH_OFF.get_center())
 	_check(yard.guard.held_item(&"far") == &"falchion", "Move the displaced blade to the other hand")
+	bag.pack.collect(EmberGuard.MANA_AMULET, &"amulet")
+	var accessory: Dictionary = bag.pack.entry(EmberGuard.MANA_AMULET)
+	_tap(bag, bag._card(bag._touch_items().find(accessory)).get_center())
+	_tap(bag, bag.TOUCH_MAIN.get_center())
+	_check(yard.max_mana() == 180 and accessory.available == 0 and yard.guard.held_item(&"far") == &"falchion",
+		"The touch amulet slot preserves the sword and shield")
+	_tap(bag, bag.TOUCH_SLOTS.amulet.get_center())
+	_tap(bag, bag.TOUCH_MAIN.get_center())
+	_check(yard.max_mana() == 90 and accessory.available == 1, "Touch can remove the amulet during autoplay")
 	_tap(bag, bag.TOUCH_EXIT.get_center())
 	_check(not paused and not bag.visible and yard._autoplay == auto and yard._auto_button.button_pressed,
 		"Closing resumes the same autoplay without another tap")

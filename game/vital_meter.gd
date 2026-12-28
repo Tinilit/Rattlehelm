@@ -36,7 +36,7 @@ func _draw() -> void:
 	var baseline := roundf(mid + (FONT.get_ascent(pixels) - FONT.get_descent(pixels)) * 0.5)
 	var palette := HEALTH if health else MANA
 	var tint: Color = Color("ff9e76") if _amount < _cost else palette[2]
-	var label := "%s  %d / %d" % ["HP" if health else "Mana", _amount, _capacity]
+	var label := "%s  %d/%d" % ["HP" if health else "Mana", _amount, _capacity]
 	draw_string(FONT, Vector2(0, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, tint)
 
 	var left := 154.0 if _touch else 104.0
@@ -52,6 +52,6 @@ func _draw() -> void:
 			draw_rect(fill, palette[0])
 			draw_rect(Rect2(fill.position, Vector2(fill.size.x, fill.size.y * 0.6)), palette[1])
 			draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1)), palette[2])
-	if not health and not _touch:
+	if not health and not _touch and _cost > 0:
 		var price := ("%d / cast" if _staff else "%d / pulse") % _cost
 		draw_string(FONT, Vector2(left + 135, baseline), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tint)

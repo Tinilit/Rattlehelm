@@ -8,7 +8,7 @@ const GOLD := Color("ffca76")
 const PAPER := Color("fff1d6")
 const HEIGHT := 44.0
 const STEP := 50.0
-const ROWS := 4
+const ROWS := 5
 const DURATION := 1.75
 const HEADROOM := 206.0
 const MARGIN := 14.0
@@ -58,7 +58,7 @@ func show_item(point: Vector2, icon: Texture2D, label: String, count := 1, name_
 	if _live.size() == ROWS:
 		_live.pop_front()
 	if not _live.is_empty():
-		# A chest yields a short cascade rather than four simultaneous flashes.
+		# A chest yields a short cascade of rewards.
 		item.age = minf(0.0, _live.back().age - 0.085)
 	_live.append(item)
 	_new_item = true

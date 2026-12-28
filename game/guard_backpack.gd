@@ -9,6 +9,7 @@ const Supply := preload("res://game/ammo_drop.gd")
 const Recipes := preload("res://game/recipes.gd")
 const POTION := &"healing_potion"
 const MANA_POTION := &"mana_potion"
+const MANA_AMULET := EmberGuard.MANA_AMULET
 const CONSUMABLES := {
 	POTION: {label = "Healing potion", heal = Recipes.POTION_HEAL,
 		description = Recipes.ALL[POTION].description,
@@ -30,7 +31,7 @@ const MATERIALS := {
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
 const OUTFIT := [&"helmet", &"armor", &"legs"]
-const SLOTS := [&"helmet", &"armor", &"legs", &"near", &"far"]
+const SLOTS := [&"helmet", &"amulet", &"armor", &"legs", &"near", &"far"]
 const BASE_OUTFIT := {
 	&"armor": EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID,
 	&"legs": EmberGuard.LEG_EQUIPMENT.DEFAULT_ID,
@@ -61,9 +62,13 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		_add(&"legs", id, actor.leg_set_info(id))
 	for id in actor.armor_ids():
 		_add(&"armor", id, actor.armor_info(id), Vector2i(2, 2))
+	_add(&"amulet", MANA_AMULET, {label = "Mana Amulet", description = "2× max mana and potion mana",
+		icon = preload("res://ui/mana-amulet.svg")})
 	for id: StringName in CONSUMABLES:
 		_add(&"consumable", id, CONSUMABLES[id])
 	entry(POTION).stock = 2
+	_actor.mana_multiplier_changed.connect(_refresh_mana_potion)
+	_refresh_mana_potion()
 	for id: StringName in Supply.TYPES:
 		_add(&"ammo", id, Supply.TYPES[id])
 	for id: StringName in MATERIALS:
@@ -72,10 +77,17 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	arrange()
 
 
+func _refresh_mana_potion(_previous := 1) -> void:
+	# Equipment changes the dose of every bottle, including ones already held.
+	var potion := entry(MANA_POTION)
+	potion.mana = Recipes.POTION_MANA * _actor.mana_multiplier()
+	potion.description = "Drink to restore %d mana." % potion.mana
+
+
 func _add(slot: StringName, id: StringName, info: Dictionary, size := Vector2i.ONE) -> void:
 	items.append(info.merged({slot = slot, id = id, size = size, stock = 0, available = 0,
 		index = items.size(), cell = Vector2i(-1, -1)}))
-	if slot in [&"consumable", &"resource", &"ammo"]:
+	if slot in [&"consumable", &"resource", &"ammo", &"amulet"]:
 		_stacks[id] = items.back()
 	if Recipes.ALL.has(id):
 		_products[id] = items.back()
@@ -238,6 +250,7 @@ func sync() -> void:
 	var equipped := {
 		&"near": _actor.held_item(&"near"), &"far": _actor.held_item(&"far"),
 		&"armor": _actor.armor_id(), &"legs": _actor.equipped_leg_set(), &"helmet": _actor.helmet_id(),
+		&"amulet": _actor.amulet_id(),
 	}
 	for item in items:
 		if item.slot == &"ammo":
@@ -310,6 +323,7 @@ func equip(index: int, slot: StringName) -> bool:
 				_actor.equip_hand(&"near", &"")
 			changed = _actor.equip_hand(slot, id)
 		&"helmet": changed = _actor.equip_helmet(id)
+		&"amulet": changed = _actor.equip_amulet(id)
 		&"armor": changed = _actor.equip_armor(id)
 		&"legs": changed = _actor.equip_leg_set(id)
 	if changed:
@@ -325,6 +339,8 @@ func remove(slot: StringName) -> bool:
 		_actor.equip_hand(slot, &"")
 	elif slot == &"helmet":
 		_actor.equip_helmet(&"")
+	elif slot == &"amulet":
+		_actor.equip_amulet(&"")
 	elif slot == &"armor":
 		_actor.equip_armor(&"")
 	elif slot == &"legs":
@@ -391,7 +407,7 @@ func arrange() -> void:
 	for item in items:
 		item.cell = Vector2i(-1, -1)
 	# Fill larger rectangles first so small items do not fragment the grid.
-	for category: StringName in [&"armor", &"weapon", &"helmet", &"legs", &"consumable", &"ammo", &"resource"]:
+	for category: StringName in [&"armor", &"weapon", &"helmet", &"amulet", &"legs", &"consumable", &"ammo", &"resource"]:
 		for item in items:
 			if item.available and item.slot == category:
 				_place(item.index)

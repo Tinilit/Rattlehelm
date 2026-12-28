@@ -72,22 +72,23 @@ func _run() -> void:
 		"Fixed rooms have no portal or burst effect")
 	var imp := _encounter._enemies[1].rig
 	var imp_paint := _outfit(imp)
-	_advance(100)
+	_advance(1)
+	for i in sentries.size():
+		_check(_encounter.live_positions()[i].x < sentries[i].x,
+			"Sentry %d pursues a stationary player on the first tick, even off screen" % i)
+	_advance(99)
 	var positions := _encounter.live_positions()
 	_check(positions.size() == 3 and positions[0].x < PIT.position.x
-		and positions[1] == sentries[1] and positions[2] == sentries[2],
-		"The near sentry walks around the pit while distant sentries wait")
-	_player.position = Vector2(850, 516)
-	_advance(18)
-	_check(_encounter.live_positions()[1].x < sentries[1].x,
-		"Advancing along the hall wakes the next group")
+		and positions[1].x < sentries[1].x - 200 and positions[2].x < sentries[2].x - 200,
+		"The whole patrol advances while the nearest enemy skirts the pit")
+	_player.position = Vector2(1020, 574)
 	_check(_encounter.spell_hit(2, {&"damage": 5, &"reaction": &"hit_reaction"}, Vector2.RIGHT),
-		"A long-range attack reaches an enemy not yet in pursuit")
+		"A long-range attack reaches an approaching enemy")
 	var sentry := _encounter._enemies[2]
 	_check(not Vitals.shows_health(_encounter._enemies[1]) and Vitals.shows_health(sentry)
 		and not Vitals.shows_mana(sentry), "Only the wounded sentry shows a health strip")
 	_advance(60)
-	_check(_encounter.live_positions()[2].x < sentries[2].x, "A wounded sentry joins the chase")
+	_check(_encounter.live_positions()[2].x < positions[2].x, "A wounded sentry resumes pursuit")
 	var jumped := motion.request_jump()
 	motion.advance(0.21, 0, false)
 	_check(jumped and not _encounter.trap_hit(-1, 13) and _damage == 0, "A jump clears extended spikes")
@@ -132,6 +133,7 @@ func _run() -> void:
 	_encounter.start_portal_room(FLOOR)
 	_check(_encounter.progress().portal_room and portal.visible and _bursts == 1 and _encounter.living_count() == 1,
 		"Returning to the first room restores the portal and its original capacity")
+	_check_mobilization()
 	_check_warriors()
 	_check_summoner()
 	_check_pillar()
@@ -151,6 +153,30 @@ func _run() -> void:
 	_stage.free()
 	print("Room enemy failures: %d" % _failures)
 	quit(1 if _failures else 0)
+
+
+func _check_mobilization() -> void:
+	_player.position = Vector2(150, 516)
+	_encounter.update_player_health(10000)
+	var posts := PackedVector2Array()
+	for i in 10:
+		posts.append(Vector2(870 + i * 125, 516))
+	_encounter.start_room(FLOOR, posts, [], true)
+	_advance(1)
+	for i in posts.size():
+		var enemy := _encounter._enemies[i]
+		_check(enemy.rig.position.x < posts[i].x and enemy.intent == &"approach",
+			"All ten pursuers move on entry, including the distant summoner and Brute (slot %d)" % i)
+	_advance(40)
+	var mage := _encounter._enemies[1]
+	_check(mage.intent == &"summon" and mage.mana == Encounter.SUMMONER_MANA - Encounter.SUMMON_COST,
+		"The summoner closes to spell range and casts without waiting for player input")
+	_player.position = Vector2(850, 516)
+	_encounter.start_room(FLOOR, PackedVector2Array([
+		Vector2(790, 516), Vector2(910, 516), Vector2(917, 493), Vector2(786, 538)]))
+	_advance(1)
+	_check(_encounter.snapshot().all(func(e): return e.state == &"attack"),
+		"Every fighter already in reach attacks on the same tick regardless of assigned flank")
 
 
 func _check_warriors() -> void:
@@ -286,7 +312,7 @@ func _check_summoner() -> void:
 	mage.rig.set_polish_variant(2)
 	_check_summoner_art(mage.rig, true)
 	mage.rig.set_polish_variant(1)
-	_advance_ritual(mage.rig, 73)
+	_advance_ritual(mage.rig, 53)
 	_check_ritual_hands(mage, origin)
 	var cost := mage.mana_max - mage.mana
 	_check(cost == Encounter.SUMMON_COST and cost > 0, "The ritual costs mana before release")
@@ -330,7 +356,7 @@ func _check_summoner() -> void:
 		"An interrupted ritual stays paid for and the wounded mage shows both bars")
 	_player.position = origin + Vector2(375, 0)
 	_encounter.reset()
-	_advance_ritual(mage.rig, 73)
+	_advance_ritual(mage.rig, 53)
 	_check_ritual_hands(mage, origin)
 	var right_tip := mage.rig.ritual_origin() - mage.rig.global_position
 	_check(right_tip.x > 0.0 and right_tip.distance_to(Vector2(-left_tip.x, left_tip.y)) < 0.05,
@@ -377,7 +403,7 @@ func _check_summoner() -> void:
 		_encounter.spell_hit(id, KILL, Vector2.RIGHT)
 	_check(_encounter.cleared() and _encounter.progress().killed == cap + 1, "The last fiend opens the exit")
 	_encounter.reset()
-	_advance(73)
+	_advance(53)
 	_check(seal.visible and _encounter.snapshot().size() == 2, "Restart discards old reinforcements")
 	_encounter.spell_hit(1, KILL, Vector2.RIGHT)
 	_advance(140)
@@ -387,11 +413,11 @@ func _check_summoner() -> void:
 
 
 func _mage_room(side := 1) -> Encounter.Demon:
-	# Keep the sentry dormant so only the mage can reach the player.
+	# Start the other pursuer far enough away to isolate spell damage.
 	var origin := Vector2(1100, 516)
 	_player.position = origin + Vector2(side * 390, 0)
 	_encounter._player_motion.reset(-side)
-	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(2180, 516), origin]), [PIT], true)
+	_encounter.start_room(FLOOR, PackedVector2Array([Vector2(220, 516) if side > 0 else Vector2(2180, 516), origin]), [PIT], true)
 	return _encounter._enemies[1]
 
 
@@ -400,7 +426,7 @@ func _check_pillar() -> void:
 		var mage := _mage_room()
 		var marked := _player.position
 		var before := _damage
-		_advance(105)
+		_advance(85)
 		# Remove the first reinforcement before it can deal unrelated damage.
 		_encounter.spell_hit(2, KILL, Vector2.RIGHT)
 		_advance(60)
@@ -431,7 +457,7 @@ func _check_pillar() -> void:
 func _check_ward() -> void:
 	const SHOT := {&"damage": 5, &"reaction": &"hit_reaction"}
 	var mage := _mage_room()
-	_advance(73)
+	_advance(53)
 	var before := mage.mana
 	var chance := _encounter.critical_chance
 	_encounter.critical_chance = 1.0
@@ -491,7 +517,7 @@ func _check_harvest() -> void:
 func _check_escape() -> void:
 	for side in [-1, 1]:
 		var mage := _mage_room(side)
-		_advance(73)
+		_advance(53)
 		var start := mage.rig.position
 		var before := mage.mana
 		_player.position = start + Vector2(side * 85, 0)
@@ -522,11 +548,12 @@ func _check_escape() -> void:
 			"A blocked landing forces the blink to another clear tile")
 		_encounter.set_obstacles([])
 	var empty := _mage_room()
+	var prior_attacks := empty.motion.attack_id()
 	empty.mana = 0
 	_player.position = empty.rig.position + Vector2(65, 0)
 	_advance(18)
 	var distance := empty.rig.position.distance_to(_player.position)
-	_check(distance > 70 and distance < 180 and empty.mana == 0 and empty.motion.attack_id() == 0,
+	_check(distance > 70 and distance < 180 and empty.mana == 0 and empty.motion.attack_id() == prior_attacks,
 		"With no mana the summoner still runs away without attacking in melee")
 
 

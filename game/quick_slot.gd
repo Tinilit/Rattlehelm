@@ -7,6 +7,7 @@ const GOLD := Color("f1bf78")
 const INK := Color("171216")
 var _id: StringName
 var _count := -1
+var _description := ""
 
 
 func _ready() -> void:
@@ -25,12 +26,14 @@ func refresh(pack: Pack, left: float) -> void:
 		offset_left = left
 		offset_right = left+94
 	var count := pack.quick_count()
-	if pack.quick_item == _id and _count == count:
+	var description: String = pack.entry(pack.quick_item).description if not pack.quick_item.is_empty() else ""
+	if pack.quick_item == _id and _count == count and _description == description:
 		return
 	_id = pack.quick_item
 	_count = count
+	_description = description
 	tooltip_text = "Assign a consumable in the inventory." if _id.is_empty() else \
-		"Q   %s ×%d\n%s" % [pack.entry(_id).label,count,pack.entry(_id).description]
+		"Q   %s ×%d\n%s" % [pack.entry(_id).label,count,_description]
 	accessibility_name = tooltip_text
 	queue_redraw()
 

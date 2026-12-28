@@ -152,10 +152,41 @@ func _chest_has_clear_ground(plan: Plan) -> bool:
 	return plan.chest_reward in Chest.REWARDS
 
 
+func _check_amulet_chest() -> void:
+	yard = MAIN.instantiate()
+	root.add_child(yard)
+	yard.set_physics_process(false)
+	yard.set_combat_effects(false)
+	yard._stage.run_seed = 303
+	yard.guard.position = yard.YARD_DOOR
+	_check(yard.request_passage(), "Visit Lantern Row for the amulet")
+	var stage = yard._stage
+	for i in yard._encounter.live_positions():
+		yard._encounter.spell_hit(i, FINISH, Vector2.RIGHT)
+	_step(80)
+	var amulet: Dictionary = yard.inventory.pack.entry(EmberGuard.MANA_AMULET)
+	yard.guard.position = stage.room_chest.position - Chest.LOOT.CHEST_OFFSET
+	_check(amulet.stock == 0 and yard.request_chest(), "Open the Lantern Row chest with an empty amulet slot")
+	_step(80)
+	_check(amulet.available == 1 and yard.guard.amulet_id().is_empty()
+		and yard._loot_popups._live.any(func(card): return card.icon == amulet.icon)
+		and not yard.request_chest(), "The first street chest grants one amulet alongside ordinary loot")
+	_check(yard.inventory.pack.equip(amulet.index, &"amulet"), "Equip the chest accessory")
+	yard.mana = 95
+	yard.guard.position = stage.well.position + Vector2(0, 60)
+	_check(yard.request_passage() and yard.mana == 180 and stage.well.spent,
+		"A well fills the extra capacity even above the original maximum")
+	yard.restart_encounter()
+	_check(yard.mana == 180 and yard.guard.amulet_id() == amulet.id and amulet.stock == 1
+		and not stage.room_chest.has_loot(), "Restart preserves the accessory and its looted chest")
+	yard.free()
+
+
 func _run() -> void:
 	_layouts()
 	_interiors()
 	_special_houses()
+	_check_amulet_chest()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)

@@ -135,6 +135,7 @@ static func price(item: Dictionary, sell: bool) -> int:
 		# A bundle must cost more than selling its rounds back one at a time.
 		&"ammo": return 1 if sell else item.count + 2
 		&"consumable": amount = 12
+		&"amulet": amount = 36
 		&"weapon":
 			amount = 16
 			if item.id in EmberGuard.STAFFS:
@@ -365,7 +366,7 @@ func _hint(item: Dictionary) -> String:
 		return item.fits
 	if item.slot == &"resource":
 		return "Crafting material"
-	if item.slot == &"consumable":
+	if item.slot in [&"consumable", &"amulet"]:
 		return item.description
 	if item.slot != &"weapon":
 		return "%s   ·   %d%% armor" % [String(item.slot).capitalize(), Pack.armor_bonus(item)]

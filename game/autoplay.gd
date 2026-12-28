@@ -166,7 +166,7 @@ func _decide() -> void:
 			_passage()
 		else:
 			_go(plan.house)
-	elif not plan.well.is_zero_approx() and not plan.well_spent and _yard.mana < _yard.MAX_MANA:
+	elif not plan.well.is_zero_approx() and not plan.well_spent and _yard.mana < _yard.max_mana():
 		if _yard._near_well():
 			_passage()
 		else:

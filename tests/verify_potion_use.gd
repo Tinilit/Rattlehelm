@@ -32,7 +32,7 @@ func _advance(frames: int) -> void:
 
 
 func _run() -> void:
-	for scenario in [_manual, _mana, _autoplay, _auto_mana]:
+	for scenario in [_manual, _mana, _amulet, _autoplay, _auto_mana]:
 		_yard = MAIN.instantiate()
 		root.add_child(_yard)
 		_yard.set_physics_process(false)
@@ -150,6 +150,38 @@ func _mana() -> void:
 	_advance(65)
 	_check(_yard.mana == 90 and pack.quick_count() == 0 and _yard._health_meter._amount == 52,
 		"Tapping the flask caps a partial dose at full mana and frees the last cell")
+
+
+func _amulet() -> void:
+	var pack = _yard.inventory.pack
+	_brew_mana(3)
+	var amulet: Dictionary = pack.entry(pack.MANA_AMULET)
+	pack.collect(amulet.id, amulet.slot)
+	_yard.mana = 25
+	_check(pack.equip(amulet.index, &"amulet") and _yard.mana == 50 and _yard.snapshot().mana_max == 180
+		and _yard._mana_meter.visible and _yard._mana_meter._capacity == 180 and not _yard.request_spell(),
+		"A Mana Amulet doubles capacity and held mana without teaching lightning")
+	_press(KEY_Q)
+	_advance(75)
+	_check(_yard.mana == 110 and pack.quick_count() == 2 and _yard._quick_slot.tooltip_text.contains("60 mana"),
+		"The quick slot shows and restores 60 mana with the amulet")
+	_yard.mana = 155
+	_press(KEY_Q)
+	_advance(75)
+	_check(_yard.mana == 180 and pack.quick_count() == 1, "A boosted potion respects the larger cap")
+	_yard.mana = 59
+	_check(pack.remove(&"amulet") and _yard.mana == 29 and _yard.max_mana() == 90
+		and not _yard._mana_meter.visible, "Removing the amulet rounds down the filled fraction")
+	_check(pack.equip(amulet.index, &"amulet") and _yard.mana == 58 and pack.remove(&"amulet"),
+		"Repeated swaps never generate mana")
+	_press(KEY_Q)
+	_advance(75)
+	_check(_yard.mana == 59 and pack.quick_count() == 0, "Unequipping restores the normal 30 mana dose")
+	pack.equip(amulet.index, &"amulet")
+	_yard.refill_mana()
+	_check(_yard.set_loadout(&"crystal_staff") and _yard.request_spell(), "Cast with staff plus amulet")
+	_advance(75)
+	_check(_yard.mana == 150, "A staff cast still costs 30 from the doubled pool")
 
 
 func _auto_mana() -> void:

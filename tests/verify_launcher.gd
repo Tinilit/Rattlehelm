@@ -108,8 +108,6 @@ func _crowd() -> void:
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage() and arena.living_count() == 4, "Enter a street with four enemies")
 	yard.guard.position = Vector2(305, 530)
-	for enemy in arena._enemies:
-		enemy.intent = &"guard"
 	arena._enemies[1].health = 1
 	arena._enemies[2].health = 120
 	arena._enemies[2].health_max = 120

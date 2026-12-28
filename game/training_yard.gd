@@ -244,7 +244,8 @@ var _attack_selection: StringName = &""
 var knows_lightning := false
 var mana := MAX_MANA:
 	set(value):
-		mana = MAX_MANA if motion != null and motion.cheats_enabled else clampi(value, 0, MAX_MANA)
+		var capacity := max_mana()
+		mana = capacity if motion != null and motion.cheats_enabled else clampi(value, 0, capacity)
 		if is_node_ready():
 			_refresh_mana()
 var _magic := SpellEffects.new()
@@ -357,6 +358,7 @@ func _ready() -> void:
 	motion.search_taken.connect(_take_search_loot)
 	motion.display_taken.connect(_take_display_loot)
 	motion.potion_drunk.connect(_on_potion_drunk)
+	guard.mana_multiplier_changed.connect(_on_mana_multiplier_changed)
 	motion.ground_impact.connect(_on_ground_impact.bind(&"player"))
 	opponent_motion.ground_impact.connect(_on_ground_impact.bind(&"opponent"))
 	$Overlay.add_child(trade)
@@ -869,7 +871,7 @@ func _potion_amount(automatic := false) -> int:
 		pack.MANA_POTION:
 			if automatic and selected_spell().is_empty():
 				return 0
-			missing = MAX_MANA - mana
+			missing = max_mana() - mana
 			dose = pack.entry(pack.MANA_POTION).mana
 		_:
 			return 0
@@ -908,8 +910,18 @@ func request_spell(held := false) -> bool:
 	return _cast(selected_spell(), held)
 
 
+func max_mana() -> int:
+	return MAX_MANA * guard.mana_multiplier() if guard != null else MAX_MANA
+
+
+func _on_mana_multiplier_changed(previous: int) -> void:
+	# Preserve the filled fraction. Integer division rounds down so a
+	# repeated swap can never recharge an empty or partially spent pool.
+	mana = mana * guard.mana_multiplier() / previous
+
+
 func refill_mana() -> void:
-	mana = MAX_MANA
+	mana = max_mana()
 
 
 # An equipped staff takes precedence over the book, even on an empty meter.
@@ -926,9 +938,10 @@ func lightning_available() -> bool:
 
 func _refresh_mana() -> void:
 	var kind := selected_spell()
-	_mana_meter.visible = not kind.is_empty()
+	_mana_meter.visible = not kind.is_empty() or not guard.amulet_id().is_empty()
 	if _mana_meter.visible:
-		_mana_meter.display(mana, MAX_MANA, _auto_button != null, 0 if motion.cheats_enabled else _spell_cost(kind),
+		var cost := 0 if kind.is_empty() or motion.cheats_enabled else _spell_cost(kind)
+		_mana_meter.display(mana, max_mana(), _auto_button != null, cost,
 			not guard.staff_hand().is_empty())
 
 
@@ -1484,6 +1497,12 @@ func _take_chest_loot(equip: bool) -> void:
 		var armor := inventory.pack.roll_armor(rng)
 		inventory.pack.collect(armor.id, armor.slot)
 		_item_popup(armor)
+		# One bonus accessory in Lantern Row. Keep the seeded weapon,
+		# armor and ammunition rolls intact and let the player equip it.
+		if _stage.plan.number == 1:
+			var amulet := inventory.pack.entry(EmberGuard.MANA_AMULET)
+			inventory.pack.collect(amulet.id, amulet.slot)
+			_item_popup(amulet)
 	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
 	if not kind.is_empty():
 		_collect_ammo(kind, true)
@@ -1572,7 +1591,7 @@ func request_passage() -> bool:
 	if _menu_navigation or equipment_stand.is_open() or not _can_equip() or not _near_passage():
 		return false
 	if _near_well():
-		if mana < MAX_MANA:
+		if mana < max_mana():
 			refill_mana()
 			_stage.plan.well_spent = true
 			_stage.well.spent = true
@@ -1810,7 +1829,7 @@ func _refresh_passage() -> void:
 	elif search:
 		label = "Search"
 	elif _near_well():
-		label = "Drink · Restore mana" if mana < MAX_MANA else "Mana full"
+		label = "Drink · Restore mana" if mana < max_mana() else "Mana full"
 	elif _near_house():
 		label = "Enter house"
 		if _in_crypt and _stage.plan.merchant_house:
@@ -2141,7 +2160,7 @@ func snapshot() -> Dictionary:
 		&"passage_ready": _near_passage() and _can_equip(),
 		&"loadout": _loadout,
 		&"selected_spell": selected_spell(),
-		&"mana": mana,
+		&"mana": mana, &"mana_max": max_mana(), &"amulet": guard.amulet_id(),
 		&"leg_set": guard.equipped_leg_set(),
 		&"equipment_open": equipment_stand.is_open(),
 		&"position": guard.global_position,

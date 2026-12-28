@@ -47,6 +47,7 @@ func _run() -> void:
 			_pack.collect(item.id)
 	_pack.arrange()
 	_check_armor_slots()
+	_check_amulet_slot()
 	_check_hands()
 	_check_grid_drag()
 	_check_chest_stock()
@@ -210,6 +211,27 @@ func _check_armor_slots() -> void:
 		"Removing legwear restores the base trousers and boots independently")
 	_click(INVENTORY.EXIT.get_center())
 	_expect(not paused and not _inventory.visible, "The inventory close button unpauses the room")
+
+
+func _check_amulet_slot() -> void:
+	_pack.collect(PACK.MANA_AMULET, &"amulet")
+	var amulet := _pack.entry(PACK.MANA_AMULET)
+	_key(KEY_TAB)
+	_expect(amulet.available == 1 and _pack.can_equip(amulet.index, &"amulet")
+		and not _pack.can_equip(amulet.index, &"helmet") and not _pack.can_equip(amulet.index, &"far"),
+		"Only the accessory slot accepts a Mana Amulet")
+	_drag(_item_point(amulet), _slot_center(&"amulet"))
+	_expect(_guard.amulet_id() == PACK.MANA_AMULET and _pack.worn.get(&"amulet") == amulet.index
+		and amulet.available == 0 and not _pack.sell(amulet.index) and _valid_grid(),
+		"An equipped amulet has its own protected slot")
+	_click(_slot_center(&"amulet"), MOUSE_BUTTON_RIGHT)
+	_expect(_guard.amulet_id().is_empty() and amulet.available == 1 and _valid_grid(),
+		"Removing the amulet puts it back in the backpack")
+	_double_click(_item_point(amulet))
+	_expect(_guard.amulet_id() == PACK.MANA_AMULET, "Double-click equips the amulet")
+	_double_click(_slot_center(&"amulet"))
+	_expect(_guard.amulet_id().is_empty() and _pack.sell(amulet.index), "Unequipped amulets can be sold")
+	_key(KEY_TAB)
 
 
 func _check_armor_upgrades() -> void:

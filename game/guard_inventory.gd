@@ -18,9 +18,12 @@ const BRASS := Color("967047")
 const GOLD := Color("ecbc74")
 const PAPER := Color("ffedd3")
 const MUTED := Color("c4afa0")
-const SLOT_LABELS := {&"near": "Main hand", &"far": "Off hand", &"helmet": "Head", &"armor": "Body", &"legs": "Legs"}
+const MANA_BLUE := Color("8ecaff")
+const SLOT_LABELS := {&"near": "Main hand", &"far": "Off hand", &"helmet": "Head",
+	&"amulet": "Amulet", &"armor": "Body", &"legs": "Legs"}
 const SLOTS := {
-	&"helmet": Rect2(151,175,80,78), &"armor": Rect2(151,283,80,78), &"legs": Rect2(151,391,80,78),
+	&"helmet": Rect2(151,175,80,55), &"amulet": Rect2(151,256,80,55),
+	&"armor": Rect2(151,337,80,55), &"legs": Rect2(151,418,80,55),
 	&"near": Rect2(151,504,178,80), &"far": Rect2(343,504,178,80),
 }
 const GRID_ORIGIN := Vector2(579, 175)
@@ -36,9 +39,9 @@ const OFF := Rect2(993, 544, 115, 40)
 # The Web game letterboxes the same 1280 × 720 playfield in both orientations.
 # Each touch card is one selectable stack, independent of its desktop footprint.
 const TOUCH_SLOTS := {
-	&"helmet": Rect2(32, 126, 158, 124), &"armor": Rect2(32, 262, 158, 124),
-	&"legs": Rect2(32, 398, 158, 124), &"near": Rect2(32, 548, 226, 140),
-	&"far": Rect2(270, 548, 226, 140),
+	&"helmet": Rect2(32, 126, 158, 90), &"amulet": Rect2(32, 228, 158, 90),
+	&"armor": Rect2(32, 330, 158, 90), &"legs": Rect2(32, 432, 158, 90),
+	&"near": Rect2(32, 548, 226, 140), &"far": Rect2(270, 548, 226, 140),
 }
 const TOUCH_COUNT := 15
 const TOUCH_MAIN := Rect2(900, 560, 162, 116)
@@ -360,9 +363,9 @@ func _paper_doll() -> void:
 		var box: Rect2 = SLOTS[key]
 		var active := _slot == key or box.has_point(_pointer) or (_dragging and pack.can_equip(_selected,key))
 		_frame(box,Color("322a28") if active else Color("19171b"),GOLD if active else BRASS,2 if active else 1)
-		_label(SLOT_LABELS[key], box.position+Vector2(0,box.size.y+20),14,GOLD if active else MUTED,int(box.size.x))
+		_label(SLOT_LABELS[key], box.position+Vector2(0,box.size.y+18),14,GOLD if active else MUTED,int(box.size.x))
 		if pack.worn.has(key):
-			_icon(pack.items[pack.worn[key]],box.grow(-4))
+			_icon(pack.items[pack.worn[key]],box.grow(-4) if key in Backpack.HANDS else box)
 		elif key == &"far" and not _guard.two_handed_item().is_empty():
 			_label("Two-handed",box.position+Vector2(0,45),14,BRASS,int(box.size.x))
 		else:
@@ -414,7 +417,7 @@ func _details() -> void:
 
 
 func _description(item: Dictionary) -> String:
-	if item.slot == &"consumable":
+	if item.slot in [&"consumable", &"amulet"]:
 		return item.description
 	if item.slot == &"ammo":
 		return "%d in reserve" % item.available
@@ -495,6 +498,7 @@ func _draw() -> void:
 	_button(BOOK,"Equipment" if book.visible else "Recipe book   [J]",true)
 	if not book.visible:
 		_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
+		_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()),Vector2(307,152),16,MANA_BLUE)
 		_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
 		_paper_doll()
 	_label("Backpack",Vector2(579,152),20,GOLD,0,SERIF)
@@ -639,14 +643,17 @@ func _draw_touch() -> void:
 
 func _touch_equipment() -> void:
 	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
-	_label("%d%% armor" % _guard.armor_rating(), Vector2(205, 500), 26, GOLD, 291, SERIF)
+	_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()), Vector2(205, 500), 22, MANA_BLUE, 145)
+	_label("%d%% armor" % _guard.armor_rating(), Vector2(350, 500), 22, GOLD, 146)
 	for key: StringName in TOUCH_SLOTS:
 		var rect: Rect2 = TOUCH_SLOTS[key]
 		var active := key == _slot
 		_frame(rect, Color("352922"), GOLD if active else BRASS, 4 if active else 2)
-		var icon := rect.grow_individual(-8, -2, -8, -36)
+		var hand := key in Backpack.HANDS
+		var icon := rect.grow_individual(-8, -2, -8, -36) if hand else rect.grow_individual(-2, -4, -84, -4)
 		if pack.worn.has(key):
 			_icon(pack.items[pack.worn[key]], icon)
 		else:
 			_diamond(icon.get_center(), 10, BRASS)
-		_label(SLOT_LABELS[key], Vector2(rect.position.x, rect.end.y - 11), 24, GOLD if active else PAPER, int(rect.size.x))
+		var label := Vector2(rect.position.x, rect.end.y - 11) if hand else rect.position + Vector2(72, 53)
+		_label(SLOT_LABELS[key], label, 24 if hand else 21, GOLD if active else PAPER, int(rect.size.x) if hand else 84)

@@ -2,6 +2,8 @@ class_name EmberGuard
 extends Node2D
 ## Bones own the pose and sockets. One sibling list owns paint order.
 
+signal mana_multiplier_changed(previous: int)
+
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GORGET := preload("res://actors/ember_guard/art/center/gorget.svg")
 const POSES := preload("res://actors/ember_guard/guard_stances.gd")
@@ -35,6 +37,7 @@ const GRIP_STYLE := &"weapon_grip"
 const RITUAL_STAFF := &"ritual_staff"
 const RUBY_STAFF := &"ruby_staff"
 const CRYSTAL_STAFF := &"crystal_staff"
+const MANA_AMULET := &"mana_amulet"
 const STAFFS := {RUBY_STAFF: &"fire_breath", CRYSTAL_STAFF: &"lightning"}
 const CLOSED_STYLE := &"closed"
 const ITEM_PROFILES: Array[StringName] = [&"sword", &"short", &"heavy", &"blunt", &"none"]
@@ -124,6 +127,7 @@ var _exhale: Sprite2D
 const EXHALE := preload("res://actors/ember_guard/art/center/expressions/exhale.svg")
 var _head_id := HEAD_EQUIPMENT.DEFAULT_HEAD
 var _helmet_id := &""
+var _amulet_id := &""
 var _hairstyle_id := HEAD_EQUIPMENT.DEFAULT_HAIR
 var _hair_color_id := HEAD_EQUIPMENT.DEFAULT_COLOR
 var _beard_id := &""
@@ -823,6 +827,24 @@ func equip_helmet(id: StringName) -> bool:
 		_register_helmet()
 		_order_head_layers()
 		_sort_paint()
+	return true
+
+
+func amulet_id() -> StringName:
+	return _amulet_id
+
+
+func mana_multiplier() -> int:
+	return 2 if _amulet_id == MANA_AMULET else 1
+
+
+func equip_amulet(id: StringName) -> bool:
+	if not id.is_empty() and id != MANA_AMULET:
+		return false
+	if id != _amulet_id:
+		var previous := mana_multiplier()
+		_amulet_id = id
+		mana_multiplier_changed.emit(previous)
 	return true
 
 
@@ -1957,5 +1979,5 @@ func diagnostics() -> Dictionary:
 		&"floor_anchor": _ground_contact_point(), &"expression": _expression, &"leg_set": _leg_set,
 		&"head": _head_id, &"hairstyle": _hairstyle_id, &"hair_color": _hair_color_id,
 		&"beard": _beard_id, &"moustache": _moustache_id,
-		&"helmet": _helmet_id, &"armor": _armor,
+		&"helmet": _helmet_id, &"armor": _armor, &"amulet": _amulet_id,
 	}

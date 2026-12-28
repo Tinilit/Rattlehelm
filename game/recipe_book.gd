@@ -163,7 +163,8 @@ func _draw() -> void:
 		draw_arc(Vector2(84,191),radius,0,TAU,60,RULE,1,true)
 	_product_icon(output,Rect2(42,148,84,86))
 	_text("%s  ×%d" % [output.label,recipe.count],141,167,21,Grid.name_color(product,RED,true),-1,SERIF)
-	draw_multiline_string(SANS,Vector2(142,190),recipe.description,HORIZONTAL_ALIGNMENT_LEFT,228,16,-1,INK)
+	var description: String = output.description if product == Pack.MANA_POTION else recipe.description
+	draw_multiline_string(SANS,Vector2(142,190),description,HORIZONTAL_ALIGNMENT_LEFT,228,16,-1,INK)
 	_text("Owned  ×%d" % _pack.owned_count(product),142,235,15,FADED)
 	if _made > 0:
 		_text("Made  +%d" % _made,272,235,15,GREEN)

@@ -31,7 +31,7 @@ const Sweep := preload("res://game/blade_sweep.gd")
 const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const HALF_EXTENT := Vector2(14, 7)
 const SOLID_HALF_EXTENT := Vector2(11, 6)
-const CROWD_SPACING := Vector2(158, 78)
+const CROWD_SPACING := Vector2(69, 32)
 const TYPES := [&"fiend", &"imp", &"butcher", &"boss", &"summoner", &"brute"]
 const FIEND := 0
 const BUTCHER := 2
@@ -40,7 +40,7 @@ const SUMMONER := 4
 const BRUTE := 5
 const SUMMON_LIMIT := 4
 const SUMMON_RECOVERY := 0.85
-const SUMMON_ALERT_RANGE := 730.0
+const CAST_RANGE := 730.0
 const SUMMONER_MANA := 100
 const SUMMON_COST := 15
 const PILLAR_COST := 12
@@ -53,7 +53,6 @@ const RETREAT_RANGE := 260.0
 const SAFE_RANGE := 340.0
 const PILLAR_DAMAGE := 16
 const PILLAR_RECOVERY := 0.45
-const ALERT_RANGE := 590.0
 const PREPARE_INTERVAL := 4
 const ARC_CRIT_INTERVAL := 0.6
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
@@ -151,8 +150,6 @@ var _prop_bounds: Array[Rect2] = []
 var _floor: WalkableArea
 var _floor_dirty := true
 var _centers := PackedVector2Array()
-var _spacing: Vector2
-var _separation: float
 var _next_spawn := 0.0
 var _spawned := 0
 var _total := 0
@@ -466,12 +463,12 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	enemy.last_received = -1
 	enemy.last_dealt = -1
 	enemy.last_swing = -1
-	enemy.cooldown = 0.35 if kind == SUMMONER else 0.0
+	enemy.cooldown = 0.0
 	enemy.block_time = 0.0
 	enemy.block_cooldown = 0.0
 	enemy.flash = 0.0
 	enemy.propelled = false
-	enemy.intent = &"approach" if _portal_room or summoned else &"guard"
+	enemy.intent = &"approach"
 	enemy.dispersed = false
 	enemy.emerging = 0.18 if _portal_room or summoned else 0.0
 	enemy.pending_time = 0.0
@@ -495,7 +492,6 @@ func _occupied(point: Vector2) -> bool:
 # each actor's recorded position as soon as its own move has resolved.
 func _prepare_floor() -> int:
 	var solids: Array[Rect2] = []
-	var engaged := 0
 	_centers.clear()
 	for enemy in _enemies:
 		enemy.solid_index = -1
@@ -503,13 +499,6 @@ func _prepare_floor() -> int:
 			continue
 		enemy.solid_index = _centers.size()
 		var center := enemy.rig.position
-		# Dormant sentries still occupy real floor, but must not reduce
-		# near actors' paint rate or inflate the local crowd repulsion.
-		var reach := SUMMON_ALERT_RANGE if enemy.kind == SUMMONER else ALERT_RANGE
-		if enemy.intent == &"guard" and absf(center.x - _player.position.x) <= reach:
-			enemy.intent = &"approach"
-		if enemy.intent != &"guard":
-			engaged += 1
 		_centers.append(center)
 		solids.append(Rect2(center - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 	solids.append_array(_obstacles)
@@ -517,7 +506,7 @@ func _prepare_floor() -> int:
 		solids.append(Rect2(_player.position - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 	_floor.set_solid_footprints(solids)
 	_floor_dirty = false
-	return engaged
+	return _centers.size()
 
 
 func tick(delta: float) -> void:
@@ -540,15 +529,12 @@ func tick(delta: float) -> void:
 		_mage.mana = mini(_mage.mana_max, _mage.mana + harvested * SOUL_MANA)
 	var target_height := _player_motion.visual_height()
 	var count := _prepare_floor()
-	var density := clampf(float(count - 3) / 15.0, 0.0, 1.0)
-	_spacing = Vector2(69, 32).lerp(CROWD_SPACING, density)
-	_separation = lerpf(1.35, 3.2, density)
 	_tick += 1
 	var frame := Engine.get_process_frames() if Engine.is_in_physics_frame() else _tick
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		enemy.painted_bounds = Rect2()
-		if enemy.dispersed or index == _reserved or enemy.intent == &"guard":
+		if enemy.dispersed or index == _reserved:
 			continue
 		enemy.arc_crit_delay = maxf(0.0, enemy.arc_crit_delay - delta)
 		var action := enemy.motion.combat_state()
@@ -564,7 +550,7 @@ func tick(delta: float) -> void:
 		var stride := 1 if count < 8 else (3 if count >= 14 and distance > 115.0 else 2)
 		var paint := (_tick + index) % stride == stride - 1 and frame != enemy.last_paint_frame
 		if enemy.kind not in [BRUTE, BOSS] and count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
-				and distance > 90.0 and action in [&"idle", &"walk", &"run"]:
+				and distance > 90.0 and action in [&"walk", &"run"]:
 			if paint:
 				enemy.motion.flush_paint()
 				enemy.last_paint_frame = frame
@@ -573,7 +559,7 @@ func tick(delta: float) -> void:
 		enemy.pending_time = 0.0
 		if _floor_dirty:
 			_prepare_floor()
-		var movement := _intent(enemy, step, action, target_height, density)
+		var movement := _intent(enemy, step, action, target_height)
 		var body := enemy.solid_index
 		if body >= 0:
 			_floor.update_footprint(body)
@@ -648,8 +634,6 @@ func _ward_blocks(enemy: Demon) -> bool:
 		return false
 	# Charge once per barrier, before the first pellet or lightning pulse rolls a critical.
 	enemy.mana -= WARD_COST
-	if enemy.intent == &"guard":
-		enemy.intent = &"approach"
 	_magic.present(_mage.rig)
 	feedback.emit(&"lightning", enemy.rig.global_position + Vector2.UP * 95, Vector2.UP)
 	return true
@@ -688,8 +672,12 @@ func _summoner_intent(enemy: Demon, delta: float, action: StringName) -> Vector2
 			return away
 		_retreat_side = 0
 	enemy.motion.aim_at(_player.global_position)
+	# Range limits the spell, never awareness of the player.
+	if absf(offset.x) > CAST_RANGE:
+		enemy.intent = &"approach"
+		return _pursue(enemy.rig.position, _player.position)
 	enemy.intent = &"recover"
-	if enemy.cooldown <= 0.0 and absf(offset.x) <= SUMMON_ALERT_RANGE:
+	if enemy.cooldown <= 0.0:
 		_begin_ritual(enemy)
 	return Vector2.ZERO
 
@@ -886,7 +874,7 @@ func _guard_sword(enemy: Demon, offset: Vector2, delta: float) -> void:
 		enemy.motion.set_blocking(enemy.block_time > 0.0)
 
 
-func _intent(enemy: Demon, delta: float, action: StringName, target_height: float, density: float) -> Vector2:
+func _intent(enemy: Demon, delta: float, action: StringName, target_height: float) -> Vector2:
 	if enemy.health <= 0 or _player_health <= 0:
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
 		return Vector2.ZERO
@@ -938,9 +926,12 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		# Move into the lane even at touching distance. Never back off
 		# through the player just to bring the outside blade into range.
 		goal = _player.position - Vector2(facing * minf(58.0, absf(offset.x)), 0)
-	elif not room.has_point(goal):
-		side = -facing
-		goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
+	else:
+		# Near a gate there may be just enough room to attack from behind.
+		goal = goal.clamp(room.position, room.end)
+		if absf(goal.x - _player.position.x) < 25.0:
+			side = -side
+			goal = (_player.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
 	# A player can stand right on the lip of a pit. In that case the
 	# assigned attacking shoulder may have no floor underneath it.
 	if not axeman and _inside_any(goal, _rims):
@@ -952,7 +943,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		if not room.has_point(_player.position + Vector2(0, turn * 52.0)):
 			turn *= -1.0
 		goal.y = _player.position.y + turn * 52.0
-		if absf(offset.x) < 65 and absf(offset.y) < 32:
+		if absf(offset.x) < 115 and absf(offset.y) < 35:
 			goal.x = center.x
 	var in_reach := absf(offset.x) <= 74 and absf(offset.x) > 24
 	if axeman:
@@ -961,7 +952,8 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 		var retreat := maxf(0, _player_velocity.x * facing)
 		enemy.motion.movement_multiplier = pursuit_multiplier * lerpf(PACE[enemy.kind], 1.11, smoothstep(95, 200, retreat))
 		in_reach = absf(offset.x) + 0.31 * retreat <= 155
-	if not flank and in_reach and absf(offset.y) <= 19:
+	# Strike on arrival even if the assigned flank is across the player.
+	if in_reach and absf(offset.y) <= (19.0 if axeman else Combat.LANE_REACH):
 		if enemy.motion.is_blocking():
 			enemy.intent = &"block"
 			return Vector2.ZERO
@@ -977,8 +969,17 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 				enemy.cooldown = attack_recovery / PACE[enemy.kind]
 				return Vector2.ZERO
 		enemy.intent = &"recover"
+		# Close a little between swings so the first rank does not form
+		# a stationary wall at the outer edge of sword reach.
+		if not axeman and enemy.cooldown > 0.0 and absf(offset.x) > 40:
+			return Vector2(facing, 0)
 		return Vector2.ZERO
 	enemy.intent = &"flank" if flank else &"approach"
+	return _pursue(center, goal)
+
+
+func _pursue(center: Vector2, goal: Vector2) -> Vector2:
+	var room := _bounds.grow(-16)
 	var desired := _route_around_pits(center, goal, room) - center
 	# Steer around the sides of solid props.
 	var probe := center + desired.limit_length(36)
@@ -989,18 +990,15 @@ func _intent(enemy: Demon, delta: float, action: StringName, target_height: floa
 			desired.y = (above if above >= room.position.y and (goal.y < solid.get_center().y or below > room.end.y) else below) - center.y
 			desired.x *= 0.15
 			probe = center + desired.limit_length(36)
-	# A tighter cluster increases the separation force. Keep room for the
-	# player in the middle even when several flankers approach together.
+	# Local steering can spread a group, but must never cancel pursuit
+	# just because more enemies have entered the room. The floor enforces
+	# hard body and wall collisions independently of this soft spacing.
 	var push := Vector2.ZERO
-	var from_player := -offset / Vector2(92, 97)
-	if from_player.length_squared() < 1.0:
-		push += from_player.normalized() * (1.0 - from_player.length()) * density * 1.4
 	for other in _centers:
-		var away := (center - other) / _spacing
+		var away := (center - other) / CROWD_SPACING
 		if away != Vector2.ZERO and away.length_squared() < 1.0:
 			push += away.normalized() * (1.0 - away.length())
-	var drive := desired.normalized() + push.limit_length(1.2) * _separation
-	return drive.limit_length()
+	return (desired.normalized() + (push * 1.35).limit_length(0.8)).limit_length()
 
 
 func _inside_any(center: Vector2, areas: Array[Rect2]) -> bool:
@@ -1417,8 +1415,6 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	elif fatal:
 		return false
 	enemy.health -= amount
-	if enemy.intent == &"guard":
-		enemy.intent = &"approach"
 	if fatal:
 		if enemy == _mage:
 			_clear_magic()
