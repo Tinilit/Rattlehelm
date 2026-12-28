@@ -88,6 +88,51 @@ func _click(point: Vector2, twice := false) -> void:
 		_button(point, false)
 
 
+func _right_click(point: Vector2) -> void:
+	# Send through the viewport to catch the shared RMB/gamepad binding.
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_RIGHT
+		event.position = shop.get_global_transform_with_canvas() * point
+		event.global_position = event.position
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _check_stack_sales() -> void:
+	var gold := shop.gold
+	var ruby := pack.entry(&"ruby")
+	var quantity: int = ruby.available
+	var point := _bag_point(ruby)
+	shop._select_bag(pack.entry(Pack.POTION).index)
+	_right_click(shop._row(0).get_center())
+	_check(shop.gold == gold and shop._bag_index == pack.entry(Pack.POTION).index,
+		"Right-clicking merchant goods neither buys nor switches sides")
+	_right_click(point)
+	gold += 30 * quantity
+	_check(quantity >= 2 and ruby.available == 0 and yard._gold == gold and shop._bag_index == -1
+		and shop._notice.contains("×%d" % quantity), "Right-click sells the pointed stack at the full price")
+	_right_click(point)
+	_check(shop.gold == gold, "Right-click on an empty cell cannot repeat a sale")
+	var doses := pack.quick_count()
+	_right_click(_bag_point(pack.entry(Pack.POTION)))
+	gold += 6 * doses
+	_check(yard._gold == gold and pack.quick_count() == 0 and pack.quick_item == Pack.POTION,
+		"The whole potion stack sells without changing the quick slot")
+	var ammo = yard.motion.ammunition()
+	var magazine: Dictionary = ammo.snapshot(&"near", &"pistol")
+	var rounds := pack.entry(&"light")
+	var loose: int = rounds.available
+	_check(not pack.sell(rounds.index, 0) and not pack.sell(rounds.index, loose + 1)
+		and rounds.available == loose, "Reject invalid quantities without a partial sale")
+	_right_click(_bag_point(rounds))
+	var after: Dictionary = ammo.snapshot(&"near", &"pistol")
+	_check(loose > 0 and yard._gold == gold + loose and rounds.available == 0
+		and after.reserve == 0 and after.loaded == magazine.loaded, "RMB sells only loose rounds")
+	ammo.reset()
+	_check(rounds.available == 0, "Reset cannot recreate a sold stack of starting rounds")
+
+
 func _drag(source: Vector2, target: Vector2, twice := false) -> void:
 	_button(source, true, twice)
 	var motion := InputEventMouseMotion.new()
@@ -295,6 +340,7 @@ func _run() -> void:
 	_check(_count(&"crystal_staff") == 0 and _count(&"ruby_staff") == 1 and yard._gold == 81
 		and _offer(&"crystal_staff") < 0 and shop._notice_color == Trade.Grid.STAFF_GREEN,
 		"Selling a found staff earns 18 gold without adding it to the shop")
+	_check_stack_sales()
 	shop.close()
 	yard.set_autoplay(true)
 	_advance(2)
@@ -335,6 +381,10 @@ func _run() -> void:
 		"Buying an upgrade equips it and excludes the worn copy from trade")
 	_check(shop.transact() and plate.stock == 2 and plate.available == 1 and pack.item_at(plate.cell) == plate.index,
 		"A duplicate purchase goes into its own armor stack in the backpack")
+	shop._select_bag(plate.index)
+	_right_click(_bag_point(plate))
+	_check(plate.stock == 1 and plate.available == 0 and pack.worn.armor == plate.index
+		and yard.guard.armor_id() == &"plate", "Selling the available armor stack leaves the worn copy equipped")
 	shop.close()
 	yard.free()
 	print("Trade failures: ", failures)

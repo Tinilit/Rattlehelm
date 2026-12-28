@@ -109,8 +109,7 @@ func _run() -> void:
 	# in the bag to exercise a partial reload followed by weapon fallback.
 	var rifle: Dictionary = yard.motion.ammo(&"near")
 	var spare := int(rifle.capacity) / 2
-	for unused in rifle.reserve - spare:
-		yard.motion.ammunition().take_one(rifle.type)
+	yard.motion.ammunition().take_reserve(rifle.type, rifle.reserve - spare)
 	var before: int = released.count(&"rifle")
 	toggle.button_pressed = true
 	for frame in 600:

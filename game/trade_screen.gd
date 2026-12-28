@@ -1,6 +1,6 @@
 extends Control
 ## One shared price list for touch, keyboard, gamepad and mouse. Only the
-## backpack's unequipped stock is for sale. A sale always removes one copy.
+## backpack's unequipped stock is for sale. Right-click sells a whole stack.
 signal closed
 signal balance_changed(gold: int)
 
@@ -155,19 +155,22 @@ func _current() -> Dictionary:
 	return _offers[_selected] if _selected >= 0 else {}
 
 
-func transact() -> bool:
+func transact(sell_stack := false) -> bool:
 	if not visible or _current().is_empty():
 		return false
 	var item := _current()
 	var selling := _bag_index >= 0
-	var amount := price(item,selling)
+	if sell_stack and not selling:
+		return false
+	var quantity: int = item.available if sell_stack else 1
+	var amount := price(item,selling) * quantity
 	_notice_color = GOLD
 	if selling:
 		if Pack.is_base_outfit(item):
 			_notice = "Your base outfit stays with you."
 			queue_redraw()
 			return false
-		if not _pack.sell(item.index):
+		if not _pack.sell(item.index, quantity):
 			return false
 		gold += amount
 		if item.available == 0:
@@ -181,6 +184,8 @@ func transact() -> bool:
 		_pack.collect(item.id,item.slot,item.get(&"count",1))
 		gold -= amount
 	_notice = ("Sold " if selling else "Bought ") + item.label
+	if sell_stack:
+		_notice += " ×%d   ·   +%d gold" % [quantity, amount]
 	_notice_color = Grid.name_color(item.id, GOLD)
 	balance_changed.emit(gold)
 	queue_redraw()
@@ -216,7 +221,9 @@ func _next_bag_item(step: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or event.is_echo():
+	# The mouse shares yard_far_attack with the gamepad's side switch.
+	# Let the grid handle mouse buttons at the actual pointer position.
+	if not visible or event.is_echo() or event is InputEventMouseButton:
 		return
 	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"yard_inventory"):
 		close()
@@ -255,10 +262,17 @@ func _gui_input(event: InputEvent) -> void:
 			_dragging = true
 		queue_redraw()
 		return
-	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+	if not event is InputEventMouseButton or event.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
 	accept_event()
 	_pointer = event.position
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed and not _holding:
+			var index := _pack.item_at(Grid.cell_at(_pointer, ORIGIN, _bag_page))
+			if index >= 0:
+				_select_bag(index)
+				transact(true)
+		return
 	if event.pressed:
 		_press(event.double_click)
 	else:
@@ -445,7 +459,9 @@ func _backpack() -> void:
 	else:
 		_text("Select an item to trade.",685,576,22,GOLD,-1,SERIF)
 	draw_line(Vector2(684,621),Vector2(1225,621),BRASS)
-	var tip := "Drag to sort. Double-click or drag across to trade."
+	var tip := "Drag to sort or trade. Double-click trades one. RMB sells a stack."
+	if _bag_index >= 0 and item.available > 1:
+		tip = "Right-click the stack to sell all %d for %d gold." % [item.available, price(item,true) * item.available]
 	_text(_notice if _notice else tip,666,660,18,_notice_color if _notice else MUTED,578)
 
 

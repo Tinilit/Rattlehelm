@@ -207,15 +207,15 @@ static func armor_bonus(item: Dictionary) -> int:
 	return EmberGuard.armor_value(&"torso" if item.slot == &"armor" else item.slot, item.id)
 
 
-func sell(index: int) -> bool:
+func sell(index: int, quantity := 1) -> bool:
 	if index < 0 or index >= items.size():
 		return false
 	var item := items[index]
-	if item.available <= 0 or is_base_outfit(item):
+	if quantity <= 0 or quantity > item.available or is_base_outfit(item):
 		return false
 	if item.slot == &"ammo":
-		return _ammo.take_one(item.id)
-	item.stock -= 1
+		return _ammo.take_reserve(item.id, quantity)
+	item.stock -= quantity
 	reconcile()
 	return true
 

@@ -37,10 +37,10 @@ func collect(kind: StringName, amount: int) -> void:
 		reserves_changed.emit()
 
 
-func take_one(kind: StringName) -> bool:
-	if reserve(kind) < 1:
+func take_reserve(kind: StringName, amount: int) -> bool:
+	if amount <= 0 or reserve(kind) < amount:
 		return false
-	_reserves[kind] -= 1
+	_reserves[kind] -= amount
 	# Restarting a room must not recreate rounds already sold for gold.
 	if _starter.has(kind):
 		_starter[kind] = mini(_starter[kind], _reserves[kind])
