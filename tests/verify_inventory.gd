@@ -82,7 +82,8 @@ func _check_grades() -> void:
 		var item := _item(&"weapon", id)
 		_expect(item.grade > previous, "Rising melee grade for %s" % id)
 		previous = item.grade
-	_expect(_inventory._description(_item(&"weapon", &"shotgun")).contains("7×7")
+	_expect(_inventory._description(_item(&"weapon", &"dagger")).contains("1 dmg")
+		and _inventory._description(_item(&"weapon", &"shotgun")).contains("7×7")
 		and _inventory._description(_item(&"weapon", &"sawed_off")).contains("8×7")
 		and _inventory._description(_item(&"weapon", &"railgun")).contains("300 dmg · 1.0s hold · 1 cell")
 		and _inventory._description(_item(&"weapon", &"greatsword")).contains("48 dmg")

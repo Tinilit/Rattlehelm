@@ -125,6 +125,8 @@ func _run() -> void:
 			break
 	_check(yard._in_crypt and party.doors.ready.is_empty(), "Auto follows P1 into the street without guest input")
 	party.leave(3)
+	# Finish a wounded demon within the six-second window with the 1 HP dagger.
+	yard._encounter._enemies[0].health = 4
 	yard._encounter.critical_chance = 0
 	for frame in 360:
 		_step(1)

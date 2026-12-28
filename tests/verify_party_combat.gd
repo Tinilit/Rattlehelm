@@ -78,18 +78,26 @@ func _check_targeting() -> void:
 
 func _check_attacks() -> void:
 	_arena.start_room(FLOOR, PackedVector2Array([Vector2(1060, 512), Vector2(1700, 512)]))
+	_guest.rig.equip_hand(&"far", &"dagger")
+	_host.rig.equip_hand(&"near", &"dagger")
+	for attack: StringName in Encounter.Combat.ATTACK_REACTIONS:
+		var effect := Encounter.Combat.attack_effect(_host.rig, &"near", attack, Encounter.Combat.ATTACK_REACTIONS[attack])
+		_check(Encounter.Combat.melee_damage(effect.kind, effect.scale) == 1, "Dagger deals one damage on %s" % attack)
 	var center := _arena.aim_point(0)
 	var blade := PackedVector2Array([center + Vector2.LEFT * 42, center + Vector2.RIGHT * 42])
 	_arena.critical_chance = 1.0
-	var guest_strike := _arena.ally_sweep(_guest, &"near", 1, blade, blade)
-	var duplicate := _arena.ally_sweep(_guest, &"near", 1, blade, blade)
+	var hp := _arena._enemies[0].health
+	var guest_strike := _arena.ally_sweep(_guest, &"far", 1, blade, blade)
+	var duplicate := _arena.ally_sweep(_guest, &"far", 1, blade, blade)
+	_check(_arena._enemies[0].health == hp - 2, "Guest off-hand dagger crit deals two damage")
 	_friend.rig.position = Vector2(1010, 512)
 	var friend_strike := _arena.ally_sweep(_friend, &"near", 1, blade, blade)
 	_check(guest_strike.is_finite() and not duplicate.is_finite() and friend_strike.is_finite(),
 		"Each guest owns its melee serial and cannot hit twice with one strike")
 	_arena.critical_chance = 0.0
-	_check(_arena.player_sweep(&"near", 1, blade, blade).is_finite(),
-		"The host can land a swing with that same serial")
+	hp = _arena._enemies[0].health
+	_check(_arena.player_sweep(&"near", 1, blade, blade).is_finite() and _arena._enemies[0].health == hp - 1,
+		"The host's main-hand dagger deals one damage with that same serial")
 	_host.rig.equip_amulet(EmberGuard.CRIT_MEDALLION)
 	_check(is_equal_approx(_guest.rig.critical_rate(), 0.05) and is_equal_approx(_host.rig.critical_rate(), 0.25),
 		"Guest projectiles do not inherit the host's medallion")

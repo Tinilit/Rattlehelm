@@ -217,6 +217,8 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 
 The wheel skips loadouts with missing weapons. Arena shortcuts keep their original numbers. Changing equipment interrupts your current action immediately, including a buffered attack, burst, cast or reload. You keep your jump trajectory, current hit reaction and weapon cooldowns.
 
+A dagger deals **1 damage** per hit in either hand, or **2** on a critical hit.
+
 **Critical hits** deal **double damage** and display **CRIT!**. Railgun hits on a boss always deal half its maximum HP and cannot crit. Each player has a **5%** base chance per enemy with a blade, gun or spell. Wearing the **Critical Medallion** raises your chance to **25%**. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
 
 Only a lethal critical triggers an automatic finisher and restores **10 HP and 30 mana** to the attacker. A grounded melee strike can flow into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling. Severing a limb or head and lethal grenade blasts leave blood spray and pools that fade with the remains.

@@ -190,7 +190,8 @@ const ITEMS := {
 		"end_px": Vector2(1373, 126),
 		"hit_from_px": Vector2(389, 132),
 		"profile": &"short",
-		"impact_scale": 0.78,
+		# Every reaction uses the 1 HP minimum in Combat.melee_damage.
+		"impact_scale": 0.0,
 		"strike_pause": 0.034,
 	},
 	&"ruby_staff": {

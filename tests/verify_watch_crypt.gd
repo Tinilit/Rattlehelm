@@ -90,7 +90,7 @@ func _run() -> void:
 		"Encounter restart preserves equipped gear")
 	_check_airborne_contact(yard, &"near", &"overhead", 19)
 	encounter.critical_chance = 1.0
-	_check_airborne_contact(yard, &"far", &"horizontal", 27, 10)
+	_check_airborne_contact(yard, &"far", &"horizontal", 27, 2)
 	_check(encounter._enemies[0].execution != null and not yard.motion.execution_invulnerable,
 		"An airborne critical finishes the demon without planting the player mid-jump")
 	encounter.critical_chance = 0.0
