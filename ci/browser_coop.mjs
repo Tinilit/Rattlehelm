@@ -46,11 +46,23 @@ try {
   assert.match(link.hash, /^#join=[a-f0-9]{32}$/);
   console.log('Created a room and copied its invite.');
   const guest = await tab();
+  const guestAssets = new Set();
+  guest.on('request', request => guestAssets.add(new URL(request.url()).pathname.split('/').pop()));
   await guest.goto(link.href);
   await connect(guest, '#join');
   await guest.waitForFunction(() => document.querySelector('#game').videoWidth &&
     document.querySelector('#mp').textContent === '90/90');
   const initialFrames = await guest.locator('#game').evaluate(v => v.getVideoPlaybackQuality().totalVideoFrames);
+  assert.ok(guestAssets.has('company-join.webp'), 'An invite uses the smaller lobby image');
+  for (const file of ['index.js', 'index.wasm', 'index.pck', 'company.webp']) {
+    assert.ok(!guestAssets.has(file), 'Joining should skip ' + file);
+  }
+  await guest.click('#sound');
+  await guest.waitForFunction(() => {
+    const video = document.querySelector('#game');
+    return !video.muted && !video.paused &&
+      video.srcObject.getAudioTracks().some(t => t.readyState === 'live' && !t.muted);
+  });
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
   console.log('P2 received the game stream and stats.');
   async function owner(n) {

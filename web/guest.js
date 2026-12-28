@@ -25,38 +25,64 @@
             Number.isInteger(button) && button >= 0 && button <= 5 && typeof pressed === "boolean" && typeof double === "boolean";
     };
     const action = (...fields) => net.send({ action: fields });
-    const keys = new Set();
+    const keys = new Set(), padKeys = new Set();
     let aim = [.8, .55], stick = [0,0], gamepad = [0,0];
     let editing = false, blocked = false, hint = "", lastClick, lastMove = 0;
-    let lastInput = [], sentAt = -Infinity;
+    let menuOwner, playerSlot, trading;
+    let lastInput = [], sentAt = -Infinity, sampledAt = -Infinity, pending;
     const point = e => {
         const scale = Math.min(innerWidth / 1280, innerHeight / 720);
         const norm = n => Math.max(0, Math.min(1, n + .5));
         aim = [norm((e.clientX - innerWidth/2) / (1280*scale)), norm((e.clientY - innerHeight/2) / (720*scale))];
     };
-    function send() {
+    function send(force = false) {
         if (blocked || panel.open) return;
-        const down = code => +keys.has(code);
+        const down = code => +(keys.has(code) || padKeys.has(code));
         const dx = down("KeyD") - down("KeyA") + stick[0] + gamepad[0];
         const dy = down("KeyS") - down("KeyW") + stick[1] + gamepad[1];
         const buttons = down("Attack") | down("Heal") << 1 | down("Space") << 2 |
             (down("ShiftLeft") || down("ShiftRight")) << 3 | down("KeyR") << 4 | down("KeyX") << 5;
         const input = [dx, dy, ...aim, buttons];
         const now = performance.now();
-        // Send edges immediately. Refresh held controls well before the host's
-        // 450 ms timeout without filling the reliable channel with duplicates.
-        if (now - sentAt < 100 && input.every((v, i) => v === lastInput[i])) return;
-        net.send({ input });
+        const changed = input.some((v, i) => v !== lastInput[i]);
+        if (!force && !changed && now - sentAt < 100) return;
+        // Send the first aim update right away and keep only the latest
+        // position within each 16 ms window. Never defer a press or a stop.
+        const edge = buttons !== lastInput[4] || Math.sign(dx) !== Math.sign(lastInput[0]) ||
+            Math.sign(dy) !== Math.sign(lastInput[1]);
+        if (!force && !edge && now - sampledAt < 16) {
+            if (pending === undefined) pending = setTimeout(() => {
+                pending = undefined;
+                send();
+            }, Math.ceil(16 - (now - sampledAt)));
+            return;
+        }
+        clearTimeout(pending);
+        pending = undefined;
+        // Thrust is a separate action. Put its aim on the same ordered
+        // channel first, even if an earlier motion sample had that aim.
+        if (!net.send(force ? { input, force } : { input })) return;
+        if (!edge && changed) sampledAt = now;
         lastInput = input;
         sentAt = now;
     }
+    function centerStick() {
+        stick = [0,0];
+        $("pad").firstChild.style.transform = "";
+    }
     function release() {
         keys.clear();
-        stick = gamepad = [0,0];
-        $("pad").firstChild.style.transform = "";
+        padKeys.clear();
+        gamepad = [0,0];
+        centerStick();
         send();
     }
     function mode(owner, slot, paused) {
+        // A roster refresh repeats the current mode when someone else joins.
+        if (owner === menuOwner && slot === playerSlot && paused === trading) return;
+        menuOwner = owner;
+        playerSlot = slot;
+        trading = paused;
         editing = !!owner && owner === slot;
         blocked = paused || !!owner;
         if (blocked) panel.close();
@@ -122,7 +148,10 @@
                 action("pointer", ...aim, index, true, double);
                 return;
             }
-            if (e.button === 1) return action("thrust");
+            if (e.button === 1) {
+                send(true);
+                return action("thrust");
+            }
             const name = key || (e.button === 2 ? "Heal" : "Attack");
             active.set(e.pointerId, name);
             keys.add(name);
@@ -166,9 +195,19 @@
         }
         panel.showModal();
     }
-    let previous = [];
+    let previous = [], padIndex;
+    function resetPad() {
+        previous = [];
+        padIndex = undefined;
+        gamepad = [0,0];
+        padKeys.clear();
+    }
     function pollPad() {
         const pad = navigator.getGamepads?.().find(p => p?.mapping === "standard");
+        if (pad?.index !== padIndex) {
+            resetPad();
+            padIndex = pad?.index;
+        }
         if (!pad || document.hidden || panel.open) return;
         const buttons = pad.buttons.map(b => b.pressed);
         const edge = i => buttons[i] && !previous[i];
@@ -182,8 +221,9 @@
             gamepad = [axis(0) + +buttons[15] - +buttons[14], axis(1) + +buttons[13] - +buttons[12]];
             if (axis(2) || axis(3)) aim = [.5 + .5*axis(2), .5 + .5*axis(3)];
             for (const [i,key] of [[0,"Attack"],[1,"KeyR"],[2,"Heal"],[6,"ShiftLeft"],[10,"Space"]]) {
-                if (buttons[i] !== previous[i]) buttons[i] ? keys.add(key) : keys.delete(key);
+                if (buttons[i] !== previous[i]) buttons[i] ? padKeys.add(key) : padKeys.delete(key);
             }
+            if (edge(3) || edge(11)) send(true);
             for (const [i,op] of [[3,"thrust"],[4,"workshop"],[7,"interact"],[8,"stance"],[9,"tools"],[11,"main"]]) {
                 if (edge(i)) action(op);
             }
@@ -202,7 +242,7 @@
             if (editing && e.timeStamp - lastMove > 16) {
                 lastMove = e.timeStamp;
                 action("pointer", ...aim, 0, false, false);
-            }
+            } else if (!blocked) send();
         };
         video.onwheel = e => {
             e.preventDefault();
@@ -229,10 +269,18 @@
             stick = [dx/size, dy/size];
             if (Math.abs(stick[0]) > .2) aim = [stick[0] > 0 ? 1 : 0, .58];
             pad.firstChild.style.transform = "translate(" + stick[0]*60 + "%," + stick[1]*60 + "%)";
+            send();
         };
-        pad.onlostpointercapture = release;
+        pad.onlostpointercapture = () => {
+            centerStick();
+            send();
+        };
         addEventListener("blur", release);
-        addEventListener("gamepaddisconnected", release);
+        addEventListener("gamepaddisconnected", e => {
+            if (e.gamepad.index !== padIndex) return;
+            resetPad();
+            send();
+        });
         document.addEventListener("visibilitychange", release);
         return setInterval(() => { pollPad(); send(); }, 16);
     }

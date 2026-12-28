@@ -11,6 +11,27 @@
     const colours = ["", "#ffcd71", "#66ebce", "#98c5ff", "#f79ac4"];
     const hud = $("vitals");
     const events = [];
+    const samples = new Map();
+    function queue(event) {
+        // An action, roster change or trade must see the input that preceded it.
+        samples.clear();
+        events.push(event);
+    }
+    function queueInput(slot, input) {
+        if (!slot || menuOwner || paused || !Array.isArray(input) || input.length !== 5 ||
+                !input.every(Number.isFinite) || input.some(v => Math.abs(v) > 63)) return;
+        const last = samples.get(slot);
+        if (last && last[6] === input[4] && Math.sign(last[2]) === Math.sign(input[0]) &&
+                Math.sign(last[3]) === Math.sign(input[1])) {
+            // Catch up to the latest aim/analog position in one simulation
+            // tick. Preserve short taps, including press+release in one tick.
+            for (let i = 0; i < 4; i++) last[i + 2] = input[i];
+        } else if (events.length < 64) {
+            const event = [slot, "input", ...input];
+            samples.set(slot, event);
+            events.push(event);
+        }
+    }
     let menuOwner = 0;
     const invite = new URLSearchParams(location.hash.slice(1)).get("join");
     let myId, link, playing = false, timer, slot = 1;
@@ -126,7 +147,11 @@
             net.broadcast({ tools: [target, JSON.parse(json)] });
         },
         drain() {
-            return events.length ? JSON.stringify(events.splice(0)) : "";
+            if (!events.length) return "";
+            const batch = JSON.stringify(events);
+            events.length = 0;
+            samples.clear();
+            return batch;
         }
     };
     const party = window.RattleParty;
@@ -167,7 +192,7 @@
     }
     function tradeAction(action, index = 0, delta = 0) {
         const command = [action, index, delta, serial, revision];
-        if (party.hosting) events.push([1, "exchange", ...command]);
+        if (party.hosting) queue([1, "exchange", ...command]);
         else if (myId) net.send({ command });
     }
     exchange.setup(tradeAction);
@@ -228,13 +253,13 @@
         if (!free || slots.has(id)) return;
         slots.set(id, free);
         if (slots.size === 1) watchFrames();
-        events.push([free, "join"]);
+        queue([free, "join"]);
         roster();
     };
     net.onLeave = id => {
         if (!slots.has(id)) return;
         lastVitals.delete(slots.get(id));
-        events.push([slots.get(id), "leave"]);
+        queue([slots.get(id), "leave"]);
         slots.delete(id);
         roster();
     };
@@ -263,20 +288,17 @@
             return;
         }
         if (packet.action && events.length < 64 && slots.has(id) && RattleGuest.valid(packet.action)) {
-            events.push([slots.get(id), "action", ...packet.action]);
+            queue([slots.get(id), "action", ...packet.action]);
             return;
         }
         const command = packet.command;
         if (command && events.length < 64 && slots.has(id) && Array.isArray(command) &&
             command.length === 5 && ["open","invite","accept","change","request","confirm","cancel"].includes(command[0])
             && command.slice(1).every(n => Number.isInteger(n) && Math.abs(n) <= 2147483647)) {
-            events.push([slots.get(id), "exchange", ...command]);
+            queue([slots.get(id), "exchange", ...command]);
             return;
         }
-        const input = packet.input;
-        if (events.length >= 64 || !slots.has(id) || !Array.isArray(input) || input.length !== 5 ||
-            !input.every(Number.isFinite) || input.some(v => Math.abs(v) > 63)) return;
-        events.push([slots.get(id), "input", ...input]);
+        queueInput(slots.get(id), packet.input);
     };
     function enter() {
         playing = true;

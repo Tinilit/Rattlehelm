@@ -269,7 +269,7 @@ The archived gameplay review shows eight-way movement, attack depth, jump, equip
 
 ## Verification
 
-After exporting the **Web Playtest** preset, run `ci/stage_web.sh build/web` to include the start screen and co-op assets. Serve the directory over HTTP on localhost. From the repository root, run `npm ci --prefix ci` and install Chromium with `ci/node_modules/.bin/playwright install chromium`. Run `node ci/browser_coop.mjs http://127.0.0.1:8786/` against a server on that port to verify an invite, two sessions, a guest cast, a confirmed item exchange and disconnection. The workflow can also check this on Pages using **verify_live_coop**.
+Run `node --test ci/guest_controls.cjs ci/coop_motion.cjs` to check guest input, packet reordering, loss, roster changes and transport fallback. After exporting the **Web Playtest** preset, run `ci/stage_web.sh build/web` to include the start screen and co-op assets. Serve the directory over HTTP on localhost. From the repository root, run `npm ci --prefix ci` and install Chromium with `ci/node_modules/.bin/playwright install chromium`. Run `node ci/browser_coop.mjs http://127.0.0.1:8786/` against a server on that port to verify an invite, two sessions, a guest cast, a confirmed item exchange and disconnection. The workflow can also check this on Pages using **verify_live_coop**.
 
 ```sh
 godot --headless --path . --import

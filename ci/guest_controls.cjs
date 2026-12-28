@@ -1,0 +1,183 @@
+// Run with node --test ci/guest_controls.cjs. Exercise the browser handlers
+// against a deterministic clock without an encoder, network or game loop.
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const source = readFileSync(join(__dirname, '../web/guest.js'), 'utf8');
+
+function guest() {
+  let now = 0, tick;
+  const timers = new Map();
+  const handlers = {};
+  const elements = {};
+  const packets = [], pads = [];
+  const pad = elements.pad = {
+    firstChild: { style: {} }, hasPointerCapture: () => true, setPointerCapture() {},
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 100, height: 100 }),
+  };
+  const video = elements.game = { classList: { toggle() {} }, setPointerCapture() {} };
+  const net = {
+    writable: true,
+    send(packet) {
+      if (this.writable) packets.push(structuredClone(packet));
+      return this.writable;
+    },
+  };
+  const context = {
+    RattleNet: net, innerWidth: 1280, innerHeight: 720,
+    document: {
+      getElementById: id => elements[id] ??= { close() {} },
+      querySelectorAll: () => [], addEventListener() {},
+    },
+    navigator: { getGamepads: () => pads },
+    performance: { now: () => now },
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    matchMedia: () => ({ matches: true }),
+    setInterval: fn => { tick = fn; },
+    setTimeout(fn, delay) {
+      timers.set(fn, now + delay);
+      return fn;
+    },
+    clearTimeout: fn => timers.delete(fn),
+  };
+  context.window = context;
+  vm.runInNewContext(source, context);
+  const { start, mode } = context.RattleGuest;
+  start();
+  mode(0, 2, false);
+  packets.length = 0;
+  return {
+    tick, net, packets, mode, video, pad, pads, handlers, elements,
+    key(code, type = 'keydown') { handlers[type]({ code, type, preventDefault() {} }); },
+    advance(ms) {
+      now += ms;
+      for (const [fn, at] of timers) if (at <= now) {
+        timers.delete(fn);
+        fn();
+      }
+    },
+  };
+}
+
+test('P3 joining or leaving preserves P2 controls, but an actual menu pause clears them', () => {
+  const g = guest();
+  g.key('KeyD');
+  g.video.onpointerdown({ button: 0, clientX: 320, clientY: 180, preventDefault() {} });
+  g.mode(0, 2, false);
+  g.advance(100);
+  g.tick();
+  assert.equal(g.packets.length, 3);
+  assert.deepEqual(g.packets.at(-1).input, [1, 0, .25, .25, 1]);
+  g.mode(3, 2, false);
+  assert.equal(g.elements.bag.hidden, true);
+  g.mode(2, 2, false);
+  assert.equal(g.elements.bag.textContent, 'Close');
+  g.mode(0, 2, true);
+  assert.equal(g.elements.bag.hidden, true);
+  g.mode(0, 2, false);
+  assert.deepEqual(g.packets.at(-1).input, [0, 0, .25, .25, 0]);
+});
+
+test('immediate aim, one trailing sample and immediate thrust at its own position', () => {
+  const g = guest();
+  const aim = clientX => g.video.onpointermove({ clientX, clientY: 360 });
+  aim(640);
+  assert.deepEqual(g.packets[0].input, [0, 0, .5, .5, 0]);
+  g.advance(1);
+  for (let i = 641; i <= 960; i++) aim(i);
+  g.advance(14);
+  g.tick();
+  assert.equal(g.packets.length, 1);
+  g.advance(1);
+  assert.deepEqual(g.packets[1].input, [0, 0, .75, .5, 0]);
+  aim(100);
+  g.video.onpointerdown({ button: 1, clientX: 320, clientY: 90, preventDefault() {} });
+  assert.deepEqual(g.packets.slice(2), [{input: [0, 0, .25, .125, 0], force: true}, {action: ['thrust']}]);
+  g.advance(20);
+  assert.equal(g.packets.length, 4);
+  g.video.onpointerdown({ button: 1, clientX: 320, clientY: 90, preventDefault() {} });
+  assert.deepEqual(g.packets.slice(4), g.packets.slice(2, 4));
+});
+
+test('lifting the joystick stops movement immediately without releasing the firing finger', () => {
+  const g = guest();
+  g.video.onpointerdown({ pointerId: 2, button: 0, clientX: 640, clientY: 360, preventDefault() {} });
+  g.pad.onpointerdown({ pointerId: 3, clientX: 95, clientY: 50 });
+  g.pad.onpointermove({ pointerId: 3, clientX: 5, clientY: 50 });
+  g.pad.onlostpointercapture({ pointerId: 3 });
+  assert.deepEqual(g.packets.map(({input}) => [input[0], input[4]]), [[0,1], [1,1], [-1,1], [0,1]]);
+  g.video.onpointerup({ pointerId: 2 });
+  assert.equal(g.packets.at(-1).input[4], 0);
+});
+
+test('gamepad disconnect only clears its own inputs, including a missed disconnect event', () => {
+  const g = guest();
+  const pad = { index: 1, mapping: 'standard', axes: [1, 0, 0, 0],
+    buttons: Array.from({length: 17}, (_, i) => ({pressed: i === 0})) };
+  g.key('KeyW');
+  g.pads.push(pad);
+  g.tick();
+  assert.deepEqual(g.packets.at(-1).input, [1, -1, .8, .55, 1]);
+  g.pads.pop();
+  g.handlers.gamepaddisconnected({ gamepad: pad });
+  assert.deepEqual(g.packets.at(-1).input, [0, -1, .8, .55, 0]);
+  g.pads.push(pad);
+  g.tick();
+  assert.equal(g.packets.at(-1).input[4], 1);
+  g.pads.pop();
+  g.tick();
+  assert.deepEqual(g.packets.at(-1).input, [0, -1, .8, .55, 0]);
+});
+
+test('retry rejected input on the next tick and release on blur', () => {
+  const g = guest();
+  g.net.writable = false;
+  g.key('KeyD');
+  g.net.writable = true;
+  g.advance(16);
+  g.tick();
+  assert.deepEqual(g.packets[0].input, [1, 0, .8, .55, 0]);
+  g.handlers.blur();
+  assert.deepEqual(g.packets[1].input, [0, 0, .8, .55, 0]);
+});
+
+test('a burst from three guests keeps the latest aim, ordered taps and actions for each tick', () => {
+  const nodes = {};
+  const net = {broadcast() {}};
+  const context = {
+    RattleNet: net, RattleGuest: {valid: () => true}, RattleExchange: {setup() {}},
+    document: {getElementById: id => nodes[id] ??= {}},
+    addEventListener() {}, requestAnimationFrame: () => 1,
+    location: {hash: ''}, URLSearchParams, performance,
+  };
+  context.window = context;
+  vm.runInNewContext(readFileSync(join(__dirname, '../web/party.js'), 'utf8'), context);
+  // The native game consumes the host queue once per simulation tick.
+  const drain = () => JSON.parse(context.RattleParty.drain());
+  context.RattleParty.hosting = true;
+  const ids = ['p2','p3','p4'];
+  ids.forEach(id => net.onJoin(id));
+  assert.deepEqual(drain(), [[2,'join'],[3,'join'],[4,'join']]);
+  function sample(id, aim, buttons = 0, x = 1) {
+    net.onData(id, { input: [x, 0, aim, .5, buttons] });
+  }
+  for (let i = 0; i <= 100; i++) ids.forEach(id => sample(id, i / 100));
+  sample('p2', .6, 1);
+  sample('p2', .55, 1);
+  sample('p2', .4);
+  net.onData('p2', {action: ['thrust']});
+  sample('p2', .3);
+  sample('p2', .2, 0, 0);
+  sample('p2', .1, 0, -1);
+  assert.deepEqual(drain(), [
+    ...[2,3,4].map(slot => [slot, 'input', 1, 0, 1, .5, 0]),
+    [2, 'input', 1, 0, .55, .5, 1], [2, 'input', 1, 0, .4, .5, 0],
+    [2, 'action', 'thrust'], [2, 'input', 1, 0, .3, .5, 0],
+    [2, 'input', 0, 0, .2, .5, 0], [2, 'input', -1, 0, .1, .5, 0],
+  ]);
+  sample('p3', .8);
+  assert.deepEqual(drain(), [[3, 'input', 1, 0, .8, .5, 0]]);
+});

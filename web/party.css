@@ -1,12 +1,14 @@
-@font-face{font-family:Display;src:url(DisplaySerif.ttf)}
-@font-face{font-family:Interface;src:url(InterfaceSans.ttf)}
+@font-face{font-family:Display;src:url(DisplaySerif.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Interface;src:url(InterfaceSans.woff2) format("woff2");font-display:swap}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:#120d10;color:#ffedcf;height:100%;overflow:hidden;font-family:Interface,sans-serif}
 body{user-select:none;-webkit-user-select:none}
 canvas,video,#status{position:fixed;inset:0;width:100%;height:100%;outline:0}
 video{object-fit:contain;touch-action:none;background:#100d10;cursor:crosshair}
-#status{display:flex;align-items:center;background:linear-gradient(90deg,#100b10f5,#190f13dc 27%,#190f130a 58%),linear-gradient(0deg,#100912a0,transparent 34%),url(company.webp) center/cover;overflow:auto}
+#status{--art:url(company.webp);display:flex;align-items:center;background:linear-gradient(90deg,#100b10f5,#190f13dc 27%,#190f130a 58%),linear-gradient(0deg,#100912a0,transparent 34%),var(--art) center/cover;overflow:auto}
+.invite #status{--art:url(company-join.webp)}
+.invite #solo,.invite #host{display:none}
 section{width:min(43%,46rem);text-align:center;margin: auto 0 auto 3%;padding:1rem 0;filter:drop-shadow(0 4px 8px #0e080c)}
 .ornament{display:flex;align-items:center;justify-content:center;gap:1rem}
 .ornament:before,.ornament:after{content:"";height:1px;width:24%;background:linear-gradient(90deg,transparent,#d39048)}
@@ -34,7 +36,7 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 #skills button{background:#311b1dd9;min-height:40px;touch-action:none}
 #skills button:last-child{grid-column:span 2;background:#983822df}
 @media(max-aspect-ratio:6/5){
-  #status{background:linear-gradient(0deg,#130d11 5%,#180e14dc 45%,transparent 74%),url(company.webp) 84% 0/auto 60% no-repeat;align-items:end}
+  #status{background:linear-gradient(0deg,#130d11 5%,#180e14dc 45%,transparent 74%),var(--art) 84% 0/auto 60% no-repeat;align-items:end}
   section{width:100%;margin:auto 0 4vh}
   h1{font-size:min(13vw,5rem)}
 }

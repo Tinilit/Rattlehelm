@@ -8,6 +8,8 @@
     const MAX_GUESTS = 3;
     const MAX_PACKET = 8192;
     const MAX_INPUTS_PER_SECOND = 240;
+    const REFRESH_MS = 100;
+    const MOTION_ID = 42;
     const TIMEOUT = 20000;
     let current = null;
 
@@ -25,11 +27,16 @@
             const track = s.stream?.getVideoTracks()[0];
             if (track) track.contentHint = open ? "detail" : "motion";
             for (const guest of s.guests.values()) {
+                guest.anchor = null;
                 if (guest.ready) updateVideo(s, guest);
             }
         },
         send(data) {
-            if (current?.host === false && current.online) send(current.data, data);
+            const s = current;
+            if (!s?.online || s.host) return false;
+            if (data.input) return sendInput(s, data.input, data.force);
+            s.anchor = null;
+            return send(s.data, data);
         },
         sendTo(id, data) {
             const guest = current?.host && current.guests.get(id);
@@ -88,19 +95,98 @@
             byte => byte.toString(16).padStart(2, "0")).join("");
     }
 
-    function send(channel, data) {
-        if (!channel?.open || channel.dataChannel.bufferedAmount > 32768) return;
+    function send(channel, data, limit = 32768) {
+        if (!channel?.open || channel.dataChannel.bufferedAmount > limit) return false;
         const packet = JSON.stringify(data);
         if (!packet || packet.length > MAX_PACKET) return false;
         channel.send(packet);
         return true;
     }
 
+    // Negotiate a separate SCTP stream on the existing control connection.
+    // In-band channels would be mistaken for PeerJS's own reliable channel.
+    function motionChannel(data) {
+        if (data.dataChannel?.id === MOTION_ID) return null;
+        try {
+            return data.peerConnection.createDataChannel("motion", {
+                negotiated: true, id: MOTION_ID, ordered: false, maxRetransmits: 0
+            });
+        } catch {
+            return null; // The ordered channel carries all controls as before.
+        }
+    }
+
+    function sameDirection(a, b) {
+        return Math.sign(a[0]) === Math.sign(b[0]) && Math.sign(a[1]) === Math.sign(b[1]);
+    }
+
+    // A reliable state anchors every press, release, direction change and
+    // periodic refresh. Only replaceable samples may skip retransmission.
+    function sendInput(s, input, force) {
+        const now = performance.now();
+        const previous = s.anchor;
+        const edge = force || !previous || previous[4] !== input[4] || !sameDirection(previous, input);
+        const seq = ++s.sequence;
+        if (!edge && now - s.reliableAt < REFRESH_MS && s.motion?.readyState === "open") {
+            if (s.motion.bufferedAmount > 0) return false;
+            try {
+                s.motion.send(JSON.stringify([s.epoch, seq, ...input.slice(0, 4)]));
+                return true;
+            } catch {
+                s.motion = null;
+            }
+        }
+        if (!send(s.data, { input, seq }, edge ? 65536 : 4096)) return false;
+        s.epoch = seq;
+        s.reliableAt = now;
+        s.anchor = input;
+        return true;
+    }
+
+    function withinBudget(guest) {
+        const now = performance.now();
+        if (now - guest.since >= 1000) {
+            guest.inputs = 0;
+            guest.since = now;
+        }
+        return ++guest.inputs <= MAX_INPUTS_PER_SECOND;
+    }
+
+    function receiveMotion(s, guest, packet) {
+        const base = guest.anchor;
+        // Never revive a held button after the host has timed out the input.
+        if (current !== s || s.guests.get(guest.id) !== guest || s.menuOpen || !base ||
+                performance.now() - guest.anchorAt > 3 * REFRESH_MS ||
+                !withinBudget(guest) || typeof packet !== "string" || packet.length > 160) return;
+        let sample;
+        try { sample = JSON.parse(packet); } catch { return; }
+        if (!Array.isArray(sample) || sample.length !== 6 || sample[0] !== base.seq ||
+                !Number.isSafeInteger(sample[1]) || sample[1] <= guest.lastSequence) return;
+        const input = sample.slice(2);
+        if (!input.every(Number.isFinite) || !sameDirection(input, base.input)) return;
+        guest.lastSequence = sample[1];
+        input.push(base.input[4]);
+        net.onData(guest.id, { input });
+    }
+
     function receive(id, packet) {
         if (typeof packet !== "string" || packet.length > MAX_PACKET) return;
         let data;
         try { data = JSON.parse(packet); } catch { return; }
-        if (data && typeof data === "object" && !Array.isArray(data)) net.onData(id, data);
+        if (!data || typeof data !== "object" || Array.isArray(data)) return;
+        if (id === "host" && (data.menu !== undefined || data.trading)) current.anchor = null;
+        const guest = current.guests.get(id);
+        if (guest) {
+            guest.anchor = null;
+            if (!current.menuOpen && !data.action && !data.command &&
+                    Array.isArray(data.input) && data.input.length === 5 &&
+                    data.input.every(Number.isFinite) && Number.isSafeInteger(data.seq)) {
+                guest.anchor = data;
+                guest.anchorAt = performance.now();
+                guest.lastSequence = data.seq;
+            }
+        }
+        net.onData(id, data);
     }
 
     function capture(s) {
@@ -113,11 +199,21 @@
         return s.stream;
     }
 
+    // PeerJS groups the canvas and mixer into one MediaStream. Give the
+    // mixer its own stream ID so WebRTC doesn't hold game frames for audio
+    // sync. Only the audio stream label changes, never the track or codecs.
+    function independentAudio(sdp) {
+        return sdp.split(/(?=^m=)/m).map(section => {
+            if (!section.startsWith("m=audio ")) return section;
+            return section.replace(/^(a=(?:ssrc:\d+ )?msid:)[^\s]+ /gm, "$1rattle-audio ");
+        }).join("");
+    }
+
     // Serialize parameter updates. Rapid open/close must leave a sender
     // in the current mode even if the previous update is still pending.
     function updateVideo(s, guest) {
         guest.tuning = (guest.tuning || Promise.resolve()).then(() => {
-            if (current === s && s.guests.has(guest.id)) return tuneVideo(guest.call, s.menuOpen);
+            if (current === s && s.guests.get(guest.id) === guest) return tuneVideo(guest.call, s.menuOpen);
         });
     }
 
@@ -146,13 +242,27 @@
         }
     }
 
+    function preferRealtimeVideo(call) {
+        // The track event fires before the WebRTC answer. Keep every offered
+        // fallback, including retransmission codecs, for browsers without H.264.
+        try {
+            const codecs = window.RTCRtpReceiver?.getCapabilities?.("video")?.codecs;
+            const h264 = codec => codec.mimeType.toLowerCase() === "video/h264";
+            if (!codecs?.some(h264)) return;
+            const order = codecs.slice().sort((a, b) => h264(b) - h264(a));
+            for (const tr of call.peerConnection.getTransceivers()) {
+                if (tr.receiver.track.kind === "video") tr.setCodecPreferences?.(order);
+            }
+        } catch { /* Codec preference support varies. Keep the browser default. */ }
+    }
+
     function tunePlayback(call) {
         // Request interactive playout on both tracks. A buffered audio track
         // can otherwise hold back video for A/V sync even when muted.
         for (const receiver of call.peerConnection?.getReceivers?.() || []) {
             try {
                 if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 0;
-                else if ("playoutDelayHint" in receiver) receiver.playoutDelayHint = 0;
+                if ("playoutDelayHint" in receiver) receiver.playoutDelayHint = 0;
             } catch { /* The browser controls its minimum buffer. */ }
         }
     }
@@ -224,23 +334,25 @@
             data.on("data", packet => {
                 if (s !== current || s.guests.get(id) !== guest) return;
                 if (guest.ready) {
-                    const now = performance.now();
-                    if (now - guest.since >= 1000) {
-                        guest.inputs = 0;
-                        guest.since = now;
-                    }
-                    if (++guest.inputs <= MAX_INPUTS_PER_SECOND) receive(id, packet);
+                    if (withinBudget(guest)) receive(id, packet);
                     return;
                 }
                 if (packet !== "ready") return;
                 clearTimeout(guest.timer);
                 guest.ready = true;
+                const motion = motionChannel(data);
+                if (motion) {
+                    motion.onmessage = e => receiveMotion(s, guest, e.data);
+                    data.send("motion");
+                }
                 updateVideo(s, guest);
                 net.onJoin(id);
             });
             try {
                 // Only send video to a guest with an accepted data channel.
-                guest.call = s.peer.call(data.peer, capture(s), { metadata: data.connectionId });
+                const options = { metadata: data.connectionId };
+                if (data.metadata?.independentAudio) options.sdpTransform = independentAudio;
+                guest.call = s.peer.call(data.peer, capture(s), options);
                 watch(guest.call, drop);
             } catch {
                 drop();
@@ -249,13 +361,20 @@
     }
 
     function connect(s) {
+        s.sequence = 0;
         const data = s.data = s.peer.connect(s.target, {
-            label: PROTOCOL, reliable: true, serialization: "raw"
+            label: PROTOCOL, reliable: true, serialization: "raw",
+            metadata: { independentAudio: true }
         });
         watch(data, () => fail(s, "Lost connection to the host."));
         data.on("data", packet => {
             if (s !== current) return;
             if (packet === "full") return fail(s, "Room full. Four players are already connected.");
+            if (packet === "motion" && !s.motion) {
+                s.motion = motionChannel(data);
+                s.anchor = null;
+                return;
+            }
             if (s.online) receive("host", packet);
         });
     }
@@ -269,15 +388,23 @@
         s.call = call;
         watch(call, () => fail(s, "The game stream ended."));
         call.on("stream", stream => {
-            if (current !== s || s.online) return;
-            s.stream = stream;
+            if (current !== s) return;
+            // Either track can arrive first. Present both in the same player
+            // and keep its mute toggle, including when audio arrives later.
+            if (!s.stream) s.stream = stream;
+            else if (s.stream !== stream) {
+                for (const track of stream.getTracks()) s.stream.addTrack(track);
+            }
+            if (s.online) return;
+            preferRealtimeVideo(call);
+            tunePlayback(call);
             function ready() {
                 if (current !== s || s.online) return;
                 clearTimeout(s.timer);
                 tunePlayback(call);
                 s.online = true;
                 s.data.send("ready");
-                net.onStream(stream);
+                net.onStream(s.stream);
                 net.onStatus("joined", s.id);
             }
             // PeerJS emits "stream" when SDP is parsed, before a single
