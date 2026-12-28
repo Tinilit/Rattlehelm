@@ -31,6 +31,14 @@ const DASH := 8
 const RELOAD := 16
 const SWAP := 32
 const RESPAWN := 5.0
+# Stable silhouettes per slot. Apply only at join so the Workshop can
+# override them and a room change never replaces a player's choices.
+const LOOKS := {
+	1: {hair = &"swept_back", color = &"dark_brown", beard = &"", moustache = &"handlebar"},
+	2: {hair = &"messy_adventurer", color = &"auburn", beard = &"pointed", moustache = &"trimmed"},
+	3: {hair = &"long_hair", color = &"silver", beard = &"full", moustache = &"trimmed"},
+	4: {hair = &"short_crop", color = &"blond", beard = &"short_boxed", moustache = &"imperial"},
+}
 
 var yard
 var bridge
@@ -46,8 +54,17 @@ var _host_down := 0.0
 var _previous_center := INF
 
 
+static func _style_player(actor: EmberGuard, slot: int) -> void:
+	var look: Dictionary = LOOKS[slot]
+	actor.equip_hairstyle(look.hair)
+	actor.equip_beard(look.beard)
+	actor.equip_moustache(look.moustache)
+	actor.equip_hair_color(look.color)
+
+
 func setup(game, browser = null) -> void:
 	yard = game
+	_style_player(yard.guard, 1)
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	bridge = browser
 	doors = Doors.new(self)
@@ -82,11 +99,11 @@ func join(slot: int) -> void:
 	var rig: EmberGuard = HERO.instantiate()
 	rig.name = "Player%d" % slot
 	rig.show_ground_shadow = true
+	rig.show_scarf = yard.guard.show_scarf
 	yard.add_child(rig)
-	rig.equip_armor([&"leather", &"chainmail", &"plate"][slot - 2])
-	rig.equip_hand(&"near", &"falchion")
-	rig.equip_hand(&"far", EmberGuard.EMERALD_STAFF)
-	var motion := Motion.new(rig, &"combat")
+	yard.equip_new_player(rig)
+	_style_player(rig, slot)
+	var motion := Motion.new(rig, &"relaxed")
 	motion.configure_player(yard.movement_multiplier, yard.dash_duration, yard.dash_cooldown, yard.dash_speed)
 	motion.auto_relax_after = 1.0
 	var effects := Effects.new()
@@ -105,8 +122,6 @@ func join(slot: int) -> void:
 	effects.add_child(hero.voice)
 	guests[slot] = hero
 	menus.bind_guest(hero)
-	hero.pack.collect(&"pistol")
-	motion.ammunition().register_gun(&"pistol")
 	yard.bind_guest_interactions(hero)
 	motion.potion_drunk.connect(_sip.bind(hero))
 	motion.ground_impact.connect(yard._on_ground_impact.bind(StringName("p%d" % slot)))
@@ -292,7 +307,9 @@ func training_hit(hero: Dictionary) -> void:
 
 func _swap(hero: Dictionary) -> void:
 	# X is a shortcut for real spare equipment. A traded copy stays gone.
-	var wanted := &"pistol" if hero.rig.held_item(&"near") == &"falchion" else &"falchion"
+	var wanted := &"pistol"
+	if hero.rig.held_item(&"near") == &"pistol":
+		wanted = &"falchion" if hero.pack.owned_count(&"falchion") else &"dagger"
 	for item in hero.pack.items:
 		if item.slot == &"weapon" and item.id == wanted and hero.pack.equip(item.index, &"near"):
 			refresh_gear(hero)

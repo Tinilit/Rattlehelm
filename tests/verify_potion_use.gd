@@ -37,6 +37,10 @@ func _run() -> void:
 		root.add_child(_yard)
 		_yard.set_physics_process(false)
 		_yard.set_combat_effects(false)
+		var pack = _yard.inventory.pack
+		_check(pack.quick_count() == 0 and pack.item_count(pack.POTION) == 0,
+			"Fresh guards have no healing potions")
+		pack.collect(pack.POTION, &"consumable", 2)
 		scenario.call()
 		_yard.free()
 	print("Potion use failures: %d" % _failed)

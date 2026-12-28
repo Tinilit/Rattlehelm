@@ -1,20 +1,21 @@
 # Rattlehelm
 
-Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser to start in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. In Solo or as P1, you start with a falchion in the main hand and the off hand free. Equip a staff in the off hand and right-click to cast lightning, breathe fire or heal your party. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
+Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser to start in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. Every player starts with one dagger in the main hand, an empty off hand, plain clothing with 0% armor and an empty backpack. Equip a staff in the off hand and right-click to cast lightning, breathe fire or heal your party. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
 
 ## Browser co-op
 
 Choose **Co-op** to host a room and use **Copy invite** to send a private link to up to three friends. They open the link and press **Join party**. Anyone with the link can join an available slot. Keep the host tab open and active. **Leave** ends the room for everyone if you are the host.
 
+- **Recognize your party.** P1 has swept-back hair and a handlebar moustache, P2 tousled auburn hair with a pointed beard and trimmed moustache, P3 long silver hair and a full beard, and P4 a blond crop with a boxed beard and imperial moustache. The Workshop can change these starting looks.
 - **Move together.** The camera follows the group. At a door or passage, every connected player must press **F**, use **RT** or tap the prompt at the **same entrance**. Confirm in any order and stay in reach. Walking away clears your own confirmation. The last confirmation moves everyone. Even with Auto enabled, each player confirms manually.
 - **F** also lets each guard search, open chests, take gear from racks and altars, use wells and visit Havel. Walk over coins and loose rounds to collect them.
-- **Each player has a backpack, gold, equipment, ammunition and a quick slot.** Whoever picks up an item keeps it. The lightning book teaches the whole party and a well refills everyone’s mana. Guests start with a falchion, Emerald Staff, spare pistol, light rounds and two healing potions.
+- **Each player has a backpack, gold, equipment, ammunition and a quick slot.** Whoever picks up an item keeps it. The lightning book teaches the whole party and a well refills everyone’s mana. New arrivals always start with one dagger. Changing rooms or reviving keeps acquired gear.
 - **Tab** opens your inventory, **J** opens recipes and **I** opens the nearby Workshop. Use **F** at Havel’s counter. These menus pause everyone on the shared screen. Only the player who opened a menu can control it. Double-click, right-click and drag items as in Solo. Close the menu before another player opens theirs.
 - **Watch your line of fire.** Blades, bullets, grenades and the flamethrower can hurt allies for 25% base damage before armor. Spells never auto-target allies. Segmented HP and mana bars appear above each guard. If a teammate survives, a fallen player returns after five seconds. Use **Backspace** to restart after a wipe.
 
 ### Guest controls
 
-- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. The wheel and number keys select owned loadouts. **X** swaps between an owned falchion and pistol. In Market Square, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
+- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. The wheel and number keys select owned loadouts. **X** swaps between an owned pistol and a falchion or dagger. In Market Square, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
 - **Touch** — Move with the pad. Use **Attack**, **Off hand**, **Swap**, **Reload**, **Dash**, **Jump** and **Drink**. Tap the nearby action prompt to interact, **Bag** to manage equipment and **Trade** to exchange items.
 - **Controller** — On a standard browser gamepad, move with the left stick or D-pad and aim with the right stick. Use the combat buttons in the table below. In a shared menu, move with the D-pad, confirm with **A** and close with **B** or **LB**.
 - **Auto** — Follow P1, fight, reload, heal and collect nearby loot. Move or attack to take over.
@@ -116,7 +117,7 @@ Hold a **Tesla Gun** trigger for continuous lightning. One pulse uses one cell e
 
 ### Potions and recipes
 
-You start with two healing potions assigned to **Q**. Choose a stack in the inventory and use **Set Q** or **Clear Q** to change the shortcut. It remembers the potion type even when the stack runs out. Press **Q** or tap the flask to restore up to **40 HP** with the red potion or **30 mana** with the blue one (**60** with the Mana Amulet).
+The first healing potion you find, buy or craft fills the initially empty **Q** slot. Choose a stack in the inventory and use **Set Q** or **Clear Q** to change the shortcut. It remembers the potion type even when the stack runs out. Press **Q** or tap the flask to restore up to **40 HP** with the red potion or **30 mana** with the blue one (**60** with the Mana Amulet).
 
 The guard drinks once during the one-second animation. A hit or a change of quick item before the sip at 0.5 seconds saves the potion. A full health or mana meter also prevents spending the corresponding bottle. Autoplay uses the assigned potion when a full dose fits and the guard is clear of nearby enemies and incoming special attacks. It saves mana potions until a spell is available.
 
@@ -213,7 +214,7 @@ The equipment chest on **Lantern Row** holds two accessories. Equip one in the a
 - **Mana Amulet** doubles maximum mana from **90 to 180** and the amount restored by a mana potion from **30 to 60**. Equipping or removing it preserves the fraction of mana remaining, rounded down. Wells fill the entire pool. Spell costs and finisher rewards stay the same.
 - **Critical Medallion** raises your critical chance from **5% to 25%**. The damage multiplier stays at ×2.
 
-In Solo or as P1 you start with a falchion, the Ember Guard outfit and two **Healing potions**. Take a guaranteed **Oak Buckler** from the first hut or check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
+Take a guaranteed **Oak Buckler** from the first hut or check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. Equip one and move the falchion to the off hand, or use the mouse wheel to select a shield and sword together.
 
 Body armor, legs and helmet reduce damage by up to 30%, 10% and 10% respectively. The inventory displays the total. Any equipped shield adds 20 percentage points of passive armor. A successful frontal block adds 30 more. Full plate including the helmet plus a raised shield stops 100% of a frontal weapon hit. Attacks from behind, spells and fire bypass the active block but still meet passive armor.
 

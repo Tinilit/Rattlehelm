@@ -69,7 +69,6 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 		icon = preload("res://ui/crit-medallion.svg")})
 	for id: StringName in CONSUMABLES:
 		_add(&"consumable", id, CONSUMABLES[id])
-	entry(POTION).stock = 2
 	_actor.mana_multiplier_changed.connect(_refresh_mana_potion)
 	_refresh_mana_potion()
 	for id: StringName in Supply.TYPES:

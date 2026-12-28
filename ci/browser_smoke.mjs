@@ -82,7 +82,7 @@ async function exerciseYard(page, output) {
   const startingGear = await readGear();
   await page.keyboard.press('Digit3', { delay: 90 });
   await page.waitForTimeout(130);
-  assert.ok((await readGear()).equals(startingGear), 'A second falchion is required for the Yard dual-wield shortcut');
+  assert.ok((await readGear()).equals(startingGear), 'The starter dagger does not grant dual falchions');
   // Combat auto-relaxes after one second. Capture only the HUD directly
   // from Chromium so screenshot preparation on software WebGL cannot
   // consume most of that window before the second C press.
@@ -174,7 +174,8 @@ async function exerciseYard(page, output) {
   const row = index => 129 + index * 35;
   const option = index => ({ x: 1025, y: row(index) - 9, width: 180, height: 18 });
   const choose = (index, item, label) => changeEquipment(page, row(index), item, label, option(index));
-  await choose(0, 2, 'main-hand weapon');
+  await choose(0, 1, 'main-hand falchion');
+  await choose(0, 2, 'main-hand dagger');
   await choose(1, 1, 'off-hand weapon');
   await choose(4, 1, 'leg equipment');
   const previousHelmet = await page.screenshot({ clip: option(3) });

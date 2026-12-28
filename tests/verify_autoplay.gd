@@ -43,11 +43,11 @@ func _run() -> void:
 
 	# Fix the loot roll and wave size, then play from spawn with no injected
 	# movement or health changes. A timeout catches navigation deadlocks.
-	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far").is_empty()
-		and not yard.lightning_available(), "Start the portal run with a plain falchion and no magic")
-	# This duel uses the greatsword. Put the starter sword away first,
+	_check(yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty()
+		and not yard.lightning_available(), "Start the portal run with a dagger and no magic")
+	# This duel uses the greatsword. Put the starter dagger away first,
 	# since a chest only draws its weapon for an empty-handed player.
-	_check(yard.inventory.pack.remove(&"near"), "Stow the falchion before the first chest")
+	_check(yard.inventory.pack.remove(&"near"), "Stow the dagger before the first chest")
 	yard._on_equipment_changed(&"near", &"")
 	yard.chest._reward = &"greatsword"
 	yard._stage.run_seed = 53
@@ -57,6 +57,7 @@ func _run() -> void:
 	# Exercise the portal duel, boss reward and exit with an end-of-street
 	# outfit. The normal five-percent crit and starter gear are checked apart.
 	var pack = yard.inventory.pack
+	pack.collect(pack.POTION, &"consumable", 2)
 	pack.collect(&"plate", &"armor")
 	pack.collect(&"plate", &"legs")
 	pack.collect(&"plate_helmet", &"helmet")
@@ -163,10 +164,11 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 	yard.set_combat_effects(false)
 	yard._enable_touch()
 	var pack = yard.inventory.pack
+	pack.collect(&"falchion")
 	pack.add_resource(&"ingot", 2)
 	pack.add_resource(stone, 1)
 	_check(pack.craft(staff) and yard.set_loadout(kit),
-		"Equip a crafted staff alongside the starting sword")
+		"Equip a crafted staff alongside a collected sword")
 	# A lethal critical can refill the entire cost on the release frame.
 	yard._encounter.critical_chance = 0.0
 	yard.chest._reward = &"greatsword"
@@ -196,8 +198,8 @@ func _emerald_staff() -> void:
 	yard.set_autoplay(true)
 	yard._autoplay._prepare_weapon()
 	yard._autoplay._try_magic(Vector2(90, 0))
-	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == &"emerald_staff"
-		and yard.motion.cast_hand().is_empty(), "Autoplay pairs a lone healing staff with a sword and saves mana at full HP")
+	_check(yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far") == &"emerald_staff"
+		and yard.motion.cast_hand().is_empty(), "Autoplay pairs a lone healing staff with the dagger and saves mana at full HP")
 	yard.set_training_health(&"player", 54)
 	yard._autoplay._try_magic(Vector2(90, 0))
 	_check(yard.motion.cast_hand() == &"far", "Autoplay uses renewal when wounded")
@@ -257,7 +259,7 @@ func _touch_pack() -> void:
 	yard.set_autoplay(true)
 	var auto = yard._autoplay
 	var bag = yard.inventory
-	_check(not bag.pack.owns_weapons(&"oak_buckler", &"falchion"), "Autoplay starts without a shield")
+	_check(not bag.pack.owns_weapons(&"oak_buckler", &"dagger"), "Autoplay starts without a shield")
 	bag.pack.collect(&"oak_buckler")
 	_check(yard.request_attack(), "Start swinging before opening the pack")
 	yard._inventory_button.pressed.emit()
@@ -271,13 +273,13 @@ func _touch_pack() -> void:
 		"Tap a shield to equip it and immediately end the swing")
 	_tap(bag, bag._card(0).get_center())
 	_tap(bag, bag.TOUCH_OFF.get_center())
-	_check(yard.guard.held_item(&"far") == &"falchion", "Move the displaced blade to the other hand")
+	_check(yard.guard.held_item(&"far") == &"dagger", "Move the displaced blade to the other hand")
 	bag.pack.collect(EmberGuard.MANA_AMULET, &"amulet")
 	var accessory: Dictionary = bag.pack.entry(EmberGuard.MANA_AMULET)
 	_tap(bag, bag._card(bag._touch_items().find(accessory)).get_center())
 	_tap(bag, bag.TOUCH_MAIN.get_center())
-	_check(yard.max_mana() == 180 and accessory.available == 0 and yard.guard.held_item(&"far") == &"falchion",
-		"The touch amulet slot preserves the sword and shield")
+	_check(yard.max_mana() == 180 and accessory.available == 0 and yard.guard.held_item(&"far") == &"dagger",
+		"The touch amulet slot preserves the dagger and shield")
 	_tap(bag, bag.TOUCH_SLOTS.amulet.get_center())
 	_tap(bag, bag.TOUCH_MAIN.get_center())
 	_check(yard.max_mana() == 90 and accessory.available == 1, "Touch can remove the amulet during autoplay")
@@ -289,7 +291,7 @@ func _touch_pack() -> void:
 		if yard._yard_supplies_checked:
 			break
 	_check(yard._yard_supplies_checked and bag.pack.owns_weapons(&"greatsword", &"")
-		and yard.guard.held_item(&"near") == &"oak_buckler" and yard.guard.held_item(&"far") == &"falchion",
+		and yard.guard.held_item(&"near") == &"oak_buckler" and yard.guard.held_item(&"far") == &"dagger",
 		"Collect new loot without replacing the chosen weapon")
 	var attacks: Array[StringName] = []
 	yard.motion.attack_started.connect(func(_id, hand, _serial): attacks.append(hand))
@@ -298,7 +300,7 @@ func _touch_pack() -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 		if not attacks.is_empty():
 			break
-	_check(attacks == [&"far"], "Advance into combat with a shield and swing the off-hand sword")
+	_check(attacks == [&"far"], "Advance into combat with a shield and swing the off-hand dagger")
 	yard._inventory_button.pressed.emit()
 	for item in bag.pack.items.duplicate():
 		if item.slot != &"ammo" and item.id != &"ember_guard":

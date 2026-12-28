@@ -63,8 +63,8 @@ func _inventory() -> void:
 	var host_weapon: StringName = yard.guard.held_item(&"near")
 	guest.axis = Vector2.RIGHT
 	guest.held = party.ATTACK
-	guest.pack.collect(&"dagger")
-	var dagger: Dictionary = guest.pack.items.filter(func(item): return item.id == &"dagger")[0]
+	guest.pack.collect(&"falchion")
+	var sword: Dictionary = guest.pack.items.filter(func(item): return item.id == &"falchion")[0]
 	party.command([2, "action", "inventory"])
 	_check(paused and menus.owner == 2 and inventory.visible
 		and not yard.inventory.visible and guest.held == 0 and guest.axis.is_zero_approx(),
@@ -79,8 +79,8 @@ func _inventory() -> void:
 	party.command([3, "exchange", "open", 0, 0, 0, 0])
 	_check(not menus.request(3, "inventory") and not party.exchange.active() and menus.owner == 2,
 		"P3 cannot take over an open menu")
-	_click(_cell(Inventory.GRID_ORIGIN, dagger), MOUSE_BUTTON_RIGHT)
-	_check(guest.rig.held_item(&"near") == &"dagger" and guest.pack.worn.near == dagger.index
+	_click(_cell(Inventory.GRID_ORIGIN, sword), MOUSE_BUTTON_RIGHT)
+	_check(guest.rig.held_item(&"near") == &"falchion" and guest.pack.worn.near == sword.index
 		and yard.guard.held_item(&"near") == host_weapon, "Remote right-click equips the actual guest")
 	_click(Inventory.BOOK.get_center())
 	_check(inventory.book.visible, "Guest can switch from paper doll to recipe book by pointer")

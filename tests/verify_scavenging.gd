@@ -197,7 +197,7 @@ func _caster() -> void:
 	yard.guard.position = yard.YARD_DOOR
 	yard.request_passage()
 	for item in pack.items:
-		if item.id == &"falchion":
+		if item.id == &"dagger":
 			_check(pack.sell(item.index), "Sell the unequipped starter blade")
 	pack.collect(&"pistol")
 	# Spend the last lightning bolt on a cask, then use an owned firearm.
@@ -262,14 +262,14 @@ func _displays() -> void:
 			"Only staff names are green in the pickup card")
 		yard.tick(Loot.DURATION, Vector2.ZERO, false)
 		_check(not yard._near_display() and not yard.request_interaction()
-			and yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far").is_empty(),
+			and yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty(),
 			"Pack the items without replacing current hands or allowing a duplicate pickup")
 		yard.guard.position = home.exit
 		_check(yard.request_passage() and yard._stage.plan == plan and yard.request_passage()
 			and yard._stage.plan == home and home.stand_items.is_empty(), "Return through the same door without restocking")
 		yard.restart_encounter()
 		for id in goods:
-			_check(pack.owned_count(id) == (2 if id == &"falchion" else 1),
+			_check(pack.owned_count(id) == 1,
 				"Exactly one extra copy of " + id)
 		_check(home.stand_items.is_empty(), "Restarting cannot duplicate the display")
 		yard.free()
@@ -295,6 +295,6 @@ func _displays() -> void:
 		_check(plan.house_cleared and plan.special_plan().stand_items.is_empty()
 			and yard._stage.plan == plan, "Autoplay visits the stand and returns outside")
 		for id in goods:
-			_check(yard.inventory.pack.owned_count(id) == (2 if id == &"falchion" else 1),
+			_check(yard.inventory.pack.owned_count(id) == 1,
 				"Autoplay collects " + id)
 		yard.free()

@@ -35,6 +35,13 @@ func _run() -> void:
 	party.join(3)
 	host = yard.inventory.pack
 	guest = party.guests[2].pack
+	# Stock the example transaction explicitly. New players own only a dagger.
+	for pack: Pack in [host, guest, party.guests[3].pack]:
+		pack.collect(Pack.POTION, &"consumable", 2)
+	guest.collect(&"falchion")
+	guest.collect(&"pistol")
+	guest.collect(&"light", &"ammo", 20)
+	_check(party.equip(party.guests[2], &"near"), "Carry a falchion and offer the spare pistol")
 	_barter()
 	_gift()
 	_interrupted()

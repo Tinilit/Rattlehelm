@@ -51,6 +51,7 @@ func _run() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	pack = yard.inventory.pack
+	pack.collect(Pack.POTION, &"consumable", 2)
 	shop = yard.trade
 	var book: Inventory.Book = yard.inventory.book
 	yard.set_training_target(&"opponent")
@@ -153,7 +154,8 @@ func _run() -> void:
 	pack.add_resource(&"yarrow",1)
 	pack.add_resource(&"sage",1)
 	_key(KEY_J)
-	_check(yard.crafting_allowed() and yard.inventory.book.craft() and pack.quick_count() == 3, "Clearing the street unlocks the book")
+	_check(yard.crafting_allowed() and pack.quick_count() == 0 and yard.inventory.book.craft() and pack.quick_count() == 1,
+		"Clearing the street unlocks the book and crafting the first potion fills Q")
 	_key(KEY_J)
 	_check(not paused, "Direct J shortcut toggles the window")
 	_advance(120)
@@ -256,7 +258,7 @@ func _check_staff_recipe(inv: Inventory, id: StringName, gem: StringName, touch:
 	_click(inv, main)
 	_check(inv._offhand_only() and yard.guard.staff_hand().is_empty(), "No hidden main-hand button")
 	_click(inv, (Inventory.TOUCH_OFF if touch else Inventory.OFF).get_center())
-	_check(yard.guard.held_item(&"near") == &"falchion" and yard.guard.held_item(&"far") == id
+	_check(yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far") == id
 		and yard._mana_meter.visible and yard._mana_meter._cost == (15 if id == EmberGuard.EMERALD_STAFF else 30), "Equip %s and show its spell cost" % id)
 	_click(inv, main)
 	_check(yard.guard.staff_hand().is_empty() and staff.available == 1, "Return the staff to the backpack")

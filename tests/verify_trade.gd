@@ -179,6 +179,7 @@ func _run() -> void:
 	pack = yard.inventory.pack
 	shop = yard.trade
 	_check_selection()
+	_check(yard.set_loadout(&"near"), "Equip a falchion to test buying and selling spare swords")
 	for depth in range(1, 15):
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")

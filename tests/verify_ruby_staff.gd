@@ -50,7 +50,7 @@ func _run() -> void:
 		elif id == &"ruby_breath":
 			_exhales.append(point))
 	var pack = _yard.inventory.pack
-	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far").is_empty()
+	_check(_yard.guard.held_item(&"near") == &"dagger" and _yard.guard.held_item(&"far").is_empty()
 		and not pack.owns_weapons(&"", CRYSTAL) and not pack.owns_weapons(&"", RUBY) and not pack.owns_weapons(&"", EMERALD)
 		and _yard.guard.staff_spell().is_empty() and not _yard._mana_meter.visible and _yard.mana == 90
 		and _yard.snapshot().selected_spell.is_empty() and not _yard.request_spell(), "No staff or spell at spawn")
@@ -105,9 +105,10 @@ func _run() -> void:
 
 func _craft(staff: StringName, stone: StringName, spell: StringName) -> void:
 	var pack = _yard.inventory.pack
+	var main: StringName = _yard.guard.held_item(&"near")
 	pack.add_resource(&"ingot", 2)
 	pack.add_resource(stone, 1)
-	_check(pack.craft(staff) and pack.owns_weapons(&"falchion", staff)
+	_check(pack.craft(staff) and pack.owns_weapons(main, staff)
 		and not _yard.lightning_available(), "Crafting %s alone does not unlock lightning" % staff)
 	var index: int = pack.recipe_product(staff).index
 	_check(not pack.can_equip(index, &"near") and not pack.equip(index, &"near")
@@ -115,10 +116,10 @@ func _craft(staff: StringName, stone: StringName, spell: StringName) -> void:
 		"Neither inventory nor direct equipment accepts %s in the main hand" % staff)
 	_check(pack.equip(index, &"far") and not pack.swap_hands(), "Only the off hand holds %s" % staff)
 	_yard.inventory.equipment_changed.emit(&"far", staff)
-	_check(_yard.guard.held_item(&"near") == &"falchion" and _yard.guard.held_item(&"far") == staff
+	_check(_yard.guard.held_item(&"near") == main and _yard.guard.held_item(&"far") == staff
 		and _yard.guard.staff_hand() == &"far" and _yard.guard.staff_spell() == spell
 		and _yard._mana_meter.visible and _yard.snapshot().selected_spell == spell,
-		"Equipping %s grants %s without displacing the sword" % [staff, spell])
+		"Equipping %s grants %s without displacing the main-hand weapon" % [staff, spell])
 
 
 func _low_mana(staff: StringName) -> void:

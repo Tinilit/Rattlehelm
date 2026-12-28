@@ -15,6 +15,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var guard := RIG.instantiate() as EmberGuard
 	root.add_child(guard)
+	guard.equip_hand(&"near", &"falchion")
 	var ammo := PACK.Ammo.new(guard)
 	_bag.bind(guard, ammo)
 	_check_quick_slot()
@@ -33,8 +34,10 @@ func _run() -> void:
 
 func _check_quick_slot() -> void:
 	var potion := _bag.entry(PACK.POTION)
+	_check(potion.stock == 0 and not _bag.consume_quick(), "Q cannot spend an unearned potion")
+	_bag.collect(PACK.POTION, &"consumable", 2)
 	_check(_bag.quick_item == PACK.POTION and _bag.quick_count() == 2 and potion.heal == 40,
-		"The first two potions share one selected stack")
+		"The first two collected potions share one selected stack")
 	_check(not _bag.can_equip(potion.index, &"near") and not _bag.select_consumable(_bag.worn.near)
 		and not _bag.select_consumable(-2) and not _bag.select_consumable(_bag.items.size()),
 		"Gear and quick-use selections cannot be confused")

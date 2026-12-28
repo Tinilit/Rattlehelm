@@ -180,6 +180,9 @@ func _check_finishers() -> void:
 	yard.start_coop()
 	yard.party.join(2)
 	var guest: Dictionary = yard.party.guests[2]
+	guest.pack.collect(&"pistol")
+	guest.pack.collect(&"falchion")
+	_check(yard.set_loadout(&"near"), "P1 draws the training falchion for the paired finisher")
 	var plan = yard.Stage.Plan.new(1, 42)
 	plan.props.clear()
 	plan.enemies = PackedVector2Array([Vector2(354, 535), Vector2(696, 535)])

@@ -125,6 +125,16 @@ var _costume: Dictionary = {}
 var _head_paint_offset := Vector2.ZERO
 var _profile_costume: Dictionary = {}
 var _hidden_armor: Dictionary[StringName, bool] = {}
+# Players wear the base clothing without its detachable guards until
+# they find a cuirass. Other character rigs retain their existing costume.
+var plain_clothes := false:
+	set(enabled):
+		if plain_clothes == enabled:
+			return
+		plain_clothes = enabled
+		if is_node_ready():
+			for id in ARMOR_EQUIPMENT.OVERLAYS:
+				_register_texture(id, _part_spec(id))
 var _leg := LEG
 var _weight_center := Vector2.ZERO
 var _floor_anchor := Vector2.INF
@@ -1169,7 +1179,8 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	if id == &"head":
 		sprite.offset += _head_paint_offset
 	if id in ARMOR_EQUIPMENT.OVERLAYS or id == &"belt":
-		sprite.visible = texture != null and not _hidden_armor.get(id, false)
+		var bare := plain_clothes and _armor == ARMOR_EQUIPMENT.DEFAULT_ID and id in ARMOR_EQUIPMENT.OVERLAYS
+		sprite.visible = not bare and texture != null and not _hidden_armor.get(id, false)
 
 
 func _register_helmet() -> void:

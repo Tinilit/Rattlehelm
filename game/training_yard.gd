@@ -68,6 +68,7 @@ const YARD_DOOR := Vector2(1109, 548)
 const CRYPT_DOOR := Stage.Plan.ENTRY
 const PASSAGE_REACH := Vector2(85, 79)
 const COMBATANTS := [&"player", &"opponent"]
+const STARTING_LOADOUT := &"dagger"
 const LOADOUTS := {
 	&"near": [&"falchion", &""],
 	&"far": [&"", &"falchion"],
@@ -245,7 +246,7 @@ var _from_yard := false
 var _yard_house_done := false
 var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
-var _loadout: StringName = &"near"
+var _loadout: StringName = STARTING_LOADOUT
 var _last_swing := -1
 var _swing_paused := false
 var _swing_impacted := false
@@ -307,6 +308,15 @@ var _trail: Array[Dictionary] = []
 var _effects_drawn := false
 
 
+# Shared by new solo, host and guest characters. Room changes and revives
+# preserve the items a player actually found.
+func equip_new_player(actor: EmberGuard) -> void:
+	actor.plain_clothes = true
+	var hands: Array = LOADOUTS[STARTING_LOADOUT]
+	actor.equip_hand(&"near", hands[0])
+	actor.equip_hand(&"far", hands[1])
+
+
 func _ready() -> void:
 	if "--training-review" in OS.get_cmdline_user_args():
 		effects_enabled = false
@@ -333,8 +343,7 @@ func _ready() -> void:
 	_magic.detonated.connect(_on_detonation)
 	_magic.impacted.connect(func(kind: StringName, at: Vector2) -> void: _play_spell(kind, 2, at))
 	# Fit only the player before sampling the first pose and binding the bag.
-	guard.equip_hand(&"near", LOADOUTS[_loadout][0])
-	guard.equip_hand(&"far", LOADOUTS[_loadout][1])
+	equip_new_player(guard)
 	motion = Motion.new(guard, &"relaxed")
 	motion.auto_relax_after = 1.0
 	motion.configure_player(movement_multiplier, dash_duration, dash_cooldown, dash_speed)

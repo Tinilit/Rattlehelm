@@ -50,6 +50,22 @@ try {
     document.querySelector('#vitals').textContent.includes('90 MP'));
   assert.match(await guest.locator('#players').innerText(), /P2 · 2\/4/);
   console.log('P2 received the game stream and stats.');
+  const owner = n => guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
+  assert.match(await guest.locator('#vitals').innerText(), /Q ×0/);
+  // The new kit contains just the equipped dagger. Take it off for trade
+  // and get a gun and staff from the Yard's training tools explicitly.
+  await host.keyboard.press('Tab');
+  await owner(1);
+  await host.mouse.click(237, 542, {button: 'right'});
+  await host.keyboard.press('Tab');
+  await owner(0);
+  await guest.keyboard.press('KeyV');
+  const loadout = guest.locator('#settings select').first();
+  await loadout.selectOption({label: 'Ember Pistol'});
+  await guest.waitForFunction(() => document.querySelector('#vitals').textContent.includes('/112'));
+  await loadout.selectOption({label: 'Falchion and Emerald Staff'});
+  await guest.waitForFunction(() => !document.querySelector('#vitals').textContent.includes('/112'));
+  await guest.keyboard.press('Escape');
   await guest.mouse.click(450, 440, { button: 'right' });
   await guest.waitForFunction(() => document.querySelector('#vitals').textContent.includes('75 MP'));
   console.log('Guest cast Renewal and the host charged 15 mana.');
@@ -59,7 +75,7 @@ try {
   await guest.click('#exchange [data-action=invite][data-index="1"]');
   await host.click('#exchange [data-action=accept]');
   await host.click('#exchange-mine [data-step=add]');
-  await guest.locator('#exchange-receive .item', { hasText: "Healing potion" }).waitFor();
+  await guest.locator('#exchange-receive img[src$="weapon-dagger.png"]').waitFor();
   await guest.locator('#exchange-mine .item', { hasText: "Light rounds" }).locator('[data-step=add]').click();
   await host.locator('#exchange-receive .item', { hasText: "Light rounds" }).waitFor();
   await host.waitForFunction(() => [...document.querySelectorAll("#exchange img")].every(i => i.naturalWidth));
@@ -70,14 +86,13 @@ try {
   await host.locator('#exchange').waitFor({ state: 'hidden' });
   await guest.locator('#exchange').waitFor({ state: 'hidden' });
   await guest.click('#trade');
-  await guest.locator('#exchange-mine .item', { hasText: "Healing potionIn bag ×3" }).waitFor();
+  await guest.locator('#exchange-mine img[src$="weapon-dagger.png"]').nth(1).waitFor();
   await guest.locator('#exchange-mine .item', { hasText: "Light roundsIn bag ×111" }).waitFor();
   await guest.keyboard.press('Escape');
   await guest.locator('#exchange').waitFor({ state: 'hidden' });
-  console.log("Exchanged a potion for one round and verified guest inventory.");
+  console.log("Exchanged a dagger for one round and verified guest inventory.");
   await guest.waitForFunction(() => document.querySelector('#game').videoWidth >= 1280);
   console.log('Received HD gameplay at', await guest.locator('#game').evaluate(v => [v.videoWidth, v.videoHeight]));
-  const owner = n => guest.waitForFunction(expected => document.querySelector('#game').dataset.menuOwner === String(expected), n);
   await guest.keyboard.press('Tab');
   await owner(2);
   if (process.env.RATTLEHELM_BAG_SCREEN) {

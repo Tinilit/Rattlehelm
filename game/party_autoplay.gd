@@ -141,6 +141,9 @@ func _weapon() -> StringName:
 		var set_id = _yard.LOADOUTS.find_key(pair)
 		if set_id != null and _party.equip(_hero, set_id):
 			return &""
+		if not Solo.pair_dagger(_rig, _hero.pack).is_empty():
+			_party.refresh_gear(_hero)
+			return &""
 		for id in [&"near", &"dagger", &"greatsword", &"battle_axe"]:
 			if _party.equip(_hero, id):
 				return &""

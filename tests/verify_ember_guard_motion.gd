@@ -605,6 +605,7 @@ func _align_target_to_strike(rig: EmberGuard, target: Node2D, attack_script: Scr
 
 
 func _check_yard_loadouts(yard: Node2D, rig: EmberGuard, attack_script: Script) -> void:
+	_expect(yard.call(&"set_loadout", &"near"), "Fit the reference falchion before measuring both blades")
 	var sword := rig.weapon_segment(&"near")
 	var dagger: bool = yard.call(&"set_loadout", &"dagger")
 	var short_blade := rig.weapon_segment(&"near")

@@ -64,6 +64,7 @@ func close() -> void:
 
 
 func sync_appearance(source: EmberGuard) -> void:
+	_figure.plain_clothes = source.plain_clothes
 	var weapons_changed := _figure.held_item(&"near") != source.held_item(&"near") \
 		or _figure.held_item(&"far") != source.held_item(&"far")
 	_figure.equip_hand(&"near", source.held_item(&"near"))

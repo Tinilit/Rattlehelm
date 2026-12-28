@@ -66,8 +66,6 @@ func _starter_bag(with_shields := false) -> bool:
 	for item in _pack.items:
 		var shield: bool = item.slot == &"weapon" and item.id in SHIELDS
 		var expected := 1 if shield and with_shields else 0
-		if item.id == PACK.POTION:
-			expected = 2
 		if item.available != expected:
 			return false
 	return _valid_grid()
@@ -77,8 +75,10 @@ func _check_modal() -> void:
 	_key(KEY_TAB)
 	_expect(paused and _inventory.visible and not _yard.get_node(^"Overlay/Controls").visible,
 		"Tab opens the live inventory and pauses the Yard")
-	_expect(_starter_bag() and _guard.held_item(&"near") == &"falchion" and _guard.held_item(&"far").is_empty(),
-		"The first Tab shows only two potions in the bag and the main-hand sword equipped")
+	_expect(_starter_bag() and _guard.held_item(&"near") == &"dagger" and _guard.held_item(&"far").is_empty()
+		and _copies(&"dagger") == 1 and _guard.armor_rating() == 0 and _guard.helmet_id().is_empty()
+		and _guard.amulet_id().is_empty() and _pack.quick_count() == 0,
+		"Start with one dagger, no armor and no spare gear, ammunition or potions")
 	_click(INVENTORY.SORT.get_center())
 	_expect(_starter_bag(), "Sorting creates no unearned items")
 	var state: Dictionary = _yard.snapshot()
@@ -198,8 +198,14 @@ func _check_shields() -> void:
 	_key(KEY_TAB)
 	_expect(_guard.held_item(&"far").is_empty() and _starter_bag(), "Reopening the bag grants no staff or shields")
 	_key(KEY_TAB)
+	_key(KEY_1)
 	_click(Vector2(905,430), MOUSE_BUTTON_WHEEL_DOWN)
-	_expect(_yard.snapshot().loadout == &"near" and _starter_bag(), "Cycling cannot grant a starter shield")
+	_expect(_yard.snapshot().loadout == &"dagger" and _starter_bag(), "Cycling cannot grant a sword or shield")
+	# Test the sword-and-shield shortcuts with one owned sword and no other blade.
+	_pack.collect(&"falchion")
+	_key(KEY_1)
+	_expect(_guard.held_item(&"near") == &"falchion" and _pack.sell(_item(&"weapon", &"dagger").index),
+		"Equip the collected sword before selling the starting dagger")
 	_key(KEY_TAB)
 	for id: StringName in SHIELDS:
 		var item := _item(&"weapon", id)
@@ -246,7 +252,7 @@ func _check_weapon_shortcuts() -> void:
 		"Forward wheel skips missing weapons and gives the worn sword back to the bag")
 	_click(pointer, MOUSE_BUTTON_WHEEL_UP)
 	_expect(_yard.snapshot().loadout == &"near" and _item(&"weapon", &"shotgun").available == 1,
-		"Reverse wheel restores the starter weapon")
+		"Reverse wheel restores the previous weapon")
 	_pack.collect(&"dagger")
 	_key(KEY_6)
 	_key(KEY_5)

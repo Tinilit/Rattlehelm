@@ -4,6 +4,7 @@ const Main := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const Supply := preload("res://game/ammo_drop.gd")
+const Pack := preload("res://game/guard_backpack.gd")
 const STEP := 1.0 / 60.0
 
 var yard
@@ -37,8 +38,11 @@ func _run() -> void:
 	yard.start_coop()
 	yard.party.join(2)
 	hero = yard.party.guests[2]
+	_starter_gear()
 	_controls()
+	var appearance := _look(hero.rig)
 	_search_and_travel()
+	_check(_look(hero.rig) == appearance, "P2 keeps their style between rooms")
 	_chest_and_well()
 	_floor_loot()
 	_house_and_shop()
@@ -46,6 +50,57 @@ func _run() -> void:
 	yard.free()
 	print("Guest interaction failures: ", failures)
 	quit(int(failures != 0))
+
+
+func _dagger_only(rig: EmberGuard, pack: Pack, motion) -> bool:
+	return motion.get_stance() == &"relaxed" and rig.armor_rating() == 0 \
+		and rig.held_item(&"near") == &"dagger" and rig.held_item(&"far").is_empty() \
+		and pack.owned_count(&"dagger") == 1 and rig.helmet_id().is_empty() and rig.amulet_id().is_empty() \
+		and rig.armor_id() == Pack.BASE_OUTFIT.armor and rig.equipped_leg_set() == Pack.BASE_OUTFIT.legs \
+		and not pack.items.any(func(item): return item.available > 0)
+
+
+func _look(actor: EmberGuard) -> Array:
+	return [actor.equipped_hairstyle(), actor.equipped_hair_color(), actor.equipped_beard(), actor.equipped_moustache()]
+
+
+func _starter_gear() -> void:
+	var group = yard.party
+	_check(_dagger_only(yard.guard, yard.inventory.pack, yard.motion), "P1 starts relaxed with one dagger and an empty bag")
+	group.join(3)
+	group.join(4)
+	var styles := []
+	var faces := []
+	for actor in [yard.guard, hero.rig, group.guests[3].rig, group.guests[4].rig]:
+		var look := _look(actor)
+		var face := look.slice(2)
+		_check(look[0] not in styles and face not in faces and face != [&"", &""],
+			"Different hairstyle and facial hair in slot %d" % (styles.size() + 1))
+		styles.append(look[0])
+		faces.append(face)
+		_check(not actor.get_part(&"near_pauldron").visible and not actor.get_part(&"near_bracer").visible,
+			"Base clothes hide the detachable armor")
+	var fourth := _look(group.guests[4].rig)
+	for player in group.guests.values():
+		_check(_dagger_only(player.rig, player.pack, player.motion),
+			"P%d starts relaxed with only the dagger and base outfit" % player.slot)
+	var fourth_rig: EmberGuard = group.guests[4].rig
+	fourth_rig.equip_armor(&"plate")
+	_check(fourth_rig.get_part(&"near_pauldron").visible and fourth_rig.get_part(&"near_bracer").visible
+		and fourth_rig.armor_rating() == 30, "Found armor restores both guards and protection")
+	fourth_rig.equip_armor(&"")
+	_check(not fourth_rig.get_part(&"near_pauldron").visible and not fourth_rig.get_part(&"near_bracer").visible
+		and fourth_rig.armor_rating() == 0, "Removing armor restores the plain clothes")
+	group.guests[4].pack.collect(&"pistol")
+	group.guests[4].pack.collect(&"light", &"ammo", 30)
+	group.leave(4)
+	group.join(4)
+	var replacement = group.guests[4]
+	_check(_look(replacement.rig) == fourth, "A reused slot has the same appearance")
+	_check(_dagger_only(replacement.rig, replacement.pack, replacement.motion),
+		"A reconnected guest gets neither bonus equipment nor ammunition")
+	group.leave(4)
+	group.leave(3)
 
 
 func _search_and_travel() -> void:
@@ -114,7 +169,7 @@ func _chest_and_well() -> void:
 		and not box.has_loot() and hero.pack.item_count(EmberGuard.MANA_AMULET) == 1
 		and yard.inventory.pack.item_count(EmberGuard.MANA_AMULET) == 0,
 		"The guest receives the weapon and personal chest rewards")
-	_check(yard.knows_lightning and hero.rig.held_item(&"near") == &"falchion",
+	_check(yard.knows_lightning and hero.rig.held_item(&"near") == &"dagger",
 		"The book benefits the run without replacing held equipment")
 	hero.rig.position = yard._stage.well.position + Vector2(0, 60)
 	yard.mana = 2
@@ -179,8 +234,11 @@ func _house_and_shop() -> void:
 		and yard.party.menus.trade.gold == hero.gold, "P2 opens the shop with their own items and money")
 	yard.party.menus.request(2, "close")
 
+
 func _controls() -> void:
 	var group = yard.party
+	hero.pack.collect(Pack.POTION, &"consumable")
+	hero.pack.select_consumable(hero.pack.entry(Pack.POTION).index)
 	var count: int = hero.pack.quick_count()
 	var host: int = yard.inventory.pack.quick_count()
 	hero.health = 40
@@ -194,11 +252,13 @@ func _controls() -> void:
 	_check(not hero.running and yard._run_locked, "Pace switches independently")
 	group.command([2, "action", "pace"])
 	group.command([2, "action", "hotbar", 2])
-	_check(hero.rig.held_item(&"far") == EmberGuard.EMERALD_STAFF, "Hotbar rejects unowned extra swords")
+	_check(hero.rig.held_item(&"near") == &"dagger" and hero.rig.held_item(&"far").is_empty(),
+		"Hotbar rejects unowned extra swords")
+	hero.pack.collect(&"greatsword")
 	group.command([2, "action", "cycle", 1])
-	_check(hero.rig.held_item(&"near") == &"falchion" and hero.rig.held_item(&"far") == &"",
+	_check(hero.rig.held_item(&"near") == &"greatsword" and hero.rig.held_item(&"far").is_empty(),
 		"Wheel selects an owned loadout")
-	_check(group.equip(hero, &"falchion_emerald_staff"), "Restore original guest kit")
+	_check(group.equip(hero, &"dagger"), "Restore the guest's starter dagger")
 
 
 func _camera() -> void:

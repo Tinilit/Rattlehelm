@@ -30,6 +30,17 @@ func _tap(button: int, x := 0.1) -> void:
 	group.command([2, "input", 0, 0, x, 0.61, 0])
 
 
+func _check_starter(slot: int, rig: EmberGuard, motion, pack) -> void:
+	_expect(rig.held_item(&"near") == &"dagger" and rig.held_item(&"far").is_empty()
+		and pack.owned_count(&"dagger") == 1 and motion.get_stance() == &"relaxed",
+		"P%d starts relaxed with exactly one dagger in the main hand" % slot)
+	_expect(rig.armor_rating() == 0 and rig.armor_id() == pack.BASE_OUTFIT.armor
+		and rig.equipped_leg_set() == pack.BASE_OUTFIT.legs and rig.helmet_id().is_empty()
+		and rig.amulet_id().is_empty(), "P%d wears only the unarmored base outfit" % slot)
+	_expect(not pack.items.any(func(item: Dictionary): return item.available > 0),
+		"P%d has no spare gear, ammunition, potions or materials" % slot)
+
+
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	yard = MAIN.instantiate()
@@ -41,9 +52,14 @@ func _run() -> void:
 	for slot in [1, 2, 2, 3, 4, 5]:
 		group.command([slot, "join"])
 	_expect(group.guests.keys() == [2, 3, 4], "One host, three distinct guest slots")
+	_check_starter(1, yard.guard, yard.motion, yard.inventory.pack)
+	for member in group.guests.values():
+		_check_starter(member.slot, member.rig, member.motion, member.pack)
 	var p: Dictionary = group.guests[2]
 	var q: Dictionary = group.guests[3]
 	var r: Dictionary = group.guests[4]
+	_expect(group.equip(p, &"falchion_emerald_staff", true), "Draw the sparring kit in training")
+	p.pack.collect(&"pistol")
 	var start: Vector2 = p.rig.position
 	group.command([2, "input", 1, 0, 0.8, 0.5, 0])
 	_step(18)
@@ -111,6 +127,8 @@ func _run() -> void:
 	group.join(2)
 	_step(2)
 	_expect(yard._encounter._party.size() == 2, "Rejoin creates a working replacement")
+	var replacement: Dictionary = group.guests[2]
+	_check_starter(2, replacement.rig, replacement.motion, replacement.pack)
 	yard._health.player = 0
 	yard._encounter.update_player_health(0)
 	group._recover_leader(group.RESPAWN)

@@ -416,6 +416,18 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 		_yard.request_selected_attack(hand if _hero.has_firearm() else &"", facing)
 
 
+## A shield or staff may be paired with the starter dagger even without
+## a corresponding workshop preset. Only use a copy still in this hero's bag.
+static func pair_dagger(hero: EmberGuard, pack) -> StringName:
+	if not hero.has_shield() and hero.staff_hand().is_empty():
+		return &""
+	var side := &"far" if hero.has_shield() else &"near"
+	for item in pack.items:
+		if item.id == &"dagger" and pack.equip(item.index, side):
+			return side
+	return &""
+
+
 func _prepare_weapon() -> StringName:
 	if _motion.is_reloading():
 		return &""
@@ -449,6 +461,10 @@ func _prepare_weapon() -> StringName:
 	var main := _hero.held_item(&"near")
 	if EmberGuard.GRIP_ART.SHIELDS.has(main) and _yard._owns_loadout(main):
 		_yard.set_loadout(main)
+		return &""
+	var paired := pair_dagger(_hero, _yard.inventory.pack)
+	if not paired.is_empty():
+		_yard._manual_equipment_changed(paired, &"dagger")
 		return &""
 	# A visit to the trader can leave the pack without any blades.
 	for id: StringName in [&"greatsword", &"battle_axe", &"near", &"dagger"]:

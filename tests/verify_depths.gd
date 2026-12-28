@@ -311,7 +311,7 @@ func _check_depth_chest() -> void:
 			_check(cards.get(item.icon) == 1 and yard.inventory.pack.worn[item.slot] == item.index and item.available == 0,
 				"The chest popup matches the new armor on the player")
 	_check(yard.knows_lightning and extras == 1 and yard.guard.armor_rating() > 0
-		and yard.guard.held_item(&"near") == &"falchion" and yard.inventory.pack.owned_count(chest.reward()) == 1,
+		and yard.guard.held_item(&"near") == &"dagger" and yard.inventory.pack.owned_count(chest.reward()) == 1,
 		"The seeded chest equips the armor upgrade and packs the new weapon")
 	_check(chest.reward() == &"rifle" and ammo.count == 45 and yard.inventory.pack.item_count(&"rifle_round") == ammo.count
 		and yard.set_loadout(&"rifle") and yard.motion.ammo(&"near").reserve == 120 + ammo.count,
