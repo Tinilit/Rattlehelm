@@ -53,26 +53,44 @@ func _rail_charge() -> void:
 	_check(yard.set_loadout(Guns.RAILGUN), "Equip the Railgun")
 	var motion = yard.motion
 	_check(not motion.request_shot() and not motion.set_trigger(&"far", true), "No tap or support-hand bypass")
-	for interruption in [&"early", &"cancel", &"switch", &"dash", &"hit", &"death"]:
+	for interruption in [&"early", &"early_hit", &"cancel", &"switch", &"dash", &"death"]:
 		motion.reset()
 		shots.clear()
 		_check(motion.set_trigger(&"near", true), "Begin charging before %s" % interruption)
 		motion.advance(Guns.RAIL_CHARGE * 0.5, 0.0, false)
 		_check(is_equal_approx(motion.snapshot().rail_charge, 0.5), "Half charge on the animation clock")
-		if interruption != &"early":
+		if interruption not in [&"early", &"early_hit"]:
 			_check(motion.set_trigger(&"near", true), "Repeated held input keeps the existing charge")
 			motion.advance(Guns.RAIL_CHARGE * 0.5, 0.0, false)
 			_check(motion.rail_charge() == 1.0, "Full charge before %s" % interruption)
 		match interruption:
+			&"early_hit": motion.receive_hit(GuardDamageProfile.preset(&"hit_reaction"), Vector2.LEFT)
 			&"cancel": motion.cancel_triggers()
 			&"switch": motion.cancel_for_equipment()
 			&"dash": motion.request_dash(Vector2.RIGHT)
-			&"hit", &"death":
-				motion.receive_hit(GuardDamageProfile.preset(&"hit_reaction"), Vector2.LEFT, interruption == &"death")
+			&"death": motion.receive_hit(GuardDamageProfile.preset(&"hit_reaction"), Vector2.LEFT, true)
 		motion.set_trigger(&"near", false)
-		motion.advance(0.2, 0.0, false)
+		motion.advance(0.6, 0.0, false)
 		_check(shots.is_empty() and motion.rail_charge() == 0.0 and motion.ammo(&"near").loaded == 1,
 			"No release or lost cell after %s" % interruption)
+	for kind in [&"hit_reaction", &"knockdown"]:
+		yard.reset_training()
+		_check(yard.set_loadout(Guns.RAILGUN), "Equip the Railgun before %s" % kind)
+		shots.clear()
+		_check(motion.set_trigger(&"near", true), "Charge before %s" % kind)
+		motion.advance(Guns.RAIL_CHARGE * 0.5, 0.0, false)
+		_check(motion.receive_hit(GuardDamageProfile.preset(kind), Vector2.LEFT), "Take %s while charging" % kind)
+		motion.advance(Guns.RAIL_CHARGE * 0.1, 0.0, false)
+		_check(not motion.snapshot().reaction.is_empty() and is_equal_approx(motion.rail_charge(), 0.6),
+			"Charge keeps its pace through impact and %s" % kind)
+		motion.advance(Guns.RAIL_CHARGE * 0.4, 0.0, false)
+		_check(motion.rail_charge() == 1.0 and shots.is_empty(), "Full charge waits for release after %s" % kind)
+		_check(motion.set_trigger(&"near", false), "Release after %s" % kind)
+		if kind == &"knockdown":
+			motion.advance(0.15, 0.0, false)
+			_check(shots.is_empty() and motion.ammo(&"near").loaded == 1, "No firing while knocked down")
+		motion.advance(2.0, 0.0, false)
+		_check(shots.size() == 1 and motion.ammo(&"near").loaded == 0, "Fire once when able after %s" % kind)
 
 
 func _air_fire() -> void:

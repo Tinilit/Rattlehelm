@@ -1138,8 +1138,8 @@ func _can_fire(side: StringName = &"") -> bool:
 func set_trigger(side: StringName, pressed: bool) -> bool:
 	if not pressed:
 		if _held_triggers.get(side) == GUNS.RAILGUN:
-			# Release queues one shot from the next posed muzzle. A tap costs nothing.
-			if _rail_charge >= 1.0 and trigger_held(side) and _can_fire(side):
+			# A full release during a hit waits for recovery and a raised muzzle.
+			if _rail_charge >= 1.0 and trigger_held(side) and (_can_fire(side) or _damage != null):
 				_pending_shots.append(side)
 			_rail_charge = 0.0
 		var was_dry := _dry_triggers.erase(side)
@@ -1224,6 +1224,12 @@ func _lower_firearms(keep_aim := false) -> void:
 		_handgun_lift[side] = 0.0
 
 
+func _advance_rail_charge(step: float) -> void:
+	_rail_charge += step / GUNS.RAIL_CHARGE
+	if _rail_charge >= 1.0 - EPSILON:
+		_rail_charge = 1.0
+
+
 func _advance_triggers(step: float) -> void:
 	# Advance on the simulation clock, including multiple releases in a long frame.
 	for side: StringName in SIDES:
@@ -1235,9 +1241,7 @@ func _advance_triggers(step: float) -> void:
 				_held_triggers.erase(side)
 				_rail_charge = 0.0
 			elif item == GUNS.RAILGUN:
-				_rail_charge += step / GUNS.RAIL_CHARGE
-				if _rail_charge >= 1.0 - EPSILON:
-					_rail_charge = 1.0
+				_advance_rail_charge(step)
 			elif not is_reloading() and _shot_ready(side):
 				request_shot(side)
 		if item == GUNS.RAILGUN:
@@ -1293,7 +1297,11 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var casting := not _spell.is_empty() or _state == &"summon"
 	_clear_cast()
 	_loot_spot = Vector2.INF
-	_lower_firearms()
+	if not fatal and _held_triggers.get(&"near") == GUNS.RAILGUN:
+		# Lower the two-handed gun for the reaction without releasing its trigger.
+		_gun_lift = 0.0
+	else:
+		_lower_firearms()
 	var down := _state in [&"knockdown", &"grounded"] \
 		or (_state == &"airborne_knockback" and _impact_sent and _damage.causes_knockdown) \
 		or (_state == &"get_up" and _state_time < _damage.recovery_duration * 0.35)
@@ -1551,6 +1559,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 				# Do not emit while frozen. Settle the previous recoil on the
 				# firing clock so the next round leaves the real sight line.
 				_gun_clock += frozen
+				if _held_triggers.get(&"near") == GUNS.RAILGUN:
+					_advance_rail_charge(frozen)
 				for side: StringName in SIDES:
 					_recoil[side] = maxf(0.0, _recoil[side] - frozen)
 			remaining -= frozen
