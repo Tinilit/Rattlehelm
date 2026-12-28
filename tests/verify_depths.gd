@@ -222,14 +222,14 @@ func _chest_has_clear_ground(plan: Plan) -> bool:
 	return plan.chest_reward in Chest.REWARDS
 
 
-func _check_amulet_chest() -> void:
+func _check_first_chest_and_well() -> void:
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard._stage.run_seed = 303
 	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Visit Lantern Row for the amulet")
+	_check(yard.request_passage(), "Visit Lantern Row for the first street chest")
 	var stage = yard._stage
 	for i in yard._encounter.live_positions():
 		yard._encounter.spell_hit(i, FINISH, Vector2.RIGHT)
@@ -239,10 +239,11 @@ func _check_amulet_chest() -> void:
 	_check(amulet.stock == 0 and yard.request_chest(), "Open the Lantern Row chest with an empty amulet slot")
 	_step(80)
 	var medallion: Dictionary = yard.inventory.pack.entry(EmberGuard.CRIT_MEDALLION)
-	_check(amulet.available == 1 and medallion.available == 1 and yard.guard.amulet_id().is_empty()
-		and yard._loot_popups._live.any(func(card): return card.icon == amulet.icon)
-		and not yard.request_chest(), "The first street chest grants both accessories alongside ordinary loot")
-	_check(yard.inventory.pack.equip(amulet.index, &"amulet"), "Equip the chest accessory")
+	_check(amulet.stock == 0 and medallion.stock == 0 and yard.guard.amulet_id().is_empty()
+		and not yard._loot_popups._live.any(func(card): return card.icon in [amulet.icon, medallion.icon])
+		and not stage.room_chest.has_loot(), "The first street chest gives no accessories or accessory popups")
+	yard.inventory.pack.collect(amulet.id, amulet.slot)
+	_check(yard.inventory.pack.equip(amulet.index, &"amulet"), "Equip a separately acquired amulet")
 	yard.mana = 95
 	yard.guard.position = stage.well.position + Vector2(0, 60)
 	_check(yard.request_passage() and yard.mana == 180 and stage.well.spent,
@@ -258,7 +259,7 @@ func _run() -> void:
 	_elite_plans()
 	_interiors()
 	_special_houses()
-	_check_amulet_chest()
+	_check_first_chest_and_well()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)

@@ -29,6 +29,7 @@ const BUY := Rect2(389,536,202,67)
 const DEAL := Rect2(1020,536,202,67)
 const BUYBACK := Color("79d8c1")
 const WEAPON_PRICE := {Pack.Grade.COMMON: 12, Pack.Grade.FINE: 16, Pack.Grade.RARE: 32, Pack.Grade.EPIC: 36}
+const AMULET_CHANCE := 0.25
 
 var gold := 0
 var _pack: Pack
@@ -101,6 +102,10 @@ static func stock(pack: Pack, room_seed: int) -> Array[Dictionary]:
 		offers.append(ammo.pop_at(rng.randi_range(0, ammo.size() - 1)))
 	offers.append(pack.entry(Pack.POTION))
 	offers.append(pack.entry(Pack.MANA_POTION))
+	# Roll after the regular six lots so their seeded selection stays intact.
+	if rng.randf() < AMULET_CHANCE:
+		var id := EmberGuard.MANA_AMULET if rng.randi_range(0, 1) == 0 else EmberGuard.CRIT_MEDALLION
+		offers.append(pack.entry(id))
 	return offers
 
 

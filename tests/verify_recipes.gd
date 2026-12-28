@@ -93,12 +93,12 @@ func _check_staff(guard: EmberGuard, id: StringName, gem: StringName) -> void:
 	_check(not _bag.craft(id) and _bag.item_count(&"ingot") == 4, "A missing %s costs no iron" % gem)
 	_bag.add_resource(gem, 2)
 	_bag.advanced_gear = false
-	_check(not _bag.can_craft(id) and not _bag.craft(id)
-		and _bag.item_count(&"ingot") == 4 and _bag.item_count(gem) == 2,
-		"Before defeating the portal boss, %s stays locked without consuming materials" % id)
-	_bag.advanced_gear = true
+	_check(_bag.can_craft(id) and not _bag.weapon_available(id),
+		"Before the portal, the recipe is available but the Workshop cannot give a free %s" % id)
 	_check(_bag.craft(id) and _bag.item_count(&"ingot") == 2 and _bag.item_count(gem) == 1
 		and _bag.owned_count(id) == 1 and first.available == 1, "Spend one %s on one staff" % gem)
+	_check(_bag.weapon_available(id) and not _bag.weapon_available(&"railgun"),
+		"Only the owned staff becomes available in the early Workshop")
 	_check(not _bag.can_equip(first.index, &"near") and not _bag.equip(first.index, &"near")
 		and not _bag.owns_weapons(id, &"") and _bag.owns_weapons(&"falchion", id)
 		and _bag.equip(first.index, &"far"), "Staff loadouts and manual equipping require the off hand")
@@ -115,7 +115,9 @@ func _check_staff(guard: EmberGuard, id: StringName, gem: StringName) -> void:
 		"Each staff has its own inventory cell")
 	_check(_bag.sell(first.index) and _bag.owned_count(id) == 1
 		and is_same(first, _bag.recipe_product(id)), "A sale preserves the original product artwork")
-	_check(_bag.sell(other.index) and _bag.owned_count(id) == 0, "No staff is granted after the last sale")
+	_check(_bag.sell(other.index) and _bag.owned_count(id) == 0 and not _bag.weapon_available(id),
+		"No staff is granted after the last sale")
+	_bag.advanced_gear = true
 	_bag.add_resource(&"ingot", 2)
 	_bag.add_resource(gem, 1)
 	_check(_bag.craft(id) and first.stock == 1 and _bag.items.size() == size + 1,

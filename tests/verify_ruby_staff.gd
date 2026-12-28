@@ -54,7 +54,6 @@ func _run() -> void:
 		and not pack.owns_weapons(&"", CRYSTAL) and not pack.owns_weapons(&"", RUBY) and not pack.owns_weapons(&"", EMERALD)
 		and _yard.guard.staff_spell().is_empty() and not _yard._mana_meter.visible and _yard.mana == 90
 		and _yard.snapshot().selected_spell.is_empty() and not _yard.request_spell(), "No staff or spell at spawn")
-	_yard._unlock_advanced_gear()
 	_craft(CRYSTAL, &"crystal", &"lightning")
 	var press := InputEventKey.new()
 	press.physical_keycode = KEY_E

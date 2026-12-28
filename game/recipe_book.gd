@@ -251,9 +251,7 @@ func _draw() -> void:
 	var allowed: bool = _safe.call()
 	var can_make := allowed and _pack.can_craft(product)
 	var title := "Craft  × %d" % recipe.count
-	if _pack.recipe_locked(product):
-		title = "Defeat the portal boss"
-	elif not allowed:
+	if not allowed:
 		title = "Clear the room first"
 	elif not can_make:
 		title = "Missing ingredients"

@@ -159,7 +159,7 @@ func _run() -> void:
 	_key(KEY_J)
 	_check(not paused, "Direct J shortcut toggles the window")
 	_advance(120)
-	yard._unlock_advanced_gear()
+	_check(not pack.advanced_gear and yard._stage.plan.number == 1, "Test staff crafting on the first street")
 	_check_staff_recipe(yard.inventory, &"ruby_staff", &"ruby", false)
 	_check_staff_recipe(yard.inventory, &"emerald_staff", &"sage", false)
 	_check_staff_recipe(yard.inventory, &"crystal_staff", &"crystal", true)

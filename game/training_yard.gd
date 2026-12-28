@@ -1714,12 +1714,6 @@ func _take_chest_loot(equip: bool, guest := {}) -> void:
 		var armor := pack.roll_armor(rng)
 		pack.collect(armor.id, armor.slot)
 		_item_popup(armor, 1, LootPopups.PAPER, actor)
-		# Both accessories share one slot. Preserve the seeded loot rolls.
-		if _stage.plan.number == 1:
-			for id in [EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]:
-				var amulet := pack.entry(id)
-				pack.collect(amulet.id, amulet.slot)
-				_item_popup(amulet, 1, LootPopups.PAPER, actor)
 	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
 	if not kind.is_empty():
 		_collect_ammo(kind, true, guest)

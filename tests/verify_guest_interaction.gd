@@ -169,9 +169,10 @@ func _chest_and_well() -> void:
 		"P1 being far away does not close the chest before the guest reaches inside")
 	_step(50)
 	_check(hero.pack.owned_count(item) == before + 1 and yard.inventory.pack.owned_count(item) == host
-		and not box.has_loot() and hero.pack.item_count(EmberGuard.MANA_AMULET) == 1
-		and yard.inventory.pack.item_count(EmberGuard.MANA_AMULET) == 0,
-		"The guest receives the weapon and personal chest rewards")
+		and not box.has_loot(), "The guest receives the weapon and personal chest rewards")
+	for id in [EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]:
+		_check(hero.pack.owned_count(id) == 0 and yard.inventory.pack.owned_count(id) == 0,
+			"Opening the chest grants neither guard a %s" % id)
 	_check(yard.knows_lightning and hero.rig.held_item(&"near") == &"dagger",
 		"The book benefits the run without replacing held equipment")
 	hero.rig.position = yard._stage.well.position + Vector2(0, 60)
@@ -240,10 +241,12 @@ func _house_and_shop() -> void:
 	yard.party.menus.request(2, "close")
 	hero.pack.add_resource(&"ingot", 2)
 	hero.pack.add_resource(&"ruby", 1)
-	_check(not hero.pack.craft(&"ruby_staff"), "P2 cannot craft a staff before portal victory")
+	_check(not hero.pack.advanced_gear and hero.pack.craft(&"ruby_staff")
+		and hero.pack.owned_count(&"ruby_staff") == 1 and yard.inventory.pack.owned_count(&"ruby_staff") == 0,
+		"P2 can craft a personal staff before portal victory")
 	yard._unlock_advanced_gear()
 	yard.party.join(3)
-	_check(hero.pack.craft(&"ruby_staff") and yard.party.guests[3].pack.advanced_gear,
+	_check(hero.pack.advanced_gear and yard.party.guests[3].pack.advanced_gear,
 		"Portal victory unlocks gear for current guests and late arrivals")
 	yard.party.leave(3)
 

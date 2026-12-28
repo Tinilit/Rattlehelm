@@ -197,7 +197,6 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 	pack.collect(&"falchion")
 	pack.add_resource(&"ingot", 2)
 	pack.add_resource(stone, 1)
-	yard._unlock_advanced_gear()
 	_check(pack.craft(staff) and yard.set_loadout(kit),
 		"Equip a crafted staff alongside a collected sword")
 	# A lethal critical can refill the entire cost on the release frame.

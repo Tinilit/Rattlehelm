@@ -171,15 +171,12 @@ func consume_quick() -> bool:
 
 
 func weapon_available(id: StringName) -> bool:
-	return id.is_empty() or advanced_gear or id in Loot.BASIC_REWARDS
-
-
-func recipe_locked(id: StringName) -> bool:
-	return id in EmberGuard.STAFFS and not weapon_available(id)
+	return id.is_empty() or advanced_gear or id in Loot.BASIC_REWARDS \
+		or (id in EmberGuard.STAFFS and owned_count(id) > 0)
 
 
 func can_craft(id: StringName) -> bool:
-	if not _products.has(id) or recipe_locked(id):
+	if not _products.has(id):
 		return false
 	var needed: Dictionary = Recipes.ALL[id].ingredients
 	for ingredient: StringName in needed:

@@ -201,7 +201,6 @@ func _caster() -> void:
 	var pack = yard.inventory.pack
 	pack.add_resource(&"ingot", 2)
 	pack.add_resource(&"crystal", 1)
-	yard._unlock_advanced_gear()
 	_check(pack.craft(&"crystal_staff") and yard.set_loadout(&"crystal_staff"),
 		"Craft and equip the off-hand staff before leaving the square")
 	yard.learn_lightning()
@@ -243,7 +242,7 @@ func _enter_display_street(yard, plan: Plan) -> void:
 	if not plan.has_portal:
 		return
 	_check(not yard._near_house() and not yard.inventory.pack.advanced_gear,
-		"The altar and staff recipes stay locked during the portal fight")
+		"The altar and advanced equipment stay locked during the portal fight")
 	for frame in 240:
 		for id in yard._encounter.live_positions():
 			yard._encounter.spell_hit(id, {&"damage": 5000, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
@@ -251,7 +250,7 @@ func _enter_display_street(yard, plan: Plan) -> void:
 		if yard.boss_chest.landed():
 			break
 	_check(yard.boss_chest.landed() and yard._near_house() and yard.inventory.pack.advanced_gear,
-		"Defeating the portal boss opens the wise woman's house and unlocks staff recipes")
+		"Defeating the portal boss opens the wise woman's house and unlocks advanced equipment")
 
 
 func _displays() -> void:

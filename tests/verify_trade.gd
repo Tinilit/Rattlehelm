@@ -194,20 +194,17 @@ func _check_shop_pages() -> void:
 		"Sorting the backpack starts on page one without trading")
 
 
-func _check_selection() -> void:
-	var early := {}
-	for room_seed in 128:
-		for item in Trade.stock(pack, room_seed):
-			if item.slot == &"weapon":
-				early[item.id] = true
-	_check(early.size() == Pack.Loot.BASIC_REWARDS.size() and early.has_all(Pack.Loot.BASIC_REWARDS),
-		"Before the portal the dealer offers only swords, pistols, SMGs and Tesla Guns")
-	pack.advanced_gear = true
+func _check_selection(advanced: bool) -> Dictionary:
+	pack.advanced_gear = advanced
 	var seen := {}
+	var amulet_seeds := {}
+	var with_amulet := 0
+	var weapon_ids := {}
 	for room_seed in 128:
 		var offers := Trade.stock(pack, room_seed)
 		var armor := 0
 		var weapons := 0
+		var amulets := 0
 		var supplies := {}
 		var ids := {}
 		for item in offers:
@@ -215,20 +212,50 @@ func _check_selection() -> void:
 				"Only purchasable catalogue items")
 			ids[item.id] = true
 			seen[item.id] = true
+			if item.slot == &"weapon":
+				weapon_ids[item.id] = true
 			if item.slot in [&"armor", &"helmet", &"legs"] or item.get(&"shield", false):
 				armor += 1
 			elif item.slot == &"weapon" and item.id not in EmberGuard.STAFFS:
 				weapons += 1
 			elif item.slot == &"ammo":
 				supplies[item.id] = true
-		_check(offers.size() == 6 and armor == 1 and weapons == 1
+			elif item.slot == &"amulet":
+				amulets += 1
+				amulet_seeds[item.id] = room_seed
+		_check(amulets <= 1 and offers.size() == 6 + amulets and armor == 1 and weapons == 1
 			and supplies.size() == 2 and ids.has_all([Pack.POTION, Pack.MANA_POTION])
 			and not ids.has(EmberGuard.RUBY_STAFF) and not ids.has(EmberGuard.CRYSTAL_STAFF)
 			and not ids.has(EmberGuard.EMERALD_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
-	_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
-		&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
-		"Different houses can sell every ammo type, shields, armor, blades and firearms")
-	pack.advanced_gear = false
+		with_amulet += amulets
+	_check(amulet_seeds.has_all([EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION])
+		and with_amulet >= 16 and with_amulet <= 48, "Both amulets appear occasionally as extra offers")
+	if advanced:
+		_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
+			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
+			"Different houses can sell every ammo type, shields, armor, blades and firearms")
+	else:
+		_check(weapon_ids.size() == Pack.Loot.BASIC_REWARDS.size() and weapon_ids.has_all(Pack.Loot.BASIC_REWARDS),
+			"Before the portal the dealer offers only swords, pistols, SMGs and Tesla Guns")
+	return amulet_seeds
+
+
+func _check_amulet_trade(seeds: Dictionary) -> void:
+	for id: StringName in seeds:
+		var item := pack.entry(id)
+		shop.open(pack, Trade.price(item, false), seeds[id])
+		_check(_offer(id, &"amulet") >= 0 and shop.transact() and shop.gold == 0 and item.available == 1,
+			"Buy one %s with the exact price" % id)
+		shop.close()
+		_check(pack.equip(item.index, &"amulet") and yard.guard.amulet_id() == id and not pack.sell(item.index),
+			"A purchased amulet works in its slot and cannot be sold while worn")
+		_check(pack.remove(&"amulet"), "Stow the purchased amulet")
+		shop.open(pack, 0, seeds[id])
+		_check(_offer(id, &"amulet") >= 0, "Reopening the same shop preserves the amulet roll")
+		shop._select_bag(item.index)
+		_check(shop.transact() and item.stock == 0 and shop.gold == Trade.price(item, true),
+			"Sell the spare %s at its normal resale value" % id)
+		shop.close()
 
 
 func _run() -> void:
@@ -238,7 +265,8 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	pack = yard.inventory.pack
 	shop = yard.trade
-	_check_selection()
+	_check_selection(true)
+	var amulet_seeds := _check_selection(false)
 	_check(yard.set_loadout(&"near"), "Equip a falchion to test buying and selling spare swords")
 	for depth in range(1, 15):
 		var street := Plan.new(depth,42)
@@ -301,7 +329,7 @@ func _run() -> void:
 	_check(_offer(&"ember_guard", &"armor") < 0 and _offer(&"ember_guard", &"legs") < 0,
 		"The built-in outfit is never for sale")
 	var selection := shop._offers.map(func(item): return item.index)
-	_check(selection.size() == 6 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
+	_check(selection.size() in [6, 7] and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
 		and _offer(&"grenade", &"ammo") >= 0, "The house seed selects the displayed stock")
 	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
 		_check(_count(id) == 0, "No free shield at spawn")
@@ -456,6 +484,8 @@ func _run() -> void:
 		and yard.guard.armor_id() == &"plate", "Selling the available armor stack leaves the worn copy equipped")
 	_check_shop_pages()
 	shop.close()
+	pack.advanced_gear = false
+	_check_amulet_trade(amulet_seeds)
 	yard.free()
 	print("Trade failures: ", failures)
 	quit(int(failures > 0))
