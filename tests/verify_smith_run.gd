@@ -41,8 +41,9 @@ func _run() -> void:
 	quit(int(not errors.is_empty()))
 
 
-func _back_edge(part: StringName) -> float:
-	# Compare opaque paint in facing-local space, ignoring transparent padding.
+func _back_edge(part: StringName, height: float) -> float:
+	# Sample both outlines at the same height. The cuff and hand swing
+	# farther back than the shoulder and must not mask a bulge behind it.
 	var sprite := rig.get_part(part)
 	var texture := sprite.texture
 	if not outlines.has(texture):
@@ -52,8 +53,12 @@ func _back_edge(part: StringName) -> float:
 	var local := (rig.global_transform.affine_inverse() * sprite.global_transform).translated_local(sprite.get_rect().position)
 	var edge := INF
 	for polygon: PackedVector2Array in outlines[texture]:
+		var a := local * polygon[-1]
 		for point in polygon:
-			edge = minf(edge, (local * point).x)
+			var b := local * point
+			if (a.y <= height) != (b.y <= height):
+				edge = minf(edge, lerpf(a.x, b.x, (height - a.y) / (b.y - a.y)))
+			a = b
 	_check(is_finite(edge), "Visible silhouette for %s" % part)
 	return edge
 
@@ -64,13 +69,21 @@ func _check_shirt(facing: int) -> void:
 		var motion := MOTION.new(rig, &"relaxed")
 		motion.configure_player(SPEED, .18, .6, 920)
 		motion.reset(facing)
+		var swing := Vector2(INF, -INF)
 		for frame in 100:
 			motion.advance(DT, 0 if frame < 45 else facing, frame >= 45)
-			var back := _back_edge(&"torso")
-			for part: StringName in [&"near_upper_arm", &"near_forearm", &"near_hand"]:
-				_check(_back_edge(part) >= back - 0.5, "Shirt silhouette %s / %s" % [item, part])
+			var shoulder: Vector2 = rig.diagnostics().joints.near_upper_arm
+			for height: float in [shoulder.y - 5.0, shoulder.y]:
+				var overlap := _back_edge(&"torso", height) - _back_edge(&"near_upper_arm", height)
+				_check(overlap >= -0.5 and overlap < 8.0, "Flush shirt shoulder / %s" % item)
+			if frame >= 55:
+				var reach := rig.to_local(rig.get_grip_point(&"near").global_position).x - shoulder.x
+				swing.x = minf(swing.x, reach)
+				swing.y = maxf(swing.y, reach)
+		_check(swing.y - swing.x > 8.0, "Free main arm swing / %s" % item)
 	rig.equip_armor(&"forge")
-	_check(_back_edge(&"near_pauldron") < _back_edge(&"torso"), "Armor retains its broad shoulder")
+	var y: float = rig.diagnostics().joints.near_upper_arm.y
+	_check(_back_edge(&"near_pauldron", y) < _back_edge(&"torso", y), "Armor retains its broad shoulder")
 	rig.equip_armor(&"")
 
 

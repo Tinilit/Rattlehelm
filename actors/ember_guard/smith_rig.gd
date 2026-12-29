@@ -108,14 +108,19 @@ const PARTS := {
 }
 
 # The linen shirt has twice the sampling density of the armored cutouts.
-# Without the pauldron the sleeve sits inside the back edge of the shirt.
-const SHIRT_INSET_PX := Vector2(116, 12)
+# Take in the shirt at the back so the sleeve forms the shoulder contour.
+# Register the sockets in the fitted shirt, keeping the far arm and neck fixed.
+const SHIRT_WIDTH := 0.90
+const SHIRT_PIVOT := Vector2(156, 300)
+const SHIRT_SHOULDER := Vector2(76, 125)
+const SHIRT_INSET := (SHIRT_SHOULDER - SHIRT_PIVOT) * Vector2(SHIRT_WIDTH, 1) * (UNIT / 2) \
+	- (JOINTS.near_upper_arm - JOINTS.torso) * UNIT
 const SHIRT := {
 	&"torso": {
 		texture = preload("res://actors/ember_guard/art/smith/plain/torso.png"),
-		units_per_px = UNIT / 2, pivot_px = Vector2(168, 300), end_px = Vector2(168, 88),
-		sockets_px = {near_shoulder = Vector2(26, 122) + SHIRT_INSET_PX,
-			far_shoulder = Vector2(254, 126), neck = Vector2(168, 88)},
+		units_per_px = UNIT / 2, width_scale = SHIRT_WIDTH, pivot_px = SHIRT_PIVOT, end_px = Vector2(156, 88),
+		sockets_px = {near_shoulder = SHIRT_SHOULDER,
+			far_shoulder = Vector2(SHIRT_PIVOT.x + 86 / SHIRT_WIDTH, 126), neck = Vector2(156, 88)},
 		contact_outline_px = [Vector2(30, 85), Vector2(111, 30), Vector2(215, 30),
 			Vector2(307, 89), Vector2(325, 150), Vector2(276, 292), Vector2(79, 292), Vector2(12, 179)],
 	},
@@ -202,7 +207,7 @@ static func retarget(source: Dictionary, wearing_shirt: bool) -> Dictionary:
 		var carry := Vector2(-2.6, -3.0)
 		if wearing_shirt:
 			# Translate the whole relaxed arm with the shoulder so it keeps its bend.
-			carry += (SHIRT_INSET_PX * (UNIT / 2)).rotated(deg_to_rad(pose.torso_deg))
+			carry += SHIRT_INSET.rotated(deg_to_rad(pose.torso_deg))
 		pose.near_grip += carry * float(pose.get(&"near_wrist_alignment", 0.0))
 		pose.far_grip += RETARGET_FAR_GRIP * float(pose.get(&"far_wrist_alignment", 0.0))
 	return pose

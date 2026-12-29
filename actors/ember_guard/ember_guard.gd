@@ -2034,6 +2034,8 @@ func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 	# The shared transform changes with the bone, but the art's local
 	# registration usually stays fixed for the entire animation.
 	var size := Vector2.ONE * amount
+	if id == &"torso":
+		size.x *= _parts[id].get(&"width_scale", 1.0)
 	if mount.rotation != rotation:
 		mount.rotation = rotation
 	if mount.scale != size:
@@ -2060,7 +2062,9 @@ func _end_offset(id: StringName) -> Vector2:
 func _socket_offset(id: StringName, name: StringName) -> Vector2:
 	var spec: Dictionary = _parts[id]
 	var point: Vector2 = spec.sockets_px[name]
-	return (point - (spec.pivot_px as Vector2)) * _scale(id)
+	var offset := (point - (spec.pivot_px as Vector2)) * _scale(id)
+	offset.x *= spec.get(&"width_scale", 1.0)
+	return offset
 
 
 func _scale(id: StringName) -> float:
