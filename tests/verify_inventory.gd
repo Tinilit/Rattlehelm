@@ -75,18 +75,23 @@ func _check_grades() -> void:
 				"Matching equipment stats fit the shop and touch bag · %s" % item.label)
 	# More than one strength now fits in each middle grade.
 	var grade_by_family := {&"ember_guard": PACK.Grade.COMMON, &"leather": PACK.Grade.FINE,
-		&"grove": PACK.Grade.FINE, &"bone": PACK.Grade.FINE, &"chainmail": PACK.Grade.RARE,
-		&"frostfang": PACK.Grade.RARE, &"forge": PACK.Grade.RARE, &"plate": PACK.Grade.EPIC}
+		&"grove": PACK.Grade.FINE, &"bone": PACK.Grade.FINE, &"hauberk": PACK.Grade.FINE,
+		&"chainmail": PACK.Grade.RARE, &"scale": PACK.Grade.RARE,
+		&"frostfang": PACK.Grade.RARE, &"blacksteel": PACK.Grade.RARE, &"forge": PACK.Grade.RARE, &"plate": PACK.Grade.EPIC}
 	for slot in PACK.OUTFIT:
 		var prior := -1
 		for family: StringName in grade_by_family:
 			var id := EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
 			var piece := _item(slot, id)
-			_expect(piece.grade == grade_by_family[family] and PACK.armor_bonus(piece) > prior,
-				"%s has the expected grade and improves protection within the slot" % piece.label)
+			var bonus := PACK.armor_bonus(piece)
+			# Hauberk, Chainmail and Scale share the same 6% helmet and leg protection.
+			var tied: bool = slot != &"armor" and family in [&"hauberk", &"chainmail", &"scale"]
+			var grade: int = PACK.Grade.RARE if tied else grade_by_family[family]
+			_expect(piece.grade == grade and (bonus == 6 if tied else bonus > prior),
+				"%s has the expected grade and protection within the slot" % piece.label)
 			_expect(INVENTORY.SERIF.get_string_size(piece.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x <= 344,
 				"The touch inventory has room for %s" % piece.label)
-			prior = PACK.armor_bonus(piece)
+			prior = bonus
 	var previous := 0
 	for id in [&"dagger", &"falchion", &"greatsword", &"battle_axe"]:
 		var item := _item(&"weapon", id)
@@ -683,7 +688,7 @@ func _check_smith_inventory() -> void:
 
 	# Exhaust the missing-piece pool, then sample the fallback pool with legacy gear still missing.
 	var allowed := [_item(&"helmet", &"ember_guard_helmet").index]
-	for family in [&"forge", &"grove", &"frostfang", &"bone"]:
+	for family in [&"forge", &"grove", &"frostfang", &"bone", &"hauberk", &"scale", &"blacksteel"]:
 		for slot in PACK.OUTFIT:
 			var id: StringName = EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
 			allowed.append(_item(slot, id).index)

@@ -107,7 +107,7 @@ func _reach(part: StringName, direction: Vector2) -> float:
 func _check_cuirass_fit(facing: int) -> void:
 	var reference := {}
 	var heights := Vector3.ZERO
-	for kit: StringName in [&"forge", &"grove", &"frostfang", &"bone"]:
+	for kit: StringName in [&"forge", &"grove", &"frostfang", &"hauberk", &"scale", &"blacksteel", &"bone"]:
 		_check(rig.equip_armor(kit) and rig.equip_hand(&"near", &"greatsword"), "Fit " + kit)
 		var motion := MOTION.new(rig, &"combat")
 		motion.reset(facing)
@@ -259,7 +259,7 @@ func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:
 	motion.advance(.2, 0, false)
 	var free := rig.two_handed_item().is_empty()
 	var start := rig.diagnostics()
-	var apron := rig.get_part(&"belt")
+	var sash := rig.get_part(&"belt")
 	var last_hand: Vector2 = start.hands.far.grip
 	var hips := Vector2(INF, -INF)
 	var reach := Vector2(INF, -INF)
@@ -272,10 +272,10 @@ func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:
 		var j: Dictionary = pose.joints
 		var hand: Vector2 = pose.hands.far.grip
 		for thigh in [&"near_thigh", &"far_thigh"]:
-			var socket := apron.to_local(rig.to_global(j[thigh]))
-			_check(apron.visible and apron.get_index() > rig.get_part(thigh).get_index()
-				and apron.is_pixel_opaque(socket) and apron.is_pixel_opaque(socket + Vector2.DOWN * 40),
-				"Apron covers both thigh seams throughout the stride " + label)
+			var socket := sash.to_local(rig.to_global(j[thigh]))
+			_check(sash.visible and sash.get_index() > rig.get_part(thigh).get_index()
+				and sash.is_pixel_opaque(socket) and sash.is_pixel_opaque(socket + Vector2.DOWN * 40),
+				"Sash covers both thigh seams throughout the stride " + label)
 		# Two-handed guard starts with the feet wider and the hips already low.
 		_check(j.pelvis.y < maxf(start.joints.pelvis.y + 1.25, -54.5), "No squat on acceleration " + label)
 		if free:

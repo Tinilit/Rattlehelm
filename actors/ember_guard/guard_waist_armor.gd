@@ -34,6 +34,18 @@ const ART := {
 		preload("res://actors/ember_guard/art/armor/bone/belt-module.png"),
 		preload("res://actors/ember_guard/art/armor/bone/belt-module-profile.png"),
 	],
+	&"hauberk": [
+		preload("res://actors/ember_guard/art/armor/hauberk/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/hauberk/belt-module-profile.png"),
+	],
+	&"scale": [
+		preload("res://actors/ember_guard/art/armor/scale/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/scale/belt-module-profile.png"),
+	],
+	&"blacksteel": [
+		preload("res://actors/ember_guard/art/armor/blacksteel/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/blacksteel/belt-module-profile.png"),
+	],
 }
 
 # Pixel coordinates along the upper edge of the facing strap. The back loop

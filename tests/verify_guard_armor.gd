@@ -7,6 +7,7 @@ const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const KITS: Array[StringName] = [
 	&"ember_guard", &"leather", &"chainmail", &"plate",
 	&"forge", &"grove", &"frostfang", &"bone",
+	&"hauberk", &"scale", &"blacksteel",
 ]
 const SIDES: Array[StringName] = [&"near", &"far"]
 const ATTACKS: Array[StringName] = [&"horizontal", &"reverse", &"overhead", &"thrust"]

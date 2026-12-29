@@ -224,8 +224,17 @@ func _covers_pixel(front: MeshTexture, pixel: Vector2) -> bool:
 
 func _check_strap(belt: Sprite2D, kit: StringName, profile: bool) -> void:
 	# Test the actual draw geometry. The smithy and captured poses draw without the sprite shader.
-	var front := belt.texture as MeshTexture
 	var label := "%s belt (profile %s)" % [kit, profile]
+	if kit in [&"hauberk", &"scale", &"blacksteel"]:
+		# These straps have no rear loop in their source artwork.
+		var paint := belt.texture.get_image()
+		var top := 20 if kit == &"hauberk" else 7 if kit == &"scale" else 2
+		_check(belt.use_parent_material and paint.get_region(Rect2i(200, 0, 100, top)).is_invisible(),
+			label + " leaves the torso clear above the strap")
+		for point in [Vector2i(205, 42), Vector2i(380, 38), Vector2i(240, 211)]:
+			_check(paint.get_pixelv(point).a > 0.9, label + " covers the waist at " + str(point))
+		return
+	var front := belt.texture as MeshTexture
 	_check(front != null and belt.use_parent_material, label + " uses the shared front")
 	if not front:
 		return
@@ -247,7 +256,7 @@ func _check_edges(rig: EmberGuard) -> void:
 			var target := 107.0 if body == &"smith" else 93.0
 			_check(absf(nape - target) < 2.0 and _edge_at(head, 295) == 0.0,
 				"%s fits %s under the ear and keeps the ear intact" % [body, id])
-		for kit in [&"forge", &"grove", &"frostfang", &"bone"]:
+		for kit in [&"forge", &"grove", &"frostfang", &"hauberk", &"scale", &"blacksteel", &"bone"]:
 			rig.equip_armor(kit)
 			if body == &"smith" and kit == &"forge":
 				_check(belt.texture.resource_path.ends_with("/smith/belt.png"), "Smith retains its original Forge belt")
@@ -265,7 +274,7 @@ func _check_edges(rig: EmberGuard) -> void:
 
 func _check_gloves(rig: EmberGuard) -> void:
 	rig.set_body_type(&"smith")
-	for kit in [&"forge", &"grove", &"frostfang", &"bone"]:
+	for kit in [&"forge", &"grove", &"frostfang", &"hauberk", &"scale", &"blacksteel", &"bone"]:
 		rig.equip_armor(kit)
 		for side in EmberGuard.SIDES:
 			var hand := rig.get_part(side + "_hand")
@@ -303,18 +312,18 @@ func _check_outfit() -> void:
 	rig.set_body_type(&"smith")
 	var body := rig.get_part(&"torso").texture
 	var waist := rig.get_part(&"belt")
-	var apron := waist.texture
+	var sash := waist.texture
 	var legs := rig.get_lower_leg(&"near").texture
 	var face := rig.get_part(&"head").texture
 	_check(body.resource_path.ends_with("/plain/torso.png") and legs.resource_path.ends_with("/plain/near-lower-leg.png")
 		and not rig.get_part(&"near_pauldron").visible and rig.get_part(&"hair_front").visible,
 		"Smith starts in plain clothes with his face and hair visible")
-	_check(waist.visible and apron == EmberGuard.SMITH.SHIRT.belt.texture and rig.armor_rating() == 0,
-		"Smith's leather apron belongs to the shirt and grants no protection")
+	_check(waist.visible and sash == EmberGuard.SMITH.SHIRT.belt.texture and rig.armor_rating() == 0,
+		"Smith's red sash belongs to the shirt and grants no protection")
 	rig.equip_helmet(&"ember_guard_helmet")
 	_check_helmet(rig, &"ember_guard_helmet")
 	rig.equip_armor(&"forge")
-	_check(waist.texture != apron and rig.get_part(&"near_pauldron").visible and rig.get_lower_leg(&"near").texture == legs
+	_check(waist.texture != sash and rig.get_part(&"near_pauldron").visible and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face, "Chest armor leaves the boots and head alone")
 	rig.equip_leg_set(&"forge")
 	rig.equip_helmet(&"forge_helmet")
@@ -330,7 +339,7 @@ func _check_outfit() -> void:
 		_check(not rig.equip_helmet(HELMETS.for_armor(kit)), "Smith rejects %s headgear" % kit)
 	_check(rig.armor_id() == &"forge" and rig.equipped_leg_set() == &"forge" and rig.helmet_id() == &"forge_helmet",
 		"Rejecting incompatible gear leaves the current Smith outfit intact")
-	for kit: StringName in [&"grove", &"frostfang", &"bone"]:
+	for kit: StringName in [&"grove", &"frostfang", &"hauberk", &"scale", &"blacksteel", &"bone"]:
 		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit) and rig.equip_helmet(HELMETS.for_armor(kit)),
 			"Equip %s on Smith" % kit)
 		_check_kit(rig, kit, kit)
@@ -342,23 +351,23 @@ func _check_outfit() -> void:
 	_check_mixed_grips(rig)
 	_check_all_grips(rig)
 	rig.equip_armor(&"")
-	_check(waist.visible and waist.texture == apron and rig.equipped_leg_set() == &"bone",
-		"Unequipping the cuirass restores the apron over armored legs")
+	_check(waist.visible and waist.texture == sash and rig.equipped_leg_set() == &"bone",
+		"Unequipping the cuirass restores the sash over armored legs")
 	rig.equip_leg_set(&"")
 	rig.equip_helmet(&"")
-	_check(waist.texture == apron and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
+	_check(waist.texture == sash and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face and rig.get_part(&"hair_front").visible,
 		"Removing gear restores Smith's clothes and appearance")
 	for kit in GUARD_ONLY:
 		rig.set_body_type(&"ember_guard")
-		_check(waist.texture != apron, "Ember Guard keeps his own belt")
+		_check(waist.texture != sash, "Ember Guard keeps his own belt")
 		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit) and rig.equip_helmet(HELMETS.for_armor(kit)),
 			"Ember Guard can equip the full %s set" % kit)
 		_check_kit(rig, kit, kit)
 		rig.set_body_type(&"smith")
 		_check(rig.armor_id() == ARMOR.DEFAULT_ID and rig.equipped_leg_set() == LEGS.DEFAULT_ID
 			and rig.helmet_id().is_empty() and rig.armor_rating() == 0
-			and waist.texture == apron and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
+			and waist.texture == sash and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
 			and rig.get_part(&"head").visible and rig.get_part(&"head").texture == face,
 			"Switching to Smith removes the %s set, its appearance and all protection" % kit)
 	for layer in ARMOR.OVERLAYS + HELMETS.LAYERS:

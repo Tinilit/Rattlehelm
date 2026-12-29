@@ -4,6 +4,9 @@ extends RefCounted
 ## Hulls use the 180/255 alpha boundary in unpadded head pixels.
 
 const FRONT := {
+	&"hauberk_helmet": preload("res://actors/ember_guard/art/center/helmets/hauberk_helmet-front.png"),
+	&"scale_helmet": preload("res://actors/ember_guard/art/center/helmets/scale_helmet-front.png"),
+	&"blacksteel_helmet": preload("res://actors/ember_guard/art/center/helmets/blacksteel_helmet-front.png"),
 	&"ember_guard_helmet": preload("res://actors/ember_guard/art/center/helmets/ember_guard_helmet-front.png"),
 	&"leather_cap": preload("res://actors/ember_guard/art/center/helmets/leather_cap-front.png"),
 	&"chainmail_coif": preload("res://actors/ember_guard/art/center/helmets/chainmail_coif-front.png"),
@@ -15,6 +18,8 @@ const FRONT := {
 }
 
 const REAR := {
+	&"hauberk_helmet": preload("res://actors/ember_guard/art/center/helmets/hauberk_helmet-rear.png"),
+	&"scale_helmet": preload("res://actors/ember_guard/art/center/helmets/scale_helmet-rear.png"),
 	&"ember_guard_helmet": preload("res://actors/ember_guard/art/center/helmets/ember_guard_helmet-rear.png"),
 	&"leather_cap": preload("res://actors/ember_guard/art/center/helmets/leather_cap-rear.png"),
 	&"chainmail_coif": preload("res://actors/ember_guard/art/center/helmets/chainmail_coif-rear.png"),
@@ -26,6 +31,58 @@ const REAR := {
 const NAPE := preload("res://actors/ember_guard/art/center/helmets/compatible-nape.png")
 
 const OUTLINES := {
+	&"hauberk_helmet": [
+		Vector2(-53, 377), Vector2(9, 125), Vector2(10, 121), Vector2(12, 114),
+		Vector2(13, 111), Vector2(15, 106), Vector2(23, 87), Vector2(26, 82),
+		Vector2(35, 69), Vector2(38, 65), Vector2(48, 54), Vector2(58, 44),
+		Vector2(66, 37), Vector2(75, 30), Vector2(79, 27), Vector2(88, 21),
+		Vector2(131, -7), Vector2(139, -11), Vector2(145, -13), Vector2(149, -14),
+		Vector2(155, -15), Vector2(187, -15), Vector2(195, -14), Vector2(200, -13),
+		Vector2(210, -10), Vector2(225, -5), Vector2(241, 3), Vector2(256, 11),
+		Vector2(265, 16), Vector2(272, 20), Vector2(278, 24), Vector2(290, 33),
+		Vector2(300, 41), Vector2(308, 49), Vector2(321, 63), Vector2(357, 111),
+		Vector2(359, 115), Vector2(361, 120), Vector2(362, 123), Vector2(367, 148),
+		Vector2(407, 410), Vector2(407, 418), Vector2(405, 430), Vector2(402, 435),
+		Vector2(399, 439), Vector2(386, 452), Vector2(383, 454), Vector2(377, 457),
+		Vector2(354, 468), Vector2(331, 474), Vector2(308, 477), Vector2(282, 478),
+		Vector2(257, 478), Vector2(228, 477), Vector2(203, 474), Vector2(169, 469),
+		Vector2(115, 456), Vector2(111, 455), Vector2(108, 454), Vector2(-44, 396),
+		Vector2(-47, 394), Vector2(-52, 389), Vector2(-53, 386),
+	],
+	&"scale_helmet": [
+		Vector2(-9, 213), Vector2(0, 154), Vector2(1, 148), Vector2(3, 139),
+		Vector2(4, 135), Vector2(6, 129), Vector2(11, 116), Vector2(13, 111),
+		Vector2(17, 103), Vector2(25, 89), Vector2(27, 86), Vector2(30, 82),
+		Vector2(40, 69), Vector2(58, 51), Vector2(88, 22), Vector2(98, 14),
+		Vector2(102, 11), Vector2(108, 7), Vector2(122, 0), Vector2(131, -4),
+		Vector2(137, -6), Vector2(144, -8), Vector2(156, -11), Vector2(162, -12),
+		Vector2(171, -13), Vector2(181, -14), Vector2(200, -14), Vector2(215, -13),
+		Vector2(221, -12), Vector2(237, -9), Vector2(241, -8), Vector2(259, -2),
+		Vector2(270, 2), Vector2(296, 15), Vector2(305, 20), Vector2(310, 23),
+		Vector2(326, 34), Vector2(330, 37), Vector2(337, 43), Vector2(346, 51),
+		Vector2(353, 58), Vector2(359, 65), Vector2(401, 115), Vector2(404, 121),
+		Vector2(406, 126), Vector2(407, 130), Vector2(414, 163), Vector2(414, 174),
+		Vector2(413, 179), Vector2(411, 185), Vector2(405, 193), Vector2(226, 383),
+		Vector2(218, 391), Vector2(215, 393), Vector2(210, 395), Vector2(206, 396),
+		Vector2(201, 397), Vector2(185, 397), Vector2(16, 371), Vector2(12, 370),
+		Vector2(9, 369), Vector2(3, 366), Vector2(-2, 361), Vector2(-3, 359),
+		Vector2(-4, 356), Vector2(-9, 220),
+	],
+	&"blacksteel_helmet": [
+		Vector2(-55, 363), Vector2(64, 93), Vector2(73, 75), Vector2(77, 68),
+		Vector2(83, 59), Vector2(89, 51), Vector2(93, 46), Vector2(102, 36),
+		Vector2(106, 32), Vector2(118, 21), Vector2(124, 16), Vector2(132, 10),
+		Vector2(144, 3), Vector2(162, -6), Vector2(167, -8), Vector2(179, -12),
+		Vector2(187, -14), Vector2(197, -16), Vector2(204, -17), Vector2(239, -17),
+		Vector2(247, -16), Vector2(260, -13), Vector2(268, -11), Vector2(276, -8),
+		Vector2(288, -3), Vector2(296, 1), Vector2(312, 11), Vector2(318, 15),
+		Vector2(322, 18), Vector2(327, 22), Vector2(339, 32), Vector2(345, 38),
+		Vector2(356, 52), Vector2(365, 64), Vector2(448, 185), Vector2(450, 189),
+		Vector2(450, 198), Vector2(448, 226), Vector2(394, 396), Vector2(391, 402),
+		Vector2(382, 411), Vector2(376, 415), Vector2(371, 418), Vector2(365, 420),
+		Vector2(363, 420), Vector2(-37, 380), Vector2(-42, 379), Vector2(-46, 378),
+		Vector2(-48, 377), Vector2(-51, 375), Vector2(-54, 372), Vector2(-55, 370),
+	],
 	&"ember_guard_helmet": [
 		Vector2(11, 190), Vector2(11, 148), Vector2(12, 143), Vector2(14, 135),
 		Vector2(17, 127), Vector2(26, 109), Vector2(32, 100), Vector2(35, 96),

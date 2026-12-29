@@ -14,6 +14,7 @@ const CUTS := [&"horizontal", &"reverse", &"overhead", &"thrust"]
 const KITS := [
 	&"ember_guard", &"leather", &"chainmail", &"plate",
 	&"forge", &"grove", &"frostfang", &"bone",
+	&"hauberk", &"scale", &"blacksteel",
 ]
 const LOWER_MODULES := [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 
@@ -50,14 +51,15 @@ func _check_kit_registration() -> void:
 		"Registration rejects pants fitted to the other view")
 
 
-# Keep texture readback in tests. Reconstruct the minimum row ranges so
-# changed artwork reports which triangles would be clipped at runtime.
-func _check_boot_grid(leg: LowerLeg, label: String) -> void:
+# All kits reuse one mesh per view. Measure each boot independently, then
+# take the union to check the smallest safe shared spans without runtime readback.
+func _check_boot_grid(leg: LowerLeg, label: String, shared: Dictionary) -> void:
 	var image := leg.texture.get_image()
 	if image == null or (image.is_compressed() and image.decompress() != OK):
 		_expect(false, "%s texture is readable" % label)
 		return
-	var bands: Array = []
+	var bands: Array = shared.get_or_add(leg.texture.get_size(), [])
+	var covered := true
 	var grid = leg._grid
 	var width := image.get_width()
 	for row in grid.rows.size() - 1:
@@ -78,9 +80,13 @@ func _check_boot_grid(leg: LowerLeg, label: String) -> void:
 				var diagonal := lerpf(left, right, weight)
 				first = mini(first, 2 * col + int(span.position.x > diagonal + 1))
 				end = maxi(end, 2 * col + 1 + int(span.end.x >= diagonal))
-		bands.append([first, end])
-	_expect(leg.PAINTED_ROWS.get(leg.texture.get_size()) == bands,
-		"%s uses the shared mesh with a one-pixel filtering margin" % label, bands)
+		covered = covered and first < end
+		if row == bands.size():
+			bands.append([first, end])
+		else:
+			bands[row][0] = mini(bands[row][0], first)
+			bands[row][1] = maxi(bands[row][1], end)
+	_expect(covered, "%s paints every row from knee to sole" % label)
 
 
 func _check_kits() -> void:
@@ -89,6 +95,7 @@ func _check_kits() -> void:
 	var motion := MOTION.new(guard)
 	var base_sizes: Dictionary[StringName, Vector2] = {}
 	var seen: Dictionary[StringName, Array] = {}
+	var shared_rows := {}
 	var reference := _span_trace(guard)
 	var belt := guard.get_part(&"belt")
 	var belt_texture := belt.texture
@@ -98,7 +105,7 @@ func _check_kits() -> void:
 		seen[id] = [original]
 	_expect(guard.leg_set_ids() == KITS and guard.leg_set_info(&"unknown_kit").is_empty()
 		and not guard.equip_leg_set(&"unknown_kit"),
-		"The rig catalog exposes all eight registered legwear sets")
+		"The rig catalog exposes all registered legwear sets")
 	for kit: StringName in KITS:
 		var problems: Array[String] = []
 		var textures := LEG_EQUIPMENT.resolve(kit)
@@ -120,10 +127,10 @@ func _check_kits() -> void:
 			if painted.get(&"texture") != texture or not painted.visible:
 				problems.append("live paint did not swap: %s" % id)
 		for side: StringName in SIDES:
-			_check_boot_grid(guard.get_lower_leg(side), "%s %s" % [kit, side])
+			_check_boot_grid(guard.get_lower_leg(side), "%s %s" % [kit, side], shared_rows)
 		var stage_texture := guard.get_part(&"pelvis").texture
 		guard.set_polish_variant(2)
-		_check_boot_grid(guard.get_lower_leg(&"near"), "%s profile" % kit)
+		_check_boot_grid(guard.get_lower_leg(&"near"), "%s profile" % kit, shared_rows)
 		if guard.get_part(&"pelvis").texture != textures[&"profile_pelvis"] \
 				or guard.get_part(&"pelvis").texture == stage_texture:
 			problems.append("kit did not provide registered profile waist clothing")
@@ -161,6 +168,8 @@ func _check_kits() -> void:
 				problems.append("missing dead pose")
 		_expect(problems.is_empty(), "%s stays seated over gait, attacks, knockdown, get-up and death" % kit,
 			problems.slice(0, 5))
+	_expect(shared_rows == LowerLeg.PAINTED_ROWS,
+		"All boot meshes cover exactly the shared painted spans plus one filtering pixel", shared_rows)
 	var equipped_texture := guard.get_part(&"pelvis").texture
 	_expect(not guard.equip_leg_set(&"unknown_kit") and guard.equipped_leg_set() == KITS.back() \
 		and guard.get_part(&"pelvis").texture == equipped_texture,

@@ -9,11 +9,13 @@ const DEFAULT_ID := &"ember_guard"
 const IDS: Array[StringName] = [
 	DEFAULT_ID, &"leather", &"chainmail", &"plate",
 	&"forge", &"grove", &"frostfang", &"bone",
+	&"hauberk", &"scale", &"blacksteel",
 ]
 const LABELS := {DEFAULT_ID: "Ember Guard", &"leather": "Leather Armor",
 	&"chainmail": "Chainmail Armor", &"plate": "Plate Armor",
 	&"forge": "Forge Armor", &"grove": "Grove Armor",
-	&"frostfang": "Frostfang Armor", &"bone": "Bone Armor"}
+	&"frostfang": "Frostfang Armor", &"bone": "Bone Armor",
+	&"hauberk": "Hauberk Armor", &"scale": "Scale Armor", &"blacksteel": "Blacksteel Armor"}
 const BODY: Array[StringName] = [&"torso", &"near_upper_arm", &"far_upper_arm", &"near_forearm", &"far_forearm"]
 const OVERLAYS: Array[StringName] = [&"near_pauldron", &"far_pauldron", &"near_bracer", &"far_bracer"]
 const PARTS: Array[StringName] = [
@@ -114,6 +116,42 @@ const SETS := {
 		&"far_bracer": preload("res://actors/ember_guard/art/armor/bone/far-bracer.png"),
 		&"near_pauldron": preload("res://actors/ember_guard/art/armor/bone/near-pauldron.png"),
 		&"far_pauldron": preload("res://actors/ember_guard/art/armor/bone/far-pauldron.png"),
+	},
+	&"hauberk": {
+		&"torso": preload("res://actors/ember_guard/art/armor/hauberk/torso.png"),
+		&"profile_torso": preload("res://actors/ember_guard/art/armor/hauberk/profile-torso.png"),
+		&"near_upper_arm": preload("res://actors/ember_guard/art/armor/hauberk/near-upper-arm.png"),
+		&"far_upper_arm": preload("res://actors/ember_guard/art/armor/hauberk/far-upper-arm.png"),
+		&"near_forearm": preload("res://actors/ember_guard/art/armor/hauberk/near-forearm.png"),
+		&"far_forearm": preload("res://actors/ember_guard/art/armor/hauberk/far-forearm.png"),
+		&"near_bracer": preload("res://actors/ember_guard/art/armor/hauberk/near-bracer.png"),
+		&"far_bracer": preload("res://actors/ember_guard/art/armor/hauberk/far-bracer.png"),
+		&"near_pauldron": preload("res://actors/ember_guard/art/armor/hauberk/near-pauldron.png"),
+		&"far_pauldron": preload("res://actors/ember_guard/art/armor/hauberk/far-pauldron.png"),
+	},
+	&"scale": {
+		&"torso": preload("res://actors/ember_guard/art/armor/scale/torso.png"),
+		&"profile_torso": preload("res://actors/ember_guard/art/armor/scale/profile-torso.png"),
+		&"near_upper_arm": preload("res://actors/ember_guard/art/armor/scale/near-upper-arm.png"),
+		&"far_upper_arm": preload("res://actors/ember_guard/art/armor/scale/far-upper-arm.png"),
+		&"near_forearm": preload("res://actors/ember_guard/art/armor/scale/near-forearm.png"),
+		&"far_forearm": preload("res://actors/ember_guard/art/armor/scale/far-forearm.png"),
+		&"near_bracer": preload("res://actors/ember_guard/art/armor/scale/near-bracer.png"),
+		&"far_bracer": preload("res://actors/ember_guard/art/armor/scale/far-bracer.png"),
+		&"near_pauldron": preload("res://actors/ember_guard/art/armor/scale/near-pauldron.png"),
+		&"far_pauldron": preload("res://actors/ember_guard/art/armor/scale/far-pauldron.png"),
+	},
+	&"blacksteel": {
+		&"torso": preload("res://actors/ember_guard/art/armor/blacksteel/torso.png"),
+		&"profile_torso": preload("res://actors/ember_guard/art/armor/blacksteel/profile-torso.png"),
+		&"near_upper_arm": preload("res://actors/ember_guard/art/armor/blacksteel/near-upper-arm.png"),
+		&"far_upper_arm": preload("res://actors/ember_guard/art/armor/blacksteel/far-upper-arm.png"),
+		&"near_forearm": preload("res://actors/ember_guard/art/armor/blacksteel/near-forearm.png"),
+		&"far_forearm": preload("res://actors/ember_guard/art/armor/blacksteel/far-forearm.png"),
+		&"near_bracer": preload("res://actors/ember_guard/art/armor/blacksteel/near-bracer.png"),
+		&"far_bracer": preload("res://actors/ember_guard/art/armor/blacksteel/far-bracer.png"),
+		&"near_pauldron": preload("res://actors/ember_guard/art/armor/blacksteel/near-pauldron.png"),
+		&"far_pauldron": preload("res://actors/ember_guard/art/armor/blacksteel/far-pauldron.png"),
 	},
 }
 

@@ -17,11 +17,15 @@ const ARMOR_MATCHES := {
 	&"grove": &"grove_helmet",
 	&"frostfang": &"frostfang_helmet",
 	&"bone": &"bone_helmet",
+	&"hauberk": &"hauberk_helmet",
+	&"scale": &"scale_helmet",
+	&"blacksteel": &"blacksteel_helmet",
 }
 const LAYERS: Array[StringName] = [&"helmet_rear", &"helmet"]
 const IDS: Array[StringName] = [
 	&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet",
 	&"forge_helmet", &"grove_helmet", &"frostfang_helmet", &"bone_helmet",
+	&"hauberk_helmet", &"scale_helmet", &"blacksteel_helmet",
 ]
 const LABELS := {
 	&"ember_guard_helmet": "Ember Guard Helmet",
@@ -32,6 +36,9 @@ const LABELS := {
 	&"grove_helmet": "Grove Helmet",
 	&"frostfang_helmet": "Frostfang Helmet",
 	&"bone_helmet": "Bone Helmet",
+	&"hauberk_helmet": "Hauberk Helmet",
+	&"scale_helmet": "Scale Helmet",
+	&"blacksteel_helmet": "Blacksteel Helmet",
 }
 const NAPE := ART.NAPE
 
@@ -65,7 +72,7 @@ static func info(id: StringName) -> Dictionary:
 
 
 static func closed(id: StringName) -> bool:
-	return id in [&"plate_helmet", &"forge_helmet"]
+	return id in [&"plate_helmet", &"forge_helmet", &"blacksteel_helmet"]
 
 
 static func shows_nape(id: StringName, hairstyle: StringName) -> bool:

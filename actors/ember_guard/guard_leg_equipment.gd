@@ -5,6 +5,7 @@ const DEFAULT_ID := &"ember_guard"
 const IDS: Array[StringName] = [
 	DEFAULT_ID, &"leather", &"chainmail", &"plate",
 	&"forge", &"grove", &"frostfang", &"bone",
+	&"hauberk", &"scale", &"blacksteel",
 ]
 const PARTS: Array[StringName] = [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 const LABELS := {
@@ -12,6 +13,7 @@ const LABELS := {
 	&"leather": "Leather Legwear", &"chainmail": "Chainmail Legwear", &"plate": "Plate Legwear",
 	&"forge": "Forge Legwear", &"grove": "Grove Legwear",
 	&"frostfang": "Frostfang Legwear", &"bone": "Bone Legwear",
+	&"hauberk": "Hauberk Legwear", &"scale": "Scale Legwear", &"blacksteel": "Blacksteel Legwear",
 }
 # These paintings share the original per-view pixel registration and contact landmarks.
 const PROFILE_PARTS := {&"pelvis": &"profile_pelvis", &"near_lower_leg": &"near_profile_lower_leg"}
@@ -88,6 +90,33 @@ const TEXTURES := {
 		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/bone/near-lower-leg.png"),
 		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/bone/far-lower-leg.png"),
 		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/bone/near-lower-leg-profile.png"),
+	},
+	&"hauberk": {
+		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/hauberk/pelvis.png"),
+		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/hauberk/pelvis-profile.png"),
+		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/hauberk/near-thigh.png"),
+		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/hauberk/far-thigh.png"),
+		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/hauberk/near-lower-leg.png"),
+		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/hauberk/far-lower-leg.png"),
+		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/hauberk/near-lower-leg-profile.png"),
+	},
+	&"scale": {
+		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/scale/pelvis.png"),
+		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/scale/pelvis-profile.png"),
+		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/scale/near-thigh.png"),
+		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/scale/far-thigh.png"),
+		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/scale/near-lower-leg.png"),
+		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/scale/far-lower-leg.png"),
+		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/scale/near-lower-leg-profile.png"),
+	},
+	&"blacksteel": {
+		&"pelvis": preload("res://actors/ember_guard/art/legs/sets/blacksteel/pelvis.png"),
+		&"profile_pelvis": preload("res://actors/ember_guard/art/legs/sets/blacksteel/pelvis-profile.png"),
+		&"near_thigh": preload("res://actors/ember_guard/art/legs/sets/blacksteel/near-thigh.png"),
+		&"far_thigh": preload("res://actors/ember_guard/art/legs/sets/blacksteel/far-thigh.png"),
+		&"near_lower_leg": preload("res://actors/ember_guard/art/legs/sets/blacksteel/near-lower-leg.png"),
+		&"far_lower_leg": preload("res://actors/ember_guard/art/legs/sets/blacksteel/far-lower-leg.png"),
+		&"near_profile_lower_leg": preload("res://actors/ember_guard/art/legs/sets/blacksteel/near-lower-leg-profile.png"),
 	},
 }
 

@@ -51,8 +51,11 @@ const ARMOR_PROTECTION := {
 	&"leather": Vector3i(10, 3, 3),
 	&"grove": Vector3i(13, 4, 4),
 	&"bone": Vector3i(17, 5, 5),
+	&"hauberk": Vector3i(18, 6, 6),
 	&"chainmail": Vector3i(20, 6, 6),
+	&"scale": Vector3i(22, 6, 6),
 	&"frostfang": Vector3i(23, 7, 7),
+	&"blacksteel": Vector3i(26, 8, 8),
 	&"forge": Vector3i(27, 9, 9),
 	&"plate": Vector3i(30, 10, 10),
 }

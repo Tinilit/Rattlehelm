@@ -304,7 +304,7 @@ func _run() -> void:
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(6, 5762)
+	yard._stage.plan = Plan.new(6, 1057)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house

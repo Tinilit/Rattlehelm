@@ -25,8 +25,8 @@ func _step(frames: int) -> void:
 
 
 func _run() -> void:
-	var ratings := {&"leather": 16, &"grove": 21, &"bone": 27, &"chainmail": 32,
-		&"frostfang": 37, &"forge": 45, &"plate": 50}
+	var ratings := {&"leather": 16, &"grove": 21, &"bone": 27, &"hauberk": 30,
+		&"chainmail": 32, &"scale": 34, &"frostfang": 37, &"blacksteel": 42, &"forge": 45, &"plate": 50}
 	var previous := 0
 	for kit: StringName in ratings:
 		var total: int = ratings[kit]
@@ -132,7 +132,8 @@ func _mixed_bodies() -> void:
 	guest.rig.set_body_type(&"smith")
 	_step(2)
 	_check(home.stand_items == [&"grove"], "Changing body at equal protection refits the shared stand")
-	_check(Stand.upgrade_for(27, true) == &"frostfang" and Stand.upgrade_for(45, true) == &"forge",
+	_check(Stand.upgrade_for(27, true) == &"hauberk" and Stand.upgrade_for(30, true) == &"scale"
+		and Stand.upgrade_for(37, true) == &"blacksteel" and Stand.upgrade_for(45, true) == &"forge",
 		"A Smith party skips Chainmail and caps at Forge")
 	guest.rig.position = yard._stage.display.approach(1)
 	_check(yard.guest_interact(guest), "Smith guest reaches for shared gear")

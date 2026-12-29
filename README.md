@@ -6,7 +6,7 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
 
-Smith starts in a rolled-sleeve linen shirt, a short leather blacksmith’s apron, plain trousers and leather boots. The apron is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith handles weapons barehanded in the shirt. Equipping chest armor replaces the apron and adds fingerless gloves and shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang and Bone pieces.
+Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith handles weapons barehanded in the shirt. Equipping chest armor replaces the sash and adds fingerless gloves and shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang, Bone, Hauberk, Scale and Blacksteel pieces.
 
 **Leather, Chainmail and Plate** are exclusive to Ember Guard. Switching to Smith returns their helmets, body armor and legwear to your backpack and removes their protection. You can equip them again after switching back. Compatible pieces, weapons and the current action stay in place.
 
@@ -101,7 +101,7 @@ When the **Crystal Staff** hits an enemy or the practice target with chain light
 
 Pressing **Shift** or **LT** immediately cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation. Holding Shift neither repeats the dash nor activates sprint.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. Each fires ten times per second, with the pistol sound triggered once per round. The guard lowers each one-handed firearm independently as soon as firing stops, even in combat stance. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. Each fires ten times per second, with the pistol sound triggered once per round. When firing stops, the main-hand gun lowers. The off hand keeps a one-handed weapon raised with the same elbow bend as a readied sword, even while idle or running. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. These weapons and the shotgun use [CC0 field recordings by Ben Jaszczak](content/audio/GUNSHOTS.md). Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
@@ -267,8 +267,11 @@ The inventory adds up the protection of the pieces you wear, including mixed set
 | Leather | 10% | 3% | 3% | 16% |
 | Grove | 13% | 4% | 4% | 21% |
 | Bone | 17% | 5% | 5% | 27% |
+| Hauberk | 18% | 6% | 6% | 30% |
 | Chainmail | 20% | 6% | 6% | 32% |
+| Scale | 22% | 6% | 6% | 34% |
 | Frostfang | 23% | 7% | 7% | 37% |
+| Blacksteel | 26% | 8% | 8% | 42% |
 | Forge | 27% | 9% | 9% | 45% |
 | Plate | 30% | 10% | 10% | 50% |
 

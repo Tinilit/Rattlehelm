@@ -328,11 +328,12 @@ func _check_live_workshop() -> void:
 		&"chainmail": &"chainmail_coif", &"plate": &"plate_helmet",
 		&"forge": &"forge_helmet", &"grove": &"grove_helmet",
 		&"frostfang": &"frostfang_helmet", &"bone": &"bone_helmet",
+		&"hauberk": &"hauberk_helmet", &"scale": &"scale_helmet", &"blacksteel": &"blacksteel_helmet",
 	}
 	_expect(_picker_items(stand.get_node(^"%Armor")) == kit_pairs.keys()
 		and _picker_items(stand.get_node(^"%LegEquipment")) == kit_pairs.keys()
 		and _picker_items(stand.get_node(^"%Helmet")) == [&""] + kit_pairs.values(),
-		"The Workshop exposes all eight armor, legwear and helmet kits")
+		"The Workshop exposes all armor, legwear and helmet kits")
 	var equipped: bool = stand.select_item(&"head", &"rogue") and stand.select_item(&"hairstyle", &"swept_back") \
 		and stand.select_item(&"beard", &"short_boxed") and stand.select_item(&"moustache", &"trimmed") \
 		and stand.select_item(&"hair_color", &"silver") and stand.select_item(&"legs", &"leather") \

@@ -127,7 +127,7 @@ const SHIRT_INSET := (SHIRT_SHOULDER - SHIRT_PIVOT) * Vector2(SHIRT_WIDTH, 1) * 
 	- (JOINTS.near_upper_arm - JOINTS.torso) * UNIT
 const SHIRT := {
 	&"belt": {
-		# The front of the smith's apron covers both thigh sockets. It belongs
+		# The tied sash covers both thigh sockets. It belongs
 		# to the shirt, so changing boots leaves it on the pelvis.
 		texture = preload("res://actors/ember_guard/art/smith/plain/belt.png"),
 		units_per_px = 0.125, pivot_px = Vector2(256, 184),
@@ -165,7 +165,7 @@ const TROUSERS := {
 	&"far_lower_leg": preload("res://actors/ember_guard/art/smith/plain/far-lower-leg.png"),
 }
 
-# Grove, Frostfang and Bone share canvases. Match the top of the painted
+# Modular suits share canvases. Match the top of the painted
 # collar to Forge while keeping the hem tucked behind the belt.
 const CHEST_SCALE := Vector2(0.136, 0.154)
 const CHEST_PIVOT := Vector2(214, 337)
@@ -236,6 +236,9 @@ static func helmet_fit(id: StringName) -> Transform2D:
 	var drop: float
 	var slope := 0.0
 	match id:
+		&"hauberk_helmet", &"scale_helmet", &"blacksteel_helmet":
+			size = Vector2(1.10, 1.12)
+			drop = 0.0
 		&"grove_helmet":
 			size = Vector2(1.10, 1.08)
 			drop = 9.0
@@ -301,7 +304,7 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 			continue
 		var source := &"far_upper_arm" if id == &"far_pauldron" else id
 		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
-	var caps := LEAF_CAPS if armor == &"grove" else FUR_CAPS
+	var caps := FUR_CAPS if armor in [&"frostfang", &"bone"] else LEAF_CAPS
 	for side: String in ["near", "far"]:
 		parts[side + "_upper_arm"].merge(SLEEVES[side + "_upper_arm"], true)
 		if parts.has(side + "_pauldron"):

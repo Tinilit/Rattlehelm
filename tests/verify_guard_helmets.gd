@@ -8,9 +8,11 @@ const HelmetTextures := preload("res://actors/ember_guard/guard_helmet_textures.
 const HELMETS: Array[StringName] = [
 	&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet",
 	&"forge_helmet", &"grove_helmet", &"frostfang_helmet", &"bone_helmet",
+	&"hauberk_helmet", &"scale_helmet", &"blacksteel_helmet",
 ]
 const ARMOR: Array[StringName] = [
 	&"ember_guard", &"leather", &"chainmail", &"plate", &"forge", &"grove", &"frostfang", &"bone",
+	&"hauberk", &"scale", &"blacksteel",
 ]
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const DELTA := 1.0 / 120.0
@@ -36,7 +38,7 @@ func _run() -> void:
 	_rear = _guard.get_part(&"helmet_rear")
 	_expect(_guard.helmet_ids() == HELMETS and _guard.helmet_id().is_empty()
 		and not _front.visible and not _rear.visible,
-		"All eight helmets are available and guards start with unaltered head paint")
+		"All helmets are available and guards start with unaltered head paint")
 	var matches := true
 	for index in ARMOR.size():
 		matches = matches and HelmetArt.for_armor(ARMOR[index]) == HELMETS[index] \
@@ -63,7 +65,7 @@ func _check_appearance() -> void:
 		var info := _guard.helmet_info(helmet)
 		if info.icon != null:
 			icons[info.icon] = true
-		var closed := helmet in [&"plate_helmet", &"forge_helmet"]
+		var closed := helmet in [&"plate_helmet", &"forge_helmet", &"blacksteel_helmet"]
 		if not closed:
 			_expect(_eyes_visible(info.icon, helmet), "%s leaves both eyes visible on every face" % info.label)
 		var stable := true
@@ -186,7 +188,7 @@ func _follows_mount() -> bool:
 func _check_smith() -> void:
 	_guard.set_body_type(&"smith")
 	var head := _guard.get_part(&"head")
-	for kit in [&"grove", &"frostfang", &"bone"]:
+	for kit in [&"grove", &"frostfang", &"bone", &"hauberk", &"scale"]:
 		var helmet := HelmetArt.for_armor(kit)
 		_guard.equip_armor(kit)
 		_guard.equip_helmet(helmet)
@@ -209,6 +211,9 @@ func _check_smith() -> void:
 							clear = clear and art.get_pixel(x, y).a < 0.02
 		_expect(clear, "%s leaves Smith's eyes clear on every face" % helmet)
 		_expect(fitted, "%s fits both layers and the contact outline on Smith" % helmet)
+	_guard.equip_helmet(&"blacksteel_helmet")
+	_expect(not head.visible and not _rear.visible and _front.visible
+		and _shell_matches_outline(head, &"blacksteel_helmet"), "Blacksteel closes the visor on Smith")
 	_guard.set_body_type(&"ember_guard")
 	_expect(_follows_mount() and _shell_matches_outline(head, _guard.helmet_id()),
 		"Switching back restores the original shell fit")

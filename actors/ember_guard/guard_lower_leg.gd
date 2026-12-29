@@ -10,22 +10,22 @@ const CUFF_WIDTH_RESTORE := 0.34
 const CUFF_CENTER_PUSH := Vector2(0.070, 0.047)
 const CUFF_EDGE_PUSH := Vector2(-0.156, -0.175)
 
-# All legwear kits have identical alpha boundaries on each registered canvas.
+# All legwear kits share the union of their paint on each registered canvas.
 # Each pair is a half-open range of triangles in a row, counted from the
 # left (lower-left triangle first). Baked from the nontransparent scanline
 # spans plus a one-texel filtering margin. Keep these in sync with the grid.
 const PAINTED_ROWS := {
 	Vector2(628, 853): [ # Near
-		[0, 24], [0, 24], [0, 24], [1, 24], [2, 24], [2, 24], [1, 22],
-		[0, 22], [1, 22], [1, 22], [0, 25], [0, 27], [0, 32],
+		[0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 22],
+		[0, 22], [0, 22], [0, 22], [0, 25], [0, 27], [0, 32],
 	],
 	Vector2(645, 845): [ # Far
 		[0, 22], [0, 22], [0, 22], [0, 22], [0, 20], [0, 20], [0, 18],
-		[0, 18], [0, 18], [0, 18], [0, 19], [0, 21], [0, 32],
+		[0, 18], [0, 18], [0, 18], [0, 23], [0, 23], [0, 32],
 	],
 	Vector2(638, 853): [ # Near, profile
-		[0, 23], [0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 22],
-		[1, 18], [2, 18], [2, 18], [2, 19], [2, 23], [0, 32],
+		[0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 22],
+		[0, 18], [0, 18], [0, 18], [0, 19], [0, 23], [0, 32],
 	],
 }
 
