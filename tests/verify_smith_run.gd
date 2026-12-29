@@ -9,6 +9,7 @@ const SPEED := 1.35
 
 var rig: EmberGuard
 var errors := {}
+var outlines := {}
 
 
 func _initialize() -> void:
@@ -26,6 +27,7 @@ func _run() -> void:
 	root.add_child(rig)
 	_check(rig.set_body_type(&"smith"), "Switch to Smith")
 	for facing: int in [1, -1]:
+		_check_shirt(facing)
 		_cycle(facing, &"dagger", &"relaxed")
 		_cycle(facing, &"dagger", &"combat")
 		_cycle(facing, &"pistol", &"combat")
@@ -37,6 +39,39 @@ func _run() -> void:
 	rig.free()
 	print("Smith run failures: ", errors.size())
 	quit(int(not errors.is_empty()))
+
+
+func _back_edge(part: StringName) -> float:
+	# Compare opaque paint in facing-local space, ignoring transparent padding.
+	var sprite := rig.get_part(part)
+	var texture := sprite.texture
+	if not outlines.has(texture):
+		var mask := BitMap.new()
+		mask.create_from_image_alpha(texture.get_image(), 0.4)
+		outlines[texture] = mask.opaque_to_polygons(Rect2i(Vector2i.ZERO, mask.get_size()), 0.5)
+	var local := (rig.global_transform.affine_inverse() * sprite.global_transform).translated_local(sprite.get_rect().position)
+	var edge := INF
+	for polygon: PackedVector2Array in outlines[texture]:
+		for point in polygon:
+			edge = minf(edge, (local * point).x)
+	_check(is_finite(edge), "Visible silhouette for %s" % part)
+	return edge
+
+
+func _check_shirt(facing: int) -> void:
+	for item: StringName in [&"", &"dagger", &"falchion"]:
+		rig.equip_hand(&"near", item)
+		var motion := MOTION.new(rig, &"relaxed")
+		motion.configure_player(SPEED, .18, .6, 920)
+		motion.reset(facing)
+		for frame in 100:
+			motion.advance(DT, 0 if frame < 45 else facing, frame >= 45)
+			var back := _back_edge(&"torso")
+			for part: StringName in [&"near_upper_arm", &"near_forearm", &"near_hand"]:
+				_check(_back_edge(part) >= back - 0.5, "Shirt silhouette %s / %s" % [item, part])
+	rig.equip_armor(&"forge")
+	_check(_back_edge(&"near_pauldron") < _back_edge(&"torso"), "Armor retains its broad shoulder")
+	rig.equip_armor(&"")
 
 
 func _jump_grips(facing: int) -> void:

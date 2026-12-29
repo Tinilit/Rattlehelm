@@ -1437,7 +1437,7 @@ func _thumb_order(side: StringName) -> StringName:
 func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_pose = pose
 	if _smith:
-		pose = SMITH.retarget(pose)
+		pose = SMITH.retarget(pose, _armor == ARMOR_EQUIPMENT.DEFAULT_ID)
 		_leg = SMITH.LEG
 	else:
 		_leg = LEG * float(variant.get(&"leg_scale", 1.0))
