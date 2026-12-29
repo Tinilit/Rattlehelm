@@ -16,16 +16,16 @@ const CUFF_EDGE_PUSH := Vector2(-0.156, -0.175)
 # spans plus a one-texel filtering margin. Keep these in sync with the grid.
 const PAINTED_ROWS := {
 	Vector2(628, 853): [ # Near
-		[0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 22],
-		[0, 22], [0, 22], [0, 22], [0, 25], [0, 27], [0, 32],
+		[0, 26], [0, 26], [0, 26], [0, 26], [0, 26], [1, 26], [0, 24],
+		[0, 24], [0, 25], [0, 26], [0, 25], [0, 27], [0, 32],
 	],
 	Vector2(645, 845): [ # Far
-		[0, 22], [0, 22], [0, 22], [0, 22], [0, 20], [0, 20], [0, 18],
-		[0, 18], [0, 18], [0, 18], [0, 23], [0, 23], [0, 32],
+		[0, 22], [0, 22], [0, 23], [0, 24], [0, 24], [0, 24], [0, 22],
+		[0, 22], [0, 20], [0, 20], [0, 21], [0, 21], [0, 32],
 	],
 	Vector2(638, 853): [ # Near, profile
-		[0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 24], [0, 22],
-		[0, 18], [0, 18], [0, 18], [0, 19], [0, 23], [0, 32],
+		[0, 26], [0, 26], [0, 26], [0, 26], [0, 26], [0, 26], [0, 24],
+		[0, 24], [0, 25], [0, 26], [0, 24], [0, 24], [0, 32],
 	],
 }
 
@@ -80,7 +80,6 @@ func register_art(spec: Dictionary, image: Texture2D, kit_silhouette := true) ->
 		return
 	var previous_pitch := _last_pitch if _art == spec else INF
 	_art = spec
-	modulate = spec.get(&"dye", Color.WHITE)
 	_knee_px = spec.pivot_px
 	_ankle_px = spec.end_px
 	var rest := _ankle_px - _knee_px
@@ -208,6 +207,8 @@ func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 		rows.append(point.y)
 	for span: float in [MIN_CLOTH_BEND, MAX_CLOTH_BEND]:
 		rows.append(clampf(_ankle_px.y - span * _rest_length * _rest_axis.y, 0.0, size.y))
+	if spec.has(&"shaft_right_px"):
+		columns.append(spec.shaft_right_px)
 	grid.columns = _grid_axis(size.x, GRID_COLUMNS, columns)
 	# A boot drawn flat below a tilted shin still bends in horizontal strips.
 	# Keep the rigid foot intact and batch the entire row in one transform.
@@ -245,9 +246,14 @@ func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 	var bands: Array = PAINTED_ROWS.get(size, [])
 	var stride := grid.columns.size()
 	var cropped := kit_silhouette and stride == 17 and bands.size() == grid.rows.size() - 1
+	# When the knee bends, empty triangles beyond the cuff can collapse
+	# into thin strips and pick up distant paint from coarse mip levels.
+	var shaft_end := 2 * grid.columns.bsearch(spec.get(&"shaft_right_px", size.x))
 	for row in grid.rows.size() - 1:
 		var start: int = bands[row][0] if cropped else 0
 		var end: int = bands[row][1] if cropped else 2 * (stride - 1)
+		if grid.rows[row + 1] <= _ankle_px.y:
+			end = mini(end, shaft_end)
 		for column in stride - 1:
 			var corner := row * stride + column
 			if column * 2 + 1 >= start and column * 2 + 1 < end:

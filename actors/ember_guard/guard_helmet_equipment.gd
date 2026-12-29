@@ -40,7 +40,6 @@ const LABELS := {
 	&"scale_helmet": "Scale Helmet",
 	&"blacksteel_helmet": "Blacksteel Helmet",
 }
-const NAPE := ART.NAPE
 
 
 static func for_armor(armor_id: StringName) -> StringName:
@@ -61,7 +60,7 @@ static func info(id: StringName) -> Dictionary:
 		&"label": LABELS[id],
 		&"armor_id": ARMOR_MATCHES.find_key(id),
 		&"icon": ART.FRONT.get(id),
-		&"hair_policy": &"hidden" if closed(id) else &"nape",
+		&"hair_policy": &"hidden" if closed(id) else (&"nape_or_forelock" if id == &"scale_helmet" else &"nape"),
 		&"face_policy": &"covered" if closed(id) else &"visible",
 		&"pivot_px": MOUNT_PX + canvas_offset(id),
 		&"reference_scale": HEAD_SCALE,
@@ -77,6 +76,17 @@ static func closed(id: StringName) -> bool:
 
 static func shows_nape(id: StringName, hairstyle: StringName) -> bool:
 	return hairstyle == &"long_hair" and ART.REAR.has(id)
+
+
+static func hair_layers(id: StringName, hairstyle: StringName) -> Dictionary:
+	if id.is_empty():
+		return HEADS.hair_layers(hairstyle)
+	if shows_nape(id, hairstyle):
+		return {&"rear": ART.NAPE}
+	# The silver lock fits inside the brow opening and inherits the hair dye.
+	if id == &"scale_helmet" and hairstyle == &"ember_guard":
+		return {&"front": ART.FORELOCK}
+	return {}
 
 
 static func paint_spec(id: StringName, layer: StringName) -> Dictionary:

@@ -269,7 +269,7 @@ func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE, paint_in
 	if not paint_initial:
 		return
 	if _stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(_pose):
-		_set_pose(_standing_pose(_pose))
+		_set_pose(_standing_pose(_pose, true))
 
 
 func configure_player(speed: float, dash_duration: float, dash_cooldown: float, dash_speed: float) -> void:
@@ -1439,7 +1439,7 @@ func reset(facing: int = 0) -> void:
 	if facing != 0:
 		_face(signi(facing))
 	_phase = 0.0
-	_set_pose(_standing_pose(_rig.motion_base_pose()))
+	_set_pose(_standing_pose(_rig.motion_base_pose(), true))
 	flush_paint()
 	_rig.advance_pauldrons(0.0, true)
 
@@ -2689,7 +2689,7 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	_speed = 0.0
 	_phase = 0.0
 	_gait_direction = Vector2.ZERO
-	var idle := _standing_pose(base)
+	var idle := _standing_pose(base, true)
 	# Skip idle repaint only when both arms have actually settled.
 	if _stance == COMBAT_STANCE and _blend_time >= _blend_duration and _settle_from.is_empty() \
 			and not _rig.has_firearm() and is_equal_approx(_shield_lift, _painted_lift) and _pose == idle:
@@ -2703,15 +2703,19 @@ func _smith_offhand_swing() -> bool:
 	return _rig.held_item(&"far").is_empty()
 
 
-func _standing_pose(base: Dictionary) -> Dictionary:
+func _standing_pose(base: Dictionary, fit_idle := false) -> Dictionary:
 	# Cast and interaction clips still use their authored idle base.
 	if _stance == COMBAT_STANCE and not _looting() and RELAXED_POSES.has_free_arm(base):
 		RELAXED_POSES.carry_free_arm(base, _relaxed_clock)
 	if _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
 		RELAXED_POSES.carry_handguns(base, _relaxed_clock, false, false)
 	var idle := _idle_pose(base)
-	if _smith_offhand_swing():
-		SMITH_GAIT.free_arm(idle, _relaxed_clock / RELAXED_POSES.BREATH_PERIOD, SMITH_GAIT.IDLE_SWING)
+	var phase := _relaxed_clock / RELAXED_POSES.BREATH_PERIOD
+	if fit_idle and _stance == RELAXED_STANCE and _rig.body_type() == &"smith" and not _looting() \
+			and _rig.two_handed_item().is_empty() and SMITH_GAIT.RIG.COLLAR_RISE.has(_rig.armor_id()):
+		SMITH_GAIT.armored_idle(idle, phase)
+	elif _smith_offhand_swing():
+		SMITH_GAIT.free_arm(idle, phase, SMITH_GAIT.IDLE_SWING)
 	return idle
 
 
@@ -2910,7 +2914,7 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			# Return from the magazine to the fore-end on interrupted reloads.
 			var socket: Vector2 = _blend_from.get(key, GUNS.SUPPORT)
 			result[key] = socket.lerp(target.get(key, GUNS.SUPPORT), weight)
-		elif key == &"cast_weight":
+		elif key == &"cast_weight" or key == &"free_arm_follow":
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
 		elif field.ends_with("_floor_y"):
 			var base_floor := 0.0 if field.begins_with("near_") else -2.2

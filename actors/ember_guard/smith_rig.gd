@@ -5,6 +5,13 @@ extends Skeleton2D
 
 const UNIT := 0.38
 const FACE_SCALE := 0.105
+# Raised collars on the three long tunics cover part of the neck. Mount
+# the head at the top of the collar so the jaw clears it through a turn.
+const COLLAR_RISE := {
+	&"hauberk": Vector2(-3.0, -6.0),
+	&"scale": Vector2(-3.0, -10.5),
+	&"blacksteel": Vector2(-2.0, -5.7),
+}
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const LEGS := preload("res://actors/ember_guard/guard_leg_equipment.gd")
@@ -17,6 +24,7 @@ const FLOOR := Vector2(158, 452)
 const RETARGET_PELVIS := Vector2(1.8, 3.8)
 const RETARGET_PELVIS_DEG := 2.0
 const RETARGET_TORSO_DEG := -2.1
+const RETARGET_NEAR_GRIP := Vector2(-2.6, -3.0)
 const RETARGET_FAR_GRIP := Vector2(13.0, -6.6)
 const JOINTS := {
 	&"root": FLOOR, &"body": FLOOR,
@@ -183,6 +191,12 @@ const FUR_CAPS := {
 	&"near_pauldron": {pivot_px = Vector2(158, 159), units_per_px = 0.114, width_scale = 1.09},
 	&"far_pauldron": {pivot_px = Vector2(99, 102), units_per_px = 0.107, width_scale = 1.32},
 }
+# The mail and scale shoulder pieces extend up to the collar. The deeper
+# pivot keeps their top edges inside the texture when the arm is lowered.
+const TUNIC_CAPS := {
+	&"near_pauldron": {pivot_px = Vector2(158, 260), units_per_px = 0.10, width_scale = 1.10},
+	&"far_pauldron": {pivot_px = Vector2(94, 239), units_per_px = 0.096, width_scale = 1.32},
+}
 
 var bones: Dictionary[StringName, Bone2D] = {}
 var pauldrons: Dictionary[StringName, Pauldron] = {}
@@ -237,10 +251,13 @@ static func helmet_fit(id: StringName) -> Transform2D:
 	var slope := 0.0
 	match id:
 		&"hauberk_helmet":
-			size = Vector2(1.10, 1.19)
+			size = Vector2(1.10, 1.10)
 			drop = 0.0
-		&"scale_helmet", &"blacksteel_helmet":
-			size = Vector2(1.10, 1.12)
+		&"scale_helmet":
+			size = Vector2(1.09, 1.10)
+			drop = 0.0
+		&"blacksteel_helmet":
+			size = Vector2(1.09, 1.06)
 			drop = 0.0
 		&"grove_helmet":
 			size = Vector2(1.10, 1.08)
@@ -261,7 +278,7 @@ static func helmet_fit(id: StringName) -> Transform2D:
 	return fit
 
 
-static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dictionary:
+static func outfit(armor: StringName, legs: StringName, helmet: StringName) -> Dictionary:
 	var parts := PARTS.duplicate()
 	if armor == ARMOR.DEFAULT_ID:
 		parts.merge(SHIRT, true)
@@ -275,8 +292,10 @@ static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dic
 			parts[id] = PARTS[id].merged({&"texture": TROUSERS[id]}, true)
 	elif legs != &"forge":
 		LEG_FIT.apply(parts, legs)
-	if not forge_helm:
-		parts.head = ART.PARTS.head.merged({&"units_per_px": FACE_SCALE}, true)
+	if helmet != &"forge_helmet":
+		var fitted := (armor == &"hauberk" and helmet == &"hauberk_helmet") \
+			or (armor == &"scale" and helmet == &"scale_helmet")
+		parts.head = ART.PARTS.head.merged({&"units_per_px": 0.095 if fitted else FACE_SCALE}, true)
 	return parts
 
 
@@ -284,18 +303,21 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	# Register the catalog paintings on the armored Smith's waist, shoulders
 	# and neck. Changing the breastplate must not move either weapon socket.
 	var textures: Dictionary = ARMOR.SETS[armor]
+	var chest_scale := Vector2(0.136, 0.194) if COLLAR_RISE.has(armor) else CHEST_SCALE
 	var chest := ART.PARTS.torso.merged({
-		texture = textures.torso, pivot_px = CHEST_PIVOT, units_per_px = CHEST_SCALE.y,
-		width_scale = CHEST_SCALE.x / CHEST_SCALE.y, sockets_px = {},
+		texture = textures.torso, pivot_px = CHEST_PIVOT, units_per_px = chest_scale.y,
+		width_scale = chest_scale.x / chest_scale.y, sockets_px = {},
 	}, true)
 	for socket: StringName in PARTS.torso.sockets_px:
 		var offset: Vector2 = PARTS.torso.sockets_px[socket] - PARTS.torso.pivot_px
-		chest.sockets_px[socket] = chest.pivot_px + offset * UNIT / CHEST_SCALE
+		chest.sockets_px[socket] = chest.pivot_px + offset * UNIT / chest_scale
 	chest.end_px = chest.sockets_px.neck
 	parts.torso = chest
 	# Each of these cuirasses already includes its own raised collar.
 	# Keep the neck bone for the head, without painting Forge's collar over it.
 	parts.neck = PARTS.neck.merged({&"texture": null}, true)
+	if COLLAR_RISE.has(armor):
+		parts.neck.end_px += COLLAR_RISE[armor] / UNIT
 	parts.belt = ART.PARTS.belt.merged({
 		texture = ARMOR.WAIST.texture_for(armor, false, true), units_per_px = 0.102, pivot_px = Vector2(307, 222),
 	}, true)
@@ -303,17 +325,17 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	var cuff_width := 1.22
 	match armor:
 		&"hauberk":
-			cuff_width = 1.64
-			parts.belt.units_per_px = 0.122
-			parts.belt.pivot_px = Vector2(307, 152)
+			cuff_width = 1.72
+			parts.belt.units_per_px = 0.146
+			parts.belt.pivot_px = Vector2(307, 171)
 		&"scale":
-			cuff_width = 1.36
-			parts.belt.units_per_px = 0.108
-			parts.belt.pivot_px = Vector2(307, 195)
+			cuff_width = 1.46
+			parts.belt.units_per_px = 0.130
+			parts.belt.pivot_px = Vector2(307, 223)
 		&"blacksteel":
-			cuff_width = 1.52
-			parts.belt.units_per_px = 0.112
-			parts.belt.pivot_px = Vector2(307, 200)
+			cuff_width = 1.70
+			parts.belt.units_per_px = 0.135
+			parts.belt.pivot_px = Vector2(307, 204)
 	for id: StringName in ARMOR.PARTS:
 		if id == &"torso":
 			continue
@@ -323,6 +345,8 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 		var source := &"far_upper_arm" if id == &"far_pauldron" else id
 		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
 	var caps := FUR_CAPS if armor in [&"frostfang", &"bone"] else LEAF_CAPS
+	if COLLAR_RISE.has(armor):
+		caps = TUNIC_CAPS
 	for side: String in ["near", "far"]:
 		parts[side + "_upper_arm"].merge(SLEEVES[side + "_upper_arm"], true)
 		if parts.has(side + "_pauldron"):
@@ -367,7 +391,7 @@ static func retarget(source: Dictionary, wearing_shirt: bool) -> Dictionary:
 	pose.torso_deg += RETARGET_TORSO_DEG
 	if not pose.has(&"hands_free"):
 		var item: StringName = pose.get(&"near_item", &"")
-		var carry := Vector2(-2.6, -3.0)
+		var carry := RETARGET_NEAR_GRIP
 		if wearing_shirt:
 			# Translate the whole relaxed arm with the shoulder so it keeps its bend.
 			carry += SHIRT_INSET.rotated(deg_to_rad(pose.torso_deg))

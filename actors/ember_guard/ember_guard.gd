@@ -320,11 +320,16 @@ func _smith_helm() -> bool:
 	return _smith and _helmet_id == &"forge_helmet"
 
 
+func _smith_face_scale() -> float:
+	# Forge replaces the whole head with a closed helm painted at body scale.
+	return SMITH.FACE_SCALE if _smith_helm() else _scale(&"head")
+
+
 func _refresh_outfit() -> void:
 	if _smith:
-		_parts = SMITH.outfit(_armor, _leg_set, _smith_helm())
+		_parts = SMITH.outfit(_armor, _leg_set, _helmet_id)
 	# The smaller exposed head keeps the same scalp, beard and helmet anchors.
-	_helmet_mount.position = HELMET_EQUIPMENT.MOUNT * (SMITH.FACE_SCALE / HELMET_EQUIPMENT.HEAD_SCALE if _smith else 1.0)
+	_helmet_mount.position = HELMET_EQUIPMENT.MOUNT * (_smith_face_scale() / HELMET_EQUIPMENT.HEAD_SCALE if _smith else 1.0)
 	_register_helmet()
 	_set_pose(_pose, POLISH.FITTINGS[_variant_index])
 
@@ -1092,7 +1097,7 @@ func set_facial_hair_anchors(beard_px: Vector2, moustache_px: Vector2) -> void:
 func head_registration() -> Dictionary:
 	var registration := HEAD_EQUIPMENT.registration(_head_id)
 	if _smith:
-		registration.reference_scale = SMITH.FACE_SCALE
+		registration.reference_scale = _smith_face_scale()
 	registration[&"helmet_mount"] = _helmet_mount.position if is_node_ready() else HELMET_EQUIPMENT.MOUNT
 	return registration
 
@@ -1372,7 +1377,7 @@ func _register_helmet() -> void:
 		_register_facial_hair()
 		return
 	var fit := SMITH.helmet_fit(_helmet_id) if _smith else Transform2D.IDENTITY
-	var scale_px := SMITH.FACE_SCALE if _smith else HELMET_EQUIPMENT.paint_scale(_helmet_id)
+	var scale_px := _smith_face_scale() if _smith else HELMET_EQUIPMENT.paint_scale(_helmet_id)
 	var pivot := HELMET_EQUIPMENT.MOUNT_PX
 	for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 		var part := HELMET_EQUIPMENT.paint_spec(_helmet_id, layer)
@@ -1395,9 +1400,7 @@ func _register_hair() -> void:
 		_sprites[&"hair_front"].hide()
 		_sprites[&"hair_rear"].hide()
 		return
-	var hair := HEAD_EQUIPMENT.hair_layers(_hairstyle_id)
-	if not _helmet_id.is_empty():
-		hair = {&"rear": HELMET_EQUIPMENT.NAPE} if HELMET_EQUIPMENT.shows_nape(_helmet_id, _hairstyle_id) else {}
+	var hair := HELMET_EQUIPMENT.hair_layers(_helmet_id, _hairstyle_id)
 	_register_hair_sprite(&"hair_rear", hair.get(&"rear"))
 	_register_hair_sprite(&"hair_front", hair.get(&"front"))
 	_fit_scalp()
@@ -1556,6 +1559,14 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	var pelvis: Vector2 = pose.pelvis
 	if not pose.get(&"ground_on_art", false):
 		pelvis = _fit_pelvis(pelvis, hip_offsets, ankles, pose)
+	if _smith and pose.has(&"free_arm_follow"):
+		# Carry the relaxed hands with the shoulders as the knees settle.
+		# Even a small height correction can snap an almost straight elbow.
+		var shift := (pelvis - (pose.pelvis as Vector2)) * float(pose.free_arm_follow)
+		if held_item(&"near").is_empty():
+			pose.near_grip += shift
+		if held_item(&"far").is_empty():
+			pose.far_grip += shift
 	var waist := pelvis + _end_offset(&"pelvis").rotated(pelvis_turn)
 	var collar := waist + _socket_offset(&"torso", &"neck").rotated(torso_turn)
 	var skull := collar + _end_offset(&"neck").rotated(neck_turn)

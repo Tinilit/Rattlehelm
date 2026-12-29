@@ -3,6 +3,7 @@ extends RefCounted
 
 const RIG := preload("res://actors/ember_guard/smith_rig.gd")
 const WAIST: Vector2 = (RIG.JOINTS.torso - RIG.JOINTS.pelvis) * RIG.UNIT
+const NEAR_SHOULDER: Vector2 = (RIG.JOINTS.near_upper_arm - RIG.JOINTS.torso) * RIG.UNIT
 const SHOULDER: Vector2 = (RIG.JOINTS.far_upper_arm - RIG.JOINTS.torso) * RIG.UNIT
 const IDLE_SWING := 2.0
 const WALK_SWING := 7.0
@@ -43,19 +44,44 @@ static func body(phase: float) -> Dictionary:
 	}
 
 
+static func armored_idle(pose: Dictionary, phase: float) -> void:
+	# Rest the near elbow closer to the skirt and let the far sleeve
+	# clear the breastplate. Only unoccupied arms follow the breath.
+	if not pose.near_item.is_empty() and not pose.far_item.is_empty():
+		return
+	var breath := TAU * phase
+	var swing := 1.6 * cos(breath)
+	var lag := 1.1 * cos(breath - 0.24)
+	if pose.near_item.is_empty():
+		_rest_arm(pose, true, 104.5 + swing, 79.0 + lag)
+	if pose.far_item.is_empty():
+		_rest_arm(pose, false, 63.5 - swing, 57.5 - lag)
+	pose.free_arm_follow = 1.0
+
+
 static func free_arm(pose: Dictionary, phase: float, sweep_deg: float) -> void:
 	# Bias the swing behind the hip as the stride lengthens. The forearm
 	# follows a little later so the elbow stays bent through the reversal.
 	var swing := TAU * phase
-	var upper := deg_to_rad(90.0 + sweep_deg * (1.35 - cos(swing)))
-	var forearm := deg_to_rad(51.0 + sweep_deg * (1.35 - 0.8 * cos(swing - 0.24)))
+	var upper := 90.0 + sweep_deg * (1.35 - cos(swing))
+	var forearm := 51.0 + sweep_deg * (1.35 - 0.8 * cos(swing - 0.24))
+	_rest_arm(pose, false, upper, forearm)
+
+
+static func _rest_arm(pose: Dictionary, near: bool, upper: float, forearm: float) -> void:
 	var hips := deg_to_rad(float(pose.pelvis_deg) + RIG.RETARGET_PELVIS_DEG)
 	var chest := deg_to_rad(float(pose.torso_deg) + RIG.RETARGET_TORSO_DEG)
 	var waist: Vector2 = pose.pelvis + RIG.RETARGET_PELVIS + WAIST.rotated(hips)
-	var shoulder := waist + SHOULDER.rotated(chest)
-	var elbow := shoulder + Vector2.from_angle(upper) * RIG.ARM.x
-	var grip := elbow + Vector2.from_angle(forearm) * (RIG.ARM.y + EmberGuard.HAND)
-	pose.far_grip = grip - RIG.RETARGET_FAR_GRIP
-	pose.far_hand_deg = rad_to_deg(forearm)
-	pose.far_weapon_deg = pose.far_hand_deg + pose.far_grip_axis_deg
-	pose.far_wrist_alignment = 1.0
+	var shoulder := waist + (NEAR_SHOULDER if near else SHOULDER).rotated(chest)
+	var elbow := shoulder + Vector2.from_angle(deg_to_rad(upper)) * RIG.ARM.x
+	var grip := elbow + Vector2.from_angle(deg_to_rad(forearm)) * (RIG.ARM.y + EmberGuard.HAND)
+	if near:
+		pose.near_grip = grip - RIG.RETARGET_NEAR_GRIP
+		pose.near_hand_deg = forearm
+		pose.near_weapon_deg = forearm + pose.near_grip_axis_deg
+		pose.near_wrist_alignment = 1.0
+	else:
+		pose.far_grip = grip - RIG.RETARGET_FAR_GRIP
+		pose.far_hand_deg = forearm
+		pose.far_weapon_deg = forearm + pose.far_grip_axis_deg
+		pose.far_wrist_alignment = 1.0

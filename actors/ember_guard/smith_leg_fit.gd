@@ -11,12 +11,12 @@ const BOOTS := {
 	&"far_lower_leg": {units_per_px = 0.055, pivot_px = Vector2(220, 152), sole_px = Vector2(245, 835)},
 }
 
-# Fit the lower cuffs of the work boots under the knee. Their shafts are
-# narrower in the shared textures, especially the far ones (width.y).
+# Each cuff and its trouser folds share one registration at the knee.
+# Widths follow the near and far shin axes and taper to the rigid foot.
 const WORK_BOOTS := {
-	&"hauberk": {knee = 34.0, width = Vector2(1.30, 1.34), dye = Color("d4c1ba")},
-	&"scale": {knee = 34.0, width = Vector2(1.32, 1.40), dye = Color("d7bca9")},
-	&"blacksteel": {knee = 16.0, width = Vector2(1.39, 1.51), dye = Color("f6ebdb")},
+	&"hauberk": {knee = 34.0, width = Vector2(1.30, 1.34), edge = Vector2(443, 395)},
+	&"scale": {knee = 34.0, width = Vector2(1.32, 1.40), edge = Vector2(510, 435)},
+	&"blacksteel": {knee = 16.0, width = Vector2(1.39, 1.51), edge = Vector2(495, 387)},
 }
 
 
@@ -49,7 +49,8 @@ static func apply(parts: Dictionary, kit: StringName) -> void:
 			var near := id == &"near_lower_leg"
 			boot.pivot_px = Vector2(290 if near else 221, fit.knee)
 			boot.shaft_width = fit.width.x if near else fit.width.y
-			boot.dye = fit.dye
+			# Rightmost painted texel above the ankle, including the filtering margin.
+			boot.shaft_right_px = fit.edge.x if near else fit.edge.y
 		# Keep the ankle-to-sole offset in world units. The sole and contact
 		# contours remain those of the equipped boot at every foot pitch.
 		boot.end_px = boot.sole_px - (foot.sole_px - foot.end_px) * (foot.units_per_px / boot.units_per_px)

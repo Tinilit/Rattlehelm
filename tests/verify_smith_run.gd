@@ -6,6 +6,13 @@ const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const GAIT := preload("res://actors/ember_guard/guard_locomotion.gd")
 const DT := 1.0 / 120.0
 const SPEED := 1.35
+# Distance from the waist to the collar and from each shoulder to the cap
+# on drawings 03, 09 and 14, in the same pixel space as Smith's joints.
+const TUNIC_EXTENTS := {
+	&"hauberk": Vector3(169, 33, 40),
+	&"scale": Vector3(169, 67, 57),
+	&"blacksteel": Vector3(153, 44, 40),
+}
 
 var rig: EmberGuard
 var errors := {}
@@ -118,10 +125,15 @@ func _check_cuirass_fit(facing: int) -> void:
 		if kit == &"forge":
 			reference = j
 			heights = fit
-		var delta := (fit - heights).abs()
-		_check(delta.x < 1.0 and delta.y < 2.0 and delta.z < 2.0, "%s matches Forge collar and cap heights %s" % [kit, delta])
-		for joint in [&"near_upper_arm", &"far_upper_arm", &"neck", &"head", &"near_hand", &"far_hand"]:
+		var target: Vector3 = TUNIC_EXTENTS[kit] * EmberGuard.SMITH.UNIT if TUNIC_EXTENTS.has(kit) else heights
+		var delta := (fit - target).abs()
+		_check(delta.x < 1.0 and delta.y < 2.0 and delta.z < 2.0, "%s matches collar and cap heights %s" % [kit, delta])
+		for joint in [&"near_upper_arm", &"far_upper_arm", &"neck", &"near_hand", &"far_hand"]:
 			_check(j[joint].distance_to(reference[joint]) < 0.01, "%s keeps Forge joint %s" % [kit, joint])
+		var rise: Vector2 = EmberGuard.SMITH.COLLAR_RISE.get(kit, Vector2.ZERO)
+		var neck := rig.global_transform.affine_inverse() * rig.get_part(&"neck").global_transform
+		var expected_head: Vector2 = reference.head + rise.rotated(neck.get_rotation())
+		_check(j.head.distance_to(expected_head) < 0.01, "%s seats the head on its collar" % kit)
 		_check(rig.get_part(&"neck").visible == (kit == &"forge"), "%s shows just its own collar" % kit)
 		_check(motion.request_attack(&"heavy"), "Swing with " + kit)
 		var head := rig.get_part(&"head")
@@ -135,6 +147,14 @@ func _check_cuirass_fit(facing: int) -> void:
 					"%s covers the neck during the swing and run" % kit)
 			for side in EmberGuard.SIDES:
 				_check_cap(side, kit)
+				if TUNIC_EXTENTS.has(kit):
+					var arm := rig.get_part(side + "_forearm")
+					var hand := rig.get_part(side + "_hand")
+					var cuff := rig.get_part(side + "_bracer")
+					for distance in [0.0, 0.1, 0.2]:
+						var wrist := hand.global_position.lerp(arm.global_position, distance)
+						_check(arm.is_pixel_opaque(arm.to_local(wrist)) or cuff.is_pixel_opaque(cuff.to_local(wrist)),
+							"%s %s covers the wrist as the hand turns" % [kit, side])
 	rig.equip_hand(&"near", &"")
 	rig.equip_armor(&"")
 

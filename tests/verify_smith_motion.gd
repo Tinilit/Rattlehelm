@@ -58,6 +58,7 @@ func _run() -> void:
 			_ranged()
 			_actions()
 			_falls()
+	_check_armor_idle()
 	_check_boot_fit()
 	rig.free()
 	print("Smith motion: %d frames, %d failures. Max grip error %.5f px, sole error %.5f px." % [
@@ -65,9 +66,49 @@ func _run() -> void:
 	quit(int(not failures.is_empty()))
 
 
+func _check_armor_idle() -> void:
+	for kit: StringName in [&"hauberk", &"scale", &"blacksteel"]:
+		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit), "Equip %s for idle" % kit)
+		for direction: int in [-1, 1]:
+			facing = direction
+			_equip(&"")
+			_check(motion.set_stance(&"relaxed"), "Relax in %s" % kit)
+			_frames(18)
+			# At rest the near cuff follows the hip and the far sleeve
+			# clears the torso. Keep checking through a breath and a stop.
+			var previous: Dictionary = rig.diagnostics().joints
+			for repaint in 3:
+				rig.apply_motion_pose(motion._pose)
+				_check(rig.diagnostics().joints == previous, "%s idle repaint does not accumulate arm motion" % kit)
+			for frame in 190:
+				var run := frame >= 138 and frame < 166
+				_frames(1, run, run)
+				var j: Dictionary = rig.diagnostics().joints
+				if frame < 138 or frame >= 180:
+					var near: float = j.near_upper_arm.x - j.near_forearm.x
+					var far: float = j.far_forearm.x - j.far_upper_arm.x
+					_check(near > 5.0 and near < 8.0 and far > 9.5 and far < 12.5,
+						"%s relaxed elbows follow the breastplate" % kit)
+				for id: StringName in [&"near_forearm", &"near_hand", &"far_forearm", &"far_hand"]:
+					var step: float = previous[id].distance_to(j[id])
+					_check(step < (0.2 if frame < 138 else 12.0), "%s continuous %s" % [kit, id])
+				previous = j
+	rig.equip_armor(&"")
+
+
 func _check_boot_fit() -> void:
 	for kit: StringName in [&"hauberk", &"scale", &"blacksteel"]:
 		_check(rig.equip_leg_set(kit), "Equip %s boots" % kit)
+		for side: StringName in EmberGuard.SIDES:
+			var art := rig.leg_registration(side)
+			var paint := rig.get_lower_leg(side).texture.get_image()
+			var shaft := paint.get_region(Rect2i(0, 0, paint.get_width(), ceili(art.end_px.y) + 1))
+			_check(shaft.get_used_rect().end.x + 1 == art.shaft_right_px,
+				"%s %s cuff ends one texel beyond the paint" % [kit, side])
+			var sole := Vector2i(art.sole_px)
+			_check(paint.get_pixelv(Vector2i(art.pivot_px)).a > .7
+				and paint.get_pixelv(sole).a > .5 and paint.get_pixelv(sole + Vector2i(0, 3)).a < .5,
+				"%s %s trouser covers knee and sole sits on ground" % [kit, side])
 		for direction: int in [-1, 1]:
 			facing = direction
 			_equip(&"dagger")
@@ -82,8 +123,6 @@ func _check_boot_fit() -> void:
 					_check(knee.distance_to(joints[side + "_shin"]) < .01
 						and ankle.distance_to(joints[side + "_foot"]) < .01, "%s %s boot seams" % [kit, side])
 	rig.equip_leg_set(&"")
-	for side: StringName in EmberGuard.SIDES:
-		_check(rig.get_lower_leg(side).modulate == Color.WHITE, "Removing boots clears their dye")
 
 
 func _to_rig_point(layer: Node2D, point: Vector2) -> Vector2:

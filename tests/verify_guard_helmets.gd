@@ -68,6 +68,8 @@ func _check_appearance() -> void:
 		var closed := helmet in [&"plate_helmet", &"forge_helmet", &"blacksteel_helmet"]
 		if not closed:
 			_expect(_eyes_visible(info.icon, helmet), "%s leaves both eyes visible on every face" % info.label)
+		if helmet == &"scale_helmet":
+			_expect(_eyes_visible(HelmetTextures.FORELOCK, helmet), "The silver forelock clears both eyes")
 		var stable := true
 		var fitted := true
 		var ordering := true
@@ -80,6 +82,7 @@ func _check_appearance() -> void:
 				var original_rear := rear_hair.texture
 				_guard.equip_helmet(helmet)
 				var shows_nape := not closed and hairstyle == &"long_hair"
+				var shows_lock := helmet == &"scale_helmet" and hairstyle == &"ember_guard"
 				for expression: StringName in EXPRESSIONS:
 					_guard.apply_motion_pose(base.merged({&"expression": expression}, true))
 					stable = (stable and _follows_mount() and head.visible != closed
@@ -87,7 +90,9 @@ func _check_appearance() -> void:
 					fitted = fitted and _shell_matches_outline(head, helmet)
 					ordering = (ordering and _rear.visible != closed
 						and _rear.get_index() < head.get_index() and head.get_index() < _front.get_index()
-						and not front_hair.visible and rear_hair.visible == shows_nape)
+						and front_hair.visible == shows_lock and rear_hair.visible == shows_nape
+						and (not shows_lock or (front_hair.texture == HelmetTextures.FORELOCK
+							and front_hair.get_index() < _front.get_index())))
 				_guard.equip_helmet(&"")
 				hair_restored = (hair_restored and front_hair.texture == original_front
 					and rear_hair.texture == original_rear and _guard.equipped_hairstyle() == hairstyle
@@ -187,11 +192,14 @@ func _follows_mount() -> bool:
 
 func _check_smith() -> void:
 	_guard.set_body_type(&"smith")
+	_guard.equip_hairstyle(&"ember_guard")
 	var head := _guard.get_part(&"head")
 	for kit in [&"grove", &"frostfang", &"bone", &"hauberk", &"scale"]:
 		var helmet := HelmetArt.for_armor(kit)
-		_guard.equip_armor(kit)
+		_guard.equip_armor(&"ember_guard")
 		_guard.equip_helmet(helmet)
+		_expect(_shell_matches_outline(head, helmet), "%s also fits Smith's shirt" % helmet)
+		_guard.equip_armor(kit)
 		var art := _front.texture.get_image()
 		var clear := true
 		var fitted := true
@@ -211,7 +219,10 @@ func _check_smith() -> void:
 							clear = clear and art.get_pixel(x, y).a < 0.02
 		_expect(clear, "%s leaves Smith's eyes clear on every face" % helmet)
 		_expect(fitted, "%s fits both layers and the contact outline on Smith" % helmet)
+	_guard.equip_armor(&"ember_guard")
 	_guard.equip_helmet(&"blacksteel_helmet")
+	_expect(_shell_matches_outline(head, &"blacksteel_helmet"), "Blacksteel also fits Smith's shirt")
+	_guard.equip_armor(&"blacksteel")
 	_expect(not head.visible and not _rear.visible and _front.visible
 		and _shell_matches_outline(head, &"blacksteel_helmet"), "Blacksteel closes the visor on Smith")
 	_guard.set_body_type(&"ember_guard")
@@ -232,8 +243,10 @@ func _shell_matches_outline(head: Sprite2D, helmet: StringName) -> bool:
 	var fitted: Array = _guard.module_spec(&"head").contact_outline_px
 	for i in raw.size():
 		var shell_pixel: Vector2 = raw[i] + HelmetArt.canvas_offset(helmet) + _front.offset
-		var head_pixel: Vector2 = shell_to_head * shell_pixel - head.offset
-		if head_pixel.distance_to(fitted[i]) >= EPSILON:
+		# Compare in world space so a long run does not amplify translation
+		# rounding through the inverse of the much smaller head scale.
+		var contact := head.to_global(head.offset + fitted[i])
+		if _front.to_global(shell_pixel).distance_to(contact) >= EPSILON:
 			return false
 	return true
 
