@@ -220,7 +220,7 @@ The inactive set remembers items in your backpack. You can use the same weapon i
 
 Changing equipment interrupts your current action immediately, including a buffered attack, burst, cast or reload. You keep your jump trajectory, current hit reaction and weapon cooldowns.
 
-A dagger deals **1 damage** per hit in either hand, or **2** on a critical hit.
+A dagger deals **3 damage** per hit in either hand, or **6** on a critical hit.
 
 **Critical hits** deal **double damage** and display **CRIT!**. Railgun hits on a boss always deal half its maximum HP and cannot crit. Each player has a **5%** base chance per enemy with a blade, gun or spell. Wearing the **Critical Medallion** raises your chance to **25%**. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
 

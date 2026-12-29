@@ -190,8 +190,8 @@ const ITEMS := {
 		"end_px": Vector2(1373, 126),
 		"hit_from_px": Vector2(389, 132),
 		"profile": &"short",
-		# Every reaction uses the 1 HP minimum in Combat.melee_damage.
-		"impact_scale": 0.0,
+		# A quarter of the standard 12-damage cut, for every dagger strike.
+		"impact_scale": 0.25,
 		"strike_pause": 0.034,
 	},
 	&"ruby_staff": {

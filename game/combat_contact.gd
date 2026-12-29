@@ -56,7 +56,11 @@ static func attack_effect(actor: EmberGuard, side: StringName, attack: StringNam
 		return {&"kind": &"stumbling_back", &"scale": 1.0, &"pause": 0.035}
 	var scale := actor.held_impact_scale(side)
 	var kind := fallback
-	if not actor.two_handed_item().is_empty():
+	if actor.held_item(side) == &"dagger":
+		# Keep the reaction animation but use the opening cut's damage for every strike.
+		var base: int = DAMAGE_BY_REACTION[ATTACK_REACTIONS.horizontal]
+		scale *= float(base) / DAMAGE_BY_REACTION.get(kind, base)
+	elif not actor.two_handed_item().is_empty():
 		match attack:
 			&"heavy":
 				kind = &"knockdown"
