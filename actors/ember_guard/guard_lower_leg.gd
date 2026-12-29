@@ -60,6 +60,7 @@ var _grid: Grid
 var _knee_px := Vector2.ZERO
 var _ankle_px := Vector2.ZERO
 var _rest_axis := Vector2.DOWN
+var _level_cuff := true
 var _rest_length := 0.0
 var _units_per_px := 0.0
 var _art: Dictionary = {}
@@ -84,6 +85,7 @@ func register_art(spec: Dictionary, image: Texture2D, kit_silhouette := true) ->
 	var rest := _ankle_px - _knee_px
 	_rest_length = rest.length()
 	_rest_axis = rest / _rest_length
+	_level_cuff = _rest_axis == Vector2.DOWN or spec.get(&"level_cuff", false)
 	_units_per_px = spec.units_per_px
 	# The registration texture identifies the view, independently of gear.
 	if not grids.has(spec.texture):
@@ -166,7 +168,7 @@ func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
 func painted_point(pixel: Vector2) -> Vector2:
 	# The entire boot uses one affine transform. No triangle search is
 	# needed for the heel, toe and every sample of the support outline.
-	if _last_pitch != INF and _rest_axis == Vector2.DOWN and pixel.y >= _ankle_px.y:
+	if _last_pitch != INF and _level_cuff and pixel.y >= _ankle_px.y:
 		return transform * (_boot_bind * (pixel - _ankle_px))
 	var columns := _grid.columns
 	var rows := _grid.rows
@@ -206,11 +208,13 @@ func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 	for span: float in [MIN_CLOTH_BEND, MAX_CLOTH_BEND]:
 		rows.append(clampf(_ankle_px.y - span * _rest_length * _rest_axis.y, 0.0, size.y))
 	grid.columns = _grid_axis(size.x, GRID_COLUMNS, columns)
-	var upper := _ankle_px.y - MAX_CLOTH_BEND * _rest_length
+	# A boot drawn flat below a tilted shin still bends in horizontal strips.
+	# Keep the rigid foot intact and batch the entire row in one transform.
+	var upper := _ankle_px.y - MAX_CLOTH_BEND * _rest_length * _rest_axis.y
 	for y: float in _grid_axis(size.y, GRID_ROWS, rows):
 		# Preserve every flex row. Within the rigid cap and boot all
 		# intermediate rows interpolate exactly from the two boundary rows.
-		if _rest_axis == Vector2.DOWN and y > 0 and y < size.y and (y < upper or y > _ankle_px.y):
+		if _level_cuff and y > 0 and y < size.y and (y < upper or y > _ankle_px.y):
 			continue
 		grid.rows.append(y)
 		for x: float in grid.columns:
@@ -218,7 +222,7 @@ func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 			var offset := point - _ankle_px
 			grid.points.append(point)
 			grid.normalized_uv.append(point / size)
-			var depth := offset.dot(_rest_axis)
+			var depth := offset.y / _rest_axis.y if _level_cuff else offset.dot(_rest_axis)
 			if grid.depths.is_empty() or grid.depths[-1] != depth:
 				grid.depths.append(depth)
 				grid.strips.append(PackedVector2Array())

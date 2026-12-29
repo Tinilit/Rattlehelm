@@ -5,6 +5,7 @@ extends Node2D
 signal mana_multiplier_changed(previous: int)
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
+const SMITH := preload("res://actors/ember_guard/smith_rig.gd")
 const GORGET := preload("res://actors/ember_guard/art/center/gorget.svg")
 const POSES := preload("res://actors/ember_guard/guard_stances.gd")
 const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
@@ -111,6 +112,11 @@ const WEAPON_INK := preload("res://actors/ember_guard/art/weapon.tres")
 static var _side_keys := {&"near": {}, &"far": {}}
 
 var _bones: Dictionary[StringName, Bone2D] = {}
+var _original_rig: Skeleton2D
+var _original_bones: Dictionary[StringName, Bone2D]
+var _smith_rig: SMITH
+var _smith := false
+var _arm := Vector2(UPPER_ARM, FOREARM)
 var _sprites: Dictionary[StringName, Sprite2D] = {}
 var _lower_legs: Dictionary[StringName, LOWER_LEG_PAINT] = {}
 var _attachments: Dictionary[StringName, RemoteTransform2D] = {}
@@ -193,6 +199,8 @@ func _ready() -> void:
 	_ground_shadow.visible = show_ground_shadow
 	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
 		_bones[StringName(str(node.name).to_snake_case())] = node as Bone2D
+	_original_rig = _skeleton
+	_original_bones = _bones
 	for id: StringName in ART.PARTS:
 		if id in [&"near_lower_leg", &"far_lower_leg"]:
 			var paint := LOWER_LEG_PAINT.new()
@@ -231,6 +239,52 @@ func _ready() -> void:
 			set_polish_variant(starting_variant)
 	else:
 		set_stance(starting_stance)
+
+
+func body_type() -> StringName:
+	return &"smith" if _smith else &"ember_guard"
+
+
+func set_body_type(id: StringName) -> bool:
+	if id == body_type():
+		return true
+	if id not in [&"smith", &"ember_guard"] or not is_node_ready():
+		return false
+	if not _smith_rig:
+		_smith_rig = SMITH.new(LINKS)
+		add_child(_smith_rig)
+	_smith = id == &"smith"
+	var next: Skeleton2D = _smith_rig if _smith else _original_rig
+	var joints := _smith_rig.bones if _smith else _original_bones
+	# Move only mounts, including the existing weapon and its grip points.
+	# Retain both independent bind poses and the active action's timeline.
+	for key: StringName in _bones:
+		for child: Node in _bones[key].get_children():
+			if not child is Bone2D:
+				child.reparent(joints[key], false)
+	for child: Node in _skeleton.get_children():
+		if child is RemoteTransform2D:
+			child.reparent(next, false)
+	_skeleton.hide()
+	_skeleton.name = "EmberGuardSkeleton" if _smith else "SmithSkeleton"
+	_skeleton = next
+	_skeleton.name = "Skeleton"
+	_skeleton.show()
+	_bones = joints
+	for key: StringName in _attachments:
+		var mount := _attachments[key]
+		mount.remote_path = mount.get_path_to(_sprites[key])
+		mount.force_update_cache()
+	_arm = SMITH.ARM if _smith else Vector2(UPPER_ARM, FOREARM)
+	_registered_view = {}
+	_painted_hands.clear()
+	_sprites[&"scarf_tail"].visible = show_scarf and not _smith
+	# The source cutouts already include their ink and individual arm guards.
+	_paint.material = null if _smith else INK
+	_register_helmet()
+	_set_pose(_pose, POLISH.FITTINGS[_variant_index])
+	reset_physics_interpolation()
+	return true
 
 
 func stance_count() -> int:
@@ -504,6 +558,8 @@ func ruby_center() -> Vector2:
 
 
 func breath_origin() -> Vector2:
+	if _smith:
+		return _bones[&"head"].to_global(Vector2(50, -16) * SMITH.UNIT)
 	if _exhale != null and _exhale.visible:
 		return _exhale.to_global(Vector2(49, 0))
 	var head := _sprites[&"head"]
@@ -511,7 +567,7 @@ func breath_origin() -> Vector2:
 
 
 func _open_mouth(amount: float) -> void:
-	if amount <= 0.0:
+	if _smith or amount <= 0.0:
 		if _exhale != null:
 			_exhale.hide()
 		return
@@ -732,6 +788,10 @@ func get_lower_leg(side: StringName) -> LOWER_LEG_PAINT:
 	return _lower_legs.get(_side_id(side, "lower_leg"))
 
 
+func leg_registration(side: StringName) -> Dictionary:
+	return _parts[_side_id(side, "lower_leg")]
+
+
 func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
 	var leg := _lower_legs.get(_side_id(side, "lower_leg")) as LOWER_LEG_PAINT
 	return leg.painted_point(pixel) if leg != null else Vector2.INF
@@ -739,6 +799,8 @@ func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
 
 func module_spec(id: StringName) -> Dictionary:
 	id = _paint_id(id)
+	if _smith and not _active_grip_specs.has(id):
+		return SMITH.PARTS.get(id, {}).duplicate(true)
 	if id in HELMET_EQUIPMENT.LAYERS:
 		return HELMET_EQUIPMENT.paint_spec(_helmet_id, id)
 	if id in FACIAL_HAIR.SLOTS:
@@ -778,7 +840,7 @@ func equip_leg_set(id: StringName) -> bool:
 		return true
 	_leg_textures = textures
 	_leg_set = id
-	if is_node_ready():
+	if is_node_ready() and not _smith:
 		for part: StringName in LEG_EQUIPMENT.PARTS:
 			_register_texture(part, _parts[part])
 	return true
@@ -805,7 +867,7 @@ func equip_armor(id: StringName) -> bool:
 		return true
 	_armor = id
 	_armor_textures = textures
-	if is_node_ready():
+	if is_node_ready() and not _smith:
 		for part: StringName in ARMOR_EQUIPMENT.PARTS:
 			_register_texture(part, _part_spec(part))
 		_register_texture(&"belt", _part_spec(&"belt"))
@@ -1101,7 +1163,7 @@ func _paint_driver(id: StringName) -> Node2D:
 
 
 func _register_view(profile: bool) -> void:
-	_parts = _profile_parts if profile else ART.PARTS
+	_parts = SMITH.PARTS if _smith else (_profile_parts if profile else ART.PARTS)
 	for leg: LOWER_LEG_PAINT in _lower_legs.values():
 		leg.transform = Transform2D.IDENTITY
 	# Equipment changes register their own textures. Within one view only
@@ -1109,9 +1171,14 @@ func _register_view(profile: bool) -> void:
 	if not is_same(_parts, _registered_view):
 		for id: StringName in _parts:
 			_register_texture(id, _parts[id])
-		_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
+		if _smith:
+			for id in ARMOR_EQUIPMENT.OVERLAYS:
+				if not _parts.has(id):
+					_sprites[id].hide()
+		else:
+			_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
 		_registered_view = _parts
-	else:
+	elif not _smith:
 		_register_texture(&"head", _parts[&"head"])
 	for side: StringName in SIDES:
 		_register_hand_paint(side)
@@ -1121,7 +1188,7 @@ func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
 	var style := _hand_style(side)
-	var pose: Dictionary = _hand_styles[side][style]
+	var pose: Dictionary = SMITH.FISTS[side] if _smith and style == CLOSED_STYLE else _hand_styles[side][style]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
@@ -1178,6 +1245,18 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
+	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not SMITH.PARTS.has(id):
+		_sprites[id].hide()
+		return
+	if _smith and SMITH.PARTS.has(id):
+		spec = SMITH.PARTS[id]
+		if _lower_legs.has(id):
+			_lower_legs[id].register_art(spec, spec.texture, false)
+		else:
+			_sprites[id].texture = spec.texture
+			_sprites[id].offset = -spec.pivot_px
+			_sprites[id].show()
+		return
 	var equipped := HEAD_EQUIPMENT.face(_head_id, &"neutral") if id == &"head" \
 		else _equipped_part_texture(id, spec.texture)
 	var texture: Texture2D = _swapped.get(id, {}).get(equipped, equipped)
@@ -1203,6 +1282,12 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_helmet() -> void:
+	if _smith:
+		for layer in HELMET_EQUIPMENT.LAYERS:
+			_sprites[layer].hide()
+		_register_hair()
+		_register_facial_hair()
+		return
 	for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 		var part := HELMET_EQUIPMENT.paint_spec(_helmet_id, layer)
 		var sprite := _sprites[layer]
@@ -1217,6 +1302,10 @@ func _register_helmet() -> void:
 
 
 func _register_hair() -> void:
+	if _smith:
+		_sprites[&"hair_front"].hide()
+		_sprites[&"hair_rear"].hide()
+		return
 	var hair := HEAD_EQUIPMENT.hair_layers(_hairstyle_id)
 	if not _helmet_id.is_empty():
 		hair = {&"rear": HELMET_EQUIPMENT.NAPE} if HELMET_EQUIPMENT.shows_nape(_helmet_id, _hairstyle_id) else {}
@@ -1253,7 +1342,7 @@ func _facial_anchor_px(layer: StringName) -> Vector2:
 
 
 func _register_facial_hair() -> void:
-	var face_visible := not HELMET_EQUIPMENT.closed(_helmet_id)
+	var face_visible := not _smith and not HELMET_EQUIPMENT.closed(_helmet_id)
 	for layer: StringName in FACIAL_HAIR.SLOTS:
 		var paint := _facial_hair_paint(layer)
 		var sprite := _sprites[layer]
@@ -1321,7 +1410,11 @@ func _thumb_order(side: StringName) -> StringName:
 
 func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_pose = pose
-	_leg = LEG * float(variant.get(&"leg_scale", 1.0))
+	if _smith:
+		pose = SMITH.retarget(pose)
+		_leg = SMITH.LEG
+	else:
+		_leg = LEG * float(variant.get(&"leg_scale", 1.0))
 	_skeleton.transform = Transform2D.IDENTITY
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
@@ -1389,7 +1482,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	for layer: StringName in FACIAL_HAIR.SLOTS:
 		if _sprites[layer].visible:
 			_fit_art(layer, 0.0, _scale(&"head"))
-	if not _helmet_id.is_empty():
+	if not _smith and not _helmet_id.is_empty():
 		var helmet_scale := HELMET_EQUIPMENT.paint_scale(_helmet_id)
 		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 			_fit_art(layer, 0.0, helmet_scale)
@@ -1589,8 +1682,8 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 		centers.append(shoulder + wrist_to_grip - socket_bias)
 		offsets.append(socket_bias)
 	var hilt := waist + target
-	var min_span := _span_at_flexion(Vector2(UPPER_ARM, FOREARM), ELBOW_FLEXION_LIMIT) + 0.04
-	var max_span := UPPER_ARM + FOREARM - 1.5
+	var min_span := _span_at_flexion(_arm, ELBOW_FLEXION_LIMIT) + 0.04
+	var max_span := _arm.x + _arm.y - 1.5
 	var release := smoothstep(0.0, 0.42, pose.get(&"cast_weight", 0.0))
 	# Both wrists share a feasible translation. Keep their separation rigid and clamp before IK.
 	for iteration in 18:
@@ -1682,7 +1775,7 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		grip = DRINK.grip_target(pose, to_local(_bones[&"head"].global_position))
 	# Aim by rotating a full-length arm around its own shoulder. The glove
 	# and barrel share this axis, including during recoil.
-	var full_reach := UPPER_ARM + FOREARM + HAND - 0.02
+	var full_reach := _arm.x + _arm.y + HAND - 0.02
 	if pose.has(&"pistol_weight"):
 		var weight: float = pose.pistol_weight
 		if is_firearm(side):
@@ -1743,18 +1836,27 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var chain := PackedVector2Array()
 	if alignment > 0.0:
 		# A neutral wrist continues the forearm to the same grip point.
-		var carry := _fit_chain(shoulder, grip, Vector2(UPPER_ARM, FOREARM + HAND), bend, ELBOW_FLEXION_LIMIT)
+		var carry := _fit_chain(shoulder, grip, Vector2(_arm.x, _arm.y + HAND), bend, ELBOW_FLEXION_LIMIT)
 		var direction := (carry[1] - carry[0]).normalized()
 		hand_angle = lerp_angle(hand_angle, direction.angle(), alignment)
 		if alignment == 1.0:
 			chain = PackedVector2Array([carry[0], carry[1] - direction * HAND])
 	var hand_offset := Vector2.from_angle(hand_angle) * HAND
 	if chain.is_empty():
-		chain = _fit_chain(shoulder, grip - hand_offset, Vector2(UPPER_ARM, FOREARM), bend, ELBOW_FLEXION_LIMIT)
-	_place_link(upper, shoulder, chain[0], UPPER_ARM)
-	_place_link(lower, chain[0], chain[1], FOREARM)
+		chain = _fit_chain(shoulder, grip - hand_offset, _arm, bend, ELBOW_FLEXION_LIMIT)
+	_place_link(upper, shoulder, chain[0], _arm.x)
+	_place_link(lower, chain[0], chain[1], _arm.y)
 	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
 	_fit_held_paint(side)
+	if _smith:
+		if side == &"near":
+			# The metal cap rides on the shoulder while the sleeve pivots underneath.
+			var arm := chain[0] - shoulder
+			var swing := arm.rotated(-turn) / _arm.x
+			var tilt := turn - deg_to_rad(16.0) * (swing.x + 0.29)
+			_attachments[&"near_pauldron"].position = Vector2.ZERO
+			_fit_art(&"near_pauldron", tilt - arm.angle(), SMITH.UNIT)
+		return
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
@@ -1845,7 +1947,7 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 
 
 func _contact_outline(id: StringName) -> Array:
-	if id == &"head":
+	if id == &"head" and not _smith:
 		var points := HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id)
 		if not HELMET_EQUIPMENT.closed(_helmet_id):
 			for layer: StringName in FACIAL_HAIR.SLOTS:

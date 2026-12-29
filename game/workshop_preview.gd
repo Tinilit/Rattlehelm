@@ -64,6 +64,8 @@ func close() -> void:
 
 
 func sync_appearance(source: EmberGuard) -> void:
+	if _figure.body_type() != source.body_type():
+		_figure.set_body_type(source.body_type())
 	_figure.plain_clothes = source.plain_clothes
 	var weapons_changed := _figure.held_item(&"near") != source.held_item(&"near") \
 		or _figure.held_item(&"far") != source.held_item(&"far")

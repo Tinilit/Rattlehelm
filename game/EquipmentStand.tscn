@@ -4,6 +4,7 @@
 [ext_resource type="FontFile" path="res://ui/fonts/InterfaceSans.ttf" id="2"]
 [ext_resource type="Texture2D" path="res://content/rooms/training/equipment-stand.png" id="3"]
 [ext_resource type="Script" path="res://game/workshop_preview.gd" id="4"]
+[ext_resource type="Script" path="res://game/body_picker.gd" id="5"]
 
 [sub_resource type="StyleBoxFlat" id="Panel_back"]
 content_margin_left = 17.0
@@ -118,10 +119,18 @@ theme_override_styles/panel = SubResource("Panel_back")
 [node name="Content" type="VBoxContainer" parent="EquipmentOverlay/EquipmentPanel"]
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content"]
+[node name="Header" type="HBoxContainer" parent="EquipmentOverlay/EquipmentPanel/Content"]
+
+[node name="Heading" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Header"]
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.98, 0.84, 0.67, 1)
 theme_override_font_sizes/font_size = 18
 text = "Workshop"
+
+[node name="SmithCaption" type="Label" parent="EquipmentOverlay/EquipmentPanel/Content/Header"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.925, 0.737, 0.455, 1)
+theme_override_font_sizes/font_size = 13
 
 [node name="Slots" type="GridContainer" parent="EquipmentOverlay/EquipmentPanel/Content"]
 theme_override_constants/h_separation = 14
@@ -235,8 +244,16 @@ canvas_item_default_texture_filter = 1
 render_target_update_mode = 0
 size = Vector2i(326, 134)
 
-[node name="Close" type="Button" parent="EquipmentOverlay/EquipmentPanel/Content"]
+[node name="Actions" type="HBoxContainer" parent="EquipmentOverlay/EquipmentPanel/Content"]
+theme_override_constants/separation = 14
+
+[node name="Close" type="Button" parent="EquipmentOverlay/EquipmentPanel/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(87, 30)
 size_flags_horizontal = 0
 text = "Close   I"
+
+[node name="BodyPicker" type="HBoxContainer" parent="EquipmentOverlay/EquipmentPanel/Content/Actions"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+script = ExtResource("5")

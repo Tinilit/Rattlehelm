@@ -2,6 +2,12 @@
 
 Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser to start in **Market Square**, the town's training area. From source, open `project.godot` in Godot and press **F5**. Every player starts with one dagger in the main hand, an empty off hand, plain clothing with 0% armor and an empty backpack. Equip a staff in the off hand and right-click to cast lightning, breathe fire or heal your party. Cross the square to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
 
+## Choose a body
+
+Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
+
+Smith uses a second skeleton and a fixed Forge outfit with a closed helmet. Equipped items still determine armor and other bonuses. Switching back to Ember Guard shows the selected outfit, face and hair. Both bodies use the same weapons and moves.
+
 ## Browser co-op
 
 Choose **Co-op** to host a room and use **Copy invite** to send a private link to up to three friends. They open the link and press **Join party**. Anyone with the link can join an available slot. Keep the host tab open and active. **Leave** ends the room for everyone if you are the host.

@@ -10,6 +10,7 @@ const REACH := Vector2(108.0, 60.0)
 const ICON_SIZE := 22
 const Grid := preload("res://game/bag_grid.gd")
 const Preview := preload("res://game/workshop_preview.gd")
+const BodyPicker := preload("res://game/body_picker.gd")
 const Backpack := preload("res://game/guard_backpack.gd")
 const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 
@@ -28,6 +29,7 @@ const HelmetEquipment := preload("res://actors/ember_guard/guard_helmet_equipmen
 @onready var _armor: OptionButton = %Armor
 @onready var _preview_mode: OptionButton = %PreviewMode
 @onready var _preview: Preview = %PreviewFigure
+@onready var _bodies: BodyPicker = %BodyPicker
 @onready var _pickers: Dictionary[StringName, OptionButton] = {
 	&"near": _main_hand,
 	&"far": _off_hand,
@@ -52,13 +54,17 @@ var _icons: Dictionary[Texture2D, Texture2D] = {}
 func _ready() -> void:
 	_interaction.pressed.connect(try_open)
 	_close_button.pressed.connect(close)
+	_bodies.changed.connect(_on_body_changed)
+	%SmithCaption.text = BodyPicker.SMITH_CAPTION
 	for slot: StringName in _pickers:
 		_pickers[slot].item_selected.connect(_on_item_selected.bind(slot))
 	_preview_mode.item_selected.connect(func(index: int) -> void:
 		set_preview_mode(_preview_mode.get_item_metadata(index)))
 	var focus_order: Array[Control] = []
 	focus_order.assign(_pickers.values())
-	focus_order.append_array([_preview_mode, _close_button])
+	focus_order.append(_preview_mode)
+	focus_order.append_array(_bodies.buttons.values())
+	focus_order.append(_close_button)
 	for index in focus_order.size():
 		var control := focus_order[index]
 		var previous := control.get_path_to(focus_order[posmod(index - 1, focus_order.size())])
@@ -101,6 +107,8 @@ func try_open() -> bool:
 	if not _available or is_open():
 		return false
 	_populate_options()
+	_bodies.bind(_guard)
+	%SmithCaption.visible = _guard.body_type() == &"smith"
 	_panel.visible = true
 	_preview.open(_guard)
 	_update_preview_modes()
@@ -108,6 +116,11 @@ func try_open() -> bool:
 	opened.emit()
 	_main_hand.grab_focus()
 	return true
+
+
+func _on_body_changed() -> void:
+	%SmithCaption.visible = _guard.body_type() == &"smith"
+	_preview.sync_appearance(_guard)
 
 
 func close() -> void:

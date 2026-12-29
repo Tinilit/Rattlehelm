@@ -10,6 +10,7 @@ const Book := preload("res://game/recipe_book.gd")
 const Grid := preload("res://game/bag_grid.gd")
 const Backpack := preload("res://game/guard_backpack.gd")
 const Preview := preload("res://game/workshop_preview.gd")
+const BodyPicker := preload("res://game/body_picker.gd")
 const SERIF := preload("res://ui/fonts/DisplaySerif.ttf")
 const SANS := preload("res://ui/fonts/InterfaceSans.ttf")
 const INK := Color("0f0d10")
@@ -57,6 +58,7 @@ var _direct_book := false
 var touch_mode := false
 var _page := 0
 var _preview := Preview.new()
+var _bodies := BodyPicker.new()
 var _guard: EmberGuard
 var _selected := -1
 var _slot: StringName = &""
@@ -84,6 +86,10 @@ func _ready() -> void:
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview.inventory_view = true
 	add_child(_preview)
+	add_child(_bodies)
+	_bodies.changed.connect(func() -> void:
+		_preview.sync_appearance(_guard)
+		queue_redraw())
 	add_child(book)
 	book.hide()
 	book.crafted.connect(_on_crafted)
@@ -99,7 +105,10 @@ func open(health: int, coins: int, recipes := false) -> void:
 	_hp = health
 	_gold = coins
 	_page = 0
-	_preview.position = Vector2(204, 162) if touch_mode else Vector2(238, 166)
+	_preview.position = Vector2(204, 171) if touch_mode else Vector2(238, 166)
+	_bodies.bind(_guard, touch_mode)
+	_bodies.position = Vector2(205, 126) if touch_mode else Vector2(151, 129)
+	_bodies.size = Vector2(291, 54) if touch_mode else Vector2(167, 34)
 	pack.reconcile()
 	_slot = &""
 	_selected = -1
@@ -120,6 +129,7 @@ func _show_recipes(recipes: bool) -> void:
 	_holding = false
 	_dragging = false
 	_preview.visible = not recipes
+	_bodies.visible = not recipes
 	_preview.set_physics_process(not recipes)
 	book.visible = recipes
 	if recipes:
@@ -514,9 +524,10 @@ func _draw() -> void:
 	_button(BOOK,"Equipment" if book.visible else "Recipe book   [J]",true)
 	if not book.visible:
 		_draw_presets()
-		_label("Ember Guard",Vector2(151,152),20,GOLD,0,SERIF)
-		_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()),Vector2(307,152),16,MANA_BLUE)
-		_label("%d%% armor" % _guard.armor_rating(),Vector2(410,152),16,MUTED)
+		_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()),Vector2(330,152),16,MANA_BLUE)
+		_label("%d%% armor" % _guard.armor_rating(),Vector2(435,152),16,MUTED)
+		if _guard.body_type() == &"smith":
+			_label(BodyPicker.SMITH_CAPTION,Vector2(244,494),14,GOLD,277)
 		_paper_doll()
 	_label("Backpack",Vector2(579,152),20,GOLD,0,SERIF)
 	_diamond(Vector2(777,90),10,Color("dc5443"))
@@ -666,6 +677,8 @@ func _draw_touch() -> void:
 
 func _touch_equipment() -> void:
 	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
+	if _guard.body_type() == &"smith":
+		_label(BodyPicker.SMITH_CAPTION,Vector2(205,201),16,GOLD,291)
 	_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()), Vector2(205, 500), 22, MANA_BLUE, 145)
 	_label("%d%% armor" % _guard.armor_rating(), Vector2(350, 500), 22, GOLD, 146)
 	for key: StringName in TOUCH_SLOTS:

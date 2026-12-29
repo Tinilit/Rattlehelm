@@ -75,7 +75,7 @@ static func lightning_contact(rig: EmberGuard, cursor: Vector2) -> Vector2:
 			return nearest
 	for side: StringName in EmberGuard.SIDES:
 		var hip := rig.get_part(side + "_thigh").global_position
-		var art: Dictionary = EmberGuard.ART.PARTS[side + "_lower_leg"]
+		var art := rig.leg_registration(side)
 		var layer := rig.get_lower_leg(side).get_parent() as Node2D
 		var knee := layer.to_global(rig.lower_leg_point(side, art.pivot_px))
 		var foot := layer.to_global(rig.lower_leg_point(side, art.sole_px))
@@ -123,7 +123,7 @@ static func _legs_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radi
 		var closest := Geometry2D.get_closest_point_to_segment(hip, start, end)
 		if hip.distance_to(closest) > 75.0 * scale + radius:
 			continue
-		var art: Dictionary = EmberGuard.ART.PARTS[side + "_lower_leg"]
+		var art := guard.leg_registration(side)
 		var layer := guard.get_lower_leg(side).get_parent() as Node2D
 		var knee := layer.to_global(guard.lower_leg_point(side, art.pivot_px))
 		var ankle := layer.to_global(guard.lower_leg_point(side, art.end_px))

@@ -2,6 +2,14 @@
 
 The anatomical polish starts from the approved Ember Guard art and Balanced Guard pose. The movement reference informs the compact stance, forward gaze and relationship between the weapon hand and the free hand. The lower-leg repaint follows the approved Compact proportions, cloth folds and heavy leather boot shape. The archived first-phase render comes directly from the native scene at `bd272af`.
 
+## Smith
+
+The second player body uses the helmeted Forge concept 01. The artwork in `art/smith/` is registered to the original sheet, with underpainting at moving seams. The near shoulder cap pivots over the sleeve. Each boot and shin shares a mesh with a level cuff and separate ankle and knee transforms. The belt and tassets stay together. The helmet includes the head and the fire origin sits at its vents.
+
+`smith_rig.gd` builds the second Skeleton2D on first selection. Its joint map defines the bind pose, limb lengths and sockets. The controller generates a single timeline in floor space. Smith adapts the incoming targets before solving IK, keeping the original source pose available for a mid-action switch. Weapon mounts, hand sockets and item state move with the current skeleton. The fixed Forge appearance has no armor value of its own.
+
+Run `verify_smith_switch.gd` for per-player menu and equipment behavior and `verify_smith_motion.gd` for motion, ground and grip checks.
+
 ## Grimy Comic
 
 The chest weapon sprites are original SVGs. The revised falchion and greatsword share the Battle Axe's chipped steel, dark hatching and layered leather wraps. They retain their registered grips and contact segments. The shotgun has its own painted stock, trigger grip, loading gate, fore-end and muzzle. Mipmaps keep the thin edges readable in motion.
