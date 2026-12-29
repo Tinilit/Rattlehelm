@@ -7,6 +7,7 @@
     const video = $("game");
     const canvas = $("canvas");
     const fire = $("friendly-fire");
+    const direct = $("direct-room");
     const slots = new Map();
     const lastVitals = new Map();
     const colours = ["", "#ffcd71", "#66ebce", "#98c5ff", "#f79ac4"];
@@ -35,8 +36,9 @@
         }
     }
     let menuOwner = 0;
-    const readInvite = () => new URLSearchParams(location.hash.slice(1)).get("join");
-    let invite = readInvite();
+    const readInvite = () => new URLSearchParams(location.hash.slice(1));
+    let params = readInvite();
+    let invite = params.get("join");
     let myId, link, playing = false, timer, slot = 1;
 
     // Keep the shared camera at 16:9 and both dimensions even for the video
@@ -175,6 +177,11 @@
     // Only the owner of the open game menu can operate the shared viewport.
     for (const type of ["keydown","mousedown","mouseup","mousemove","wheel","pointerdown","touchstart","touchmove","touchend"]) {
         addEventListener(type, e => {
+            if (type === "keydown" && direct.open) {
+                // Preserve native paste and dialog keys without firing game shortcuts.
+                e.stopImmediatePropagation();
+                return;
+            }
             if (!party.hosting || menuOwner < 2 || (e.target !== canvas && type !== "keydown")) return;
             e.stopImmediatePropagation();
             e.preventDefault();
@@ -224,11 +231,15 @@
     };
     let finishFrame;
     function discardStream() {
+        $("reply").hidden = true;
+        $("reply-code").value = "";
         finishFrame?.(new Error("Game stream cancelled."));
         video.srcObject = null;
         video.hidden = true;
     }
-    const lobby = () => menu(invite ? "Shared screen · Up to four players" : "");
+    const lobby = () => menu(!invite ? "" : params.has("direct")
+        ? "Direct invite · Join to get a private reply code for your host."
+        : "Shared screen · Up to four players");
     lobby();
     function leave() {
         net.disconnect();
@@ -252,11 +263,14 @@
     // A second invite opened in this tab can change only the URL fragment.
     // Stop any pending join, but never interrupt a game already in progress.
     addEventListener("hashchange", () => {
-        const next = readInvite();
-        if (next === invite || playing || party.hosting || (!invite && $("options").hidden)) return;
+        const incoming = readInvite();
+        const next = incoming.get("join");
+        if (playing || party.hosting || (!invite && $("options").hidden)) return;
+        if (next === invite && incoming.get("direct") === params.get("direct")) return;
         if (!next) return leave(); // The lightweight invite page needs the game runtime.
         net.disconnect();
         discardStream();
+        params = incoming;
         invite = next;
         document.documentElement.classList.add("invite");
         lobby();
@@ -272,15 +286,114 @@
         await video.play();
         $("sound").textContent = video.muted ? "Enable sound" : "Mute";
     };
+    let signaling = true;
+    net.onSignaling = online => {
+        signaling = online;
+        $("copy").textContent = online ? "Copy invite" : "Reconnecting…";
+        $("copy").title = online ? "" : "Room service offline. Click for a direct invite.";
+    };
     $("copy").onclick = async () => {
+        if (!signaling) {
+            net.refreshSignaling?.();
+            return openDirect();
+        }
         try {
             await navigator.clipboard.writeText(link);
-            $("copy").textContent = "Link copied";
-            setTimeout(() => $("copy").textContent = "Copy invite", 2000);
+            if (signaling) $("copy").textContent = "Link copied";
+            setTimeout(() => { if (signaling) $("copy").textContent = "Copy invite"; }, 2000);
         } catch {
             window.prompt("Copy this room link", link);
         }
         canvas.focus();
+    };
+
+    // Only the two participants exchange these codes, outside the room service.
+    async function copyPrivate(input, button) {
+        const text = input.value;
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(text);
+            if (input.value === text) button.textContent = "Copied";
+        } catch {
+            if (input.value !== text) return;
+            input.focus();
+            input.select();
+            button.textContent = "Copy manually";
+        }
+    }
+    $("reply-copy").onclick = () => copyPrivate($("reply-code"), $("reply-copy"));
+    $("direct-copy").onclick = () => copyPrivate($("direct-link"), $("direct-copy"));
+    net.onReply = code => {
+        if (playing || !params.has("direct") || $("loading").hidden) return;
+        $("reply-code").value = code;
+        $("reply-copy").textContent = "Copy reply";
+        $("reply").hidden = false;
+        $("notice").textContent = "Stay here. You’ll join when the host enters your code.";
+    };
+
+    let generation = 0;
+    function clearDirect() {
+        generation++;
+        $("direct-link").value = $("direct-answer").value = "";
+        $("direct-copy").textContent = "Copy link";
+        $("direct-copy").disabled = $("direct-answer").disabled = $("direct-connect").disabled = true;
+    }
+    function closeDirect(joined) {
+        clearDirect();
+        direct.close();
+        if (!joined) net.cancelDirectInvite();
+        canvas.focus();
+    }
+    net.onDirectStatus = (state, message) => {
+        if (!direct.open) return;
+        if (state === "joined") return closeDirect(true);
+        clearDirect();
+        $("direct-status").textContent = message;
+        $("direct-connect").hidden = true;
+        $("direct-new").hidden = false;
+    };
+    async function openDirect() {
+        if (!direct.open) direct.showModal();
+        clearDirect();
+        const current = generation;
+        $("direct-new").hidden = true;
+        $("direct-connect").hidden = false;
+        $("direct-status").textContent = "Preparing a private link…";
+        try {
+            const {id, offer} = await net.createDirectInvite();
+            if (generation !== current) return;
+            const url = new URL(location.href);
+            url.hash = "join=" + id + "&direct=" + offer;
+            $("direct-link").value = url.href;
+            $("direct-copy").disabled = $("direct-answer").disabled = $("direct-connect").disabled = false;
+            $("direct-status").textContent = "Your friend has 3 minutes to reply.";
+        } catch (error) {
+            if (generation === current) net.onDirectStatus("error", error.message);
+        }
+    }
+    $("direct").onclick = $("direct-new").onclick = openDirect;
+    $("direct-close").onclick = () => closeDirect(false);
+    direct.oncancel = e => {
+        e.preventDefault();
+        closeDirect(false);
+    };
+    $("direct-connect").onclick = async () => {
+        const answer = $("direct-answer").value.trim();
+        if (!answer) {
+            $("direct-status").textContent = "Paste your friend’s reply code first.";
+            return $("direct-answer").focus();
+        }
+        const current = generation;
+        $("direct-connect").disabled = $("direct-answer").disabled = true;
+        $("direct-status").textContent = "Connecting your friend…";
+        try {
+            await net.acceptDirectReply(answer);
+        } catch (error) {
+            if (generation !== current) return;
+            $("direct-status").textContent = error.message;
+            $("direct-connect").disabled = $("direct-answer").disabled = false;
+            $("direct-answer").select();
+        }
     };
     function roster() {
         $("players").textContent = "P1 · " + (slots.size + 1) + "/4";
@@ -345,7 +458,7 @@
         $("party").hidden = !(party.hosting || myId);
         fire.disabled = !party.hosting;
         fire.title = party.hosting ? "Toggle friendly fire for everyone" : "The host controls friendly fire";
-        $("copy").hidden = $("hostKeys").hidden = !party.hosting;
+        $("copy").hidden = $("direct").hidden = $("hostKeys").hidden = !party.hosting;
         $("sound").hidden = $("guestKeys").hidden = !myId;
     }
     async function start() {
@@ -403,7 +516,8 @@
             $("trade").hidden = true;
             $("instructions").textContent = info;
             $("instructions").hidden = false;
-            $("help").hidden = $("copy").hidden = true;
+            if (direct.open) closeDirect(false);
+            $("help").hidden = $("copy").hidden = $("direct").hidden = true;
         }
     };
     // A paused stream can already have a decoded frame. Wait for both the
@@ -453,6 +567,7 @@
     });
     $("solo").onclick = start;
     $("host").onclick = () => net.host(canvas);
-    $("join").onclick = () => net.join(invite);
+    $("join").onclick = () => params.has("direct")
+        ? net.joinDirect(invite, params.get("direct")) : net.join(invite);
 
 })();

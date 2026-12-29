@@ -49,6 +49,8 @@ function room(unsupported, tracks, shared = false, stalled = false) {
     class Peer extends EventEmitter {
       constructor(id) { super(); this.id = id; this.open = true; side.peer = this; }
       destroy() { this.destroyed = true; }
+      disconnect() { this.disconnected = true; this.open = false; this.emit('disconnected'); }
+      reconnect() { this.disconnected = false; side.reconnects++; }
       connect(target, options) {
         side.options = options;
         Object.assign(host.data, options, { peer: this.id });
@@ -79,6 +81,11 @@ function room(unsupported, tracks, shared = false, stalled = false) {
     context.window = context;
     vm.runInNewContext(source, context);
     side.net = context.RattleNet;
+    side.reconnects = 0;
+    side.registered = [];
+    side.sessions = [];
+    side.net.onStatus = (stage, id) => { if (stage === 'hosting') side.sessions.push(id); };
+    side.net.onSignaling = online => side.registered.push(online);
     return side;
   }
   const host = browser('host'), guest = browser('guest');
@@ -185,6 +192,43 @@ test('unreachable hosts get one network retry and a useful error even without a 
   assert.equal(r.status.at(-1)[0], 'error');
   assert.match(r.status.at(-1)[1], /Wi-Fi or mobile data/);
   assert.equal(r.joined.length, 0);
+});
+
+test('a stalled signaling reconnect recovers the same room without interrupting gameplay', () => {
+  const r = room();
+  const h = r.host;
+  const id = h.peer.id;
+  h.peer.disconnect();
+  h.deadline(); // socket connects but PeerServer never sends OPEN
+  assert.equal(h.reconnects, 1);
+  r.aim(.3);
+  assert.equal(r.received[0].input[2], .3);
+  h.deadline(); // watchdog disconnects just the signaling socket
+  h.deadline();
+  assert.equal(h.reconnects, 2);
+  h.peer.emit('open');
+  assert.equal(h.deadline, null);
+  assert.deepEqual(h.registered, [true, false, true]);
+  assert.deepEqual(h.sessions, [id.slice('rh-host-'.length)]);
+  r.aim(-.2, -1);
+  assert.equal(r.received.at(-1).input[2], -.2);
+  assert.equal(r.joined.length, 1);
+});
+
+test('repeated room lookup failures cannot prolong the retry screen', () => {
+  const r = room(null, null, true, true);
+  for (let i = 0; i < 2; i++) {
+    const peer = r.guest.peer;
+    if (i) peer.emit('open');
+    const expire = () => peer.emit('error', {type: 'peer-unavailable'});
+    expire();
+    const deadline = r.guest.deadline;
+    expire();
+    assert.equal(r.guest.deadline, deadline);
+    deadline();
+  }
+  assert.equal(r.status.at(-1)[0], 'error');
+  assert.match(r.status.at(-1)[1], /Direct invite/);
 });
 
 test('a pending video does not reserve a slot and a late ready cannot overfill the party', async () => {

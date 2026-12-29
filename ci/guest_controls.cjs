@@ -178,11 +178,16 @@ test('retry rejected input on the next tick and release on blur', () => {
 });
 
 function lobby(hash = '') {
-  const nodes = { status: { remove() {} }, vitals: { dataset: {} } };
+  const nodes = {
+    status: { remove() {} }, vitals: { dataset: {} }, party: {classList: new Set()},
+    canvas: {style: {}, focus() {}},
+    'direct-room': {showModal() { this.open = true; }, close() {this.open = false;}},
+  };
   const handlers = {}, attempts = [];
   const net = {
     broadcast() {},
     join(code) { attempts.push(code); },
+    joinDirect(room, code) { attempts.push([room, code]); this.onStatus('connecting', 'Preparing reply'); },
     disconnect() { attempts.push('disconnect'); },
   };
   const context = {
@@ -192,7 +197,9 @@ function lobby(hash = '') {
       documentElement: {classList: new Set()},
     },
     addEventListener(type, fn) { handlers[type] = fn; }, requestAnimationFrame: () => 1,
-    location: {hash}, URLSearchParams, performance,
+    location: {hash, href: 'https://example.org/Rattlehelm/' + hash}, URL, URLSearchParams, performance,
+    Engine: class { async startGame() {} }, matchMedia: () => ({matches: true}),
+    innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
   };
   context.window = context;
   vm.runInNewContext(readFileSync(join(__dirname, '../web/party.js'), 'utf8'), context);
@@ -256,6 +263,85 @@ test('same-tab invites replace pending joins without interrupting an active game
   host.context.RattleParty.hosting = true;
   host.navigate('#join=' + next);
   assert.deepEqual(host.attempts, []);
+});
+
+test('direct guest can copy a reply, cancel and open a new link to the same host', async () => {
+  const id = 'a'.repeat(32);
+  const {context, net, nodes, attempts, navigate} = lobby('#join=' + id + '&direct=first');
+  const copied = [];
+  context.navigator = {clipboard: {writeText: async text => copied.push(text)}};
+  nodes.join.onclick();
+  net.onReply('first-code');
+  assert.equal(nodes.reply.hidden, false);
+  await nodes['reply-copy'].onclick();
+  assert.deepEqual(copied, ['first-code']);
+  nodes.cancel.onclick();
+  assert.equal(nodes.reply.hidden, true);
+  assert.equal(nodes['reply-code'].value, '');
+  net.onReply('stale-code');
+  assert.equal(nodes.reply.hidden, true);
+  navigate('#join=' + id + '&direct=next');
+  nodes.join.onclick();
+  net.onReply('next-code');
+  assert.equal(nodes['reply-code'].value, 'next-code');
+  net.onStatus('connecting', 'Waiting for video');
+  assert.equal(nodes.reply.hidden, true);
+  navigate('#join=' + id);
+  nodes.join.onclick();
+  assert.deepEqual(attempts, [[id, 'first'], 'disconnect', 'disconnect', [id, 'next'], 'disconnect', id]);
+});
+
+test('host can invite directly during a signaling outage and close the dialog without dropping a joined guest', async () => {
+  const id = 'a'.repeat(32);
+  const {context, net, nodes} = lobby();
+  const answers = [];
+  net.onStatus('hosting', id);
+  await Promise.resolve();
+  const privateId = 'b'.repeat(32);
+  net.createDirectInvite = async () => ({id: privateId, offer: 'token'});
+  net.acceptDirectReply = async code => answers.push(code);
+  net.cancelDirectInvite = () => assert.fail('successful direct connection must stay open');
+  net.onSignaling(false);
+  assert.match(nodes.copy.textContent, /Reconnecting/);
+  await nodes.copy.onclick();
+  const field = nodes['direct-link'];
+  assert.equal(nodes['direct-room'].open, true);
+  assert.equal(field.value, 'https://example.org/Rattlehelm/#join=' + privateId + '&direct=token');
+  let selected = false;
+  field.focus = () => {};
+  field.select = () => {selected = true;};
+  context.navigator = {clipboard: {writeText: async () => {throw Error('blocked');}}};
+  await nodes['direct-copy'].onclick();
+  assert.equal(selected, true);
+  nodes['direct-answer'].value = '  guest   ';
+  await nodes['direct-connect'].onclick();
+  assert.deepEqual(answers, ['guest']);
+  net.onDirectStatus('joined');
+  assert.equal(nodes['direct-room'].open, false);
+  assert.equal(field.value, '');
+  net.onSignaling(true);
+  assert.equal(nodes.copy.textContent, 'Copy invite');
+});
+
+test('cancelled or expired direct invites cannot overwrite a new link', async () => {
+  const {net, nodes} = lobby();
+  net.onStatus('hosting', 'a'.repeat(32));
+  let resolve, cancelled = 0;
+  net.createDirectInvite = () => new Promise(done => { resolve = done; });
+  net.cancelDirectInvite = () => cancelled++;
+  const stale = nodes.direct.onclick();
+  nodes['direct-close'].onclick();
+  assert.equal(cancelled, 1);
+  net.createDirectInvite = async () => ({id: 'b'.repeat(32), offer: 'second'});
+  await nodes.direct.onclick();
+  resolve('old');
+  await stale;
+  assert.match(nodes['direct-link'].value, /direct=second$/);
+  net.onDirectStatus('error', 'Link expired');
+  assert.equal(nodes['direct-link'].value, '');
+  assert.equal(nodes['direct-new'].hidden, false);
+  await nodes['direct-new'].onclick();
+  assert.equal(nodes['direct-connect'].disabled, false);
 });
 
 test('a blocked guest can start muted video from the loading panel before the party bar is visible', async () => {

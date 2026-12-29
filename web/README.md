@@ -35,6 +35,10 @@ The join screen shows service, host and video progress separately. Keep the host
 
 If the guest's connection is still opening after 2.5 seconds, the host also tries to connect back. The guest accepts a return offer only from the invited host for this attempt and selects the first working channel. A failed connection gets one fresh network attempt.
 
+If signaling drops, the host keeps the current players and registers the same room ID again. A socket that reopens without a registration confirmation or an incoming offer gets a 5.5-second deadline and increasing delays between attempts. Repeated expiry notices for one guest request share a single timeout.
+
+**Direct** lets one guest join without PeerServer. [Manual signaling](direct.js) puts a one-time ID and the browser's initial data-channel offer in the URL fragment. The guest sends back a reply code for that invitation. The host has three minutes to accept it. Treat both as private network information. A direct invite never contains the regular room ID. The same controls, stream, capacity checks and player-slot confirmation apply to both methods. Both still need a working WebRTC route.
+
 Compatible browsers add the canvas and mixer as send-only tracks on that same WebRTC connection. The host and guest exchange a browser-generated media offer and answer over the reliable channel. If video fails, a separate fallback uses a PeerJS call with default codecs. The guest waits for a decoded frame before requesting a slot. The host confirms capacity then, so a guest waiting for playback cannot occupy the last seat. Failed joins leave other players connected.
 
 GitHub Pages serves the static game. PeerJS handles signaling. Google and Cloudflare STUN help browsers discover direct WebRTC routes. There is no TURN relay in production. If neither direction works, try switching between Wi-Fi and mobile data on either device, then reopen the invite. The loopback-only `RattlePeerOptions` override allows local browser tests to use isolated signaling and relay services.

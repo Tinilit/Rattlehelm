@@ -13,12 +13,20 @@
     const TIMEOUT = 20000;
     const RETURN_AFTER = 2500;
     const PLAY_TIMEOUT = 30000;
+    const DIRECT_TIMEOUT = 180000;
     const MEDIA_SDP = "media:";
     const MAX_SDP = 32768;
     let current = null;
 
     const net = window.RattleNet = {
         onStatus() {}, onJoin() {}, onLeave() {}, onStream() {}, onData() {},
+        onSignaling() {}, onDirectStatus() {}, onReply() {},
+        createDirectInvite, acceptDirectReply, joinDirect,
+        cancelDirectInvite() { if (current?.host) cancelInvite(current); },
+        refreshSignaling() {
+            const s = current;
+            if (s?.host && s.opened && !s.signaling && s.peer.disconnected) reconnect(s, 0);
+        },
         host(canvas) { start(canvas, null); },
         join(room) { start(null, room); },
         disconnect() {
@@ -308,6 +316,8 @@
         current = null;
         clearTimeout(s.timer);
         clearTimeout(s.retry);
+        clearTimeout(s.watchdog);
+        cancelInvite(s);
         for (const guest of s.guests.values()) {
             clearTimeout(guest.timer);
             guest.call?.close();
@@ -330,7 +340,7 @@
     // silently replace a player who has already entered the simulation.
     function retryJoin(s, reason) {
         if (s !== current) return;
-        if (s.online || s.confirming || s.compatibility || (s.attempt && !s.media)) return fail(s, reason);
+        if (s.direct || s.online || s.confirming || s.compatibility || (s.attempt && !s.media)) return fail(s, reason);
         start(null, s.room, true, !!s.media);
     }
 
@@ -375,6 +385,71 @@
         return players >= MAX_GUESTS;
     }
 
+    function cancelInvite(s, error) {
+        const data = s.invite;
+        if (!data) return;
+        s.invite = null;
+        clearTimeout(s.expiry);
+        data.close();
+        if (error) net.onDirectStatus("error", error);
+    }
+
+    async function createDirectInvite() {
+        const s = current;
+        if (!s?.host || !s.opened || !window.RattleDirect) throw new Error("Direct invites unavailable.");
+        if (full(s)) throw new Error("Room full. Wait for a seat to open.");
+        cancelInvite(s);
+        // A one-use link must not disclose the room's reusable PeerServer ID.
+        const data = s.invite = new window.RattleDirect(peerOptions().config, PROTOCOL, code());
+        data.on("close", () => {
+            if (s.invite === data) cancelInvite(s, "Could not connect. Try another network and a new link.");
+        });
+        try {
+            const offer = await data.local();
+            if (s.invite !== data) throw new Error();
+            s.expiry = setTimeout(() => cancelInvite(s, "Invite expired. Create a new link."), DIRECT_TIMEOUT);
+            return {id: data.id, offer};
+        } catch {
+            if (s.invite === data) cancelInvite(s);
+            throw new Error("Could not prepare a direct link. Check your network.");
+        }
+    }
+
+    async function acceptDirectReply(reply) {
+        const s = current;
+        const data = s?.invite;
+        if (!data || data.accepting) throw new Error("Create a new link for this friend.");
+        data.accepting = true;
+        try {
+            await data.remote(reply, "answer");
+        } catch {
+            data.accepting = false;
+            throw new Error("Reply does not match. Paste the full code from this link.");
+        }
+        if (data !== s.invite) return;
+        clearTimeout(s.expiry);
+        hostChannel(s, data, data.id);
+    }
+
+    async function joinDirect(id, offer) {
+        if (current) end(current);
+        const s = current = { host: false, direct: true, id, guests: new Map(), sequence: 0 };
+        if (!window.RattleDirect || !/^[0-9a-f]{32}$/.test(id)) return fail(s, "Invalid direct link.");
+        joining(s, "Preparing your reply…", 12000, "Cannot prepare a reply. Check your network.");
+        try {
+            const data = s.data = new window.RattleDirect(peerOptions().config, PROTOCOL, id);
+            guestChannel(s, data);
+            await data.remote(offer, "offer");
+            if (s !== current) return;
+            const reply = await data.local();
+            if (s !== current || s.media) return;
+            joining(s, "Waiting for the host…", DIRECT_TIMEOUT, "Direct link timed out. Ask for a new link.");
+            net.onReply(reply);
+        } catch {
+            fail(s, "Could not read the direct link or find a network route. Ask for a new link.");
+        }
+    }
+
     function incoming(s, data) {
         if (s !== current || data.label !== PROTOCOL || data.serialization !== "raw" ||
                 !data.reliable) return data.close();
@@ -388,6 +463,8 @@
         }
         const match = /^rh-guest-([0-9a-f]{32})$/.exec(data.peer);
         if (!match) return data.close();
+        // A resumed PeerServer socket may deliver offers without another OPEN.
+        if (!s.peer.disconnected) registered(s);
         const id = match[1];
         hostChannel(s, data, id);
         if (!data.metadata?.returnPath) return;
@@ -395,7 +472,7 @@
         // Try a fresh candidate pair in the opposite direction without
         // dropping the first connection or competing for two player slots.
         const back = setTimeout(() => {
-            if (current !== s || s.guests.has(id) || !s.peer.open) return;
+            if (current !== s || s.guests.has(id) || s.peer.disconnected || s.peer.destroyed) return;
             const outgoing = s.peer.connect(data.peer, {
                 label: PROTOCOL, reliable: true, serialization: "raw",
                 metadata: { sharedMedia: data.metadata.sharedMedia, replyTo: data.connectionId }
@@ -473,6 +550,10 @@
                 }
                 updateVideo(s, guest);
                 net.onJoin(id);
+                if (s.invite === data) {
+                    s.invite = null;
+                    net.onDirectStatus("joined");
+                }
             });
             try {
                 const stream = capture(s);
@@ -505,7 +586,7 @@
         watch(data, () => {
             // The returning route may still be opening even if the first
             // failed. Keep the peer alive until the connection deadline.
-            if (s.data === data && s.media) retryJoin(s, "Lost connection to the host.");
+            if (s.data === data && (s.media || s.direct)) retryJoin(s, "Lost connection to the host.");
         });
         data.on("open", () => {
             if (current !== s || s.media) return data.close();
@@ -611,10 +692,49 @@
         ] } };
     }
 
+    function hostGame(s, online) {
+        if (!s.opened) {
+            clearTimeout(s.timer);
+            s.opened = true;
+            net.onStatus("hosting", s.id);
+        }
+        if (s.signaling !== online) {
+            s.signaling = online;
+            net.onSignaling(online);
+        }
+    }
+
+    function registered(s) {
+        clearTimeout(s.watchdog);
+        clearTimeout(s.retry);
+        s.retries = 0;
+        if (s.host) hostGame(s, true);
+        else if (!s.opened) {
+            s.opened = true;
+            connect(s);
+        }
+    }
+
+    // A WebSocket can reopen without registering the room. Reuse this peer
+    // and its ID, keeping the game and established WebRTC connections alive.
+    function reconnect(s, delay) {
+        clearTimeout(s.retry);
+        clearTimeout(s.watchdog);
+        if (s.host) hostGame(s, false);
+        s.retry = setTimeout(() => {
+            if (s !== current || s.peer.destroyed || !s.peer.disconnected) return;
+            s.retries++;
+            s.watchdog = setTimeout(() => {
+                if (s === current && !s.peer.disconnected) s.peer.disconnect();
+            }, 5500);
+            s.peer.reconnect();
+        }, delay);
+    }
+
     function start(canvas, room, attempt = false, compatibility = false) {
         if (current) end(current);
         const s = current = { host: room === null && !!canvas, canvas, room, attempt, compatibility,
-            guests: new Map(), menuOpen: false };
+            guests: new Map(), menuOpen: false, retries: 0 };
         if (!s.host && (typeof room !== "string" || !/^[0-9a-f]{32}$/.test(room))) {
             return fail(s, "Invalid room link.");
         }
@@ -623,9 +743,13 @@
         }
         if (s.host) {
             net.onStatus("connecting", "");
-            s.timer = setTimeout(() => fail(s, "Could not open a room. Check your network."), TIMEOUT);
+            s.timer = setTimeout(() => {
+                if (s !== current || s.opened) return;
+                hostGame(s, false);
+                s.peer.disconnect();
+            }, 10000);
         } else {
-            joining(s, "Contacting the co-op service…", 10000, "Co-op service unreachable. Please try again.");
+            joining(s, "Contacting the co-op service…", 10000, "Room service unreachable. Ask the host for a Direct invite.");
         }
         try {
             if (s.host) tapGameAudio(s);
@@ -636,13 +760,7 @@
             return fail(s, "Could not start co-op in this browser.");
         }
         const peer = s.peer;
-        peer.on("open", () => {
-            if (s !== current || s.opened) return;
-            s.opened = true;
-            if (!s.host) return connect(s);
-            clearTimeout(s.timer);
-            net.onStatus("hosting", s.id);
-        });
+        peer.on("open", () => { if (s === current) registered(s); });
         peer.on("connection", data => incoming(s, data));
         peer.on("call", call => answer(s, call));
         peer.on("close", () => fail(s, "Room closed."));
@@ -653,27 +771,36 @@
             // are handled by watch() and the per-guest handshake deadline.
             if (s.opened && error.type === "webrtc") return;
             if (s.opened && error.type === "peer-unavailable") {
-                if (s.host || s.media) return;
-                // The host may be reconnecting its signaling socket.
-                return joining(s, "Checking the room again…", 3000, "Room not found. Check the invite with the host.");
+                // Several queued candidates can expire for the same offer.
+                // Give the host one grace period. Never extend it per packet.
+                if (s.host || s.media || s.back || s.missing || s.data?.peerConnection?.remoteDescription) return;
+                s.missing = true;
+                return joining(s, s.attempt ? "Waiting for the host to reconnect…" : "Room offline. Checking again…",
+                    s.attempt ? 4500 : 1500, "Room not found. Ask the host for a fresh link or a Direct invite.");
             }
             if (error.type === "network" || error.type === "socket-error" || error.type === "socket-closed") {
+                if (s.host) return hostGame(s, false);
                 if (s.opened) return;
-                if (!s.host) return retryJoin(s, "Co-op service unreachable. Please try again.");
+                return retryJoin(s, "Room service unreachable. Ask the host for a Direct invite.");
             }
+            if (s.host && s.opened && ["server-error", "disconnected", "unavailable-id"].includes(error.type)) return;
             fail(s, error.type === "peer-unavailable"
                 ? "Room not found. Check that the host is still playing."
                 : "Could not reach the co-op service. Please try again.");
         });
         peer.on("disconnected", () => {
             if (s !== current || !s.opened) return;
-            // WebRTC sessions survive loss of signaling. Reconnect the
-            // existing PeerServer ID so new guests can still join.
-            s.retry = setTimeout(() => {
-                if (current === s && peer.disconnected && !peer.destroyed) peer.reconnect();
-            }, 2000);
+            reconnect(s, Math.min(1000 * 2 ** s.retries, 15000));
         });
     }
 
+    window.addEventListener("offline", () => {
+        // In particular, a suspended mobile socket can still appear open.
+        if (current?.host && current.signaling) current.peer.disconnect();
+    });
+    window.addEventListener("online", net.refreshSignaling);
+    window.document?.addEventListener("visibilitychange", () => {
+        if (!document.hidden) net.refreshSignaling();
+    });
     window.addEventListener("pagehide", () => net.disconnect());
 })();

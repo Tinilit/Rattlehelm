@@ -24,6 +24,24 @@ button:hover,button:focus-visible{outline:2px solid #ffd594;outline-offset:2px;b
 .choice:hover,.choice:focus-visible{filter:brightness(1.24)}
 #notice{font-size:clamp(12px,1.2vw,18px);line-height:1.45;color:#f4ceb0;max-width:90%;margin:1rem auto 0;min-height:1.6em}
 progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#edac52}
+#reply,#direct-room{background:linear-gradient(#301f20,#1b1115);color:#ffedcf;border:1px solid #ce9457;border-radius:7px;padding:clamp(14px,3vw,24px);line-height:1.45;text-align:left;box-shadow:0 8px 26px #0d070bd9}
+#reply{width:min(94%,26rem);margin:0 auto 1rem}
+#reply small{color:#dec6ac}
+#direct-room{width:min(94vw,30rem);max-height:90dvh;overflow:auto}
+#direct-room::backdrop{background:#100911b8}
+#direct-title{color:#ffe5b3;font:normal 1.7rem Display,serif;margin:0 0 .45em}
+#direct-room p{font-size:.9em;color:#e4c9aa;margin:.7em 0 1em}
+#direct-room #direct-status{color:#ffcb80;min-height:1.5em}
+.private-code,.direct-actions{display:flex;gap:8px}
+.private-code{margin:.45em 0 .9em}
+.private-code button{white-space:nowrap}
+.private-code input,#direct-answer{min-width:0;width:100%;color:inherit;font:16px Interface,sans-serif;border-radius:4px;border:1px solid #875f3c;background:#120d10;padding:.55em;user-select:text;-webkit-user-select:text}
+#direct-answer{margin-top:.45em}
+#direct-answer::placeholder{color:#baa392}
+.direct-actions{justify-content:flex-end}
+#direct-room button:disabled{opacity:.5;cursor:default;outline:none}
+#direct-connect,#direct-new,#reply-copy{background:linear-gradient(#a74925,#672816);border-color:#f0b962}
+#direct-room input:focus,#reply input:focus{outline:2px solid #ffd594;outline-offset:1px}
 #party,#instructions{border:1px solid #805832;background:#1f1417ee;box-shadow:0 2px 10px #0e090b88;border-radius:6px}
 #party{position:fixed;bottom:max(6px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:clamp(11px,1.1vw,15px);padding:3px 4px 3px 11px}
 #players{color:#ffcd71;margin-right:4px}
@@ -50,6 +68,14 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 }
 @media(max-height:490px) and (orientation:landscape){
   .choice{width:95%;padding:10px 6%}
+  #direct-room,#reply{font-size:13px;padding:12px;max-height:96dvh}
+  #direct-room p{margin:.4em 0 .65em}
+  #direct-title{font-size:1.25rem}
+  section:has(#reply:not([hidden])){padding:6px 0}
+  section:has(#reply:not([hidden])) :is(progress,.ornament){display:none}
+  section:has(#reply:not([hidden])) h1{font-size:30px;margin:0 auto .3em}
+  section:has(#reply:not([hidden])) #notice{margin-top:.5em}
+  #reply{margin-bottom:.5em}
   #party{gap:3px}
   #party button{padding:.38em .52em}
   .choice small{font-size:11px}
@@ -94,7 +120,7 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 #party.leader{left:auto;right:12px;transform:none}
 .leader #instructions{left:auto;right:0;transform:none}
 @media(max-width:1050px),(pointer:coarse){
-  #party.leader{left:50%;right:auto;transform:translateX(-50%);bottom:11%}
+  #party.leader{left:50%;right:auto;transform:translateX(-50%);bottom:11%;flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
   .leader #instructions{left:50%;right:auto;transform:translateX(-50%)}
 }
 @media(max-width:570px){

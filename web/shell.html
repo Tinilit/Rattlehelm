@@ -35,6 +35,14 @@ $GODOT_HEAD_INCLUDE
     <div id="loading" hidden>
       <progress id="progress"></progress>
       <button id="play" class="choice" hidden><span>Play game</span><small>Start muted</small></button>
+      <div id="reply" hidden>
+        <label for="reply-code">Send this reply to your host</label>
+        <div class="private-code">
+          <input id="reply-code" readonly autocomplete="off" spellcheck="false">
+          <button id="reply-copy">Copy reply</button>
+        </div>
+        <small>The code contains private network details. Share it only with a trusted host.</small>
+      </div>
       <button id="cancel">Cancel</button>
     </div>
     <p id="notice" role="status"></p>
@@ -55,6 +63,7 @@ $GODOT_HEAD_INCLUDE
   <button id="bag" hidden>Bag</button>
   <button id="assist" hidden>Auto</button>
   <button id="copy" hidden>Copy invite</button>
+  <button id="direct" aria-haspopup="dialog" title="Invite a friend without the room service" hidden>Direct</button>
   <button id="friendly-fire" aria-label="Friendly fire" aria-pressed="true" disabled hidden>
     <span>Friendly fire</span> <b id="fire-state">On</b>
   </button>
@@ -64,7 +73,7 @@ $GODOT_HEAD_INCLUDE
   <button id="leave">Leave</button>
   <aside id="instructions" hidden>
     <div id="guestKeys">WASD / arrows move · Shift dash · Space jump / stand up<br>Left click attack · Right click off hand · Middle thrust<br>R reload · Caps Lock pace · C stance · V training · I Workshop</div>
-    <div id="hostKeys">Copy the invite and send it to friends. Keep this tab open.</div>
+    <div id="hostKeys">Copy the invite and send it to friends. If a friend cannot find the room, use Direct to invite them individually.</div>
     F interact · Tab inventory · J recipes · Q drink<br>Press F at the same door. Guests on Auto follow P1.<br>
     E swaps weapon sets I and II. Equip each set in your inventory.<br>
     X opens trade. Drag between backpacks, then both confirm.<br>
@@ -72,6 +81,23 @@ $GODOT_HEAD_INCLUDE
     The green staff restores nearby allies.
   </aside>
 </nav>
+<dialog id="direct-room" aria-labelledby="direct-title">
+  <h2 id="direct-title">Direct invite</h2>
+  <p>One friend per link. Keep this window open until they join. The link and reply contain private network details. Share only with a trusted friend.</p>
+  <label for="direct-link">1. Send this link to your friend</label>
+  <div class="private-code">
+    <input id="direct-link" readonly autocomplete="off" spellcheck="false">
+    <button id="direct-copy" disabled>Copy link</button>
+  </div>
+  <label for="direct-answer">2. Your friend clicks Join party and sends a reply</label>
+  <input id="direct-answer" placeholder="Paste their reply code here" autocomplete="off" spellcheck="false" autocapitalize="none" disabled>
+  <p id="direct-status" role="status"></p>
+  <div class="direct-actions">
+    <button id="direct-close">Cancel</button>
+    <button id="direct-new" hidden>New link</button>
+    <button id="direct-connect" disabled>Connect</button>
+  </div>
+</dialog>
 <button id="interaction" hidden></button>
 <dialog id="training" aria-label="Training tools">
   <form method="dialog"><button>Close</button>Training tools</form>
@@ -89,6 +115,7 @@ $GODOT_HEAD_INCLUDE
 <template id="runtime"><script src="$GODOT_URL"></script></template>
 <script>window.gameConfig = $GODOT_CONFIG;</script>
 <script src="vendor/peerjs.min.js"></script>
+<script src="direct.js"></script>
 <script src="coop.js"></script>
 <script src="exchange.js"></script>
 <script src="guest.js"></script>

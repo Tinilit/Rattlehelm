@@ -1,4 +1,4 @@
-// Two isolated browser sessions. Read guest state sent back from the
+// Isolated browser sessions. Read guest state sent back from the
 // simulation so a connected stream alone cannot pass the input check.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -32,6 +32,38 @@ async function connect(page, button) {
     !document.querySelector('#options').hidden, null, { timeout: 90000 });
   const notice = page.locator('#notice');
   if (await notice.count()) throw new Error(await notice.innerText());
+}
+
+async function checkDirect(host, guest) {
+  const friend = await tab();
+  let sockets = 0;
+  friend.on('websocket', () => sockets++);
+  await host.click('#direct');
+  await host.waitForFunction(() => !document.querySelector('#direct-copy').disabled);
+  const link = new URL(await host.inputValue('#direct-link'));
+  assert.equal(link.origin, site.origin);
+  assert.ok(/^#join=[a-f0-9]{32}&direct=RH1/.test(link.hash));
+  await friend.goto(link.href);
+  await friend.click('#join');
+  await friend.waitForSelector('#reply-code:visible');
+  const reply = await friend.inputValue('#reply-code');
+  assert.ok(reply.startsWith('RH1'));
+  await host.fill('#direct-answer', 'wrong-reply');
+  await host.click('#direct-connect');
+  await host.waitForFunction(() => document.querySelector('#direct-status').textContent.includes('does not match'));
+  await host.fill('#direct-answer', reply);
+  await host.click('#direct-connect');
+  await friend.waitForFunction(() => document.querySelector('#game').videoWidth &&
+    document.querySelector('#hero-slot').textContent === 'P3');
+  await guest.waitForFunction(() => document.querySelector('#players').textContent.includes('3/4'));
+  assert.equal(sockets, 0, 'Direct guest must not contact a signaling service');
+  assert.ok(!await host.isVisible('#direct-room'));
+  await friend.click('#assist');
+  await friend.waitForSelector('#assist[aria-pressed=true]');
+  await friend.click('#leave');
+  await host.waitForFunction(() => document.querySelector('#players').textContent.includes('2/4'));
+  await friend.close();
+  console.log('P3 joined without signaling, controlled Auto and left while P2 remained connected.');
 }
 
 try {
@@ -241,6 +273,7 @@ try {
     return quality.totalVideoFrames - quality.droppedVideoFrames > first;
   }, initialFrames), 'The guest continues to receive playable frames during interactions');
   console.log('Guest enabled Auto and took back manual control while video was playing.');
+  await checkDirect(host, guest);
   await guest.click('#leave');
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('1/4'));
   assert.deepEqual([...new Set(errors)].slice(0, 3), []);

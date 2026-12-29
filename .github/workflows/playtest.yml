@@ -178,7 +178,7 @@ jobs:
                grep -Fq '<canvas id="canvas"' "$html" &&
                grep -Fq 'src="index.js"' "$html" &&
                grep -Fq 'id="host"' "$html" &&
-               curl --fail-early -fsSIL "$site/index.js" "$site/index.wasm" "$site/index.pck" "$site/coop.js" "$site/party.js" "$site/vendor/peerjs.min.js" >/dev/null; then
+               curl --fail-early -fsSIL "$site/index.js" "$site/index.wasm" "$site/index.pck" "$site/coop.js" "$site/direct.js" "$site/party.js" "$site/vendor/peerjs.min.js" >/dev/null; then
               echo "Published $GITHUB_SHA to $PAGE_URL"
               exit 0
             fi

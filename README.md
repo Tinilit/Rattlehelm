@@ -6,6 +6,8 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 Choose **Co-op** to host a room and use **Copy invite** to send a private link to up to three friends. They open the link and press **Join party**. Anyone with the link can join an available slot. Keep the host tab open and active. **Leave** ends the room for everyone if you are the host.
 
+If a friend sees **Room not found** or the host sees **Reconnecting…**, use **Direct**. The host sends a one-use link and keeps the dialog open. The friend clicks **Join party**, then **Copy reply** and sends the code back. The host pastes it and clicks **Connect** within three minutes. Create a separate link for each friend. Both codes can contain IP addresses, so share them privately with trusted friends only.
+
 - **Recognize your party.** P1 has swept-back hair and a handlebar moustache, P2 tousled auburn hair with a pointed beard and trimmed moustache, P3 long silver hair and a full beard, and P4 a blond crop with a boxed beard and imperial moustache. The Workshop can change these starting looks.
 - **Move together.** The camera follows the group. P1 and every manually controlled guest press **F**, use **RT** or tap the prompt at the **same entrance** in any order. Guests on **Auto** walk to P1’s chosen door and confirm on arrival. The party travels once everyone is ready. Walking away cancels your confirmation. If P1 walks away, Auto guests resume following P1.
 - **F** also lets each guard search, open chests, take gear from racks and altars, use wells and visit Havel. Walk over coins and loose rounds to collect them.
