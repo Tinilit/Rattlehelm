@@ -5,8 +5,6 @@ extends Skeleton2D
 
 const UNIT := 0.38
 const FACE_SCALE := 0.105
-const COLLAR_SCALE := 0.11
-const COLLAR_PIVOT := Vector2(179, 102)
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const LEGS := preload("res://actors/ember_guard/guard_leg_equipment.gd")
@@ -157,6 +155,16 @@ const TROUSERS := {
 }
 const BELT := preload("res://actors/ember_guard/art/smith/plain/belt.png")
 
+# Grove, Frostfang and Bone share canvases. Match the top of the painted
+# collar to Forge while keeping the hem tucked behind the belt.
+const CHEST_SCALE := Vector2(0.136, 0.154)
+const CHEST_PIVOT := Vector2(214, 337)
+# The sleeve and cap share one shoulder center and one elbow seam per side.
+const SLEEVES := {
+	&"near_upper_arm": {pivot_px = Vector2(158, 178), end_px = Vector2(127, 424), width_scale = 1.04},
+	&"far_upper_arm": {pivot_px = Vector2(139, 112), end_px = Vector2(107, 370), width_scale = 1.12},
+}
+
 var bones: Dictionary[StringName, Bone2D] = {}
 
 
@@ -184,19 +192,17 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	# and neck. Changing the breastplate must not move either weapon socket.
 	var textures: Dictionary = ARMOR.SETS[armor]
 	var chest := ART.PARTS.torso.merged({
-		texture = textures.torso, pivot_px = Vector2(214, 327), units_per_px = 0.134, sockets_px = {},
+		texture = textures.torso, pivot_px = CHEST_PIVOT, units_per_px = CHEST_SCALE.y,
+		width_scale = CHEST_SCALE.x / CHEST_SCALE.y, sockets_px = {},
 	}, true)
 	for socket: StringName in PARTS.torso.sockets_px:
 		var offset: Vector2 = PARTS.torso.sockets_px[socket] - PARTS.torso.pivot_px
-		chest.sockets_px[socket] = chest.pivot_px + offset * (UNIT / chest.units_per_px)
+		chest.sockets_px[socket] = chest.pivot_px + offset * UNIT / CHEST_SCALE
 	chest.end_px = chest.sockets_px.neck
 	parts.torso = chest
-	# Cover the seam under the jaw without shifting the head or helmet.
-	parts.neck = {
-		texture = preload("res://actors/ember_guard/art/center/gorget.svg"),
-		units_per_px = COLLAR_SCALE, pivot_px = COLLAR_PIVOT,
-		end_px = COLLAR_PIVOT + (JOINTS.head - JOINTS.neck) * (UNIT / COLLAR_SCALE),
-	}
+	# Each of these cuirasses already includes its own raised collar.
+	# Keep the neck bone for the head, without painting Forge's collar over it.
+	parts.neck = PARTS.neck.merged({&"texture": null}, true)
 	parts.belt = ART.PARTS.belt.merged({
 		texture = ARMOR.WAIST.texture_for(armor, false), units_per_px = 0.102,
 	}, true)
@@ -208,10 +214,11 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 			continue
 		var source := &"far_upper_arm" if id == &"far_pauldron" else id
 		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
-	# Fill the wider Smith sleeves and cuffs perpendicular to each bone.
-	# The elbow and the bare hand still land on their original endpoints.
 	for side: String in ["near", "far"]:
-		parts[side + "_upper_arm"].width_scale = 1.12
+		var sleeve: Dictionary = SLEEVES[side + "_upper_arm"]
+		parts[side + "_upper_arm"].merge(sleeve, true)
+		if parts.has(side + "_pauldron"):
+			parts[side + "_pauldron"].merge(sleeve, true)
 		parts[side + "_forearm"].width_scale = 1.22
 
 

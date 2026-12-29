@@ -28,6 +28,7 @@ func _run() -> void:
 	_check(rig.set_body_type(&"smith"), "Switch to Smith")
 	for facing: int in [1, -1]:
 		_check_shirt(facing)
+		_check_cuirass_fit(facing)
 		_check_pauldron(facing)
 		_check_armored_transition(facing)
 		_cycle(facing, &"dagger", &"relaxed")
@@ -43,18 +44,21 @@ func _run() -> void:
 	quit(int(not errors.is_empty()))
 
 
-func _back_edge(part: StringName, height: float) -> float:
-	# Sample both outlines at the same height. The cuff and hand swing
-	# farther back than the shoulder and must not mask a bulge behind it.
-	var sprite := rig.get_part(part)
-	var texture := sprite.texture
+func _outline(texture: Texture2D) -> Array:
 	if not outlines.has(texture):
 		var mask := BitMap.new()
 		mask.create_from_image_alpha(texture.get_image(), 0.4)
 		outlines[texture] = mask.opaque_to_polygons(Rect2i(Vector2i.ZERO, mask.get_size()), 0.5)
+	return outlines[texture]
+
+
+func _back_edge(part: StringName, height: float) -> float:
+	# Sample both outlines at the same height. The cuff and hand swing
+	# farther back than the shoulder and must not mask a bulge behind it.
+	var sprite := rig.get_part(part)
 	var local := (rig.global_transform.affine_inverse() * sprite.global_transform).translated_local(sprite.get_rect().position)
 	var edge := INF
-	for polygon: PackedVector2Array in outlines[texture]:
+	for polygon: PackedVector2Array in _outline(sprite.texture):
 		var a := local * polygon[-1]
 		for point in polygon:
 			var b := local * point
@@ -86,6 +90,58 @@ func _check_shirt(facing: int) -> void:
 	_check(rig.equip_armor(&"forge"), "Equip the broad shoulder")
 	var y: float = rig.diagnostics().joints.near_upper_arm.y
 	_check(_back_edge(&"near_pauldron", y) < _back_edge(&"torso", y), "Armor retains its broad shoulder")
+	rig.equip_armor(&"")
+
+
+func _reach(part: StringName, direction: Vector2) -> float:
+	# Measure opaque paint from its joint, ignoring transparent canvas margins.
+	var sprite := rig.get_part(part)
+	var local := rig.global_transform.affine_inverse() * sprite.global_transform
+	var extent := -INF
+	for polygon: PackedVector2Array in _outline(sprite.texture):
+		for point in polygon:
+			extent = maxf(extent, direction.dot(local.basis_xform(point + sprite.offset)))
+	return extent
+
+
+func _check_cuirass_fit(facing: int) -> void:
+	var reference := {}
+	var heights := Vector3.ZERO
+	for kit: StringName in [&"forge", &"grove", &"frostfang", &"bone"]:
+		_check(rig.equip_armor(kit) and rig.equip_hand(&"near", &"greatsword"), "Fit " + kit)
+		var motion := MOTION.new(rig, &"combat")
+		motion.reset(facing)
+		var j: Dictionary = rig.diagnostics().joints
+		# Forge's far cap is painted into its sleeve.
+		var fit := Vector3(
+			_reach(&"torso", j.torso.direction_to(j.neck)),
+			_reach(&"near_pauldron", j.near_forearm.direction_to(j.near_upper_arm)),
+			_reach(&"far_upper_arm" if kit == &"forge" else &"far_pauldron", j.far_forearm.direction_to(j.far_upper_arm)))
+		if kit == &"forge":
+			reference = j
+			heights = fit
+			continue
+		var delta := (fit - heights).abs()
+		_check(delta.x < 1.0 and delta.y < 2.0 and delta.z < 2.0, "%s matches Forge collar and cap heights %s" % [kit, delta])
+		for joint in [&"near_upper_arm", &"far_upper_arm", &"neck", &"head", &"near_hand", &"far_hand"]:
+			_check(j[joint].distance_to(reference[joint]) < 0.01, "%s keeps Forge joint %s" % [kit, joint])
+		_check(not rig.get_part(&"neck").visible, "%s shows its own collar without a second neckline" % kit)
+		_check(motion.request_attack(&"heavy"), "Swing with " + kit)
+		var head := rig.get_part(&"head")
+		var chest := rig.get_part(&"torso")
+		for frame in 120:
+			motion.advance(DT, facing if frame >= 85 else 0, frame >= 85)
+			# Check the seam between the jaw and the painted collar as the head tilts.
+			for step in 13:
+				var point := head.global_position.lerp(chest.global_position, step / 48.0)
+				_check(head.is_pixel_opaque(head.to_local(point)) or chest.is_pixel_opaque(chest.to_local(point)),
+					"%s covers the neck during the swing and run" % kit)
+			for side in EmberGuard.SIDES:
+				var sleeve := rig.get_part(side + "_upper_arm")
+				var cap := rig.get_part(side + "_pauldron")
+				_check(cap.visible and cap.offset == sleeve.offset and cap.global_transform.is_equal_approx(sleeve.global_transform),
+					"%s %s cap stays on sleeve" % [kit, side])
+	rig.equip_hand(&"near", &"")
 	rig.equip_armor(&"")
 
 
