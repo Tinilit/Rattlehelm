@@ -4,9 +4,15 @@ extends Skeleton2D
 ## skeleton solves its own limbs and attaches the same hand and weapon sockets.
 
 const UNIT := 0.38
+const FACE_SCALE := 0.105
+const ART := preload("res://actors/ember_guard/guard_art.gd")
 const ARM := Vector2(65, 54) * UNIT
 const LEG := Vector2(57.5, 55.75) * UNIT
 const FLOOR := Vector2(158, 452)
+const RETARGET_PELVIS := Vector2(1.8, 3.8)
+const RETARGET_PELVIS_DEG := 2.0
+const RETARGET_TORSO_DEG := -2.1
+const RETARGET_FAR_GRIP := Vector2(13.0, -6.6)
 const JOINTS := {
 	&"root": FLOOR, &"body": FLOOR,
 	&"pelvis": Vector2(158, 302), &"torso": Vector2(158, 263),
@@ -100,22 +106,59 @@ const PARTS := {
 		contact_outline_px = [Vector2(11, 25), Vector2(71, 27), Vector2(95, 108), Vector2(38, 111), Vector2(8, 107)],
 	},
 }
-const FISTS := {
-	&"near": {palm = {
-		texture = preload("res://actors/ember_guard/art/smith/near-fist.png"),
-		units_per_px = UNIT, pivot_px = Vector2(23, 8), end_px = Vector2(26, 29),
-		palm_center_px = Vector2(26, 29), grip_px = Vector2(26, 29),
-		anatomical_hand = &"right", thumb_side = &"upper_far", grip_axis_offset_deg = -81.8,
-	}},
-	&"far": {palm = {
-		texture = preload("res://actors/ember_guard/art/smith/far-fist.png"),
-		units_per_px = UNIT, pivot_px = Vector2(9, 12), end_px = Vector2(26, 25),
-		palm_center_px = Vector2(26, 25), grip_px = Vector2(26, 25),
-		anatomical_hand = &"left", thumb_side = &"upper_near", grip_axis_offset_deg = -81.8,
-	}},
+
+# The neck and collar are painted into the linen shirt. Its canvas has
+# twice the sampling density of the original cutouts, with identical sockets.
+const SHIRT := {
+	&"torso": {
+		texture = preload("res://actors/ember_guard/art/smith/plain/torso.png"),
+		units_per_px = UNIT / 2, pivot_px = Vector2(168, 300), end_px = Vector2(168, 88),
+		sockets_px = {near_shoulder = Vector2(26, 122), far_shoulder = Vector2(254, 126), neck = Vector2(168, 88)},
+		contact_outline_px = [Vector2(30, 85), Vector2(111, 30), Vector2(215, 30),
+			Vector2(307, 89), Vector2(325, 150), Vector2(276, 292), Vector2(79, 292), Vector2(12, 179)],
+	},
+	&"near_upper_arm": {
+		texture = preload("res://actors/ember_guard/art/smith/plain/near-upper-arm.png"),
+		units_per_px = UNIT / 2, pivot_px = Vector2(82, 69), end_px = Vector2(82, 199),
+	},
+	&"far_upper_arm": {
+		texture = preload("res://actors/ember_guard/art/smith/plain/far-upper-arm.png"),
+		units_per_px = UNIT / 2, pivot_px = Vector2(68, 69), end_px = Vector2(68, 199),
+	},
+	&"near_forearm": {
+		texture = preload("res://actors/ember_guard/art/smith/plain/near-forearm.png"),
+		units_per_px = UNIT / 2, pivot_px = Vector2(51, 35), end_px = Vector2(55, 143),
+	},
+	&"far_forearm": {
+		texture = preload("res://actors/ember_guard/art/smith/plain/far-forearm.png"),
+		units_per_px = UNIT / 2, pivot_px = Vector2(47, 35), end_px = Vector2(41, 143),
+	},
 }
+const TROUSERS := {
+	&"pelvis": preload("res://actors/ember_guard/art/smith/plain/pelvis.png"),
+	&"near_thigh": preload("res://actors/ember_guard/art/smith/plain/near-thigh.png"),
+	&"far_thigh": preload("res://actors/ember_guard/art/smith/plain/far-thigh.png"),
+	&"near_lower_leg": preload("res://actors/ember_guard/art/smith/plain/near-lower-leg.png"),
+	&"far_lower_leg": preload("res://actors/ember_guard/art/smith/plain/far-lower-leg.png"),
+}
+const BELT := preload("res://actors/ember_guard/art/smith/plain/belt.png")
 
 var bones: Dictionary[StringName, Bone2D] = {}
+
+
+static func outfit(cuirass: bool, leggings: bool, forge_helm: bool) -> Dictionary:
+	var parts := PARTS.duplicate()
+	if not cuirass:
+		parts.merge(SHIRT, true)
+		parts.erase(&"near_pauldron")
+		parts.neck = PARTS.neck.merged({&"texture": null}, true)
+		parts.belt = PARTS.belt.merged({&"texture": BELT}, true)
+	if not leggings:
+		for id: StringName in TROUSERS:
+			parts[id] = PARTS[id].merged({&"texture": TROUSERS[id]}, true)
+	if not forge_helm:
+		parts.head = ART.PARTS.head.merged({&"units_per_px": FACE_SCALE}, true)
+	return parts
 
 
 func _init(links: Array) -> void:
@@ -150,10 +193,10 @@ static func retarget(source: Dictionary) -> Dictionary:
 	# Translate the shared compact pose relative to Smith's taller breastplate.
 	# Foot tracks stay in floor space. The weapon solver uses the new shoulders.
 	var pose := source.duplicate()
-	pose.pelvis += Vector2(1.8, 3.8)
-	pose.pelvis_deg += 2.0
-	pose.torso_deg -= 2.1
+	pose.pelvis += RETARGET_PELVIS
+	pose.pelvis_deg += RETARGET_PELVIS_DEG
+	pose.torso_deg += RETARGET_TORSO_DEG
 	if not pose.has(&"hands_free"):
 		pose.near_grip += Vector2(-2.6, -3.0) * float(pose.get(&"near_wrist_alignment", 0.0))
-		pose.far_grip += Vector2(13.0, -6.6) * float(pose.get(&"far_wrist_alignment", 0.0))
+		pose.far_grip += RETARGET_FAR_GRIP * float(pose.get(&"far_wrist_alignment", 0.0))
 	return pose

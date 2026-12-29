@@ -6,6 +6,7 @@ signal mana_multiplier_changed(previous: int)
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const SMITH := preload("res://actors/ember_guard/smith_rig.gd")
+const SMITH_HANDS := preload("res://actors/ember_guard/smith_hands.gd")
 const GORGET := preload("res://actors/ember_guard/art/center/gorget.svg")
 const POSES := preload("res://actors/ember_guard/guard_stances.gd")
 const POLISH := preload("res://actors/ember_guard/guard_polish_poses.gd")
@@ -279,12 +280,26 @@ func set_body_type(id: StringName) -> bool:
 	_registered_view = {}
 	_painted_hands.clear()
 	_sprites[&"scarf_tail"].visible = show_scarf and not _smith
+	_sprites[&"neck"].visible = true
 	# The source cutouts already include their ink and individual arm guards.
 	_paint.material = null if _smith else INK
-	_register_helmet()
-	_set_pose(_pose, POLISH.FITTINGS[_variant_index])
+	_refresh_outfit()
 	reset_physics_interpolation()
 	return true
+
+
+func _smith_helm() -> bool:
+	return _smith and _helmet_id == &"forge_helmet"
+
+
+func _refresh_outfit() -> void:
+	if _smith:
+		_parts = SMITH.outfit(_armor != ARMOR_EQUIPMENT.DEFAULT_ID,
+			_leg_set != LEG_EQUIPMENT.DEFAULT_ID, _smith_helm())
+	# The smaller exposed head keeps the same scalp, beard and helmet anchors.
+	_helmet_mount.position = HELMET_EQUIPMENT.MOUNT * (SMITH.FACE_SCALE / HELMET_EQUIPMENT.HEAD_SCALE if _smith else 1.0)
+	_register_helmet()
+	_set_pose(_pose, POLISH.FITTINGS[_variant_index])
 
 
 func stance_count() -> int:
@@ -558,7 +573,7 @@ func ruby_center() -> Vector2:
 
 
 func breath_origin() -> Vector2:
-	if _smith:
+	if _smith_helm():
 		return _bones[&"head"].to_global(Vector2(50, -16) * SMITH.UNIT)
 	if _exhale != null and _exhale.visible:
 		return _exhale.to_global(Vector2(49, 0))
@@ -567,7 +582,7 @@ func breath_origin() -> Vector2:
 
 
 func _open_mouth(amount: float) -> void:
-	if _smith or amount <= 0.0:
+	if _smith_helm() or amount <= 0.0:
 		if _exhale != null:
 			_exhale.hide()
 		return
@@ -799,8 +814,8 @@ func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
 
 func module_spec(id: StringName) -> Dictionary:
 	id = _paint_id(id)
-	if _smith and not _active_grip_specs.has(id):
-		return SMITH.PARTS.get(id, {}).duplicate(true)
+	if _smith and _parts.has(id) and (id != &"head" or _smith_helm()):
+		return _parts[id].duplicate(true)
 	if id in HELMET_EQUIPMENT.LAYERS:
 		return HELMET_EQUIPMENT.paint_spec(_helmet_id, id)
 	if id in FACIAL_HAIR.SLOTS:
@@ -840,7 +855,9 @@ func equip_leg_set(id: StringName) -> bool:
 		return true
 	_leg_textures = textures
 	_leg_set = id
-	if is_node_ready() and not _smith:
+	if _smith:
+		_refresh_outfit()
+	elif is_node_ready():
 		for part: StringName in LEG_EQUIPMENT.PARTS:
 			_register_texture(part, _parts[part])
 	return true
@@ -867,7 +884,9 @@ func equip_armor(id: StringName) -> bool:
 		return true
 	_armor = id
 	_armor_textures = textures
-	if is_node_ready() and not _smith:
+	if _smith:
+		_refresh_outfit()
+	elif is_node_ready():
 		for part: StringName in ARMOR_EQUIPMENT.PARTS:
 			_register_texture(part, _part_spec(part))
 		_register_texture(&"belt", _part_spec(&"belt"))
@@ -912,8 +931,12 @@ func helmet_id() -> StringName:
 func equip_helmet(id: StringName) -> bool:
 	if not id.is_empty() and id not in HELMET_EQUIPMENT.IDS:
 		return false
+	if _smith and _helmet_id == id:
+		return true
 	_helmet_id = id
-	if is_node_ready():
+	if _smith:
+		_refresh_outfit()
+	elif is_node_ready():
 		_register_helmet()
 		_order_head_layers()
 		_sort_paint()
@@ -1036,6 +1059,8 @@ func set_facial_hair_anchors(beard_px: Vector2, moustache_px: Vector2) -> void:
 
 func head_registration() -> Dictionary:
 	var registration := HEAD_EQUIPMENT.registration(_head_id)
+	if _smith:
+		registration.reference_scale = SMITH.FACE_SCALE
 	registration[&"helmet_mount"] = _helmet_mount.position if is_node_ready() else HELMET_EQUIPMENT.MOUNT
 	return registration
 
@@ -1163,7 +1188,8 @@ func _paint_driver(id: StringName) -> Node2D:
 
 
 func _register_view(profile: bool) -> void:
-	_parts = SMITH.PARTS if _smith else (_profile_parts if profile else ART.PARTS)
+	if not _smith:
+		_parts = _profile_parts if profile else ART.PARTS
 	for leg: LOWER_LEG_PAINT in _lower_legs.values():
 		leg.transform = Transform2D.IDENTITY
 	# Equipment changes register their own textures. Within one view only
@@ -1178,7 +1204,7 @@ func _register_view(profile: bool) -> void:
 		else:
 			_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
 		_registered_view = _parts
-	elif not _smith:
+	elif not _smith_helm():
 		_register_texture(&"head", _parts[&"head"])
 	for side: StringName in SIDES:
 		_register_hand_paint(side)
@@ -1188,7 +1214,7 @@ func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
 	var style := _hand_style(side)
-	var pose: Dictionary = SMITH.FISTS[side] if _smith and style == CLOSED_STYLE else _hand_styles[side][style]
+	var pose: Dictionary = SMITH_HANDS.pose(side, style) if _smith else _hand_styles[side][style]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
@@ -1245,17 +1271,17 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
-	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not SMITH.PARTS.has(id):
+	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not _parts.has(id):
 		_sprites[id].hide()
 		return
-	if _smith and SMITH.PARTS.has(id):
-		spec = SMITH.PARTS[id]
+	if _smith and _parts.has(id) and (id != &"head" or _smith_helm()):
+		spec = _parts[id]
 		if _lower_legs.has(id):
 			_lower_legs[id].register_art(spec, spec.texture, false)
 		else:
 			_sprites[id].texture = spec.texture
 			_sprites[id].offset = -spec.pivot_px
-			_sprites[id].show()
+			_sprites[id].visible = spec.texture != null
 		return
 	var equipped := HEAD_EQUIPMENT.face(_head_id, &"neutral") if id == &"head" \
 		else _equipped_part_texture(id, spec.texture)
@@ -1282,7 +1308,7 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_helmet() -> void:
-	if _smith:
+	if _smith_helm():
 		for layer in HELMET_EQUIPMENT.LAYERS:
 			_sprites[layer].hide()
 		_register_hair()
@@ -1302,7 +1328,7 @@ func _register_helmet() -> void:
 
 
 func _register_hair() -> void:
-	if _smith:
+	if _smith_helm():
 		_sprites[&"hair_front"].hide()
 		_sprites[&"hair_rear"].hide()
 		return
@@ -1342,7 +1368,7 @@ func _facial_anchor_px(layer: StringName) -> Vector2:
 
 
 func _register_facial_hair() -> void:
-	var face_visible := not _smith and not HELMET_EQUIPMENT.closed(_helmet_id)
+	var face_visible := not HELMET_EQUIPMENT.closed(_helmet_id)
 	for layer: StringName in FACIAL_HAIR.SLOTS:
 		var paint := _facial_hair_paint(layer)
 		var sprite := _sprites[layer]
@@ -1405,7 +1431,7 @@ func _grip_paint_order(side: StringName) -> Array[StringName]:
 func _thumb_order(side: StringName) -> StringName:
 	if not _active_grip_specs.has(_side_id(side, "thumb")):
 		return &""
-	return _hand_styles[side][_hand_style(side)].thumb_order
+	return _painted_hands[side].thumb_order
 
 
 func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
@@ -1482,8 +1508,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	for layer: StringName in FACIAL_HAIR.SLOTS:
 		if _sprites[layer].visible:
 			_fit_art(layer, 0.0, _scale(&"head"))
-	if not _smith and not _helmet_id.is_empty():
-		var helmet_scale := HELMET_EQUIPMENT.paint_scale(_helmet_id)
+	if not _smith_helm() and not _helmet_id.is_empty():
+		var helmet_scale := SMITH.FACE_SCALE if _smith else HELMET_EQUIPMENT.paint_scale(_helmet_id)
 		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 			_fit_art(layer, 0.0, helmet_scale)
 	if _parts.has(&"belt"):
@@ -1849,7 +1875,7 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
 	_fit_held_paint(side)
 	if _smith:
-		if side == &"near":
+		if side == &"near" and _parts.has(&"near_pauldron"):
 			# The metal cap rides on the shoulder while the sleeve pivots underneath.
 			var arm := chain[0] - shoulder
 			var swing := arm.rotated(-turn) / _arm.x
@@ -1947,7 +1973,7 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 
 
 func _contact_outline(id: StringName) -> Array:
-	if id == &"head" and not _smith:
+	if id == &"head" and not _smith_helm():
 		var points := HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id)
 		if not HELMET_EQUIPMENT.closed(_helmet_id):
 			for layer: StringName in FACIAL_HAIR.SLOTS:
@@ -2093,9 +2119,10 @@ func diagnostics() -> Dictionary:
 	var hand_contact := {}
 	if hands.has(support_side) and hands[support_side].pose == &"support" \
 			and _pose.has_all([&"support_hand_px", &"support_hand_anchor"]):
+		var palm := _side_id(support_side, "hand")
 		hand_contact = {
 			&"side": support_side,
-			&"point": _painted_point(_side_id(support_side, "hand"), _pose.support_hand_px),
+			&"point": _painted_point(palm, _active_grip_specs[palm].get(&"support_px", _pose.support_hand_px)),
 			&"anchor": _pose.support_hand_anchor,
 		}
 	return {

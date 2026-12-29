@@ -35,6 +35,7 @@ func _click(button: Button, guest := 0) -> void:
 
 
 func _run() -> void:
+	_check_outfit()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
@@ -103,3 +104,50 @@ func _run() -> void:
 	yard.free()
 	print("Smith menu failures: %d" % failures)
 	quit(int(failures > 0))
+
+
+func _check_outfit() -> void:
+	var rig := preload("res://actors/ember_guard/EmberGuard.tscn").instantiate() as EmberGuard
+	root.add_child(rig)
+	rig.equip_hand(&"near", &"")
+	var original := rig.get_part(&"near_hand").texture
+	rig.set_body_type(&"smith")
+	var body := rig.get_part(&"torso").texture
+	var legs := rig.get_lower_leg(&"near").texture
+	var face := rig.get_part(&"head").texture
+	_check(body.resource_path.ends_with("/plain/torso.png") and legs.resource_path.ends_with("/plain/near-lower-leg.png")
+		and not rig.get_part(&"near_pauldron").visible and rig.get_part(&"hair_front").visible,
+		"Smith starts in plain clothes with his face and hair visible")
+	rig.equip_armor(&"forge")
+	_check(rig.get_part(&"near_pauldron").visible and rig.get_lower_leg(&"near").texture == legs
+		and rig.get_part(&"head").texture == face, "Chest armor leaves the boots and head alone")
+	rig.equip_leg_set(&"forge")
+	rig.equip_helmet(&"forge_helmet")
+	_check(rig.get_part(&"head").texture.resource_path.ends_with("/smith/helm.png")
+		and not rig.get_part(&"hair_front").visible and rig.get_lower_leg(&"near").texture != legs,
+		"Forge helmet and armored boots remain available")
+	rig.equip_armor(&"")
+	rig.equip_leg_set(&"")
+	rig.equip_helmet(&"")
+	_check(rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
+		and rig.get_part(&"head").texture == face and rig.get_part(&"hair_front").visible,
+		"Removing gear restores Smith's clothes and appearance")
+	for item in rig.held_item_ids():
+		for side in EmberGuard.SIDES:
+			if not rig.item_fits_hand(side, item):
+				continue
+			rig.equip_hand(&"near", &"")
+			rig.equip_hand(&"far", &"")
+			_check(rig.equip_hand(side, item), "Equip %s in %s" % [item, side])
+			for hand in EmberGuard.SIDES:
+				for layer in ["hand", "thumb", "fingers"]:
+					var sprite := rig.get_part(hand + "_" + layer)
+					if sprite.visible:
+						_check(sprite.texture.resource_path.contains("/smith/hands/"),
+							"%s uses Smith's %s %s" % [item, hand, layer])
+	rig.equip_hand(&"near", &"")
+	rig.equip_hand(&"far", &"")
+	rig.set_body_type(&"ember_guard")
+	_check(rig.get_part(&"neck").visible and rig.get_part(&"near_hand").texture == original,
+		"Ember Guard keeps his own neck and hands")
+	rig.free()

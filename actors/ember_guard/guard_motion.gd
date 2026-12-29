@@ -18,6 +18,7 @@ signal breath_stopped
 signal spell_released(spell: StringName, palm: Vector2, facing: int, frame_remaining: float)
 
 const LOCOMOTION := preload("res://actors/ember_guard/guard_locomotion.gd")
+const SMITH_GAIT := preload("res://actors/ember_guard/smith_gait.gd")
 const RELAXED_POSES := preload("res://actors/ember_guard/guard_relaxed_poses.gd")
 const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
@@ -677,6 +678,9 @@ func _start_jump(impulse: float) -> void:
 	_jump_source = _pose.duplicate()
 	var rig_pose := _rig.diagnostics()
 	_jump_source[&"pelvis"] = rig_pose.joints.pelvis
+	if _rig.body_type() == &"smith":
+		# Return the solved hip to controller space before blending into takeoff.
+		_jump_source.pelvis -= SMITH_GAIT.RIG.RETARGET_PELVIS
 	for contact: Dictionary in rig_pose.contacts:
 		var side: StringName = contact.side
 		_jump_source[_side_key(side, "sole")] = contact.point
@@ -2518,13 +2522,19 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var stride := 1.0 + 0.84 * effort
 	_phase = fposmod(_phase + travel / (speed * LOCOMOTION.duration(running) * stride), 1.0)
 	var gait := base
+	var smith_run := running and _rig.body_type() == &"smith"
 	gait.merge(LOCOMOTION.sample(_phase, running,
 		not _rig.held_item(&"near").is_empty(), not _rig.held_item(&"far").is_empty(),
-		_rig.held_profile(&"near"), _rig.held_profile(&"far"), stride), true)
+		_rig.held_profile(&"near"), _rig.held_profile(&"far"), stride, smith_run), true)
 	if GUNS.is_long_gun(_rig.two_handed_item()):
 		gait = GUNS.carry(gait, _phase, _stance == RELAXED_STANCE, true, running)
 	elif not _rig.two_handed_item().is_empty():
 		gait = TWO_HANDED.gait(gait, _phase, running, _stance == RELAXED_STANCE)
+		if smith_run and _stance == RELAXED_STANCE:
+			# Carry the hilt nearer the belt so both wrists stay within reach
+			# from every running phase through the first frames of a jump.
+			gait.two_hand_hilt += Vector2(-3, 7)
+			gait.two_hand_deg += 3.0
 	elif _stance == RELAXED_STANCE:
 		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
 	elif not acting and not _looting() and RELAXED_POSES.has_free_arm(gait):
@@ -2534,7 +2544,9 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	if effort > 0.0:
 		gait.torso_deg += 7.0 * effort * displacement.normalized().x * _facing
-	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling)
+	if smith_run and not acting and _rig.held_item(&"far").is_empty() and _rig.two_handed_item().is_empty():
+		SMITH_GAIT.free_arm(gait, _phase)
+	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling, smith_run)
 	if acting:
 		_apply_stride(action, gait, is_reloading() or _state == &"drink" or (running and _state == &"attack"))
 	var pose := _mixed_pose(action if acting else gait, step)
@@ -2577,15 +2589,16 @@ func _body_scale() -> float:
 
 
 func _match_gait_phase(running: bool) -> void:
-	var old_contact := LOCOMOTION.WALK_STANCE if running else LOCOMOTION.RUN_STANCE
-	var new_contact := LOCOMOTION.RUN_STANCE if running else LOCOMOTION.WALK_STANCE
+	var run_contact := SMITH_GAIT.CONTACT if _rig.body_type() == &"smith" else LOCOMOTION.RUN_STANCE
+	var old_contact := LOCOMOTION.WALK_STANCE if running else run_contact
+	var new_contact := run_contact if running else LOCOMOTION.WALK_STANCE
 	var lead := 0.0 if _phase < 0.5 else 0.5
 	var progress := _phase - lead
 	if progress < old_contact:
 		_phase = lead + minf(progress * new_contact / old_contact, 0.5 - EPSILON)
 
 
-func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float, backwards: bool) -> Vector2:
+func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: float, backwards: bool, smith_run: bool) -> Vector2:
 	var side_view := Vector2(absf(direction.x), direction.y)
 	if _gait_direction.is_zero_approx():
 		_gait_direction = side_view
@@ -2601,11 +2614,12 @@ func _project_gait(gait: Dictionary, direction: Vector2, running: bool, step: fl
 	# adding a second vertical correction at every contact switch.
 	var depth_axis := _gait_direction.y
 	var depth_amount := sqrt(depth_axis * depth_axis + 0.0004) - 0.02
-	var hip_depth := depth_amount * (3.35 - 0.65 * depth_axis) if running else 0.0
+	var depth_drop := SMITH_GAIT.DEPTH_DROP if smith_run else 3.35 - 0.65 * depth_axis
+	var hip_depth := depth_amount * depth_drop if running else 0.0
 	for side: StringName in SIDES:
 		var sole_key := _side_key(side, "sole")
 		var floor_key := _side_key(side, "floor_y")
-		var center := LOCOMOTION.foot_center(side, running)
+		var center := LOCOMOTION.foot_center(side, running, smith_run)
 		var sole: Vector2 = gait[sole_key]
 		var stride := sole.x - center
 		var depth := stride * stride_direction.y

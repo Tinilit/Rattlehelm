@@ -6,7 +6,7 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
 
-Smith uses a second skeleton and a fixed Forge outfit with a closed helmet. Equipped items still determine armor and other bonuses. Switching back to Ember Guard shows the selected outfit, face and hair. Both bodies use the same weapons and moves.
+Smith starts in a rolled-sleeve linen shirt, plain trousers and leather boots. The face, hairstyle, facial hair and helmet follow your selections. Equipped body armor and legwear use the Forge artwork on this skeleton, independently for each slot. Unequipping either piece restores the corresponding work clothes. Smith uses bare hands with every weapon. Both bodies share equipment stats, attacks and movement speed.
 
 ## Browser co-op
 

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Authored right-facing gait poses in actor space. Phase follows distance traveled.
 
+const SMITH_GAIT := preload("res://actors/ember_guard/smith_gait.gd")
 const WALK_SPEED := 70.0
 const RUN_SPEED := 180.0
 const WALK_DURATION := 0.82
@@ -99,22 +100,25 @@ static func duration(running: bool) -> float:
 	return RUN_DURATION if running else WALK_DURATION
 
 
-static func foot_center(side: StringName, running: bool) -> float:
+static func foot_center(side: StringName, running: bool, smith_run := false) -> float:
+	if smith_run:
+		return SMITH_GAIT.FOOT_CENTER[side]
 	if side == &"near":
 		return -4.0 if running else -7.0
 	return 9.5 if running else 13.5
 
 
 static func sample(phase: float, running: bool, near_armed: bool, far_armed: bool,
-		near_profile: StringName = &"", far_profile: StringName = &"", stride := 1.0) -> Dictionary:
+		near_profile: StringName = &"", far_profile: StringName = &"", stride := 1.0, smith_run := false) -> Dictionary:
 	var cycle := fposmod(phase, 1.0)
-	var stance := RUN_STANCE / stride if running else WALK_STANCE
+	var contact := SMITH_GAIT.CONTACT if smith_run else RUN_STANCE
+	var stance := contact / stride if running else WALK_STANCE
 	var distance := speed(running) * duration(running) * stride
-	var swing := RUN_SWING if running else WALK_SWING
-	var near_step := _foot(cycle, foot_center(&"near", running), 0.0, stance, distance, swing, running)
+	var swing := SMITH_GAIT.SWING if smith_run else (RUN_SWING if running else WALK_SWING)
+	var near_step := _foot(cycle, foot_center(&"near", running, smith_run), 0.0, stance, distance, swing, running)
 	var opposite := fposmod(cycle - 0.5, 1.0)
-	var far_step := _foot(opposite, foot_center(&"far", running), -2.2, stance, distance, swing, running)
-	var body := _running_body(cycle) if running else _body(cycle, WALK_BODY)
+	var far_step := _foot(opposite, foot_center(&"far", running, smith_run), -2.2, stance, distance, swing, running)
+	var body := SMITH_GAIT.body(cycle) if smith_run else (_running_body(cycle) if running else _body(cycle, WALK_BODY))
 	var pelvis: Vector2 = body.pelvis
 	var near_track := RUN_NEAR_ARMED if near_armed else RUN_NEAR_FREE
 	var far_track := RUN_FAR_ARMED if far_armed else RUN_FAR_FREE

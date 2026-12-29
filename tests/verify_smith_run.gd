@@ -1,0 +1,110 @@
+extends SceneTree
+## Measure Smith's complete run cycle after retargeting and the foot locks.
+
+const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
+const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
+const GAIT := preload("res://actors/ember_guard/guard_locomotion.gd")
+const DT := 1.0 / 120.0
+const SPEED := 1.35
+
+var rig: EmberGuard
+var errors := {}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok and not errors.has(label):
+		errors[label] = true
+		push_error(label)
+
+
+func _run() -> void:
+	rig = GUARD.instantiate()
+	root.add_child(rig)
+	_check(rig.set_body_type(&"smith"), "Switch to Smith")
+	for facing: int in [1, -1]:
+		_cycle(facing, &"dagger", &"relaxed")
+		_cycle(facing, &"dagger", &"combat")
+		_cycle(facing, &"pistol", &"combat")
+		_cycle(facing, &"", &"relaxed")
+		_cycle(facing, &"rifle", &"combat")
+		_cycle(facing, &"greatsword", &"combat")
+		_cycle(facing, &"greatsword", &"relaxed")
+		_jump_grips(facing)
+	rig.free()
+	print("Smith run failures: ", errors.size())
+	quit(int(not errors.is_empty()))
+
+
+func _jump_grips(facing: int) -> void:
+	# Exercise takeoff from different points in the relaxed run cycle.
+	for offset in range(0, 48, 4):
+		var motion := MOTION.new(rig, &"relaxed")
+		motion.configure_player(SPEED, .18, .6, 920)
+		motion.reset(facing)
+		for frame in 24 + offset:
+			motion.advance(DT, facing, true)
+		_check(motion.request_jump(Vector2(facing, 0), true), "Jump from stride")
+		for frame in 18:
+			motion.advance(DT, facing, true)
+			for side: StringName in EmberGuard.SIDES:
+				_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
+					"%s grip at takeoff, offset %d" % [side, offset])
+
+
+func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:
+	var label := "%s / %s / %d" % [weapon, stance, facing]
+	_check(rig.equip_hand(&"near", weapon), "Equip " + label)
+	var motion := MOTION.new(rig, stance)
+	motion.configure_player(SPEED, .18, .6, 920)
+	motion.reset(facing)
+	motion.advance(.2, 0, false)
+	var free := rig.two_handed_item().is_empty()
+	var start := rig.diagnostics()
+	var last_hand: Vector2 = start.hands.far.grip
+	var hips := Vector2(INF, -INF)
+	var reach := Vector2(INF, -INF)
+	var anchors := {}
+	for frame in 78:
+		motion.advance(DT, facing, true)
+		var pose := rig.diagnostics()
+		var j: Dictionary = pose.joints
+		var hand: Vector2 = pose.hands.far.grip
+		# Two-handed guard starts with the feet wider and the hips already low.
+		_check(j.pelvis.y < maxf(start.joints.pelvis.y + 1.25, -54.5), "No squat on acceleration " + label)
+		if free:
+			_check(hand.distance_to(last_hand) < 6.5, "Smooth offhand entry " + label)
+			last_hand = hand
+		if frame < 12:
+			continue
+		var lean := rad_to_deg(Vector2.UP.angle_to(j.neck - j.torso))
+		_check(lean > 3.0 and lean < 8.0, "Small forward lean " + label)
+		hips.x = minf(hips.x, j.pelvis.y)
+		hips.y = maxf(hips.y, j.pelvis.y)
+		if free:
+			var upper: Vector2 = j.far_forearm - j.far_upper_arm
+			var lower: Vector2 = j.far_hand - j.far_forearm
+			var bend := -rad_to_deg(upper.angle_to(lower))
+			_check(bend > 24 and bend < 54, "Soft elbow throughout the swing " + label)
+			_check(absf(lower.angle_to(hand - j.far_hand)) < .04, "Straight wrist " + label)
+			reach.x = minf(reach.x, hand.x)
+			reach.y = maxf(reach.y, hand.x)
+		else:
+			for side: StringName in EmberGuard.SIDES:
+				_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
+					"Support hand stays on the weapon " + label)
+		for foot: Dictionary in pose.contacts:
+			if not foot.planted:
+				anchors.erase(foot.side)
+				continue
+			var point := rig.to_global(foot.support_point)
+			_check(point.distance_to(anchors.get(foot.side, point)) < .04, "No support slip " + label)
+			anchors[foot.side] = point
+	_check(hips.y < -55 and hips.y - hips.x < 1.5, "Gentle vertical travel " + label)
+	if free:
+		_check(reach.y <= 43 and reach.x < 23 and reach.y - reach.x > 16, "Sweep back to low carry " + label)
+	_check(absf(motion.snapshot().plane_velocity.x - facing * GAIT.RUN_SPEED * SPEED) < .1,
+		"Run speed preserved " + label)

@@ -4,11 +4,11 @@ The anatomical polish starts from the approved Ember Guard art and Balanced Guar
 
 ## Smith
 
-The second player body uses the helmeted Forge concept 01. The artwork in `art/smith/` is registered to the original sheet, with underpainting at moving seams. The near shoulder cap pivots over the sleeve. Each boot and shin shares a mesh with a level cuff and separate ankle and knee transforms. The belt and tassets stay together. The helmet includes the head and the fire origin sits at its vents.
+The second player body uses the proportions of Forge concept 01. Its work clothes share the Forge shoulder and hip anchors. The shirt includes a short neck between the collar and the animated face. The armored shoulder cap pivots over its sleeve. Each boot and shin shares a mesh with a level cuff and separate ankle and knee transforms. Equipped chest and leg pieces independently use the Forge artwork. The belt and tassets stay together. The Forge helmet includes the head and the fire origin sits at its vents. Other helmets, expressions and hairstyles follow the smaller head scale.
 
-`smith_rig.gd` builds the second Skeleton2D on first selection. Its joint map defines the bind pose, limb lengths and sockets. The controller generates a single timeline in floor space. Smith adapts the incoming targets before solving IK, keeping the original source pose available for a mid-action switch. Weapon mounts, hand sockets and item state move with the current skeleton. The fixed Forge appearance has no armor value of its own.
+`smith_rig.gd` builds the second Skeleton2D on first selection. Its joint map defines the bind pose, limb lengths and sockets. The controller generates a single timeline in floor space. Smith adapts the incoming targets before solving IK, keeping the original source pose available for a mid-action switch. Weapon mounts, hand sockets and item state move with the current skeleton. `smith_hands.gd` registers bare hand layers for resting, carrying weapons, supporting a long gun and opening the palm. `smith_gait.gd` matches the run to Smith's shorter legs and drives the free offhand from its own shoulder.
 
-Run `verify_smith_switch.gd` for per-player menu and equipment behavior and `verify_smith_motion.gd` for motion, ground and grip checks.
+Run `verify_smith_switch.gd` for per-player menu and equipment behavior, `verify_smith_motion.gd` for motion and grip checks and `verify_smith_run.gd` for hip travel, forward lean, planted feet and arm swing.
 
 ## Grimy Comic
 

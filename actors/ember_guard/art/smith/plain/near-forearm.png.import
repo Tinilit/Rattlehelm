@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://chag44dittc2h"
-path="res://.godot/imported/far-fist.png-3fbbe149ec699e02d2712e89e53686d8.ctex"
+uid="uid://pd04188gl82e"
+path="res://.godot/imported/near-forearm.png-1d9d32d2fdbbcf71737d284b25aa4301.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://actors/ember_guard/art/smith/far-fist.png"
-dest_files=["res://.godot/imported/far-fist.png-3fbbe149ec699e02d2712e89e53686d8.ctex"]
+source_file="res://actors/ember_guard/art/smith/plain/near-forearm.png"
+dest_files=["res://.godot/imported/near-forearm.png-1d9d32d2fdbbcf71737d284b25aa4301.ctex"]
 
 [params]
 
