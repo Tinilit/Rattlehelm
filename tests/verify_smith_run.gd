@@ -38,7 +38,7 @@ func _run() -> void:
 		_check_cuirass_fit(facing)
 		_check_pauldron(facing)
 		_check_armored_transition(facing)
-		_check_main_arm(facing)
+		_check_relaxed_arms(facing)
 		_cycle(facing, &"dagger", &"relaxed")
 		_cycle(facing, &"dagger", &"combat")
 		_cycle(facing, &"pistol", &"combat")
@@ -271,7 +271,7 @@ func _jump_grips(facing: int) -> void:
 					"%s grip at takeoff, offset %d" % [side, offset])
 
 
-func _check_main_arm(facing: int) -> void:
+func _check_relaxed_arms(facing: int) -> void:
 	for item in [&"", &"dagger", &"falchion"]:
 		_check(rig.equip_hand(&"near", item), "Equip for relaxed swing")
 		var motion := MOTION.new(rig, &"relaxed")
@@ -280,6 +280,7 @@ func _check_main_arm(facing: int) -> void:
 		for running in [false, true]:
 			var label := "%s / %s / %d" % [item, "run" if running else "walk", facing]
 			var bend := Vector2(INF, -INF)
+			var least_offhand_bend := INF
 			for frame in 96:
 				motion.advance(DT, facing, running)
 				if frame < 18:
@@ -290,8 +291,13 @@ func _check_main_arm(facing: int) -> void:
 				var angle := -rad_to_deg(upper.angle_to(lower))
 				bend.x = minf(bend.x, angle)
 				bend.y = maxf(bend.y, angle)
-			_check(bend.x > 17 and bend.y < 46 and bend.y - bend.x > 4,
+				var far_upper: Vector2 = joints.far_forearm - joints.far_upper_arm
+				var far_lower: Vector2 = joints.far_hand - joints.far_forearm
+				least_offhand_bend = minf(least_offhand_bend, -rad_to_deg(far_upper.angle_to(far_lower)))
+			_check(bend.x > 24 and bend.y < 46 and bend.y - bend.x > 4,
 				"Relaxed main elbow keeps a slight, varying bend " + label)
+			_check(least_offhand_bend > 37 and least_offhand_bend < 41,
+				"Empty offhand stays softly bent at full swing " + label)
 
 
 func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:

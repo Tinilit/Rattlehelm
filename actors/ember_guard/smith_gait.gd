@@ -8,6 +8,7 @@ const SHOULDER: Vector2 = (RIG.JOINTS.far_upper_arm - RIG.JOINTS.torso) * RIG.UN
 const IDLE_SWING := 2.0
 const WALK_SWING := 7.0
 const RUN_SWING := 13.0
+const STRIDE_FLEX_DEG := 3.0
 # Center the ankle under each hip. The registered sole lies forward of
 # the ankle by different amounts in the two paintings.
 const FOOT_CENTER := {&"near": -1.14, &"far": 12.54}
@@ -60,10 +61,9 @@ static func armored_idle(pose: Dictionary, phase: float) -> void:
 
 
 static func moving_main_arm(pose: Dictionary, angles: Vector2) -> void:
-	# Smith's shoulder sits farther back. Rotate the entire swing forward
-	# to keep the hand by the hip without losing the authored elbow bend.
+	# Lead from Smith's recessed shoulder and lift the forearm slightly.
 	const LEAD := 9.5
-	_rest_arm(pose, true, angles.x - LEAD, angles.y - LEAD)
+	_rest_arm(pose, true, angles.x - LEAD, angles.y - LEAD - STRIDE_FLEX_DEG)
 	pose.arm_follow = Vector2.RIGHT
 
 
@@ -73,7 +73,9 @@ static func free_arm(pose: Dictionary, phase: float, sweep_deg: float) -> void:
 	var swing := TAU * phase
 	var upper := 90.0 + sweep_deg * (1.35 - cos(swing))
 	var forearm := 51.0 + sweep_deg * (1.35 - 0.8 * cos(swing - 0.24))
-	_rest_arm(pose, false, upper, forearm)
+	# Split the bend so the empty hand stays close to the hip.
+	var tuck := 0.0 if sweep_deg == IDLE_SWING else STRIDE_FLEX_DEG * 0.5
+	_rest_arm(pose, false, upper + tuck, forearm - tuck)
 
 
 static func _rest_arm(pose: Dictionary, near: bool, upper: float, forearm: float) -> void:
