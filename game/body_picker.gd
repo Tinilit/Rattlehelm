@@ -6,8 +6,8 @@ signal changed
 
 const FONT := preload("res://ui/fonts/InterfaceSans.ttf")
 const NAMES := {&"ember_guard": "Ember Guard", &"smith": "Smith"}
-const HINT := "Smith wears a work shirt and boots. Equipped body and leg armor use the Forge look."
-const SMITH_CAPTION := "Armor uses the Forge look"
+const HINT := "Switch bodies without changing your equipment. Mix helmets, armor and boots on either body."
+const SMITH_CAPTION := "Smith  ·  Equipped gear"
 
 var _actor: EmberGuard
 var buttons: Dictionary[StringName, Button] = {}

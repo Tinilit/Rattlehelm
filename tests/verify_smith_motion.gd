@@ -48,13 +48,16 @@ func _run() -> void:
 	motion.search_taken.connect(func(): searches += 1)
 	motion.potion_drunk.connect(func(): drinks += 1)
 	_check(rig.set_body_type(&"smith") and rig.get_node("Skeleton") is SMITH, "switch to the Smith skeleton")
-	for direction: int in [-1, 1]:
-		facing = direction
-		_move()
-		_melee()
-		_ranged()
-		_actions()
-		_falls()
+	for armored: bool in [false, true]:
+		_check(rig.equip_armor(&"bone" if armored else &"")
+			and rig.equip_leg_set(&"frostfang" if armored else &""), "Switch outfit for motion checks")
+		for direction: int in [-1, 1]:
+			facing = direction
+			_move()
+			_melee()
+			_ranged()
+			_actions()
+			_falls()
 	rig.free()
 	print("Smith motion: %d frames, %d failures. Max grip error %.5f px, sole error %.5f px." % [
 		samples, failures.size(), max_grip_error, max_sole_error])
@@ -95,8 +98,8 @@ func _frames(count: int, move := false, run := false) -> void:
 				and absf(wrist.distance_to(pose.hands[side].grip) - EmberGuard.HAND) < .02
 				and absf(hip.distance_to(knee) - SMITH.LEG.x) < .02
 				and absf(knee.distance_to(ankle) - SMITH.LEG.y) < .02, "%s limb lengths in %s" % [side, state])
-			# The supporting hand leaves the fore-end to seat the magazine.
-			if not weapon.is_empty() and not (motion.is_reloading() and side == &"far"):
+			# The supporting socket follows the loading hand to the magazine.
+			if not weapon.is_empty():
 				var gap := rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position)
 				max_grip_error = maxf(max_grip_error, gap)
 				_check(gap < .06, "%s %s grip in %s" % [weapon, side, state])

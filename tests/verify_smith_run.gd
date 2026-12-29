@@ -29,6 +29,7 @@ func _run() -> void:
 	for facing: int in [1, -1]:
 		_check_shirt(facing)
 		_check_pauldron(facing)
+		_check_armored_transition(facing)
 		_cycle(facing, &"dagger", &"relaxed")
 		_cycle(facing, &"dagger", &"combat")
 		_cycle(facing, &"pistol", &"combat")
@@ -108,6 +109,37 @@ func _check_pauldron(facing: int) -> void:
 			var plate := cap.global_transform.translated_local(cap.get_rect().position)
 			_check(cap.visible and plate.is_equal_approx(arm), "Pauldron follows the sleeve / %s" % weapon)
 	rig.equip_armor(&"")
+
+
+func _check_armored_transition(facing: int) -> void:
+	# The wide armored shoulders used to force the hilt to jump between two
+	# IK solutions halfway through the run-to-guard blend.
+	_check(rig.equip_armor(&"bone") and rig.equip_leg_set(&"grove"), "Mixed equipment for transitions")
+	for weapon: StringName in [&"greatsword", &"battle_axe", &"rifle"]:
+		_check(rig.equip_hand(&"near", weapon), "Equip " + weapon)
+		var motion := MOTION.new(rig, &"relaxed")
+		motion.configure_player(SPEED, .18, .6, 640)
+		motion.reset(facing)
+		for frame in 90:
+			motion.advance(DT, facing if frame >= 30 else 0, frame >= 30)
+		for stance: StringName in [&"combat", &"relaxed"]:
+			_check(motion.set_stance(stance), "Enter " + stance)
+			var previous := rig.to_local(rig.two_hand_socket(&"near"))
+			for frame in 55:
+				motion.advance(DT, 0, false)
+				var hilt := rig.to_local(rig.two_hand_socket(&"near"))
+				_check(hilt.distance_to(previous) < 5.0, "Continuous hilt / %s / %s" % [weapon, stance])
+				previous = hilt
+				for side in EmberGuard.SIDES:
+					_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
+						"Both grips stay on %s during %s" % [weapon, stance])
+					for layer: String in ["pauldron", "bracer"]:
+						var paint := rig.get_part(side + "_" + layer)
+						var limb := rig.get_part(side + ("_upper_arm" if layer == "pauldron" else "_forearm"))
+						_check(paint.visible and paint.global_transform.is_equal_approx(limb.global_transform)
+							and paint.offset == limb.offset, "%s follows %s / %s" % [layer, side, weapon])
+	rig.equip_armor(&"")
+	rig.equip_leg_set(&"")
 
 
 func _jump_grips(facing: int) -> void:

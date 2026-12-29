@@ -246,7 +246,9 @@ func _check_stride(running: bool) -> void:
 		var control_feet := other.kick_entry()
 		for side in EmberGuard.SIDES:
 			largest = maxf(largest, reload_feet[side].point.distance_to(control_feet[side].point))
-		support_travel = maxf(support_travel, _rig.two_hand_socket(&"far").distance_to(_rig.get_grip_point(&"far").global_position))
+		var gun := _rig.get_part(&"near_item")
+		var fore_end := gun.to_global(gun.offset + GUNS.SUPPORT)
+		support_travel = maxf(support_travel, fore_end.distance_to(_rig.get_grip_point(&"far").global_position))
 	_expect(stable and largest < 0.02 and support_travel > 20.0 and _motion.ammo(&"near").loaded == RIFLE_CAPACITY
 		and _motion.snapshot().state == (&"run" if running else &"walk"),
 		"Reload during a burst keeps normal %s velocity and boot tracks (error %.3f)" % ["run" if running else "walk", largest])
@@ -367,11 +369,9 @@ func _check_pose(near: StringName, far: StringName, facing: int) -> void:
 			hand_step = maxf(hand_step, point.distance_to(previous.hands[side].grip))
 			if GUNS.is_long_gun(near):
 				var error := _rig.get_grip_point(side).global_position.distance_to(_rig.two_hand_socket(side))
-				if side == &"near" or not _motion.is_reloading():
-					grip_error = maxf(grip_error, error)
-				else:
-					# Measure against the fixed fore-end. The shotgun socket
-					# itself travels with the loading hand and pump.
+				grip_error = maxf(grip_error, error)
+				if side == &"far" and _motion.is_reloading():
+					# Measure travel from the fixed fore-end, not the moving hand socket.
 					var gun := _rig.get_part(&"near_item")
 					var normal := gun.to_global(gun.offset + GUNS.SUPPORT)
 					support_travel = maxf(support_travel, normal.distance_to(_rig.get_grip_point(side).global_position))

@@ -5,7 +5,14 @@ extends Skeleton2D
 
 const UNIT := 0.38
 const FACE_SCALE := 0.105
+const COLLAR_SCALE := 0.11
+const COLLAR_PIVOT := Vector2(179, 102)
 const ART := preload("res://actors/ember_guard/guard_art.gd")
+const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
+const LEGS := preload("res://actors/ember_guard/guard_leg_equipment.gd")
+const LEG_FIT := preload("res://actors/ember_guard/smith_leg_fit.gd")
+const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+const BLADES := preload("res://actors/ember_guard/guard_two_handed.gd")
 const ARM := Vector2(65, 54) * UNIT
 const LEG := Vector2(57.5, 55.75) * UNIT
 const FLOOR := Vector2(158, 452)
@@ -153,19 +160,59 @@ const BELT := preload("res://actors/ember_guard/art/smith/plain/belt.png")
 var bones: Dictionary[StringName, Bone2D] = {}
 
 
-static func outfit(cuirass: bool, leggings: bool, forge_helm: bool) -> Dictionary:
+static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dictionary:
 	var parts := PARTS.duplicate()
-	if not cuirass:
+	if armor == ARMOR.DEFAULT_ID:
 		parts.merge(SHIRT, true)
 		parts.erase(&"near_pauldron")
 		parts.neck = PARTS.neck.merged({&"texture": null}, true)
 		parts.belt = PARTS.belt.merged({&"texture": BELT}, true)
-	if not leggings:
+	elif armor != &"forge":
+		_fit_armor(parts, armor)
+	if legs == LEGS.DEFAULT_ID:
 		for id: StringName in TROUSERS:
 			parts[id] = PARTS[id].merged({&"texture": TROUSERS[id]}, true)
+	elif legs != &"forge":
+		LEG_FIT.apply(parts, LEGS.TEXTURES[legs])
 	if not forge_helm:
 		parts.head = ART.PARTS.head.merged({&"units_per_px": FACE_SCALE}, true)
 	return parts
+
+
+static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
+	# Register the catalog paintings on the armored Smith's waist, shoulders
+	# and neck. Changing the breastplate must not move either weapon socket.
+	var textures: Dictionary = ARMOR.SETS[armor]
+	var chest := ART.PARTS.torso.merged({
+		texture = textures.torso, pivot_px = Vector2(214, 327), units_per_px = 0.134, sockets_px = {},
+	}, true)
+	for socket: StringName in PARTS.torso.sockets_px:
+		var offset: Vector2 = PARTS.torso.sockets_px[socket] - PARTS.torso.pivot_px
+		chest.sockets_px[socket] = chest.pivot_px + offset * (UNIT / chest.units_per_px)
+	chest.end_px = chest.sockets_px.neck
+	parts.torso = chest
+	# Cover the seam under the jaw without shifting the head or helmet.
+	parts.neck = {
+		texture = preload("res://actors/ember_guard/art/center/gorget.svg"),
+		units_per_px = COLLAR_SCALE, pivot_px = COLLAR_PIVOT,
+		end_px = COLLAR_PIVOT + (JOINTS.head - JOINTS.neck) * (UNIT / COLLAR_SCALE),
+	}
+	parts.belt = ART.PARTS.belt.merged({
+		texture = ARMOR.WAIST.texture_for(armor, false), units_per_px = 0.102,
+	}, true)
+	for id: StringName in ARMOR.PARTS:
+		if id == &"torso":
+			continue
+		if not textures.has(id):
+			parts.erase(id)
+			continue
+		var source := &"far_upper_arm" if id == &"far_pauldron" else id
+		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
+	# Fill the wider Smith sleeves and cuffs perpendicular to each bone.
+	# The elbow and the bare hand still land on their original endpoints.
+	for side: String in ["near", "far"]:
+		parts[side + "_upper_arm"].width_scale = 1.12
+		parts[side + "_forearm"].width_scale = 1.22
 
 
 func _init(links: Array) -> void:
@@ -204,10 +251,33 @@ static func retarget(source: Dictionary, wearing_shirt: bool) -> Dictionary:
 	pose.pelvis_deg += RETARGET_PELVIS_DEG
 	pose.torso_deg += RETARGET_TORSO_DEG
 	if not pose.has(&"hands_free"):
+		var item: StringName = pose.get(&"near_item", &"")
 		var carry := Vector2(-2.6, -3.0)
 		if wearing_shirt:
 			# Translate the whole relaxed arm with the shoulder so it keeps its bend.
 			carry += SHIRT_INSET.rotated(deg_to_rad(pose.torso_deg))
+		elif not item.is_empty() and not pose.has(&"two_hand_hilt"):
+			# Reach around the cuirass only when bringing the weapon forward.
+			# Leave the free arm and lowered carry at the broad resting shoulder.
+			var forward := 1.0 - float(pose.get(&"near_wrist_alignment", 0.0))
+			if GUNS.ITEMS.has(item):
+				forward = pose.get(&"near_pistol_weight", 0.0)
+			pose.near_shoulder_shift = 4.0 * forward
 		pose.near_grip += carry * float(pose.get(&"near_wrist_alignment", 0.0))
 		pose.far_grip += RETARGET_FAR_GRIP * float(pose.get(&"far_wrist_alignment", 0.0))
 	return pose
+
+
+static func fit_hilt(pose: Dictionary, item: StringName, target: Vector2, wearing_shirt: bool) -> Vector2:
+	# Seat the stock higher against Smith's chest. The two contacts, reload
+	# marks and muzzle still move with the same rigid prop.
+	if GUNS.is_long_gun(item):
+		return target + Vector2(-2.0, -3.5)
+	if BLADES.ITEMS.has(item):
+		# Turn the broad armored shoulders in as the hands meet in front.
+		var reach := smoothstep(0.0, 36.0, target.x)
+		target.x -= 7.0 * reach
+		if not wearing_shirt:
+			pose.near_shoulder_shift = 6.0 * reach
+			pose.far_shoulder_shift = -4.0 * reach
+	return target

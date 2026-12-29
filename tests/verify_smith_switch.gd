@@ -3,6 +3,9 @@ extends SceneTree
 
 const MAIN := preload("res://game/Main.tscn")
 const Inventory := preload("res://game/guard_inventory.gd")
+const ARMOR := EmberGuard.ARMOR_EQUIPMENT
+const LEGS := EmberGuard.LEG_EQUIPMENT
+const HELMETS := EmberGuard.HELMET_EQUIPMENT
 
 var yard
 var failures := 0
@@ -75,19 +78,27 @@ func _run() -> void:
 		and stand.get_node(^"%SmithCaption").visible,
 		"Opening the Workshop shows the current body")
 	_check(stand.set_preview_mode(&"run") and stand.select_item(&"armor", &"grove"), "Equip armor on Smith")
+	_check(stand.select_item(&"legs", &"bone"), "Equip Bone boots independently of Grove armor")
+	_check_kit(guard, &"grove", &"bone")
+	_check_kit(stand._preview._figure, &"grove", &"bone")
+	var protection := 17 + EmberGuard.armor_value(&"legs", &"bone")
+	_check(guard.armor_rating() == protection, "Grove armor, helmet and Bone boots contribute separately")
 	_click(stand._bodies.buttons.ember_guard)
 	_check(guard.body_type() == &"ember_guard" and stand._preview._figure.body_type() == &"ember_guard"
 		and not stand.get_node(^"%SmithCaption").visible
 		and stand.preview_mode() == &"run" and guard.armor_id() == &"grove" and guard.helmet_id() == &"grove_helmet",
 		"Switching back restores the selected outfit without interrupting the preview")
+	_check_kit(guard, &"grove", &"bone")
 	stand.close()
 
 	bag.touch_mode = true
 	yard._open_inventory()
 	await process_frame
 	_click(bag._bodies.buttons.smith)
-	_check(bag._bodies.buttons.smith.size.y >= 50 and guard.body_type() == &"smith" and guard.armor_rating() == 17,
+	_check(bag._bodies.buttons.smith.size.y >= 50 and guard.body_type() == &"smith" and guard.armor_rating() == protection,
 		"The touch control switches body and keeps the selected gear's protection")
+	_check_kit(guard, &"grove", &"bone")
+	_check_kit(bag._preview._figure, &"grove", &"bone")
 	bag.close()
 	yard.start_coop()
 	yard.party.join(2)
@@ -106,6 +117,58 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
+func _check_kit(rig: EmberGuard, armor: StringName, legs: StringName) -> void:
+	# Check the drawables, since correct item IDs alone cannot catch a cached Forge outfit.
+	var label := "%s / %s / %s / %s" % [rig.get_path(), rig.body_type(), armor, legs]
+	var paint := ARMOR.resolve(armor)
+	for part in ARMOR.PARTS:
+		var sprite := rig.get_part(part)
+		var expected: Texture2D = paint.get(part)
+		_check(sprite.visible == (expected != null) and sprite.texture == expected,
+			"%s renders the correct %s" % [label, part])
+	var belt := rig.get_part(&"belt")
+	_check(belt.visible and belt.texture == ARMOR.WAIST.texture_for(armor, false), label + " belt and tassets")
+	var trousers := LEGS.resolve(legs)
+	for part in LEGS.PARTS:
+		var layer := rig.get_painted_part(part)
+		_check(layer.visible and layer.texture == trousers[part], "%s renders the correct %s" % [label, part])
+	_check_helmet(rig, HELMETS.for_armor(armor))
+
+
+func _check_helmet(rig: EmberGuard, helmet: StringName) -> void:
+	for part in HELMETS.LAYERS:
+		var layer := rig.get_part(part)
+		var spec := HELMETS.paint_spec(helmet, part)
+		_check(layer.visible != spec.is_empty() and layer.texture == spec.get(&"texture"),
+			"%s renders %s on %s" % [rig.get_path(), part, helmet])
+
+
+func _check_mixed_grips(rig: EmberGuard) -> void:
+	for main: StringName in [&"dagger", &"rifle"]:
+		var shared := main == &"rifle"
+		var offhand := &"" if shared else &"pistol"
+		_check(rig.equip_hand(&"near", main) and rig.equip_hand(&"far", offhand),
+			"Equip %s with mixed armor" % main)
+		rig.apply_motion_pose(rig.motion_base_pose())
+		for body: StringName in [&"ember_guard", &"smith"]:
+			_check(rig.set_body_type(body), "Switch the armed figure to %s" % body)
+			for side in EmberGuard.SIDES:
+				if body == &"ember_guard":
+					for part: String in ["_upper_arm", "_forearm", "_bracer"]:
+						_check(absf(rig.get_part(side + part).skew) < .0001,
+							"Ember Guard restores unmodified %s%s paint" % [side, part])
+				var prop := rig.get_part(side + "_item")
+				var item := main if side == &"near" else offhand
+				var paint: Texture2D = rig.held_item_info(item).get(&"icon")
+				_check(rig.held_item(side) == item and prop.visible == (paint != null) and prop.texture == paint,
+					"%s retains the %s weapon layer" % [body, side])
+				var socket := rig.two_hand_socket(side) if shared else prop.global_position
+				_check(socket.distance_to(rig.get_grip_point(side).global_position) < .06,
+					"%s retains the %s grip with %s" % [body, side, main])
+	rig.equip_hand(&"near", &"")
+	rig.apply_motion_pose(rig.motion_base_pose())
+
+
 func _check_outfit() -> void:
 	var rig := preload("res://actors/ember_guard/EmberGuard.tscn").instantiate() as EmberGuard
 	root.add_child(rig)
@@ -118,20 +181,48 @@ func _check_outfit() -> void:
 	_check(body.resource_path.ends_with("/plain/torso.png") and legs.resource_path.ends_with("/plain/near-lower-leg.png")
 		and not rig.get_part(&"near_pauldron").visible and rig.get_part(&"hair_front").visible,
 		"Smith starts in plain clothes with his face and hair visible")
+	rig.equip_helmet(&"ember_guard_helmet")
+	_check_helmet(rig, &"ember_guard_helmet")
 	rig.equip_armor(&"forge")
 	_check(rig.get_part(&"near_pauldron").visible and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face, "Chest armor leaves the boots and head alone")
 	rig.equip_leg_set(&"forge")
 	rig.equip_helmet(&"forge_helmet")
 	_check(rig.get_part(&"head").texture.resource_path.ends_with("/smith/helm.png")
-		and not rig.get_part(&"hair_front").visible and rig.get_lower_leg(&"near").texture != legs,
+		and not rig.get_part(&"hair_front").visible
+		and rig.get_part(&"torso").texture == EmberGuard.SMITH.PARTS.torso.texture
+		and rig.get_lower_leg(&"near").texture == EmberGuard.SMITH.PARTS.near_lower_leg.texture,
 		"Forge helmet and armored boots remain available")
+	for kit in rig.armor_ids():
+		if kit in [ARMOR.DEFAULT_ID, &"forge"]:
+			continue
+		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit) and rig.equip_helmet(HELMETS.for_armor(kit)),
+			"Equip %s on Smith" % kit)
+		_check_kit(rig, kit, kit)
+	_check(rig.set_equipment_visible(&"near_bracer", false) and rig.equip_armor(&"leather")
+		and not rig.get_part(&"near_bracer").visible, "Changing Smith's armor respects hidden bracers")
+	_check(rig.set_equipment_visible(&"near_bracer", true) and rig.equip_leg_set(&"bone") and rig.equip_helmet(&"leather_cap"),
+		"Replace heavy armor with leather")
+	_check_kit(rig, &"leather", &"bone")
+	_check_mixed_grips(rig)
+	_check_all_grips(rig)
 	rig.equip_armor(&"")
 	rig.equip_leg_set(&"")
 	rig.equip_helmet(&"")
 	_check(rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face and rig.get_part(&"hair_front").visible,
 		"Removing gear restores Smith's clothes and appearance")
+	for layer in ARMOR.OVERLAYS + HELMETS.LAYERS:
+		var sprite := rig.get_part(layer)
+		_check(not sprite.visible and sprite.texture == null, "No stale %s on the plain shirt" % layer)
+	_check_all_grips(rig)
+	rig.set_body_type(&"ember_guard")
+	_check(rig.get_part(&"neck").visible and rig.get_part(&"near_hand").texture == original,
+		"Ember Guard keeps his own neck and hands")
+	rig.free()
+
+
+func _check_all_grips(rig: EmberGuard) -> void:
 	for item in rig.held_item_ids():
 		for side in EmberGuard.SIDES:
 			if not rig.item_fits_hand(side, item):
@@ -139,7 +230,16 @@ func _check_outfit() -> void:
 			rig.equip_hand(&"near", &"")
 			rig.equip_hand(&"far", &"")
 			_check(rig.equip_hand(side, item), "Equip %s in %s" % [item, side])
+			rig.apply_motion_pose(rig.motion_base_pose())
+			var prop := rig.get_part(side + "_item")
+			var shared := not rig.two_handed_item().is_empty()
+			_check(prop.visible and prop.texture == rig.held_item_info(item).icon, "Paint %s in %s" % [item, side])
 			for hand in EmberGuard.SIDES:
+				_check(rig.get_part(hand + "_hand").visible, "Show %s hand with %s" % [hand, item])
+				if shared or hand == side:
+					var socket := rig.two_hand_socket(hand) if shared else prop.global_position
+					_check(socket.distance_to(rig.get_grip_point(hand).global_position) < .06,
+						"Smith grips %s with %s" % [item, hand])
 				for layer in ["hand", "thumb", "fingers"]:
 					var sprite := rig.get_part(hand + "_" + layer)
 					if sprite.visible:
@@ -147,7 +247,3 @@ func _check_outfit() -> void:
 							"%s uses Smith's %s %s" % [item, hand, layer])
 	rig.equip_hand(&"near", &"")
 	rig.equip_hand(&"far", &"")
-	rig.set_body_type(&"ember_guard")
-	_check(rig.get_part(&"neck").visible and rig.get_part(&"near_hand").texture == original,
-		"Ember Guard keeps his own neck and hands")
-	rig.free()

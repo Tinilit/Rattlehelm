@@ -281,7 +281,7 @@ func set_body_type(id: StringName) -> bool:
 	_painted_hands.clear()
 	_sprites[&"scarf_tail"].visible = show_scarf and not _smith
 	_sprites[&"neck"].visible = true
-	# The source cutouts already include their ink and individual arm guards.
+	# Smith's native cutouts already include their ink.
 	_paint.material = null if _smith else INK
 	_refresh_outfit()
 	reset_physics_interpolation()
@@ -294,12 +294,24 @@ func _smith_helm() -> bool:
 
 func _refresh_outfit() -> void:
 	if _smith:
-		_parts = SMITH.outfit(_armor != ARMOR_EQUIPMENT.DEFAULT_ID,
-			_leg_set != LEG_EQUIPMENT.DEFAULT_ID, _smith_helm())
+		_parts = SMITH.outfit(_armor, _leg_set, _smith_helm())
+	# Leather, mail and plate rely on the original body's outline pass.
+	# Keep it local to each slot so a change of boots never retints the shirt.
+	for id: StringName in ARMOR_EQUIPMENT.PARTS + [&"belt"]:
+		_fit_ink(id, _armor)
+	for id: StringName in LEG_EQUIPMENT.PARTS:
+		_fit_ink(id, _leg_set)
 	# The smaller exposed head keeps the same scalp, beard and helmet anchors.
 	_helmet_mount.position = HELMET_EQUIPMENT.MOUNT * (SMITH.FACE_SCALE / HELMET_EQUIPMENT.HEAD_SCALE if _smith else 1.0)
 	_register_helmet()
 	_set_pose(_pose, POLISH.FITTINGS[_variant_index])
+
+
+func _fit_ink(id: StringName, kit: StringName) -> void:
+	var layer := get_painted_part(id)
+	var ink := _smith and kit in [&"leather", &"chainmail", &"plate"]
+	layer.use_parent_material = not ink
+	layer.material = INK if ink else null
 
 
 func stance_count() -> int:
@@ -487,7 +499,7 @@ func two_hand_socket(side: StringName) -> Vector2:
 	var sprite := _sprites[&"near_item"]
 	var item := _part_spec(&"near_item")
 	var pixel: Vector2 = item.grip_px[side]
-	if held == GUNS.SHOTGUN and side == &"far" and _pose.get(&"near_item") == held:
+	if GUNS.is_long_gun(held) and side == &"far" and _pose.get(&"near_item") == held:
 		pixel = _pose.get(&"long_gun_support_px", pixel)
 	return sprite.to_global(sprite.offset + pixel)
 
@@ -1195,12 +1207,16 @@ func _register_view(profile: bool) -> void:
 	# Equipment changes register their own textures. Within one view only
 	# expression and grip art depend on the current animation sample.
 	if not is_same(_parts, _registered_view):
+		# Mounts move between skeletons. Clear the off-axis stretch used by
+		# Smith's wide sleeves before fitting a different set or body.
+		for id: StringName in ARMOR_EQUIPMENT.PARTS:
+			_attachments[id].skew = 0.0
 		for id: StringName in _parts:
 			_register_texture(id, _parts[id])
 		if _smith:
 			for id in ARMOR_EQUIPMENT.OVERLAYS:
 				if not _parts.has(id):
-					_sprites[id].hide()
+					_register_texture(id, {})
 		else:
 			_register_texture(&"far_pauldron", _part_spec(&"far_pauldron"))
 		_registered_view = _parts
@@ -1272,6 +1288,7 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
 	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not _parts.has(id):
+		_sprites[id].texture = null
 		_sprites[id].hide()
 		return
 	if _smith and _parts.has(id) and (id != &"head" or _smith_helm()):
@@ -1281,7 +1298,7 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 		else:
 			_sprites[id].texture = spec.texture
 			_sprites[id].offset = -spec.pivot_px
-			_sprites[id].visible = spec.texture != null
+			_sprites[id].visible = spec.texture != null and not _hidden_armor.get(id, false)
 		return
 	var equipped := HEAD_EQUIPMENT.face(_head_id, &"neutral") if id == &"head" \
 		else _equipped_part_texture(id, spec.texture)
@@ -1310,6 +1327,7 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 func _register_helmet() -> void:
 	if _smith_helm():
 		for layer in HELMET_EQUIPMENT.LAYERS:
+			_sprites[layer].texture = null
 			_sprites[layer].hide()
 		_register_hair()
 		_register_facial_hair()
@@ -1677,12 +1695,21 @@ func _sole_support(art: StringName) -> Vector2:
 	return support
 
 
+func _shoulder(side: StringName, waist: Vector2, turn: float, pose: Dictionary) -> Vector2:
+	var socket := _socket_offset(&"torso", _side_id(side, "shoulder"))
+	if _smith:
+		socket.x += pose.get(_side_id(side, "shoulder_shift"), 0.0)
+	return waist + socket.rotated(turn)
+
+
 func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 	var item_id := two_handed_item()
 	var item: Dictionary = _item_specs[item_id]
 	var firearm := GUNS.is_long_gun(item_id)
 	var hold := pose if pose.get(&"near_item") == item_id and pose.has(&"two_hand_hilt") else motion_base_pose()
 	var target: Vector2 = hold.two_hand_hilt
+	if _smith:
+		target = SMITH.fit_hilt(pose, item_id, target, _armor == ARMOR_EQUIPMENT.DEFAULT_ID)
 	var angle := deg_to_rad(hold.two_hand_deg)
 	# A haft turning into the depth plane foreshortens both sockets and
 	# the sprite by the same amount, before either wrist is solved.
@@ -1700,7 +1727,7 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 			hand_angle = angle - deg_to_rad(12.0 if side == &"near" else 21.0)
 		hand_angles.append(hand_angle)
 		var wrist_to_grip := Vector2.from_angle(hand_angle) * HAND
-		var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
+		var shoulder := _shoulder(side, waist, turn, pose)
 		var socket_px: Vector2 = item.grip_px[side]
 		if firearm and side == &"far":
 			socket_px = hold.get(&"long_gun_support_px", socket_px)
@@ -1786,7 +1813,7 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var lower := _side_id(side, "forearm")
 	var hand := _side_id(side, "hand")
 	var item := _side_id(side, "item")
-	var shoulder := waist + _socket_offset(&"torso", _side_id(side, "shoulder")).rotated(turn)
+	var shoulder := _shoulder(side, waist, turn, pose)
 	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
 	var alignment := 0.0
 	if pose.has(_side_id(side, "socket_hand_deg")):
@@ -1818,9 +1845,17 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 				# Leave space for the spell below the barrel (above it when mirrored).
 				# As in dual fire, stagger at the shoulder without changing the aim.
 				offset += deg_to_rad(6.0 if side == &"far" else -6.0) * pose.cast_weight
-			var reach := Vector2.from_angle(angle + offset) * (full_reach - HAND)
-			grip = grip.lerp(shoulder + reach + Vector2.from_angle(angle) * HAND, weight)
-			hand_angle = lerp_angle(hand_angle, angle, weight)
+			var reach := Vector2.from_angle(angle + offset) * (full_reach - HAND) + Vector2.from_angle(angle) * HAND
+			if _smith and weight > 0.0 and weight < 1.0:
+				# Sweep the handgun in front of the chest. A straight interpolation
+				# from the hip to a high shot can pass right through the shoulder.
+				var rest := grip - shoulder
+				var bearing := lerpf(rest.angle(), reach.angle(), weight)
+				grip = shoulder + Vector2.from_angle(bearing) * lerpf(rest.length(), reach.length(), weight)
+				hand_angle = lerpf(hand_angle, angle, weight)
+			else:
+				grip = grip.lerp(shoulder + reach, weight)
+				hand_angle = lerp_angle(hand_angle, angle, weight)
 			alignment = lerpf(alignment, 0.0, weight)
 		elif held_item(side).is_empty():
 			# The gun's fallback rest fades out as the free arm enters its carry swing.
@@ -1874,16 +1909,14 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	_place_link(lower, chain[0], chain[1], _arm.y)
 	_place_link(hand, chain[1], chain[1] + hand_offset, HAND)
 	_fit_held_paint(side)
-	if _smith:
-		if side == &"near" and _parts.has(&"near_pauldron"):
-			# Smith's pauldron and sleeve share a painted pivot and the same arm bone.
-			_attachments[&"near_pauldron"].transform = _attachments[upper].transform
-			_sprites[&"near_pauldron"].global_transform = _sprites[upper].global_transform
-		return
 	var bracer := _side_id(side, "bracer")
+	var pauldron := _side_id(side, "pauldron")
+	if _smith:
+		_attach_arm_layer(pauldron, upper)
+		_attach_arm_layer(bracer, lower)
+		return
 	if _parts.has(bracer):
 		_fit_art(bracer, -_axis(lower).angle(), FOREARM / _axis(lower).length())
-	var pauldron := _side_id(side, "pauldron")
 	var upper_axis := _axis(upper)
 	if _costume.has(pauldron):
 		# The rigid cap rides on the shoulder, even with the arm overhead.
@@ -1898,6 +1931,13 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	else:
 		_attachments[pauldron].position = Vector2.ZERO
 		_fit_art(pauldron, -upper_axis.angle(), UPPER_ARM / upper_axis.length())
+
+
+func _attach_arm_layer(layer: StringName, limb: StringName) -> void:
+	# These layers share the painted pivot and canvas of the underlying limb.
+	if _parts.has(layer):
+		_attachments[layer].transform = _attachments[limb].transform
+		_sprites[layer].global_transform = _sprites[limb].global_transform
 
 
 func _fit_held_paint(side: StringName) -> void:
@@ -1996,7 +2036,7 @@ func _paint_id(id: StringName) -> StringName:
 
 
 func _part_spec(id: StringName) -> Dictionary:
-	if id == &"far_pauldron":
+	if id == &"far_pauldron" and not _smith:
 		return _parts[&"far_upper_arm"]
 	if _active_grip_specs.has(id):
 		return _active_grip_specs[id]
@@ -2006,7 +2046,13 @@ func _part_spec(id: StringName) -> Dictionary:
 func _place_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
 	var axis := _axis(id)
 	_place_bone_link(id, at, end, length)
-	_fit_art(id, -axis.angle(), length / axis.length())
+	var scale_factor := length / axis.length()
+	if _smith and _parts.has(id) and _parts[id].has(&"width_scale"):
+		var mount := _attachments[id]
+		mount.transform = Transform2D(-axis.angle(), Vector2.ZERO).scaled(Vector2(1, _parts[id].width_scale) * scale_factor)
+		_sprites[id].global_transform = mount.global_transform
+	else:
+		_fit_art(id, -axis.angle(), scale_factor)
 
 
 func _place_bone_link(id: StringName, at: Vector2, end: Vector2, length: float) -> void:
