@@ -6,7 +6,7 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 Every new game starts with **Smith** for solo players, hosts and guests. Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
 
-Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith handles weapons barehanded in the shirt. Equipping chest armor replaces the sash and adds matching gloves and shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang, Bone, Hauberk, Scale and Blacksteel pieces.
+Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith keeps both hands bare with every outfit. Equipping chest armor replaces the sash and adds shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang, Bone, Hauberk, Scale and Blacksteel pieces.
 
 **Leather, Chainmail and Plate** are exclusive to Ember Guard. Switching to Smith returns their helmets, body armor and legwear to your backpack and removes their protection. You can equip them again after switching back. Compatible pieces, weapons and the current action stay in place.
 

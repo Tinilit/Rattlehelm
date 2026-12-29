@@ -1255,21 +1255,13 @@ func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
 	var style := _hand_style(side)
-	var glove := &"" if _armor == ARMOR_EQUIPMENT.DEFAULT_ID else _armor
-	var pose: Dictionary = SMITH_HANDS.pose(side, style, glove) if _smith else _hand_styles[side][style]
+	var pose: Dictionary = SMITH_HANDS.pose(side, style) if _smith else _hand_styles[side][style]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
 	_painted_items[side] = item
 	var gripping := style == GRIP_STYLE if hands_free else \
 		not _open_cast_palm(side) and (not item.is_empty() or not two_handed_item().is_empty())
-	# The far fingers and thumb are bare tips with their own torso mask.
-	var hand := _sprites[_side_id(side, "hand")]
-	hand.material = pose.get(&"leather")
-	hand.use_parent_material = hand.material == null
-	if side == &"near":
-		_sprites[&"near_fingers"].material = hand.material
-		_sprites[&"near_fingers"].use_parent_material = hand.use_parent_material
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	var item_layer := _side_id(side, "item")
 	_register_grip_part(item_layer, _item_specs.get(item, {}))

@@ -288,40 +288,51 @@ func _check_edges(rig: EmberGuard) -> void:
 	rig.equip_head(&"adventurer")
 
 
-func _check_gloves(rig: EmberGuard) -> void:
+func _check_bare_hands(rig: EmberGuard) -> void:
 	rig.set_body_type(&"smith")
-	for kit in [&"forge", &"grove", &"frostfang", &"hauberk", &"scale", &"blacksteel", &"bone"]:
-		rig.equip_armor(kit)
-		for side in EmberGuard.SIDES:
-			var hand := rig.get_part(side + "_hand")
-			var glove: StringName = kit if side == &"near" and kit in [&"scale", &"blacksteel"] else side
-			_check(hand.texture.resource_path.ends_with("/%s-gauntlet.png" % glove),
-				"%s has the correct %s fist" % [kit, side])
-		var motion := preload("res://actors/ember_guard/guard_motion.gd").new(rig, &"relaxed")
+	var motion := preload("res://actors/ember_guard/guard_motion.gd").new(rig, &"relaxed")
+	for kit in rig.armor_ids():
+		_check(rig.equip_armor(kit), "Equip %s on Smith" % kit)
 		motion.reset(1)
 		var cap := rig.get_part(&"far_pauldron")
-		_check(cap.get_index() > rig.get_part(&"far_upper_arm").get_index()
-			and cap.get_index() < rig.get_part(&"torso").get_index(), "%s far cap covers the sleeve" % kit)
-	rig.equip_hand(&"near", &"greatsword")
-	rig.apply_motion_pose(rig.motion_base_pose())
-	for kit in [&"forge", &"", &"scale", &"blacksteel", &"bone", &""]:
-		rig.equip_armor(kit)
-		for side in EmberGuard.SIDES:
-			var hand := rig.get_part(side + "_hand")
-			var covered: bool = side == &"near" and kit in [&"scale", &"blacksteel"]
-			_check((hand.material == null) == (kit.is_empty() or covered), "%s changes its leather with %s" % [side, kit])
-			if covered:
-				_check(hand.texture.resource_path.ends_with("/%s-grip-palm.png" % kit)
-					and rig.get_part(&"near_fingers").texture.resource_path.ends_with("/%s-grip-fingers.png" % kit),
-					"%s keeps the same glove around the grip" % kit)
-			_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
-				"Changing gloves keeps the %s grip" % side)
+		if kit != ARMOR.DEFAULT_ID:
+			_check(cap.get_index() > rig.get_part(&"far_upper_arm").get_index()
+				and cap.get_index() < rig.get_part(&"torso").get_index(), "%s far cap covers the sleeve" % kit)
+		for style in [&"closed", &"support"]:
+			var pose := rig.motion_base_pose(true)
+			pose.hands_free = true
+			pose.near_empty_style = style
+			pose.far_empty_style = style
+			rig.apply_motion_pose(pose)
+			for side in EmberGuard.SIDES:
+				var hand := rig.get_part(side + "_hand")
+				_check(hand.texture.resource_path.ends_with("/smith/hands/%s-%s.png" % [side, style])
+					and hand.material == null, "%s keeps Smith's bare %s %s hand" % [kit, side, style])
+
+	# Change armor while holding a weapon so cached grip layers are checked too.
+	for weapon: StringName in [&"greatsword", &"rifle"]:
+		_check(rig.equip_hand(&"near", weapon), "Equip %s" % weapon)
+		rig.apply_motion_pose(rig.motion_base_pose())
+		for kit in rig.armor_ids():
+			rig.equip_armor(kit)
+			for side in EmberGuard.SIDES:
+				var hand := rig.get_part(side + "_hand")
+				var support: bool = weapon == &"rifle" and side == &"far"
+				var palm := "rifle-support" if support else "grip-palm"
+				_check(hand.texture.resource_path.ends_with("/smith/hands/%s-%s.png" % [side, palm])
+					and hand.material == null, "%s keeps the bare %s palm on %s" % [kit, side, weapon])
+				for layer in ["fingers", "thumb"]:
+					var sprite := rig.get_part(side + "_" + layer)
+					if support:
+						_check(not sprite.visible, "Rifle support has no separate %s layer" % layer)
+					else:
+						_check(sprite.visible and sprite.texture.resource_path.ends_with("/smith/hands/%s-grip-%s.png" % [side, layer])
+							and (side == &"far" or sprite.material == null), "%s %s %s on %s" % [kit, side, layer, weapon])
+				_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
+					"Changing armor keeps the %s grip" % side)
 	rig.equip_hand(&"near", &"")
+	rig.equip_armor(&"")
 	rig.apply_motion_pose(rig.motion_base_pose())
-	for side in EmberGuard.SIDES:
-		var hand := rig.get_part(side + "_hand")
-		_check(hand.texture.resource_path.ends_with("-closed.png") and hand.material == null,
-			"Smith's shirt restores the bare %s fist" % side)
 	rig.set_body_type(&"ember_guard")
 
 
@@ -330,7 +341,7 @@ func _check_outfit() -> void:
 	root.add_child(rig)
 	_check_edges(rig)
 	rig.equip_hand(&"near", &"")
-	_check_gloves(rig)
+	_check_bare_hands(rig)
 	var original := rig.get_part(&"near_hand").texture
 	rig.set_body_type(&"smith")
 	var body := rig.get_part(&"torso").texture
