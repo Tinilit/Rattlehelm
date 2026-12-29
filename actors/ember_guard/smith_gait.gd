@@ -8,7 +8,7 @@ const SHOULDER: Vector2 = (RIG.JOINTS.far_upper_arm - RIG.JOINTS.torso) * RIG.UN
 const IDLE_SWING := 2.0
 const WALK_SWING := 7.0
 const RUN_SWING := 13.0
-const STRIDE_FLEX_DEG := 3.0
+const STRIDE_FLEX_DEG := 15.0
 # Center the ankle under each hip. The registered sole lies forward of
 # the ankle by different amounts in the two paintings.
 const FOOT_CENTER := {&"near": -1.14, &"far": 12.54}

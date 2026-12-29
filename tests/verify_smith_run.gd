@@ -294,9 +294,9 @@ func _check_relaxed_arms(facing: int) -> void:
 				var far_upper: Vector2 = joints.far_forearm - joints.far_upper_arm
 				var far_lower: Vector2 = joints.far_hand - joints.far_forearm
 				least_offhand_bend = minf(least_offhand_bend, -rad_to_deg(far_upper.angle_to(far_lower)))
-			_check(bend.x > 24 and bend.y < 46 and bend.y - bend.x > 4,
-				"Relaxed main elbow keeps a slight, varying bend " + label)
-			_check(least_offhand_bend > 37 and least_offhand_bend < 41,
+			_check(bend.x > 36 and bend.y < 58 and bend.y - bend.x > 4,
+				"Relaxed main elbow stays bent through the stride " + label)
+			_check(least_offhand_bend > 49 and least_offhand_bend < 53,
 				"Empty offhand stays softly bent at full swing " + label)
 
 
@@ -341,7 +341,7 @@ func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:
 			var upper: Vector2 = j.far_forearm - j.far_upper_arm
 			var lower: Vector2 = j.far_hand - j.far_forearm
 			var bend := -rad_to_deg(upper.angle_to(lower))
-			_check(bend > 24 and bend < 54, "Soft elbow throughout the swing " + label)
+			_check(bend > 49 and bend < 59, "Soft elbow throughout the swing " + label)
 			_check(absf(lower.angle_to(hand - j.far_hand)) < .04, "Straight wrist " + label)
 			reach.x = minf(reach.x, hand.x)
 			reach.y = maxf(reach.y, hand.x)
