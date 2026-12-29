@@ -1241,13 +1241,21 @@ func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
 	var style := _hand_style(side)
-	var pose: Dictionary = SMITH_HANDS.pose(side, style) if _smith else _hand_styles[side][style]
+	var armored := _armor != ARMOR_EQUIPMENT.DEFAULT_ID
+	var pose: Dictionary = SMITH_HANDS.pose(side, style, armored) if _smith else _hand_styles[side][style]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
 	_painted_items[side] = item
 	var gripping := style == GRIP_STYLE if hands_free else \
 		not _open_cast_palm(side) and (not item.is_empty() or not two_handed_item().is_empty())
+	# The far fingers and thumb are bare tips with their own torso mask.
+	var hand := _sprites[_side_id(side, "hand")]
+	hand.material = pose.get(&"leather")
+	hand.use_parent_material = hand.material == null
+	if side == &"near":
+		_sprites[&"near_fingers"].material = hand.material
+		_sprites[&"near_fingers"].use_parent_material = hand.use_parent_material
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	var item_layer := _side_id(side, "item")
 	_register_grip_part(item_layer, _item_specs.get(item, {}))
@@ -1354,14 +1362,20 @@ func _register_helmet() -> void:
 		_register_hair()
 		_register_facial_hair()
 		return
+	var fit := SMITH.helmet_fit(_helmet_id) if _smith else Transform2D.IDENTITY
+	var scale_px := SMITH.FACE_SCALE if _smith else HELMET_EQUIPMENT.paint_scale(_helmet_id)
+	var pivot := HELMET_EQUIPMENT.MOUNT_PX
 	for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 		var part := HELMET_EQUIPMENT.paint_spec(_helmet_id, layer)
 		var sprite := _sprites[layer]
 		sprite.texture = part.get(&"texture")
 		sprite.visible = not part.is_empty()
 		if sprite.visible:
+			# Both layers share a head-space transform, independent of canvas padding.
 			sprite.offset = -part.pivot_px
-			_fit_art(layer, 0.0, part.units_per_px)
+			var mount := Transform2D(fit.x, fit.y, fit * pivot - pivot)
+			_attachments[layer].transform = mount.scaled(Vector2.ONE * scale_px)
+			sprite.global_transform = _attachments[layer].global_transform
 	_sprites[&"head"].visible = not HELMET_EQUIPMENT.closed(_helmet_id)
 	_register_hair()
 	_register_facial_hair()
@@ -1549,9 +1563,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		if _sprites[layer].visible:
 			_fit_art(layer, 0.0, _scale(&"head"))
 	if not _smith_helm() and not _helmet_id.is_empty():
-		var helmet_scale := SMITH.FACE_SCALE if _smith else HELMET_EQUIPMENT.paint_scale(_helmet_id)
 		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
-			_fit_art(layer, 0.0, helmet_scale)
+			_sprites[layer].global_transform = _attachments[layer].global_transform
 	if _parts.has(&"belt"):
 		_fit_art(&"belt", 0.0, _scale(&"belt"))
 	if _parts.has(&"scarf_tail"):
@@ -1598,6 +1611,10 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		_stow_cast_weapon(cast_side, pelvis, pose.cast_weight)
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
 	_apply_body_roll(pelvis, pose)
+	# In relaxed carry the entire far arm is behind the body. Keep Smith's
+	# shoulder cap over its sleeve, even when the forearm passes behind a leg.
+	if _smith and _parts.has(&"far_pauldron"):
+		_depths[&"far_pauldron"] = _depths[&"far_upper_arm"] + 1
 	_update_far_grip_occlusion()
 	_sort_paint()
 	_workpiece.fit(self, pose)
@@ -2033,7 +2050,8 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 
 func _contact_outline(id: StringName) -> Array:
 	if id == &"head" and not _smith_helm():
-		var points := HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id)
+		var fit := SMITH.helmet_fit(_helmet_id) if _smith else Transform2D.IDENTITY
+		var points := HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id, fit)
 		if not HELMET_EQUIPMENT.closed(_helmet_id):
 			for layer: StringName in FACIAL_HAIR.SLOTS:
 				var paint := _facial_hair_paint(layer)

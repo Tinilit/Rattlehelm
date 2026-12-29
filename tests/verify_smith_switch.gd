@@ -263,11 +263,43 @@ func _check_edges(rig: EmberGuard) -> void:
 	rig.equip_head(&"adventurer")
 
 
+func _check_gloves(rig: EmberGuard) -> void:
+	rig.set_body_type(&"smith")
+	for kit in [&"forge", &"grove", &"frostfang", &"bone"]:
+		rig.equip_armor(kit)
+		for side in EmberGuard.SIDES:
+			var hand := rig.get_part(side + "_hand")
+			_check(hand.texture.resource_path.ends_with("-gauntlet.png"), "%s has a gloved %s fist" % [kit, side])
+		if kit != &"forge":
+			var motion := preload("res://actors/ember_guard/guard_motion.gd").new(rig, &"relaxed")
+			motion.reset(1)
+			var cap := rig.get_part(&"far_pauldron")
+			_check(cap.get_index() > rig.get_part(&"far_upper_arm").get_index()
+				and cap.get_index() < rig.get_part(&"torso").get_index(), "%s far cap covers the sleeve" % kit)
+	rig.equip_hand(&"near", &"greatsword")
+	rig.apply_motion_pose(rig.motion_base_pose())
+	for kit in [&"forge", &"", &"bone", &""]:
+		rig.equip_armor(kit)
+		for side in EmberGuard.SIDES:
+			var hand := rig.get_part(side + "_hand")
+			_check((hand.material == null) == kit.is_empty(), "%s changes its leather with %s" % [side, kit])
+			_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
+				"Changing gloves keeps the %s grip" % side)
+	rig.equip_hand(&"near", &"")
+	rig.apply_motion_pose(rig.motion_base_pose())
+	for side in EmberGuard.SIDES:
+		var hand := rig.get_part(side + "_hand")
+		_check(hand.texture.resource_path.ends_with("-closed.png") and hand.material == null,
+			"Smith's shirt restores the bare %s fist" % side)
+	rig.set_body_type(&"ember_guard")
+
+
 func _check_outfit() -> void:
 	var rig := preload("res://actors/ember_guard/EmberGuard.tscn").instantiate() as EmberGuard
 	root.add_child(rig)
 	_check_edges(rig)
 	rig.equip_hand(&"near", &"")
+	_check_gloves(rig)
 	var original := rig.get_part(&"near_hand").texture
 	rig.set_body_type(&"smith")
 	var body := rig.get_part(&"torso").texture

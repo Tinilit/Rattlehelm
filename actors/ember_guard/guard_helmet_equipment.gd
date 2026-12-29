@@ -83,10 +83,13 @@ static func paint_scale(_id: StringName) -> float:
 	return HEAD_SCALE
 
 
-static func contact_outline(id: StringName, head: StringName, hairstyle: StringName) -> Array:
+static func contact_outline(id: StringName, head: StringName, hairstyle: StringName, fit := Transform2D.IDENTITY) -> Array:
 	if id.is_empty():
 		return HEADS.assembly_outline(head, hairstyle)
 	var outline: Array = ART.OUTLINES[id].duplicate()
+	if fit != Transform2D.IDENTITY:
+		for i in outline.size():
+			outline[i] = fit * outline[i]
 	if not closed(id):
 		outline.append_array(HEADS.face_outline(head))
 	if shows_nape(id, hairstyle):

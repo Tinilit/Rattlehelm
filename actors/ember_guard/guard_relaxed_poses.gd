@@ -128,9 +128,10 @@ static func _arm_angles(item: StringName, near: bool, phase: float, effort: floa
 	var amplitude: Vector2
 	var lag: float
 	match item:
-		&"falchion":
-			rest = Vector2(129.1, 101.4 - 2.7 * (effort - 1.0)) if near else Vector2(93.0, 52.9)
-			amplitude = Vector2(3.55, 1.42) if near else Vector2(3.2, 1.70)
+		# The offhand sword follows the same low swing as an empty hand.
+		&"falchion" when near:
+			rest = Vector2(129.1, 101.4 - 2.7 * (effort - 1.0))
+			amplitude = Vector2(3.55, 1.42)
 			lag = 0.48
 		&"dagger":
 			rest = Vector2(126.0, 98.5 - 1.8 * (effort - 1.0)) if near else Vector2(91.0, 55.4)

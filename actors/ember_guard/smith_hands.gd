@@ -1,5 +1,5 @@
 extends RefCounted
-## Smith's bare hands. One wrist-to-grip axis registers the back, fingers and
+## Smith's hands. One wrist-to-grip axis registers the back, fingers and
 ## thumb of each grasp. The weapon shaft passes between these painted layers.
 
 static var _hands := {
@@ -28,8 +28,35 @@ static var _hands := {
 }
 
 
-static func pose(side: StringName, style: StringName) -> Dictionary:
-	return _hands[side].get(style, _hands[side].weapon_grip)
+# Use the original painted Smith fists at rest. The other poses share their
+# skin geometry and sockets, with leather ending before the fingertips.
+static var _gloves := {
+	&"near": {
+		&"closed": _single(&"near", preload("res://actors/ember_guard/art/smith/hands/near-gauntlet.png"),
+			Vector2(23, 8), Vector2(26, 29)),
+		&"weapon_grip": _glove(&"near", &"weapon_grip", Vector3(1, 0, 154)),
+		&"support": _glove(&"near", &"support", Vector3(1, 0.39, 184)),
+	},
+	&"far": {
+		&"closed": _single(&"far", preload("res://actors/ember_guard/art/smith/hands/far-gauntlet.png"),
+			Vector2(9, 12), Vector2(26, 25)),
+		&"weapon_grip": _glove(&"far", &"weapon_grip", Vector3(1, 0, 131)),
+		&"support": _glove(&"far", &"support", Vector3(1, -0.25, 110)),
+		&"rifle_support": _glove(&"far", &"rifle_support", Vector3(-0.15, -1, -86)),
+	},
+}
+
+
+static func pose(side: StringName, style: StringName, armored := false) -> Dictionary:
+	var poses: Dictionary = _gloves[side] if armored else _hands[side]
+	return poses.get(style, poses.weapon_grip)
+
+
+static func _glove(side: StringName, style: StringName, seam: Vector3) -> Dictionary:
+	var leather := ShaderMaterial.new()
+	leather.shader = preload("res://actors/ember_guard/art/smith/hands/leather.gdshader")
+	leather.set_shader_parameter(&"seam", seam)
+	return _hands[side][style].merged({&"leather": leather})
 
 
 static func _single(side: StringName, texture: Texture2D, wrist: Vector2, grip: Vector2) -> Dictionary:

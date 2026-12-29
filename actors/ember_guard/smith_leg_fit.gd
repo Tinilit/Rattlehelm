@@ -6,8 +6,8 @@ const ART := preload("res://actors/ember_guard/guard_art.gd")
 # All kits share one canvas per part. Seat the cuffs inside the trousers.
 # Smith balances over the front of the near sole and the heel of the far one.
 const BOOTS := {
-	&"near_lower_leg": {units_per_px = 0.050, pivot_px = Vector2(250, 85), sole_px = Vector2(410, 842)},
-	&"far_lower_leg": {units_per_px = 0.055, pivot_px = Vector2(220, 112), sole_px = Vector2(245, 835)},
+	&"near_lower_leg": {units_per_px = 0.050, pivot_px = Vector2(250, 146), sole_px = Vector2(410, 842)},
+	&"far_lower_leg": {units_per_px = 0.055, pivot_px = Vector2(220, 152), sole_px = Vector2(245, 835)},
 }
 
 

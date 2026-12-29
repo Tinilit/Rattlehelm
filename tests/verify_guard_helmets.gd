@@ -45,6 +45,7 @@ func _run() -> void:
 		"Each body armor configuration names one fitted helmet")
 	_check_appearance()
 	_check_motion()
+	_check_smith()
 	_guard.queue_free()
 	await process_frame
 	print("Ember Guard helmet checks: %d passed, %d failed." % [_passed, _failed])
@@ -182,9 +183,43 @@ func _follows_mount() -> bool:
 	return true
 
 
+func _check_smith() -> void:
+	_guard.set_body_type(&"smith")
+	var head := _guard.get_part(&"head")
+	for kit in [&"grove", &"frostfang", &"bone"]:
+		var helmet := HelmetArt.for_armor(kit)
+		_guard.equip_armor(kit)
+		_guard.equip_helmet(helmet)
+		var art := _front.texture.get_image()
+		var clear := true
+		var fitted := true
+		for face_id in _guard.head_ids():
+			_guard.equip_head(face_id)
+			var face := HelmetArt.HEADS.registration(face_id)
+			for direction in [-1, 1]:
+				var motion := Motion.new(_guard, &"relaxed")
+				motion.reset(direction)
+				motion.advance(DELTA, float(direction), true)
+				fitted = fitted and _front.global_transform.is_equal_approx(_rear.global_transform) \
+					and _shell_matches_outline(head, helmet)
+				for eye: Vector2 in [face.near_eye_px, face.far_eye_px]:
+					var pixel := Vector2i(_front.to_local(head.to_global(head.offset + eye)) - _front.offset)
+					for x in range(pixel.x - 4, pixel.x + 5):
+						for y in range(pixel.y - 4, pixel.y + 5):
+							clear = clear and art.get_pixel(x, y).a < 0.02
+		_expect(clear, "%s leaves Smith's eyes clear on every face" % helmet)
+		_expect(fitted, "%s fits both layers and the contact outline on Smith" % helmet)
+	_guard.set_body_type(&"ember_guard")
+	_expect(_follows_mount() and _shell_matches_outline(head, _guard.helmet_id()),
+		"Switching back restores the original shell fit")
+
+
 func _shell_matches_outline(head: Sprite2D, helmet: StringName) -> bool:
 	var shell_to_head := head.global_transform.affine_inverse() * _front.global_transform
-	if absf(shell_to_head.x.length() - 1.0) > EPSILON or absf(shell_to_head.y.length() - 1.0) > EPSILON:
+	if _guard.body_type() == &"smith":
+		if shell_to_head.x.length() < 1.08 or shell_to_head.y.length() < 1.05:
+			return false
+	elif absf(shell_to_head.x.length() - 1.0) > EPSILON or absf(shell_to_head.y.length() - 1.0) > EPSILON:
 		return false
 	var raw: Array = HelmetTextures.OUTLINES[helmet]
 	if raw.size() < 8:

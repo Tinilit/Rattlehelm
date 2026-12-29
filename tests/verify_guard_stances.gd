@@ -24,6 +24,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_idle_poses()
 	_check_combat_free_arm()
+	_check_offhand_sword()
 	_check_carry_configurations()
 	_check_rigid_grips()
 	_check_relaxed_arm_layers()
@@ -134,6 +135,33 @@ func _check_combat_free_arm() -> void:
 				"The %s jump keeps the free %s arm low through the apex" % [weapon, free])
 			rig.free()
 			relaxed.rig.free()
+
+
+func _check_offhand_sword() -> void:
+	for body: StringName in [&"smith", &"ember_guard"]:
+		var free := _actor(&"relaxed", &"falchion", &"")
+		var armed := _actor(&"relaxed", &"falchion", &"falchion")
+		for actor in [free, armed]:
+			actor.rig.set_body_type(body)
+		for facing in [-1, 1]:
+			free.motion.reset(facing)
+			armed.motion.reset(facing)
+			var max_gap := 0.0
+			var aligned := true
+			for mode in [&"idle", &"walk", &"run", &"idle"]:
+				var axis := 0.0 if mode == &"idle" else float(facing)
+				for frame in 48:
+					for actor in [free, armed]:
+						actor.motion.advance(2.0 * TICK, axis, mode == &"run")
+					var empty: Vector2 = free.rig.get_grip_point(&"far").global_position
+					var grip: Vector2 = armed.rig.get_grip_point(&"far").global_position
+					max_gap = maxf(max_gap, empty.distance_to(grip))
+					aligned = aligned and _neutral_wrist(armed.rig.diagnostics(), &"far")
+			_expect(max_gap <= TOLERANCE and aligned,
+				"%s relaxed sword follows the empty offhand through idle, walk, run and stop facing %s" % [body, facing],
+				[max_gap, aligned])
+		free.rig.free()
+		armed.rig.free()
 
 
 func _check_carry_configurations() -> void:

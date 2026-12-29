@@ -57,4 +57,5 @@ static func free_arm(pose: Dictionary, phase: float, sweep_deg: float) -> void:
 	var grip := elbow + Vector2.from_angle(forearm) * (RIG.ARM.y + EmberGuard.HAND)
 	pose.far_grip = grip - RIG.RETARGET_FAR_GRIP
 	pose.far_hand_deg = rad_to_deg(forearm)
+	pose.far_weapon_deg = pose.far_hand_deg + pose.far_grip_axis_deg
 	pose.far_wrist_alignment = 1.0

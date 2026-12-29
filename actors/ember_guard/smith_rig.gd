@@ -161,11 +161,44 @@ const CHEST_SCALE := Vector2(0.136, 0.154)
 const CHEST_PIVOT := Vector2(214, 337)
 # The sleeve and cap share one shoulder center and one elbow seam per side.
 const SLEEVES := {
-	&"near_upper_arm": {pivot_px = Vector2(158, 178), end_px = Vector2(127, 424), width_scale = 1.04},
-	&"far_upper_arm": {pivot_px = Vector2(139, 112), end_px = Vector2(107, 370), width_scale = 1.12},
+	&"near_upper_arm": {pivot_px = Vector2(158, 178), end_px = Vector2(127, 424), width_scale = 1.10},
+	&"far_upper_arm": {pivot_px = Vector2(99, 112), end_px = Vector2(97, 370), width_scale = 1.32},
+}
+# The fur mantles overhang the upper arms. Preserve the height of the
+# shoulder ridges and give the pelts more room down to the elbow.
+const FUR_SLEEVES := {
+	&"near_upper_arm": {pivot_px = Vector2(158, 159), end_px = Vector2(131, 375), width_scale = 1.09},
+	&"far_upper_arm": {pivot_px = Vector2(99, 102), end_px = Vector2(97, 332), width_scale = 1.32},
 }
 
 var bones: Dictionary[StringName, Bone2D] = {}
+
+
+# Fit the shell around the bridge of the nose in unpadded head pixels.
+# Widen the horns behind the head without moving the face or its sockets.
+static func helmet_fit(id: StringName) -> Transform2D:
+	var brow := Vector2(325, 150)
+	var size: Vector2
+	var drop: float
+	var slope := 0.0
+	match id:
+		&"grove_helmet":
+			size = Vector2(1.10, 1.08)
+			drop = 9.0
+		&"frostfang_helmet":
+			size = Vector2(1.12, 1.20)
+			drop = 14.0
+		&"bone_helmet":
+			# Bring the cheek guard towards the jaw under the swept horns.
+			size = Vector2(1.25, 1.17)
+			slope = 0.24
+			brow.x = 292.0
+			drop = 10.0
+		_:
+			return Transform2D.IDENTITY
+	var fit := Transform2D(Vector2(size.x, 0), Vector2(slope, size.y), Vector2.ZERO)
+	fit.origin = brow - fit * brow + Vector2.DOWN * drop
+	return fit
 
 
 static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dictionary:
@@ -214,8 +247,9 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 			continue
 		var source := &"far_upper_arm" if id == &"far_pauldron" else id
 		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
+	var sleeves := FUR_SLEEVES if armor in [&"frostfang", &"bone"] else SLEEVES
 	for side: String in ["near", "far"]:
-		var sleeve: Dictionary = SLEEVES[side + "_upper_arm"]
+		var sleeve: Dictionary = sleeves[side + "_upper_arm"]
 		parts[side + "_upper_arm"].merge(sleeve, true)
 		if parts.has(side + "_pauldron"):
 			parts[side + "_pauldron"].merge(sleeve, true)

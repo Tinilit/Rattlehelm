@@ -2544,7 +2544,7 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	if effort > 0.0:
 		gait.torso_deg += 7.0 * effort * displacement.normalized().x * _facing
-	if not acting and _smith_offhand_free():
+	if not acting and _smith_offhand_swing():
 		SMITH_GAIT.free_arm(gait, _phase, SMITH_GAIT.RUN_SWING if running else SMITH_GAIT.WALK_SWING)
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling, smith_run)
 	if acting:
@@ -2695,9 +2695,11 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	_apply_pose(idle, step)
 
 
-func _smith_offhand_free() -> bool:
-	return _rig.body_type() == &"smith" and _rig.held_item(&"far").is_empty() \
-		and _rig.two_handed_item().is_empty() and not _looting()
+func _smith_offhand_swing() -> bool:
+	if _rig.body_type() != &"smith" or not _rig.two_handed_item().is_empty() or _looting():
+		return false
+	var item := _rig.held_item(&"far")
+	return item.is_empty() or (_stance == RELAXED_STANCE and item == &"falchion")
 
 
 func _standing_pose(base: Dictionary) -> Dictionary:
@@ -2707,7 +2709,7 @@ func _standing_pose(base: Dictionary) -> Dictionary:
 	if _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
 		RELAXED_POSES.carry_handguns(base, _relaxed_clock, false, false)
 	var idle := _idle_pose(base)
-	if _smith_offhand_free():
+	if _smith_offhand_swing():
 		SMITH_GAIT.free_arm(idle, _relaxed_clock / RELAXED_POSES.BREATH_PERIOD, SMITH_GAIT.IDLE_SWING)
 	return idle
 
