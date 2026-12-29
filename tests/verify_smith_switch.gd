@@ -302,15 +302,19 @@ func _check_outfit() -> void:
 	var original := rig.get_part(&"near_hand").texture
 	rig.set_body_type(&"smith")
 	var body := rig.get_part(&"torso").texture
+	var waist := rig.get_part(&"belt")
+	var apron := waist.texture
 	var legs := rig.get_lower_leg(&"near").texture
 	var face := rig.get_part(&"head").texture
 	_check(body.resource_path.ends_with("/plain/torso.png") and legs.resource_path.ends_with("/plain/near-lower-leg.png")
 		and not rig.get_part(&"near_pauldron").visible and rig.get_part(&"hair_front").visible,
 		"Smith starts in plain clothes with his face and hair visible")
+	_check(waist.visible and apron == EmberGuard.SMITH.SHIRT.belt.texture and rig.armor_rating() == 0,
+		"Smith's leather apron belongs to the shirt and grants no protection")
 	rig.equip_helmet(&"ember_guard_helmet")
 	_check_helmet(rig, &"ember_guard_helmet")
 	rig.equip_armor(&"forge")
-	_check(rig.get_part(&"near_pauldron").visible and rig.get_lower_leg(&"near").texture == legs
+	_check(waist.texture != apron and rig.get_part(&"near_pauldron").visible and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face, "Chest armor leaves the boots and head alone")
 	rig.equip_leg_set(&"forge")
 	rig.equip_helmet(&"forge_helmet")
@@ -338,20 +342,23 @@ func _check_outfit() -> void:
 	_check_mixed_grips(rig)
 	_check_all_grips(rig)
 	rig.equip_armor(&"")
+	_check(waist.visible and waist.texture == apron and rig.equipped_leg_set() == &"bone",
+		"Unequipping the cuirass restores the apron over armored legs")
 	rig.equip_leg_set(&"")
 	rig.equip_helmet(&"")
-	_check(rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
+	_check(waist.texture == apron and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face and rig.get_part(&"hair_front").visible,
 		"Removing gear restores Smith's clothes and appearance")
 	for kit in GUARD_ONLY:
 		rig.set_body_type(&"ember_guard")
+		_check(waist.texture != apron, "Ember Guard keeps his own belt")
 		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit) and rig.equip_helmet(HELMETS.for_armor(kit)),
 			"Ember Guard can equip the full %s set" % kit)
 		_check_kit(rig, kit, kit)
 		rig.set_body_type(&"smith")
 		_check(rig.armor_id() == ARMOR.DEFAULT_ID and rig.equipped_leg_set() == LEGS.DEFAULT_ID
 			and rig.helmet_id().is_empty() and rig.armor_rating() == 0
-			and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
+			and waist.texture == apron and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
 			and rig.get_part(&"head").visible and rig.get_part(&"head").texture == face,
 			"Switching to Smith removes the %s set, its appearance and all protection" % kit)
 	for layer in ARMOR.OVERLAYS + HELMETS.LAYERS:

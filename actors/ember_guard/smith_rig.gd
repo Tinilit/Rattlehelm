@@ -126,6 +126,12 @@ const SHIRT_SHOULDER := Vector2(76, 125)
 const SHIRT_INSET := (SHIRT_SHOULDER - SHIRT_PIVOT) * Vector2(SHIRT_WIDTH, 1) * (UNIT / 2) \
 	- (JOINTS.near_upper_arm - JOINTS.torso) * UNIT
 const SHIRT := {
+	&"belt": {
+		# The front of the smith's apron covers both thigh sockets. It belongs
+		# to the shirt, so changing boots leaves it on the pelvis.
+		texture = preload("res://actors/ember_guard/art/smith/plain/belt.png"),
+		units_per_px = 0.125, pivot_px = Vector2(256, 184),
+	},
 	&"torso": {
 		texture = preload("res://actors/ember_guard/art/smith/plain/torso.png"),
 		units_per_px = UNIT / 2, width_scale = SHIRT_WIDTH, pivot_px = SHIRT_PIVOT, end_px = Vector2(156, 88),
@@ -158,7 +164,6 @@ const TROUSERS := {
 	&"near_lower_leg": preload("res://actors/ember_guard/art/smith/plain/near-lower-leg.png"),
 	&"far_lower_leg": preload("res://actors/ember_guard/art/smith/plain/far-lower-leg.png"),
 }
-const BELT := preload("res://actors/ember_guard/art/smith/plain/belt.png")
 
 # Grove, Frostfang and Bone share canvases. Match the top of the painted
 # collar to Forge while keeping the hem tucked behind the belt.
@@ -257,7 +262,6 @@ static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dic
 		parts.erase(&"near_pauldron")
 		parts.erase(&"far_pauldron")
 		parts.neck = PARTS.neck.merged({&"texture": null}, true)
-		parts.belt = PARTS.belt.merged({&"texture": BELT}, true)
 	elif armor != &"forge":
 		_fit_armor(parts, armor)
 	if legs == LEGS.DEFAULT_ID:
