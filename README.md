@@ -4,9 +4,9 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 ## Choose a body
 
-Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
+Every new game starts with **Smith** for solo players, hosts and guests. Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
 
-Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith handles weapons barehanded in the shirt. Equipping chest armor replaces the sash and adds fingerless gloves and shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang, Bone, Hauberk, Scale and Blacksteel pieces.
+Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith handles weapons barehanded in the shirt. Equipping chest armor replaces the sash and adds matching gloves and shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang, Bone, Hauberk, Scale and Blacksteel pieces.
 
 **Leather, Chainmail and Plate** are exclusive to Ember Guard. Switching to Smith returns their helmets, body armor and legwear to your backpack and removes their protection. You can equip them again after switching back. Compatible pieces, weapons and the current action stay in place.
 
@@ -259,7 +259,7 @@ The Workshop and Training Tools follow the weapon unlocks. Enabling cheats with 
 
 ### Armor protection
 
-The inventory adds up the protection of the pieces you wear, including mixed sets. You start in the Ember Guard outfit without a helmet, for 0% protection. Chests and Havel can offer every helmet and every body or leg upgrade.
+The inventory adds up the protection of the pieces you wear, including mixed sets. You start in a shirt without a helmet, for 0% protection. Chests and Havel offer armor compatible with your body.
 
 | Family | Body | Legs | Helmet | Complete set |
 | --- | ---: | ---: | ---: | ---: |

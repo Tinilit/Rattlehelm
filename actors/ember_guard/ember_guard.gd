@@ -1250,8 +1250,8 @@ func _register_hand_paint(side: StringName) -> void:
 	var hands_free := _pose.has(&"hands_free")
 	var item := &"" if hands_free else _held_items[side]
 	var style := _hand_style(side)
-	var armored := _armor != ARMOR_EQUIPMENT.DEFAULT_ID
-	var pose: Dictionary = SMITH_HANDS.pose(side, style, armored) if _smith else _hand_styles[side][style]
+	var glove := &"" if _armor == ARMOR_EQUIPMENT.DEFAULT_ID else _armor
+	var pose: Dictionary = SMITH_HANDS.pose(side, style, glove) if _smith else _hand_styles[side][style]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
@@ -1517,7 +1517,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	var carrying := attack_side.is_empty() \
 		and (pose.has(&"far_carry_depth") or float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT) \
 		and float(pose.get(&"far_pistol_weight", 0.0)) < 0.5
-	var far_reserved := attack_side == &"near" or (attack_side.is_empty() and not carrying and has_firearm())
+	var far_reserved := attack_side == &"near" or (attack_side.is_empty() and not carrying \
+		and (has_firearm() or held_profile(&"far") != &"none"))
 	# The reserve sits behind the coat. Relaxed carry also passes behind
 	# the thigh, where the forearm reaches past the silhouette.
 	if far_reserved:

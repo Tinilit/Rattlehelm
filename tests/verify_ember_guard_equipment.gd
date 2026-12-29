@@ -286,9 +286,9 @@ func _check_live_yard() -> void:
 	_press_key(KEY_I)
 	_expect(distant and arrived and stand.is_open(), "The true yard route reaches the stand and I opens it only in range")
 	var selected: bool = stand.select_item(&"near", &"dagger") and stand.select_item(&"far", &"falchion") \
-		and stand.select_item(&"legs", &"plate")
+		and stand.select_item(&"legs", &"blacksteel")
 	var equipped: Dictionary = yard.snapshot()
-	_expect(selected and equipped.loadout == &"custom" and equipped.leg_set == &"plate"
+	_expect(selected and equipped.loadout == &"custom" and equipped.leg_set == &"blacksteel"
 		and guard.held_item(&"near") == &"dagger" and guard.held_item(&"far") == &"falchion",
 		"The equipment menu installs different live weapons and boots in their independent slots")
 	_press_key(KEY_ESCAPE)
@@ -354,7 +354,7 @@ func _check_live_yard() -> void:
 	var refused: bool = not stand.is_open()
 	_travel(yard, Vector2.ZERO, 56)
 	_press_key(KEY_I)
-	var changed: bool = stand.is_open() and stand.select_item(&"near", &"") and stand.select_item(&"legs", &"chainmail")
+	var changed: bool = stand.is_open() and stand.select_item(&"near", &"") and stand.select_item(&"legs", &"hauberk")
 	stand.close()
 	yard.reset_training()
 	_press_attack(JOY_BUTTON_RIGHT_STICK)

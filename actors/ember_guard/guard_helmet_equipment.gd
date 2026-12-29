@@ -48,8 +48,8 @@ static func for_armor(armor_id: StringName) -> StringName:
 
 
 static func canvas_offset(id: StringName) -> Vector2:
-	# The curled horn extends 96 px beyond the standard left margin.
-	return CANVAS_OFFSET + Vector2(96.0, 0.0) if id == &"bone_helmet" else CANVAS_OFFSET
+	# Both the curled horn and the sallet's tail extend past the left margin.
+	return CANVAS_OFFSET + Vector2(96.0, 0.0) if id in [&"bone_helmet", &"blacksteel_helmet"] else CANVAS_OFFSET
 
 
 static func info(id: StringName) -> Dictionary:

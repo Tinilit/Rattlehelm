@@ -236,7 +236,10 @@ static func helmet_fit(id: StringName) -> Transform2D:
 	var drop: float
 	var slope := 0.0
 	match id:
-		&"hauberk_helmet", &"scale_helmet", &"blacksteel_helmet":
+		&"hauberk_helmet":
+			size = Vector2(1.10, 1.19)
+			drop = 0.0
+		&"scale_helmet", &"blacksteel_helmet":
 			size = Vector2(1.10, 1.12)
 			drop = 0.0
 		&"grove_helmet":
@@ -271,7 +274,7 @@ static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dic
 		for id: StringName in TROUSERS:
 			parts[id] = PARTS[id].merged({&"texture": TROUSERS[id]}, true)
 	elif legs != &"forge":
-		LEG_FIT.apply(parts, LEGS.TEXTURES[legs])
+		LEG_FIT.apply(parts, legs)
 	if not forge_helm:
 		parts.head = ART.PARTS.head.merged({&"units_per_px": FACE_SCALE}, true)
 	return parts
@@ -296,6 +299,21 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	parts.belt = ART.PARTS.belt.merged({
 		texture = ARMOR.WAIST.texture_for(armor, false, true), units_per_px = 0.102, pivot_px = Vector2(307, 222),
 	}, true)
+	# Fit each cuff to the sleeve and the skirt to Smith's knee line.
+	var cuff_width := 1.22
+	match armor:
+		&"hauberk":
+			cuff_width = 1.64
+			parts.belt.units_per_px = 0.122
+			parts.belt.pivot_px = Vector2(307, 152)
+		&"scale":
+			cuff_width = 1.36
+			parts.belt.units_per_px = 0.108
+			parts.belt.pivot_px = Vector2(307, 195)
+		&"blacksteel":
+			cuff_width = 1.52
+			parts.belt.units_per_px = 0.112
+			parts.belt.pivot_px = Vector2(307, 200)
 	for id: StringName in ARMOR.PARTS:
 		if id == &"torso":
 			continue
@@ -309,7 +327,7 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 		parts[side + "_upper_arm"].merge(SLEEVES[side + "_upper_arm"], true)
 		if parts.has(side + "_pauldron"):
 			parts[side + "_pauldron"].merge(caps[side + "_pauldron"], true)
-		parts[side + "_forearm"].width_scale = 1.22
+		parts[side + "_forearm"].width_scale = cuff_width
 
 
 func _init(links: Array) -> void:

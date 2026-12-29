@@ -209,6 +209,10 @@ static func sample(attack: StringName, side: StringName, time: float, base: Dict
 	if windows.is_empty():
 		return result
 	result[&"attack_side"] = side
+	# Return the whole far grip behind the coat as the blade leaves contact,
+	# before the elbow folds back across the body or movement cuts recovery short.
+	if side == &"far" and time > windows.active.y:
+		result[&"layers"] = EmberGuard.FAR_RESERVE_DEPTHS
 	if time <= 0.0 or time >= float(windows.duration):
 		return result
 

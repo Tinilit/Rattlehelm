@@ -106,6 +106,7 @@ func _check_protection() -> void:
 	var motion = _yard.motion
 	_check(guard.armor_rating() == 0 and Combat.mitigated(motion, 20, false) == 20,
 		"Starter clothing leaves the ordinary damage budget intact")
+	guard.set_body_type(&"ember_guard")
 	guard.equip_armor(&"leather")
 	guard.equip_leg_set(&"chainmail")
 	guard.equip_helmet(&"plate_helmet")

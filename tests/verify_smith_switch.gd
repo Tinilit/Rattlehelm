@@ -47,13 +47,19 @@ func _run() -> void:
 	await process_frame
 	var guard: EmberGuard = yard.guard
 	var bag: Inventory = yard.inventory
-	_check(guard.body_type() == &"ember_guard", "A fresh character uses the original rig")
+	_check(guard.body_type() == &"smith" and yard.opponent.body_type() == &"ember_guard",
+		"A fresh player starts on Smith without changing the sparring partner")
 	_check(yard.request_attack(), "Start an attack with the starter dagger")
 	yard.tick(.07, Vector2.ZERO, false)
 	var attack := yard.motion.attack_name() as StringName
 	yard._open_inventory()
 	await process_frame
 	var worn := bag.pack.worn.duplicate()
+	_check(bag._preview._figure.body_type() == &"smith" and bag._bodies.buttons.smith.button_pressed,
+		"Opening the starter inventory shows Smith")
+	_click(bag._bodies.buttons.ember_guard)
+	_check(guard.body_type() == &"ember_guard" and bag._preview._figure.body_type() == &"ember_guard",
+		"The original body remains selectable")
 	_click(bag._bodies.buttons.smith)
 	_check(guard.body_type() == &"smith" and bag._preview._figure.body_type() == &"smith"
 		and bag._bodies.buttons.smith.button_pressed and not bag._bodies.buttons.ember_guard.button_pressed,
@@ -121,12 +127,13 @@ func _run() -> void:
 	var guest: Dictionary = yard.party.guests[2]
 	yard.party.command([2, "action", "inventory"])
 	await process_frame
-	_click(guest.inventory._bodies.buttons.smith, 2)
 	_check(guest.rig.body_type() == &"smith" and guest.inventory._preview._figure.body_type() == &"smith",
-		"The guest can select Smith with a remote pointer")
+		"The guest and their inventory start with Smith")
 	_click(guest.inventory._bodies.buttons.ember_guard, 2)
 	_check(guest.rig.body_type() == &"ember_guard" and guard.body_type() == &"smith",
 		"Changing guest appearance leaves the host untouched")
+	_click(guest.inventory._bodies.buttons.smith, 2)
+	_check(guest.rig.body_type() == &"smith", "The guest can restore Smith with a remote pointer")
 	yard.party.command([2, "action", "close"])
 	yard.free()
 	print("Smith menu failures: %d" % failures)
@@ -278,7 +285,9 @@ func _check_gloves(rig: EmberGuard) -> void:
 		rig.equip_armor(kit)
 		for side in EmberGuard.SIDES:
 			var hand := rig.get_part(side + "_hand")
-			_check(hand.texture.resource_path.ends_with("-gauntlet.png"), "%s has a gloved %s fist" % [kit, side])
+			var glove: StringName = kit if side == &"near" and kit in [&"scale", &"blacksteel"] else side
+			_check(hand.texture.resource_path.ends_with("/%s-gauntlet.png" % glove),
+				"%s has the correct %s fist" % [kit, side])
 		var motion := preload("res://actors/ember_guard/guard_motion.gd").new(rig, &"relaxed")
 		motion.reset(1)
 		var cap := rig.get_part(&"far_pauldron")
@@ -286,11 +295,16 @@ func _check_gloves(rig: EmberGuard) -> void:
 			and cap.get_index() < rig.get_part(&"torso").get_index(), "%s far cap covers the sleeve" % kit)
 	rig.equip_hand(&"near", &"greatsword")
 	rig.apply_motion_pose(rig.motion_base_pose())
-	for kit in [&"forge", &"", &"bone", &""]:
+	for kit in [&"forge", &"", &"scale", &"blacksteel", &"bone", &""]:
 		rig.equip_armor(kit)
 		for side in EmberGuard.SIDES:
 			var hand := rig.get_part(side + "_hand")
-			_check((hand.material == null) == kit.is_empty(), "%s changes its leather with %s" % [side, kit])
+			var covered: bool = side == &"near" and kit in [&"scale", &"blacksteel"]
+			_check((hand.material == null) == (kit.is_empty() or covered), "%s changes its leather with %s" % [side, kit])
+			if covered:
+				_check(hand.texture.resource_path.ends_with("/%s-grip-palm.png" % kit)
+					and rig.get_part(&"near_fingers").texture.resource_path.ends_with("/%s-grip-fingers.png" % kit),
+					"%s keeps the same glove around the grip" % kit)
 			_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
 				"Changing gloves keeps the %s grip" % side)
 	rig.equip_hand(&"near", &"")

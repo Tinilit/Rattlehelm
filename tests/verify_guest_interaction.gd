@@ -85,9 +85,9 @@ func _starter_gear() -> void:
 		_check(_dagger_only(player.rig, player.pack, player.motion),
 			"P%d starts relaxed with only the dagger and base outfit" % player.slot)
 	var fourth_rig: EmberGuard = group.guests[4].rig
-	fourth_rig.equip_armor(&"plate")
+	fourth_rig.equip_armor(&"blacksteel")
 	_check(fourth_rig.get_part(&"near_pauldron").visible and fourth_rig.get_part(&"near_bracer").visible
-		and fourth_rig.armor_rating() == 30, "Found armor restores both guards and protection")
+		and fourth_rig.armor_rating() == 26, "Found armor restores both guards and protection")
 	fourth_rig.equip_armor(&"")
 	_check(not fourth_rig.get_part(&"near_pauldron").visible and not fourth_rig.get_part(&"near_bracer").visible
 		and fourth_rig.armor_rating() == 0, "Removing armor restores the plain clothes")

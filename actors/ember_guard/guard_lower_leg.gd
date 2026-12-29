@@ -80,6 +80,7 @@ func register_art(spec: Dictionary, image: Texture2D, kit_silhouette := true) ->
 		return
 	var previous_pitch := _last_pitch if _art == spec else INF
 	_art = spec
+	modulate = spec.get(&"dye", Color.WHITE)
 	_knee_px = spec.pivot_px
 	_ankle_px = spec.end_px
 	var rest := _ankle_px - _knee_px
@@ -211,15 +212,28 @@ func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 	# A boot drawn flat below a tilted shin still bends in horizontal strips.
 	# Keep the rigid foot intact and batch the entire row in one transform.
 	var upper := _ankle_px.y - MAX_CLOTH_BEND * _rest_length * _rest_axis.y
+	var shaft_width: float = spec.get(&"shaft_width", 1.0)
+	if shaft_width != 1.0:
+		# Short cuffs need their own row at the knee, above the flexing leather.
+		upper = _knee_px.y
 	for y: float in _grid_axis(size.y, GRID_ROWS, rows):
 		# Preserve every flex row. Within the rigid cap and boot all
 		# intermediate rows interpolate exactly from the two boundary rows.
 		if _level_cuff and y > 0 and y < size.y and (y < upper or y > _ankle_px.y):
 			continue
 		grid.rows.append(y)
+		# Fit the calf around its own shin axis, keeping the rigid foot at
+		# the original scale. This is baked once into the registered strips.
+		var axis_x := 0.0
+		var extra_width := 0.0
+		if shaft_width != 1.0 and y < _ankle_px.y:
+			var height := _ankle_px.y - y
+			axis_x = -height * _rest_axis.x / _rest_axis.y
+			extra_width = (shaft_width - 1.0) * smoothstep(0.0, _rest_length * 0.42, height)
 		for x: float in grid.columns:
 			var point := Vector2(x, y)
 			var offset := point - _ankle_px
+			offset.x += (offset.x - axis_x) * extra_width
 			grid.points.append(point)
 			grid.normalized_uv.append(point / size)
 			var depth := offset.y / _rest_axis.y if _level_cuff else offset.dot(_rest_axis)

@@ -31,6 +31,7 @@ func _tap(button: int, x := 0.1) -> void:
 
 
 func _check_starter(slot: int, rig: EmberGuard, motion, pack) -> void:
+	_expect(rig.body_type() == &"smith", "P%d starts on Smith" % slot)
 	_expect(rig.held_item(&"near") == &"dagger" and rig.held_item(&"far").is_empty()
 		and pack.owned_count(&"dagger") == 1 and motion.get_stance() == &"relaxed",
 		"P%d starts relaxed with exactly one dagger in the main hand" % slot)
@@ -242,7 +243,7 @@ func _check_wipe(p: Dictionary) -> void:
 	var look: StringName = p.rig.equipped_hairstyle()
 	var run_seed: int = yard._street_stage.run_seed
 	yard._unlock_advanced_gear()
-	p.pack.collect(&"plate", &"armor")
+	p.pack.collect(&"blacksteel", &"armor")
 	p.pack.collect(&"rifle")
 	p.pack.collect(&"dagger")
 	p.pack.collect(&"healing_potion", &"consumable", 3)

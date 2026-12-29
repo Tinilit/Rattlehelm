@@ -291,14 +291,15 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	pack = yard.inventory.pack
 	shop = yard.trade
-	_check_selection(true)
-	var amulet_seeds := _check_selection(false)
-	yard.guard.set_body_type(&"smith")
+	_check(yard.guard.body_type() == &"smith", "A new shopper starts as Smith")
 	for seed_id in 128:
 		var offer: Dictionary = Trade.stock(pack, seed_id)[0]
 		_check(offer.id not in [&"plate", &"leather", &"chainmail", &"plate_helmet", &"chainmail_coif", &"leather_cap"],
 			"Smith can wear the merchant's offer")
 	yard.guard.set_body_type(&"ember_guard")
+	# Ember Guard can buy the full outfit catalogue, including Plate.
+	_check_selection(true)
+	var amulet_seeds := _check_selection(false)
 	_check(yard.set_loadout(&"near"), "Equip a falchion to test buying and selling spare swords")
 	for depth in range(1, 15):
 		var street := Plan.new(depth,42)

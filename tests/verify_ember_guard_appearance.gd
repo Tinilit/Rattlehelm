@@ -309,6 +309,8 @@ func _check_live_workshop() -> void:
 	yard.set_physics_process(false)
 	await process_frame
 	var guard := yard.guard as EmberGuard
+	# This catalog check includes the three sets exclusive to Ember Guard.
+	_expect(guard.set_body_type(&"ember_guard"), "Switch from Smith for the complete Workshop catalog")
 	var stand = yard.equipment_stand
 	var initial_stance: StringName = yard.snapshot().stance
 	_press_pad(JOY_BUTTON_BACK)

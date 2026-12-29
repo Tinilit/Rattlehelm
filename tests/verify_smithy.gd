@@ -50,7 +50,7 @@ func _run() -> void:
 	quit(int(failures != 0))
 
 
-func _street(coop := false) -> Plan:
+func _street(coop := false, legacy := false) -> Plan:
 	yard = Main.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
@@ -58,6 +58,10 @@ func _street(coop := false) -> Plan:
 	if coop:
 		yard.start_coop()
 		yard.party.join(2)
+	if legacy:
+		yard.guard.set_body_type(&"ember_guard")
+		if coop:
+			yard.party.guests[2].rig.set_body_type(&"ember_guard")
 	var street := Plan.new(3, 17)
 	street.enemies.clear()
 	street.props.clear()
@@ -89,7 +93,7 @@ func _stock(pack: Pack, family: StringName, count: int) -> bool:
 
 
 func _guest_pickup() -> void:
-	var street := _street(true)
+	var street := _street(true, true)
 	var guest: Dictionary = yard.party.guests[2]
 	var host: Pack = yard.inventory.pack
 	host.collect(&"plate", &"armor")
@@ -124,7 +128,7 @@ func _guest_pickup() -> void:
 
 
 func _mixed_bodies() -> void:
-	var street := _street(true)
+	var street := _street(true, true)
 	_door(street.house)
 	var guest: Dictionary = yard.party.guests[2]
 	var home: Plan = yard._stage.plan
@@ -143,7 +147,7 @@ func _mixed_bodies() -> void:
 
 
 func _plate_cap() -> void:
-	var street := _street()
+	var street := _street(false, true)
 	var pack: Pack = yard.inventory.pack
 	_door(street.house)
 	_check(yard._stage.plan.stand_items == [&"leather"], "Base outfit starts with a leather offer")
@@ -168,6 +172,6 @@ func _autoplay() -> void:
 		yard.tick(STEP, Vector2.ZERO, false)
 		if street.house_cleared:
 			break
-	_check(street.house_cleared and yard._stage.plan == street and _stock(yard.inventory.pack, &"leather", 1)
-		and yard.guard.armor_rating() == 16, "Unarmored autoplay takes Leather, equips it and returns outside")
+	_check(street.house_cleared and yard._stage.plan == street and _stock(yard.inventory.pack, &"grove", 1)
+		and yard.guard.armor_rating() == 21, "Unarmored Smith takes Grove, equips it and returns outside")
 	yard.free()

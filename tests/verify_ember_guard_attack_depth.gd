@@ -33,6 +33,11 @@ func _run() -> void:
 		_check_staged_motion(rig, facing, true)
 		_check_relaxed_depth(rig, facing)
 		_check_air_strikes(rig, facing)
+	for body: StringName in [&"ember_guard", &"smith"]:
+		rig.set_body_type(body)
+		rig.equip_armor(&"forge")
+		for facing: int in [-1, 1]:
+			_check_offhand_recovery(rig, facing)
 	print("Attack render depth: %d native frames, %d failures" % [_frames, _errors.size()])
 	for error: Array in _errors.slice(0, 20):
 		push_error(str(error))
@@ -99,8 +104,13 @@ func _check_attack(rig: EmberGuard, context: Array, side: StringName, attack: St
 		if time >= lerpf(active.x, active.y, 0.25) and time < active.y and stage != 1:
 			_errors.append([context, attack, phase, "Striking arm remained behind the helmet during contact"])
 			return
-	var expected := 2 if side == &"far" and attack in [&"horizontal", &"overhead"] else 0
-	if switches != expected or previous != 1:
+		if side == &"far" and time > active.y and not _far_behind(rig, &"torso"):
+			_errors.append([context, attack, phase, "Offhand crossed the torso after contact"])
+			return
+	var expected := 0
+	if side == &"far":
+		expected = 3 if attack in [&"horizontal", &"overhead"] else 1
+	if switches != expected:
 		_errors.append([context, attack, switches, "Unexpected depth changes or failure to restore guard"])
 
 
@@ -140,13 +150,52 @@ func _check_staged_motion(rig: EmberGuard, facing: int, interrupted: bool) -> vo
 		_frames += 1
 		motion.advance(STEP, 0.0, false)
 	var final := motion.snapshot()
-	if final.state != &"idle" or _arm_depth(rig, &"near") != 1 or _arm_depth(rig, &"far") != 1:
+	if final.state != &"idle" or _arm_depth(rig, &"near") != 1 or not _far_behind(rig, &"torso"):
 		_errors.append([facing, first, "Default guard did not return after playback", final.state])
 	if interrupted and not reacted:
 		_errors.append([facing, first, "Knockdown did not interrupt windup"])
 	elif not interrupted and (observed != [&"horizontal", &"reverse", &"overhead"]
 			or observed_sides != [&"near", &"far", &"near"]):
 		_errors.append([facing, first, "Expected the live alternating combo", observed, observed_sides])
+
+
+func _check_offhand_recovery(rig: EmberGuard, facing: int) -> void:
+	rig.set_facing(facing)
+	rig.equip_hand(&"far", &"falchion")
+	for mode: StringName in [&"idle", &"walk", &"run", &"interrupted"]:
+		var moving := mode in [&"walk", &"run"]
+		var axis := float(facing) if moving else 0.0
+		var running := mode == &"run"
+		rig.equip_hand(&"near", &"dagger" if moving else &"")
+		var motion := MOTION.new(rig, &"relaxed")
+		motion.configure_player(1.35, 0.18, 0.60, 640)
+		motion.auto_relax_after = 1.0
+		motion.advance(0.3, axis, running)
+		if not motion.request_attack(&"horizontal", &"far", facing):
+			_errors.append([mode, facing, "Offhand strike could not start"])
+			return
+		var interrupted := false
+		var contact := false
+		var guarded := false
+		var relaxed := false
+		for tick in 276:
+			motion.advance(STEP, axis, running)
+			var sample := motion.snapshot()
+			if sample.attacking and sample.time <= sample.profile.active.y:
+				if sample.active:
+					contact = contact or _arm_depth(rig, &"far") == 1
+					if mode == &"interrupted" and contact:
+						interrupted = motion.receive_hit(DAMAGE.preset(&"hit_reaction"), facing * Vector2.RIGHT)
+				continue
+			_frames += 1
+			if not _far_behind(rig, &"torso") or not _grips_remain_ordered(rig):
+				_errors.append([rig.body_type(), mode, facing, tick, sample.state, "Offhand popped in front during recovery"])
+				return
+			if not sample.attacking and not sample.stance_transitioning:
+				guarded = guarded or sample.stance == &"combat"
+				relaxed = relaxed or sample.stance == &"relaxed"
+		if not contact or not guarded or not relaxed or interrupted != (mode == &"interrupted"):
+			_errors.append([rig.body_type(), mode, facing, "Incomplete recovery", contact, guarded, relaxed, interrupted])
 
 
 func _check_relaxed_depth(rig: EmberGuard, facing: int) -> void:
@@ -221,7 +270,9 @@ func _far_behind(rig: EmberGuard, id: StringName) -> bool:
 	var shoulder := rig.get_part(&"far_pauldron").get_index()
 	var upper := rig.get_part(&"far_upper_arm").get_index()
 	var group := _arm_group(rig, &"far")
-	return shoulder < upper and upper < group.front() and group.back() < reference
+	# Smith's shoulder cap sits over its sleeve. Both stay behind the cuff.
+	return (shoulder < upper or rig.body_type() == &"smith") \
+		and maxi(shoulder, upper) < group.front() and group.back() < reference
 
 
 func _arm_depth(rig: EmberGuard, side: StringName) -> int:

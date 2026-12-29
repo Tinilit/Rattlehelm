@@ -55,6 +55,7 @@ func _run() -> void:
 	pack.collect(&"greatsword")
 	_check(yard.set_loadout(&"greatsword"), "Equip the portal duel weapon")
 	pack.collect(pack.POTION, &"consumable", 2)
+	yard.guard.set_body_type(&"ember_guard")
 	pack.collect(&"plate", &"armor")
 	pack.collect(&"plate", &"legs")
 	pack.collect(&"plate_helmet", &"helmet")
@@ -330,10 +331,10 @@ func _touch_pack() -> void:
 	for item in bag.pack.items.duplicate():
 		if item.slot != &"ammo" and item.id != &"ember_guard":
 			bag.pack.collect(item.id, item.slot)
-	_check(yard.guard.armor_id() == &"plate" and bag.pack.remove(&"armor"),
-		"Put away the automatically fitted plate before choosing it again on touch")
+	_check(yard.guard.armor_id() == &"forge" and bag.pack.remove(&"armor"),
+		"Put away the automatically fitted Forge armor before choosing it again on touch")
 	bag.pack.reconcile()
-	for family: StringName in [&"plate", &"bone"]:
+	for family: StringName in [&"forge", &"bone"]:
 		var items: Array = bag._touch_items()
 		var index := items.find_custom(func(item): return item.slot == &"armor" and item.id == family)
 		_check(index >= bag.TOUCH_COUNT, "%s is available beyond the first page" % family)

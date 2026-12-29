@@ -36,6 +36,7 @@ func _run() -> void:
 	_check_weapon_presets()
 	_check_active_swaps()
 	# Reserve room for the drag and chest tests by collecting only the outfit under test.
+	_guard.set_body_type(&"ember_guard")
 	var outfit := {&"helmet": &"leather_cap", &"armor": &"plate", &"legs": &"chainmail"}
 	for item in _pack.items.duplicate():
 		if item.slot == &"weapon" and item.id not in [&"greatsword", &"dagger"] and item.id not in EmberGuard.STAFFS:
@@ -646,6 +647,8 @@ func _check_preset_reset() -> void:
 
 
 func _check_outfit_loot() -> void:
+	# Ember Guard can collect the full catalogue, including the three legacy sets.
+	_guard.set_body_type(&"ember_guard")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 890
 	var candidates := _pack.items.filter(func(item): return item.slot in PACK.OUTFIT and not PACK.is_base_outfit(item))
@@ -661,13 +664,18 @@ func _check_outfit_loot() -> void:
 func _check_smith_inventory() -> void:
 	_yard._new_run()
 	_inventory.touch_mode = false
+	_key(KEY_TAB)
+	await process_frame
+	var buttons := _inventory._bodies.buttons
+	_expect(_guard.body_type() == &"smith" and buttons.smith.button_pressed, "A new run restores Smith in the inventory")
+	_click(buttons.ember_guard.get_global_rect().get_center())
+	_key(KEY_TAB)
 	var legacy := [_item(&"helmet", &"leather_cap"), _item(&"armor", &"plate"), _item(&"legs", &"chainmail")]
 	for piece: Dictionary in legacy:
 		_pack.collect(piece.id, piece.slot)
 		_expect(_pack.worn.get(piece.slot) == piece.index, "Ember Guard starts with %s equipped" % piece.label)
 	_key(KEY_TAB)
 	await process_frame
-	var buttons := _inventory._bodies.buttons
 	_click(buttons.smith.get_global_rect().get_center())
 	_expect(_guard.body_type() == &"smith" and _guard.armor_rating() == 0 and _guard.helmet_id().is_empty()
 		and _guard.held_item(&"near") == &"dagger" and _valid_grid(), "Tab restores Smith's clothes and keeps the dagger")

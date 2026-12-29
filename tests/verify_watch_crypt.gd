@@ -20,6 +20,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var yard = MAIN.instantiate()
 	root.add_child(yard)
+	yard.guard.set_body_type(&"ember_guard")
 	yard.set_physics_process(false)
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
 	yard.damage_event.connect(func(target: StringName, kind: StringName, _direction: Vector2, _amount: int, _fatal: bool) -> void:

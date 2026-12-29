@@ -2887,7 +2887,8 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 	var result := _blend_from.merged(target, true)
 	var target_side: StringName = target.get(&"attack_side", &"")
 	var previous_side: StringName = _blend_from.get(&"attack_side", &"")
-	var changing_side := not target_side.is_empty() and target_side != previous_side
+	# An interrupted attack must release its foreground layers immediately.
+	var changing_side := target_side != previous_side
 	var layer_pose := target if changing_side or weight >= 0.5 else _blend_from
 	for key: Variant in result.keys():
 		var field: String = key

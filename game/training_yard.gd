@@ -309,6 +309,7 @@ var _effects_drawn := false
 # preserve the items a player actually found.
 func equip_new_player(actor: EmberGuard) -> void:
 	actor.plain_clothes = true
+	actor.set_body_type(&"smith")
 	var hands: Array = LOADOUTS[STARTING_LOADOUT]
 	actor.equip_hand(&"near", hands[0])
 	actor.equip_hand(&"far", hands[1])

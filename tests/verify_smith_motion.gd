@@ -58,10 +58,36 @@ func _run() -> void:
 			_ranged()
 			_actions()
 			_falls()
+	_check_boot_fit()
 	rig.free()
 	print("Smith motion: %d frames, %d failures. Max grip error %.5f px, sole error %.5f px." % [
 		samples, failures.size(), max_grip_error, max_sole_error])
 	quit(int(not failures.is_empty()))
+
+
+func _check_boot_fit() -> void:
+	for kit: StringName in [&"hauberk", &"scale", &"blacksteel"]:
+		_check(rig.equip_leg_set(kit), "Equip %s boots" % kit)
+		for direction: int in [-1, 1]:
+			facing = direction
+			_equip(&"dagger")
+			for step in 12:
+				_frames(3, true, true)
+				var joints: Dictionary = rig.diagnostics().joints
+				for side: StringName in EmberGuard.SIDES:
+					var art := rig.leg_registration(side)
+					var layer := rig.get_lower_leg(side).get_parent() as Node2D
+					var knee := _to_rig_point(layer, rig.lower_leg_point(side, art.pivot_px))
+					var ankle := _to_rig_point(layer, rig.lower_leg_point(side, art.end_px))
+					_check(knee.distance_to(joints[side + "_shin"]) < .01
+						and ankle.distance_to(joints[side + "_foot"]) < .01, "%s %s boot seams" % [kit, side])
+	rig.equip_leg_set(&"")
+	for side: StringName in EmberGuard.SIDES:
+		_check(rig.get_lower_leg(side).modulate == Color.WHITE, "Removing boots clears their dye")
+
+
+func _to_rig_point(layer: Node2D, point: Vector2) -> Vector2:
+	return rig.to_local(layer.to_global(point))
 
 
 func _equip(near: StringName, far: StringName = &"") -> void:

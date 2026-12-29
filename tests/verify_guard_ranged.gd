@@ -24,6 +24,9 @@ func _run() -> void:
 	_yard.set_combat_effects(false)
 	_yard.learn_lightning()
 	await process_frame
+	# The release rays, magazine handoff and grip art below are registered
+	# to Ember Guard. Exercise the offhand on both bodies.
+	_yard.guard.set_body_type(&"ember_guard")
 	_yard.motion.spell_released.connect(_record)
 	_yard.sound_event.connect(func(id: StringName, at: Vector2) -> void:
 		if id in [&"spell_impact", &"pistol_impact"]:
@@ -229,6 +232,9 @@ func _run() -> void:
 	_check(_released.size() == 1 and _yard.snapshot().opponent_health == 81,
 		"An interruption after release leaves the existing round in flight")
 
+	rig.set_body_type(&"smith")
+	_check_both_hands(rig)
+	rig.set_body_type(&"ember_guard")
 	_check_both_hands(rig)
 	_check_automatics(rig)
 	_check_shotgun(rig)
