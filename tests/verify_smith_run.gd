@@ -28,6 +28,7 @@ func _run() -> void:
 	_check(rig.set_body_type(&"smith"), "Switch to Smith")
 	for facing: int in [1, -1]:
 		_check_shirt(facing)
+		_check_pauldron(facing)
 		_cycle(facing, &"dagger", &"relaxed")
 		_cycle(facing, &"dagger", &"combat")
 		_cycle(facing, &"pistol", &"combat")
@@ -81,9 +82,31 @@ func _check_shirt(facing: int) -> void:
 				swing.x = minf(swing.x, reach)
 				swing.y = maxf(swing.y, reach)
 		_check(swing.y - swing.x > 8.0, "Free main arm swing / %s" % item)
-	rig.equip_armor(&"forge")
+	_check(rig.equip_armor(&"forge"), "Equip the broad shoulder")
 	var y: float = rig.diagnostics().joints.near_upper_arm.y
 	_check(_back_edge(&"near_pauldron", y) < _back_edge(&"torso", y), "Armor retains its broad shoulder")
+	rig.equip_armor(&"")
+
+
+func _check_pauldron(facing: int) -> void:
+	_check(rig.equip_armor(&"forge"), "Equip Forge for the arm sweep")
+	var sleeve := rig.get_part(&"near_upper_arm")
+	var cap := rig.get_part(&"near_pauldron")
+	for weapon: StringName in [&"pistol", &"greatsword"]:
+		_check(rig.equip_hand(&"near", weapon), "Equip " + weapon)
+		var motion := MOTION.new(rig, &"combat")
+		motion.reset(facing)
+		for frame in 200:
+			if frame == 60:
+				if weapon == &"pistol":
+					_check(motion.request_shot(), "Raise the pistol")
+				else:
+					_check(motion.request_attack(&"heavy"), "Swing overhead")
+			motion.advance(DT, facing if frame < 48 else 0, frame < 48)
+			# Compare the paint origins and both axes, not just the shoulder joint.
+			var arm := sleeve.global_transform.translated_local(sleeve.get_rect().position)
+			var plate := cap.global_transform.translated_local(cap.get_rect().position)
+			_check(cap.visible and plate.is_equal_approx(arm), "Pauldron follows the sleeve / %s" % weapon)
 	rig.equip_armor(&"")
 
 
@@ -116,6 +139,8 @@ func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:
 	var hips := Vector2(INF, -INF)
 	var reach := Vector2(INF, -INF)
 	var anchors := {}
+	if free:
+		_check(last_hand.x < 36.0, "Offhand rests beside the hip " + label)
 	for frame in 78:
 		motion.advance(DT, facing, true)
 		var pose := rig.diagnostics()
@@ -153,6 +178,12 @@ func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:
 			anchors[foot.side] = point
 	_check(hips.y < -55 and hips.y - hips.x < 1.5, "Gentle vertical travel " + label)
 	if free:
-		_check(reach.y <= 43 and reach.x < 23 and reach.y - reach.x > 16, "Sweep back to low carry " + label)
+		_check(reach.y <= 34 and reach.x < 17 and reach.y - reach.x > 16, "Sweep back to low carry " + label)
 	_check(absf(motion.snapshot().plane_velocity.x - facing * GAIT.RUN_SPEED * SPEED) < .1,
 		"Run speed preserved " + label)
+	if free:
+		for frame in 130:
+			motion.advance(DT, facing if frame < 95 else 0, false)
+			var hand := rig.to_local(rig.get_grip_point(&"far").global_position)
+			_check(hand.x < 37 and hand.distance_to(last_hand) < 6.5, "Low offhand through walk and stop " + label)
+			last_hand = hand

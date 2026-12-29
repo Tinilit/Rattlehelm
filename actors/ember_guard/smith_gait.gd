@@ -1,9 +1,12 @@
 extends RefCounted
-## Running pose authored for Smith's shorter legs and broader shoulders.
+## Idle and moving poses for Smith's shorter legs and broader shoulders.
 
 const RIG := preload("res://actors/ember_guard/smith_rig.gd")
 const WAIST: Vector2 = (RIG.JOINTS.torso - RIG.JOINTS.pelvis) * RIG.UNIT
 const SHOULDER: Vector2 = (RIG.JOINTS.far_upper_arm - RIG.JOINTS.torso) * RIG.UNIT
+const IDLE_SWING := 2.0
+const WALK_SWING := 7.0
+const RUN_SWING := 13.0
 # Center the ankle under each hip. The registered sole lies forward of
 # the ankle by different amounts in the two paintings.
 const FOOT_CENTER := {&"near": -1.14, &"far": 12.54}
@@ -40,12 +43,12 @@ static func body(phase: float) -> Dictionary:
 	}
 
 
-static func free_arm(pose: Dictionary, phase: float) -> void:
-	# Counter the far step with a sweep from low carry toward the back.
-	# Delay the forearm slightly, keeping the wrist in line with it.
+static func free_arm(pose: Dictionary, phase: float, sweep_deg: float) -> void:
+	# Bias the swing behind the hip as the stride lengthens. The forearm
+	# follows a little later so the elbow stays bent through the reversal.
 	var swing := TAU * phase
-	var upper := deg_to_rad(99.0 - 15.0 * cos(swing))
-	var forearm := deg_to_rad(60.0 - 12.0 * cos(swing - 0.24))
+	var upper := deg_to_rad(90.0 + sweep_deg * (1.35 - cos(swing)))
+	var forearm := deg_to_rad(51.0 + sweep_deg * (1.35 - 0.8 * cos(swing - 0.24)))
 	var hips := deg_to_rad(float(pose.pelvis_deg) + RIG.RETARGET_PELVIS_DEG)
 	var chest := deg_to_rad(float(pose.torso_deg) + RIG.RETARGET_TORSO_DEG)
 	var waist: Vector2 = pose.pelvis + RIG.RETARGET_PELVIS + WAIST.rotated(hips)

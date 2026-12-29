@@ -2544,8 +2544,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 	var backpedaling := aims and displacement.x * _facing < 0.0
 	if effort > 0.0:
 		gait.torso_deg += 7.0 * effort * displacement.normalized().x * _facing
-	if smith_run and not acting and _rig.held_item(&"far").is_empty() and _rig.two_handed_item().is_empty():
-		SMITH_GAIT.free_arm(gait, _phase)
+	if not acting and _smith_offhand_free():
+		SMITH_GAIT.free_arm(gait, _phase, SMITH_GAIT.RUN_SWING if running else SMITH_GAIT.WALK_SWING)
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling, smith_run)
 	if acting:
 		_apply_stride(action, gait, is_reloading() or _state == &"drink" or (running and _state == &"attack"))
@@ -2695,13 +2695,21 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	_apply_pose(idle, step)
 
 
+func _smith_offhand_free() -> bool:
+	return _rig.body_type() == &"smith" and _rig.held_item(&"far").is_empty() \
+		and _rig.two_handed_item().is_empty() and not _looting()
+
+
 func _standing_pose(base: Dictionary) -> Dictionary:
 	# Cast and interaction clips still use their authored idle base.
 	if _stance == COMBAT_STANCE and not _looting() and RELAXED_POSES.has_free_arm(base):
 		RELAXED_POSES.carry_free_arm(base, _relaxed_clock)
 	if _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
 		RELAXED_POSES.carry_handguns(base, _relaxed_clock, false, false)
-	return _idle_pose(base)
+	var idle := _idle_pose(base)
+	if _smith_offhand_free():
+		SMITH_GAIT.free_arm(idle, _relaxed_clock / RELAXED_POSES.BREATH_PERIOD, SMITH_GAIT.IDLE_SWING)
+	return idle
 
 
 func _idle_pose(base: Dictionary) -> Dictionary:

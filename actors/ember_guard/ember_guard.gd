@@ -1876,12 +1876,9 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	_fit_held_paint(side)
 	if _smith:
 		if side == &"near" and _parts.has(&"near_pauldron"):
-			# The metal cap rides on the shoulder while the sleeve pivots underneath.
-			var arm := chain[0] - shoulder
-			var swing := arm.rotated(-turn) / _arm.x
-			var tilt := turn - deg_to_rad(16.0) * (swing.x + 0.29)
-			_attachments[&"near_pauldron"].position = Vector2.ZERO
-			_fit_art(&"near_pauldron", tilt - arm.angle(), SMITH.UNIT)
+			# Smith's pauldron and sleeve share a painted pivot and the same arm bone.
+			_attachments[&"near_pauldron"].transform = _attachments[upper].transform
+			_sprites[&"near_pauldron"].global_transform = _sprites[upper].global_transform
 		return
 	var bracer := _side_id(side, "bracer")
 	if _parts.has(bracer):
