@@ -73,18 +73,42 @@ const PROFILE := {
 	&"bone": [134,30, 160,33, 206,39, 279,43, 288,34, 344,34, 359,44,
 		421,46, 434,26, 451,20, 467,21, 485,34, 495,18, 513,12, 534,19, 548,35],
 }
+# Belt seam, first retained row and width at that seam. Keep the continuous
+# diagonal plates on Blacksteel, and omit rows of links or scales on the others.
+const SKIRT := {
+	&"hauberk": {seam = 91.0, first_row = 148.0, width = 343.0 / 366.0},
+	&"scale": {seam = 86.0, first_row = 175.0, width = 345.0 / 398.0},
+	&"blacksteel": {seam = 110.0, first_row = 110.0, width = 1.0},
+}
 static var _fronts := {}
 
 
 static func texture_for(kit: StringName, profile: bool, smith := false) -> Texture2D:
 	var paint: Texture2D = ART[kit][int(profile)]
 	var edges := PROFILE if profile else FRONT
-	if not edges.has(kit):
+	var short_skirt := smith and SKIRT.has(kit)
+	if not short_skirt and not edges.has(kit):
 		return paint
 	var key := [paint, smith]
 	if not _fronts.has(key):
-		_fronts[key] = _strap_mesh(paint, edges[kit], smith)
+		_fronts[key] = _skirt_mesh(paint, SKIRT[kit]) if short_skirt else _strap_mesh(paint, edges[kit], smith)
 	return _fronts[key]
+
+
+static func _skirt_mesh(paint: Texture2D, fit: Dictionary) -> MeshTexture:
+	var size := paint.get_size()
+	var vertices := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var seam: float = fit.seam
+	var hem := seam + (size.y - seam) * 2.0 / 3.0
+	# Two quads meet at the original buckle. Only the skirt changes length.
+	for row: Vector3 in [Vector3(0, 0, 1), Vector3(seam, seam, 1),
+			Vector3(seam, fit.first_row, fit.width), Vector3(hem, size.y, 1)]:
+		for x: float in [0.0, size.x]:
+			vertices.append(Vector2(lerpf(size.x * 0.5, x, row.z), row.x))
+			uv.append(Vector2(x, row.y) / size)
+	var indices := PackedInt32Array([0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6])
+	return _panel(paint, vertices, uv, indices)
 
 
 static func _strap_mesh(paint: Texture2D, edge: Array, smith: bool) -> MeshTexture:
@@ -113,16 +137,22 @@ static func _strap_mesh(paint: Texture2D, edge: Array, smith: bool) -> MeshTextu
 			if i > 0 and j > 0:
 				var prev := n - rows.size()
 				indices.append_array([prev - 1, n - 1, n, prev - 1, n, prev])
+	return _panel(paint, vertices, uv, indices, colors)
+
+
+static func _panel(paint: Texture2D, vertices: PackedVector2Array, uv: PackedVector2Array,
+		indices: PackedInt32Array, colors := PackedColorArray()) -> MeshTexture:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_TEX_UV] = uv
-	arrays[Mesh.ARRAY_COLOR] = colors
+	if not colors.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var front := MeshTexture.new()
-	front.image_size = size
+	front.image_size = paint.get_size()
 	front.base_texture = paint
 	front.mesh = mesh
 	return front

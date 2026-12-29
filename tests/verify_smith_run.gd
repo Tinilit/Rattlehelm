@@ -38,6 +38,7 @@ func _run() -> void:
 		_check_cuirass_fit(facing)
 		_check_pauldron(facing)
 		_check_armored_transition(facing)
+		_check_main_arm(facing)
 		_cycle(facing, &"dagger", &"relaxed")
 		_cycle(facing, &"dagger", &"combat")
 		_cycle(facing, &"pistol", &"combat")
@@ -268,6 +269,29 @@ func _jump_grips(facing: int) -> void:
 			for side: StringName in EmberGuard.SIDES:
 				_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
 					"%s grip at takeoff, offset %d" % [side, offset])
+
+
+func _check_main_arm(facing: int) -> void:
+	for item in [&"", &"dagger", &"falchion"]:
+		_check(rig.equip_hand(&"near", item), "Equip for relaxed swing")
+		var motion := MOTION.new(rig, &"relaxed")
+		motion.configure_player(SPEED, .18, .6, 920)
+		motion.reset(facing)
+		for running in [false, true]:
+			var label := "%s / %s / %d" % [item, "run" if running else "walk", facing]
+			var bend := Vector2(INF, -INF)
+			for frame in 96:
+				motion.advance(DT, facing, running)
+				if frame < 18:
+					continue
+				var joints: Dictionary = rig.diagnostics().joints
+				var upper: Vector2 = joints.near_forearm - joints.near_upper_arm
+				var lower: Vector2 = joints.near_hand - joints.near_forearm
+				var angle := -rad_to_deg(upper.angle_to(lower))
+				bend.x = minf(bend.x, angle)
+				bend.y = maxf(bend.y, angle)
+			_check(bend.x > 17 and bend.y < 46 and bend.y - bend.x > 4,
+				"Relaxed main elbow keeps a slight, varying bend " + label)
 
 
 func _cycle(facing: int, weapon: StringName, stance: StringName) -> void:

@@ -1559,14 +1559,13 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	var pelvis: Vector2 = pose.pelvis
 	if not pose.get(&"ground_on_art", false):
 		pelvis = _fit_pelvis(pelvis, hip_offsets, ankles, pose)
-	if _smith and pose.has(&"free_arm_follow"):
+	if _smith and pose.has(&"arm_follow"):
 		# Carry the relaxed hands with the shoulders as the knees settle.
 		# Even a small height correction can snap an almost straight elbow.
-		var shift := (pelvis - (pose.pelvis as Vector2)) * float(pose.free_arm_follow)
-		if held_item(&"near").is_empty():
-			pose.near_grip += shift
-		if held_item(&"far").is_empty():
-			pose.far_grip += shift
+		var shift := pelvis - (pose.pelvis as Vector2)
+		var follow: Vector2 = pose.arm_follow
+		pose.near_grip += shift * follow.x
+		pose.far_grip += shift * follow.y
 	var waist := pelvis + _end_offset(&"pelvis").rotated(pelvis_turn)
 	var collar := waist + _socket_offset(&"torso", &"neck").rotated(torso_turn)
 	var skull := collar + _end_offset(&"neck").rotated(neck_turn)

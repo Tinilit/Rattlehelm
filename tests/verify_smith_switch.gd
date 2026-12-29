@@ -229,12 +229,21 @@ func _covers_pixel(front: MeshTexture, pixel: Vector2) -> bool:
 	return false
 
 
-func _check_strap(belt: Sprite2D, kit: StringName, profile: bool) -> void:
+func _check_strap(belt: Sprite2D, kit: StringName, profile: bool, smith := false) -> void:
 	# Test the actual draw geometry. The smithy and captured poses draw without the sprite shader.
 	var label := "%s belt (profile %s)" % [kit, profile]
 	if kit in [&"hauberk", &"scale", &"blacksteel"]:
 		# These straps have no rear loop in their source artwork.
-		var paint := belt.texture.get_image()
+		var skirt := belt.texture as MeshTexture
+		_check((skirt != null) == smith, label + " shortens only on Smith")
+		if skirt:
+			var seam: float = {&"hauberk": 91, &"scale": 86, &"blacksteel": 110}[kit]
+			var height := skirt.mesh.get_aabb().end.y
+			_check(absf((height - seam) / (skirt.get_height() - seam) - 2.0 / 3.0) < 0.001,
+				label + " hangs two thirds of the original length below the buckle")
+			_check(_covers_pixel(skirt, Vector2(380, 38)) and _covers_pixel(skirt, Vector2(240, 365)),
+				label + " keeps the buckle and bottom trim")
+		var paint := (skirt.base_texture if skirt else belt.texture).get_image()
 		var top := 20 if kit == &"hauberk" else 7 if kit == &"scale" else 2
 		_check(belt.use_parent_material and paint.get_region(Rect2i(200, 0, 100, top)).is_invisible(),
 			label + " leaves the torso clear above the strap")
@@ -268,7 +277,7 @@ func _check_edges(rig: EmberGuard) -> void:
 			if body == &"smith" and kit == &"forge":
 				_check(belt.texture.resource_path.ends_with("/smith/belt.png"), "Smith retains its original Forge belt")
 				continue
-			_check_strap(belt, kit, false)
+			_check_strap(belt, kit, false, body == &"smith")
 			if body == &"ember_guard":
 				rig.set_polish_variant(2)
 				_check_strap(belt, kit, true)

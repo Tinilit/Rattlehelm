@@ -4,6 +4,7 @@ extends RefCounted
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
+const SMITH_GAIT := preload("res://actors/ember_guard/smith_gait.gd")
 enum Carry { ALL, FREE, HANDGUN }
 const BREATH_PERIOD := 2.3
 const SIDES: Array[StringName] = [&"near", &"far"]
@@ -64,7 +65,7 @@ static func idle(base: Dictionary, clock: float, near_item: StringName, far_item
 
 
 static func locomotion(gait: Dictionary, phase: float, running: bool,
-		near_item: StringName, far_item: StringName) -> Dictionary:
+		near_item: StringName, far_item: StringName, smith := false) -> Dictionary:
 	var pose := gait.duplicate()
 	var cycle := fposmod(phase, 1.0)
 	var swing := TAU * cycle
@@ -81,7 +82,7 @@ static func locomotion(gait: Dictionary, phase: float, running: bool,
 		pose["scarf_tail_deg"] = gait.scarf_tail_deg * 0.76 + sin(swing - 1.35) * 0.9
 	pose["expression"] = &"neutral"
 	var near_lift := _running_lift(cycle) if running and not near_item.is_empty() else 0.0
-	_carry(pose, near_item, far_item, swing, _swing_effort(running), near_lift, Carry.ALL, gait)
+	_carry(pose, near_item, far_item, swing, _swing_effort(running), near_lift, Carry.ALL, gait, smith)
 	return pose
 
 
@@ -91,7 +92,7 @@ static func _running_lift(cycle: float) -> float:
 
 
 static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName,
-		phase: float, effort: float, near_lift: float, mode: Carry, guard := {}) -> void:
+		phase: float, effort: float, near_lift: float, mode: Carry, guard := {}, smith := false) -> void:
 	var pelvis: Dictionary = ART.PARTS[&"pelvis"]
 	var torso: Dictionary = ART.PARTS[&"torso"]
 	var waist_offset: Vector2 = (pelvis.end_px - pelvis.pivot_px) * pelvis.units_per_px
@@ -121,6 +122,11 @@ static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName
 		var angles := _arm_angles(item, near, arm_phase, effort)
 		if near:
 			angles.y -= near_lift
+			if smith:
+				# Solve the same swing on Smith's own shoulder so the hand
+				# doesn't pull the elbow straight at the front of the stride.
+				SMITH_GAIT.moving_main_arm(pose, angles)
+				continue
 		var elbow := shoulder + Vector2.from_angle(deg_to_rad(angles.x)) * EmberGuard.UPPER_ARM
 		var grip := elbow + Vector2.from_angle(deg_to_rad(angles.y)) * (EmberGuard.FOREARM + EmberGuard.HAND)
 		var shaft_angle := angles.y + float(GRIP_ART.HANDS[side].weapon_grip.palm.grip_axis_offset_deg)

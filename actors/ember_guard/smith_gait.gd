@@ -56,7 +56,15 @@ static func armored_idle(pose: Dictionary, phase: float) -> void:
 		_rest_arm(pose, true, 104.5 + swing, 79.0 + lag)
 	if pose.far_item.is_empty():
 		_rest_arm(pose, false, 63.5 - swing, 57.5 - lag)
-	pose.free_arm_follow = 1.0
+	pose.arm_follow = Vector2(float(pose.near_item.is_empty()), float(pose.far_item.is_empty()))
+
+
+static func moving_main_arm(pose: Dictionary, angles: Vector2) -> void:
+	# Smith's shoulder sits farther back. Rotate the entire swing forward
+	# to keep the hand by the hip without losing the authored elbow bend.
+	const LEAD := 9.5
+	_rest_arm(pose, true, angles.x - LEAD, angles.y - LEAD)
+	pose.arm_follow = Vector2.RIGHT
 
 
 static func free_arm(pose: Dictionary, phase: float, sweep_deg: float) -> void:

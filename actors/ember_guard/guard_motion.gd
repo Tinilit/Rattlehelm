@@ -2538,7 +2538,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 			gait.two_hand_hilt += Vector2(-3, 7)
 			gait.two_hand_deg += 3.0
 	elif _stance == RELAXED_STANCE:
-		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"))
+		gait = RELAXED_POSES.locomotion(gait, _phase, running, _rig.held_item(&"near"), _rig.held_item(&"far"),
+			_rig.body_type() == &"smith")
 	elif not acting and not _looting() and RELAXED_POSES.has_free_arm(gait):
 		RELAXED_POSES.carry_free_arm(gait, _phase, true, running)
 	if not acting and _stance == COMBAT_STANCE and _rig.has_firearm() and _rig.two_handed_item().is_empty():
@@ -2914,7 +2915,9 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			# Return from the magazine to the fore-end on interrupted reloads.
 			var socket: Vector2 = _blend_from.get(key, GUNS.SUPPORT)
 			result[key] = socket.lerp(target.get(key, GUNS.SUPPORT), weight)
-		elif key == &"cast_weight" or key == &"free_arm_follow":
+		elif key == &"arm_follow":
+			result[key] = (_blend_from.get(key, Vector2.ZERO) as Vector2).lerp(target.get(key, Vector2.ZERO), weight)
+		elif key == &"cast_weight":
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
 		elif field.ends_with("_floor_y"):
 			var base_floor := 0.0 if field.begins_with("near_") else -2.2
