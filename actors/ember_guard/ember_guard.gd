@@ -6,6 +6,7 @@ signal mana_multiplier_changed(previous: int)
 signal body_changed
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
+const PAINT_EDGES := preload("res://actors/ember_guard/guard_paint_edges.gd")
 const SMITH := preload("res://actors/ember_guard/smith_rig.gd")
 const SMITH_HANDS := preload("res://actors/ember_guard/smith_hands.gd")
 const GORGET := preload("res://actors/ember_guard/art/center/gorget.svg")
@@ -1296,6 +1297,15 @@ func _register_grip_part(id: StringName, spec: Dictionary) -> void:
 	_register_texture(id, spec)
 
 
+func _fit_edge(id: StringName, stock: bool) -> void:
+	# Custom heads, the closed Smith helm and costume belts have their own edges.
+	var material: ShaderMaterial
+	if stock:
+		material = PAINT_EDGES.head(_smith) if id == &"head" else PAINT_EDGES.belt(_armor, _smith, is_same(_parts, _profile_parts))
+	_sprites[id].material = material
+	_sprites[id].use_parent_material = material == null
+
+
 func _register_texture(id: StringName, spec: Dictionary) -> void:
 	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not _parts.has(id):
 		_sprites[id].texture = null
@@ -1303,6 +1313,8 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 		return
 	if _smith and _parts.has(id) and (id != &"head" or _smith_helm()):
 		spec = _parts[id]
+		if id == &"belt" or id == &"head":
+			_fit_edge(id, id == &"belt")
 		if _lower_legs.has(id):
 			_lower_legs[id].register_art(spec, spec.texture, false)
 		else:
@@ -1313,7 +1325,12 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 	var equipped := HEAD_EQUIPMENT.face(_head_id, &"neutral") if id == &"head" \
 		else _equipped_part_texture(id, spec.texture)
 	var texture: Texture2D = _swapped.get(id, {}).get(equipped, equipped)
+	if id == &"belt":
+		_fit_edge(id, texture == equipped and not _costume.has(id))
 	if id == &"head":
+		var stock := texture == equipped
+		if not is_same(_parts, _registered_view) or _sprites[id].use_parent_material == stock:
+			_fit_edge(id, stock)
 		var expression: StringName = _pose.get(&"expression", &"neutral")
 		var active := expression if texture == equipped and expression in HEAD_EQUIPMENT.EXPRESSIONS else &"neutral"
 		if _expression != active:

@@ -8,6 +8,8 @@ Smith uses the proportions of Forge concept 01. Empty equipment slots show the w
 
 On Smith, Grove, Frostfang and Bone expose the collar painted on each cuirass. The neck joint still drives the head. The torso scales independently in width and height to meet the Forge collar and belt lines. Each sleeve and its pauldron share a shoulder pivot and elbow seam, keeping the cap on the arm as it swings.
 
+`guard_paint_edges.gd` fits the nape below the ear to each body. The three shared cuirasses have front and profile guides for the visible edges of their belts. Smith also takes in the strap at the waist. The fasteners and tassets stay on the existing belt sprite, attached to the pelvis.
+
 `smith_leg_fit.gd` maps the painted trousers and boots to the existing hip sockets, knee bends and ankle-to-sole distances. The leg slot can change independently of the cuirass. Each boot and shin shares a mesh with a level cuff and separate ankle and knee transforms.
 
 `smith_rig.gd` builds the second Skeleton2D on first selection. Its joint map defines the bind pose, limb lengths and sockets. The controller generates a single timeline in floor space. Smith adapts the incoming targets before solving IK, keeping the original source pose available for a mid-action switch. Weapon mounts, hand sockets and item state move with the current skeleton. `smith_hands.gd` registers bare hand layers for resting, carrying weapons, supporting a long gun and opening the palm. `smith_gait.gd` matches the run to Smith's shorter legs and drives the free offhand from its own shoulder.

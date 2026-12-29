@@ -201,9 +201,45 @@ func _check_mixed_grips(rig: EmberGuard) -> void:
 	rig.apply_motion_pose(rig.motion_base_pose())
 
 
+func _edge_at(part: Sprite2D, pixel: int) -> float:
+	var material := part.material as ShaderMaterial
+	if not material or part.use_parent_material:
+		return -1.0
+	var edge := material.get_shader_parameter(&"edge") as GradientTexture1D
+	return edge.gradient.sample(float(pixel) / (edge.width - 1)).r * 255.0
+
+
+func _check_edges(rig: EmberGuard) -> void:
+	var head := rig.get_part(&"head")
+	var belt := rig.get_part(&"belt")
+	for body in [&"smith", &"ember_guard"]:
+		rig.set_body_type(body)
+		for id in rig.head_ids():
+			rig.equip_head(id)
+			var nape := _edge_at(head, 360)
+			var target := 107.0 if body == &"smith" else 93.0
+			_check(absf(nape - target) < 2.0 and _edge_at(head, 295) == 0.0,
+				"%s fits %s under the ear and keeps the ear intact" % [body, id])
+		for kit in [&"grove", &"frostfang", &"bone"]:
+			rig.equip_armor(kit)
+			# At x=150 the strap starts below the opening, above its front trim.
+			var edge := _edge_at(belt, 150)
+			_check(edge > 29.0 and edge < 44.0 and _edge_at(belt, 410) < 24.0,
+				"%s hides the rear of %s and retains its fastener" % [body, kit])
+			if body == &"ember_guard":
+				rig.set_polish_variant(2)
+				_check(_edge_at(belt, 250) > 34.0, "%s fits its profile strap" % kit)
+				rig.set_polish_variant(1)
+		rig.equip_armor(&"forge")
+		_check(belt.material == null and belt.use_parent_material, "Restore %s Forge belt" % body)
+		rig.equip_armor(&"")
+	rig.equip_head(&"adventurer")
+
+
 func _check_outfit() -> void:
 	var rig := preload("res://actors/ember_guard/EmberGuard.tscn").instantiate() as EmberGuard
 	root.add_child(rig)
+	_check_edges(rig)
 	rig.equip_hand(&"near", &"")
 	var original := rig.get_part(&"near_hand").texture
 	rig.set_body_type(&"smith")
@@ -221,6 +257,7 @@ func _check_outfit() -> void:
 	rig.equip_leg_set(&"forge")
 	rig.equip_helmet(&"forge_helmet")
 	_check(rig.get_part(&"head").texture.resource_path.ends_with("/smith/helm.png")
+		and rig.get_part(&"head").material == null
 		and not rig.get_part(&"hair_front").visible
 		and rig.get_part(&"torso").texture == EmberGuard.SMITH.PARTS.torso.texture
 		and rig.get_lower_leg(&"near").texture == EmberGuard.SMITH.PARTS.near_lower_leg.texture,
