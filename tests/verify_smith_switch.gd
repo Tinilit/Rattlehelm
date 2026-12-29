@@ -159,7 +159,8 @@ func _check_kit(rig: EmberGuard, armor: StringName, legs: StringName) -> void:
 		_check(sprite.visible == (expected != null) and sprite.texture == expected,
 			"%s renders the correct %s" % [label, part])
 	var belt := rig.get_part(&"belt")
-	_check(belt.visible and belt.texture == ARMOR.WAIST.texture_for(armor, false), label + " belt and tassets")
+	var waist := ARMOR.WAIST.texture_for(armor, false, rig.body_type() == &"smith")
+	_check(belt.visible and belt.texture == waist, label + " belt and tassets")
 	var trousers := LEGS.resolve(legs)
 	for part in LEGS.PARTS:
 		var layer := rig.get_painted_part(part)
@@ -209,6 +210,32 @@ func _edge_at(part: Sprite2D, pixel: int) -> float:
 	return edge.gradient.sample(float(pixel) / (edge.width - 1)).r * 255.0
 
 
+func _covers_pixel(front: MeshTexture, pixel: Vector2) -> bool:
+	var arrays := front.mesh.surface_get_arrays(0)
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	# Sample at pixel centers so a vertex column is never the test point.
+	var point := (pixel + Vector2(0.5, 0.5)) / front.get_size()
+	for i in range(0, indices.size(), 3):
+		if Geometry2D.point_is_inside_triangle(point, uv[indices[i]], uv[indices[i + 1]], uv[indices[i + 2]]):
+			return true
+	return false
+
+
+func _check_strap(belt: Sprite2D, kit: StringName, profile: bool) -> void:
+	# Test the actual draw geometry. The smithy and captured poses draw without the sprite shader.
+	var front := belt.texture as MeshTexture
+	var label := "%s belt (profile %s)" % [kit, profile]
+	_check(front != null and belt.use_parent_material, label + " uses the shared front")
+	if not front:
+		return
+	var x := 248 if profile else 141
+	_check(not _covers_pixel(front, Vector2(x, 21)) and not _covers_pixel(front, Vector2(273, 25)),
+		label + " excludes the rear loop")
+	_check(_covers_pixel(front, Vector2(x, 60)) and _covers_pixel(front, Vector2(503 if profile else 410, 29))
+		and _covers_pixel(front, Vector2(260, 211)), label + " retains the strap, fastener and tassets")
+
+
 func _check_edges(rig: EmberGuard) -> void:
 	var head := rig.get_part(&"head")
 	var belt := rig.get_part(&"belt")
@@ -220,15 +247,15 @@ func _check_edges(rig: EmberGuard) -> void:
 			var target := 107.0 if body == &"smith" else 93.0
 			_check(absf(nape - target) < 2.0 and _edge_at(head, 295) == 0.0,
 				"%s fits %s under the ear and keeps the ear intact" % [body, id])
-		for kit in [&"grove", &"frostfang", &"bone"]:
+		for kit in [&"forge", &"grove", &"frostfang", &"bone"]:
 			rig.equip_armor(kit)
-			# At x=150 the strap starts below the opening, above its front trim.
-			var edge := _edge_at(belt, 150)
-			_check(edge > 29.0 and edge < 44.0 and _edge_at(belt, 410) < 24.0,
-				"%s hides the rear of %s and retains its fastener" % [body, kit])
+			if body == &"smith" and kit == &"forge":
+				_check(belt.texture.resource_path.ends_with("/smith/belt.png"), "Smith retains its original Forge belt")
+				continue
+			_check_strap(belt, kit, false)
 			if body == &"ember_guard":
 				rig.set_polish_variant(2)
-				_check(_edge_at(belt, 250) > 34.0, "%s fits its profile strap" % kit)
+				_check_strap(belt, kit, true)
 				rig.set_polish_variant(1)
 		rig.equip_armor(&"forge")
 		_check(belt.material == null and belt.use_parent_material, "Restore %s Forge belt" % body)

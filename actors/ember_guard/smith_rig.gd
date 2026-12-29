@@ -204,7 +204,7 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	# Keep the neck bone for the head, without painting Forge's collar over it.
 	parts.neck = PARTS.neck.merged({&"texture": null}, true)
 	parts.belt = ART.PARTS.belt.merged({
-		texture = ARMOR.WAIST.texture_for(armor, false), units_per_px = 0.102, pivot_px = Vector2(307, 222),
+		texture = ARMOR.WAIST.texture_for(armor, false, true), units_per_px = 0.102, pivot_px = Vector2(307, 222),
 	}, true)
 	for id: StringName in ARMOR.PARTS:
 		if id == &"torso":

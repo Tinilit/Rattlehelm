@@ -1,5 +1,5 @@
 extends RefCounted
-## The complete belt and lower armor for each upper armor kit and view.
+## Visible belt front and lower armor for each upper armor kit and view.
 
 const ART := {
 	&"ember_guard": [
@@ -36,6 +36,81 @@ const ART := {
 	],
 }
 
+# Pixel coordinates along the upper edge of the facing strap. The back loop
+# above this contour belongs behind the torso, even in material-free draws.
+const FRONT := {
+	&"forge": [73,35, 86,36, 106,42, 149,46, 155,35, 165,31, 204,34, 214,40,
+		216,46, 312,48, 319,30, 334,18, 348,15, 471,13, 485,18, 495,32, 498,47,
+		516,42, 526,36, 539,36],
+	&"grove": [76,34, 94,35, 119,39, 164,41, 209,41, 215,32, 225,26, 262,26,
+		272,31, 276,38, 354,35, 360,19, 375,10, 462,9, 475,16, 484,33, 505,30, 526,27],
+	&"frostfang": [85,29, 101,29, 127,36, 180,41, 190,29, 198,25, 239,27, 249,39,
+		298,42, 329,46, 336,36, 353,25, 368,24, 382,16, 404,17, 410,22, 419,15, 432,17,
+		446,24, 456,41, 477,36, 502,29, 524,26],
+	&"bone": [83,24, 104,23, 125,30, 171,38, 182,32, 225,35, 238,46, 287,48,
+		300,31, 316,24, 331,25, 348,34, 366,48, 378,29, 393,21, 415,20, 437,32,
+		446,43, 485,36, 516,25, 534,23],
+}
+const PROFILE := {
+	&"forge": [126,39, 144,40, 158,46, 205,50, 283,51, 292,39, 303,35, 348,37,
+		360,42, 366,50, 430,48, 433,32, 443,21, 505,10, 523,12, 539,29],
+	&"grove": [125,38, 156,40, 205,43, 321,42, 330,32, 340,29, 383,29, 396,39,
+		455,37, 463,18, 475,11, 529,8, 543,12, 549,27],
+	&"frostfang": [130,29, 166,32, 228,36, 303,37, 310,25, 319,21, 371,22,
+		380,34, 433,36, 449,23, 474,9, 500,7, 526,17, 542,34],
+	&"bone": [134,30, 160,33, 206,39, 279,43, 288,34, 344,34, 359,44,
+		421,46, 434,26, 451,20, 467,21, 485,34, 495,18, 513,12, 534,19, 548,35],
+}
+static var _fronts := {}
 
-static func texture_for(kit: StringName, profile: bool) -> Texture2D:
-	return ART[kit][int(profile)]
+
+static func texture_for(kit: StringName, profile: bool, smith := false) -> Texture2D:
+	var paint: Texture2D = ART[kit][int(profile)]
+	var edges := PROFILE if profile else FRONT
+	if not edges.has(kit):
+		return paint
+	var key := [paint, smith]
+	if not _fronts.has(key):
+		_fronts[key] = _strap_mesh(paint, edges[kit], smith)
+	return _fronts[key]
+
+
+static func _strap_mesh(paint: Texture2D, edge: Array, smith: bool) -> MeshTexture:
+	var size := paint.get_size()
+	var vertices := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	# Trace the ink outline, then widen back to the full canvas at the tassets.
+	var contour := [0, edge[1]] + edge + [size.x, edge[-1]]
+	for i in range(0, contour.size(), 2):
+		var x: float = contour[i]
+		var top: float = contour[i + 1]
+		var rows := [top, top + 2, top + 4, top + 6, 86.0, 128.0, 170.0, size.y]
+		for j in rows.size():
+			var point := Vector2(x, rows[j])
+			uv.append(point / size)
+			# Smith's strap sits closer at the sides, level with the buckle.
+			if smith:
+				var side := clampf((x - 310.0) / 236.0, -1.0, 1.0)
+				point += Vector2(6.0 - 16.0 * side, 19.0 * side * side) * (1.0 - smoothstep(86, 170, point.y))
+			var n := vertices.size()
+			vertices.append(point)
+			var ink := Color(0.32, 0.32, 0.32, 0.0 if j == 0 else 1.0)
+			colors.append(ink if j < 3 else Color.WHITE)
+			if i > 0 and j > 0:
+				var prev := n - rows.size()
+				indices.append_array([prev - 1, n - 1, n, prev - 1, n, prev])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var front := MeshTexture.new()
+	front.image_size = size
+	front.base_texture = paint
+	front.mesh = mesh
+	return front
