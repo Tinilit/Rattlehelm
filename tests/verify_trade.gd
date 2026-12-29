@@ -199,7 +199,8 @@ func _check_selection(advanced: bool) -> Dictionary:
 	var seen := {}
 	var amulet_seeds := {}
 	var weapon_ids := {}
-	for room_seed in 128:
+	var outfits := {}
+	for room_seed in 256:
 		var offers := Trade.stock(pack, room_seed)
 		var armor := 0
 		var weapons := 0
@@ -213,6 +214,8 @@ func _check_selection(advanced: bool) -> Dictionary:
 			seen[item.id] = true
 			if item.slot == &"weapon":
 				weapon_ids[item.id] = true
+			if item.slot in Pack.OUTFIT:
+				outfits[item.index] = true
 			if item.slot in [&"armor", &"helmet", &"legs"] or item.get(&"shield", false):
 				armor += 1
 			elif item.slot == &"weapon" and item.id not in EmberGuard.STAFFS:
@@ -228,6 +231,9 @@ func _check_selection(advanced: bool) -> Dictionary:
 			and not ids.has(EmberGuard.EMERALD_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
 	_check(amulet_seeds.has_all([EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]),
 		"Both amulets appear across different trading houses")
+	for item in pack.items:
+		if item.slot in Pack.OUTFIT and not Pack.is_base_outfit(item):
+			_check(outfits.has(item.index), "Havel can offer %s" % item.label)
 	if advanced:
 		_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
 			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
@@ -292,7 +298,7 @@ func _run() -> void:
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(6, 2595)
+	yard._stage.plan = Plan.new(6, 5762)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house

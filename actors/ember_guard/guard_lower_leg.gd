@@ -10,7 +10,7 @@ const CUFF_WIDTH_RESTORE := 0.34
 const CUFF_CENTER_PUSH := Vector2(0.070, 0.047)
 const CUFF_EDGE_PUSH := Vector2(-0.156, -0.175)
 
-# The four kits have identical alpha boundaries on each registered canvas.
+# All legwear kits have identical alpha boundaries on each registered canvas.
 # Each pair is a half-open range of triangles in a row, counted from the
 # left (lower-left triangle first). Baked from the nontransparent scanline
 # spans plus a one-texel filtering margin. Keep these in sync with the grid.
@@ -72,7 +72,7 @@ var _boot_bind := Transform2D.IDENTITY
 func register_art(spec: Dictionary, image: Texture2D, kit_silhouette := true) -> void:
 	if texture != image:
 		texture = image
-	# A custom boot may paint outside the four equipment kits' baked spans.
+	# A custom boot may paint outside the equipment kits' baked spans.
 	# It still binds to exactly the same grid of knee, ankle and sole points.
 	var grids := _grids if kit_silhouette else _uncropped_grids
 	if _art == spec and _grid == grids.get(spec.texture):

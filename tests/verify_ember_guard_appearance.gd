@@ -323,11 +323,16 @@ func _check_live_workshop() -> void:
 	_expect(stand.is_open() and not yard.set_training_stance(&"relaxed")
 		and focused == stand.get_node(^"%MainHand") and root.gui_get_focus_owner() == stand.get_node(^"%OffHand"),
 		"The gamepad opens the Workshop near its stand and navigates independent equipment rows")
-	_expect(_picker_items(stand.get_node(^"%Armor")) == [&"ember_guard", &"leather", &"chainmail", &"plate"]
-		and _picker_items(stand.get_node(^"%LegEquipment")) == [&"ember_guard", &"leather", &"chainmail", &"plate"]
-		and _picker_items(stand.get_node(^"%Helmet")) == [
-			&"", &"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet"],
-		"The Workshop exposes only the four approved armor, legwear and helmet kits")
+	var kit_pairs := {
+		&"ember_guard": &"ember_guard_helmet", &"leather": &"leather_cap",
+		&"chainmail": &"chainmail_coif", &"plate": &"plate_helmet",
+		&"forge": &"forge_helmet", &"grove": &"grove_helmet",
+		&"frostfang": &"frostfang_helmet", &"bone": &"bone_helmet",
+	}
+	_expect(_picker_items(stand.get_node(^"%Armor")) == kit_pairs.keys()
+		and _picker_items(stand.get_node(^"%LegEquipment")) == kit_pairs.keys()
+		and _picker_items(stand.get_node(^"%Helmet")) == [&""] + kit_pairs.values(),
+		"The Workshop exposes all eight armor, legwear and helmet kits")
 	var equipped: bool = stand.select_item(&"head", &"rogue") and stand.select_item(&"hairstyle", &"swept_back") \
 		and stand.select_item(&"beard", &"short_boxed") and stand.select_item(&"moustache", &"trimmed") \
 		and stand.select_item(&"hair_color", &"silver") and stand.select_item(&"legs", &"leather") \
@@ -341,8 +346,6 @@ func _check_live_workshop() -> void:
 		and guard.equipped_leg_set() == &"leather" and guard.held_item(&"near") == &"dagger" \
 		and guard.held_item(&"far") == &"falchion" and yard.snapshot().state == &"idle",
 		"The Workshop immediately dresses the live guard and previews run without moving the player")
-	var kit_pairs := {&"ember_guard": &"ember_guard_helmet", &"leather": &"leather_cap",
-		&"chainmail": &"chainmail_coif", &"plate": &"plate_helmet"}
 	var kits_fit := true
 	for armor: StringName in kit_pairs:
 		kits_fit = stand.select_item(&"armor", armor) and kits_fit
@@ -351,7 +354,8 @@ func _check_live_workshop() -> void:
 			and preview_figure.helmet_id() == kit_pairs[armor] and preview_figure.equipped_leg_set() == &"leather" \
 			and preview_figure.get_part(&"belt").texture == guard.get_part(&"belt").texture
 	_expect(kits_fit, "Body Armor changes its matching helmet and complete belt module while the live and preview pants stay selected")
-	_expect(stand.select_item(&"helmet", &"chainmail_coif") and stand.select_item(&"legs", &"ember_guard")
+	_expect(stand.select_item(&"armor", &"plate") and stand.select_item(&"helmet", &"chainmail_coif")
+		and stand.select_item(&"legs", &"ember_guard")
 		and guard.armor_id() == &"plate" and guard.helmet_id() == &"chainmail_coif"
 		and guard.equipped_leg_set() == &"ember_guard" and preview_figure.helmet_id() == &"chainmail_coif"
 		and preview_figure.equipped_leg_set() == &"ember_guard" and preview_figure.armor_id() == &"plate"

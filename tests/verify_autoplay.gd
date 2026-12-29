@@ -333,18 +333,25 @@ func _touch_pack() -> void:
 	_check(yard.guard.armor_id() == &"plate" and bag.pack.remove(&"armor"),
 		"Put away the automatically fitted plate before choosing it again on touch")
 	bag.pack.reconcile()
-	_tap(bag, bag.TOUCH_NEXT.get_center())
-	var items: Array = bag._touch_items()
-	var index := items.find_custom(func(item): return item.slot == &"armor" and item.id == &"plate")
-	_tap(bag, bag._card(index - bag.TOUCH_COUNT).get_center())
-	var piece: Dictionary = items[index]
-	_tap(bag, bag.TOUCH_MAIN.get_center())
-	_check(bag._page == 1 and bag.pack.worn.get(piece.slot) == piece.index, "Equip armor from another page")
-	_check(not bag._touch_items().any(func(item): return item.id == &"ember_guard"),
-		"The base outfit never occupies a touch inventory card")
-	_tap(bag, bag.TOUCH_SLOTS[piece.slot].get_center())
-	_tap(bag, bag.TOUCH_MAIN.get_center())
-	_check(bag.pack.worn.get(piece.slot) != piece.index and piece.available == 1
-		and yard.guard.armor_id() == &"ember_guard", "Removing plate restores the built-in outfit")
+	for family: StringName in [&"plate", &"bone"]:
+		var items: Array = bag._touch_items()
+		var index := items.find_custom(func(item): return item.slot == &"armor" and item.id == family)
+		_check(index >= bag.TOUCH_COUNT, "%s is available beyond the first page" % family)
+		if index < 0:
+			continue
+		var page: int = index / bag.TOUCH_COUNT
+		for step in range(bag._page, page):
+			_tap(bag, bag.TOUCH_NEXT.get_center())
+		_tap(bag, bag._card(index % bag.TOUCH_COUNT).get_center())
+		var piece: Dictionary = items[index]
+		_tap(bag, bag.TOUCH_MAIN.get_center())
+		_check(bag._page == page and bag.pack.worn.get(piece.slot) == piece.index,
+			"Equip %s from another page" % family)
+		_check(not bag._touch_items().any(func(item): return item.id == &"ember_guard"),
+			"The base outfit never occupies a touch inventory card")
+		_tap(bag, bag.TOUCH_SLOTS[piece.slot].get_center())
+		_tap(bag, bag.TOUCH_MAIN.get_center())
+		_check(bag.pack.worn.get(piece.slot) != piece.index and piece.available == 1
+			and yard.guard.armor_id() == &"ember_guard", "Removing %s restores the built-in outfit" % family)
 	bag.close()
 	yard.free()

@@ -4,7 +4,10 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const MOTION := preload("res://actors/ember_guard/guard_motion.gd")
 const DAMAGE := preload("res://actors/ember_guard/guard_damage_profile.gd")
-const KITS: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate"]
+const KITS: Array[StringName] = [
+	&"ember_guard", &"leather", &"chainmail", &"plate",
+	&"forge", &"grove", &"frostfang", &"bone",
+]
 const SIDES: Array[StringName] = [&"near", &"far"]
 const ATTACKS: Array[StringName] = [&"horizontal", &"reverse", &"overhead", &"thrust"]
 const STEP := 1.0 / 60.0
@@ -23,7 +26,7 @@ func _run() -> void:
 	guard.equip_hand(&"far", &"dagger")
 	guard.equip_leg_set(&"chainmail")
 	guard.equip_helmet(&"ember_guard_helmet")
-	_expect(guard.armor_ids() == KITS, "The catalog lists all four independently fitted armor sets")
+	_expect(guard.armor_ids() == KITS, "The catalog lists all independently fitted armor sets")
 	_check_registration()
 	for kit in KITS:
 		_check_set(guard, kit)
@@ -35,6 +38,13 @@ func _run() -> void:
 
 
 func _check_registration() -> void:
+	var belts := {}
+	for kit in KITS:
+		for profile: bool in [false, true]:
+			var belt := ARMOR.WAIST.texture_for(kit, profile)
+			_expect(belt.get_size() == ARMOR.WAIST.texture_for(ARMOR.DEFAULT_ID, profile).get_size()
+				and not belts.has(belt), "%s has a distinct, registered belt with tassets (profile %s)" % [kit, profile])
+			belts[belt] = true
 	var incomplete := ARMOR.resolve(&"plate").duplicate()
 	incomplete.erase(&"near_forearm")
 	incomplete[&"torso"] = ARMOR.ORIGINAL[&"profile_torso"]

@@ -40,6 +40,17 @@ const CRYSTAL_STAFF := &"crystal_staff"
 const EMERALD_STAFF := &"emerald_staff"
 const SHIELD_ARMOR := 20
 const SHIELD_BLOCK := 30
+# Percentage points per piece, in torso / legs / helmet order.
+const ARMOR_PROTECTION := {
+	&"ember_guard": Vector3i(0, 0, 2),
+	&"leather": Vector3i(10, 3, 3),
+	&"grove": Vector3i(13, 4, 4),
+	&"bone": Vector3i(17, 5, 5),
+	&"chainmail": Vector3i(20, 6, 6),
+	&"frostfang": Vector3i(23, 7, 7),
+	&"forge": Vector3i(27, 9, 9),
+	&"plate": Vector3i(30, 10, 10),
+}
 const MANA_AMULET := &"mana_amulet"
 const CRIT_MEDALLION := &"crit_medallion"
 const BASE_CRIT := 0.05
@@ -554,11 +565,12 @@ func has_shield() -> bool:
 
 # Each value is a percentage of the original hit.
 static func armor_value(slot: StringName, id: StringName) -> int:
+	var family = HELMET_EQUIPMENT.ARMOR_MATCHES.find_key(id) if slot == &"helmet" else id
+	var protection: Vector3i = ARMOR_PROTECTION.get(family, Vector3i.ZERO)
 	match slot:
-		&"torso": return {&"leather": 10, &"chainmail": 20, &"plate": 30}.get(id, 0)
-		&"legs": return {&"leather": 3, &"chainmail": 6, &"plate": 10}.get(id, 0)
-		&"helmet":
-			return {&"ember_guard_helmet": 2, &"leather_cap": 3, &"chainmail_coif": 6, &"plate_helmet": 10}.get(id, 0)
+		&"torso": return protection.x
+		&"legs": return protection.y
+		&"helmet": return protection.z
 	return 0
 
 

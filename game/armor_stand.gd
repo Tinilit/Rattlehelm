@@ -12,12 +12,18 @@ var family: StringName:
 
 
 static func upgrade_for(weakest: int) -> StringName:
-	for id: StringName in [&"leather", &"chainmail", &"plate"]:
-		var protection := EmberGuard.armor_value(&"torso", id) + EmberGuard.armor_value(&"legs", id) \
-			+ EmberGuard.armor_value(&"helmet", HELM.for_armor(id))
-		if protection > weakest:
-			return id
-	return &"plate"
+	# The Workshop's display order is independent of protection.
+	var offer := &"plate"
+	var best := INF
+	for id: StringName in EmberGuard.ARMOR_EQUIPMENT.IDS:
+		if id == EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID:
+			continue
+		var pieces: Vector3i = EmberGuard.ARMOR_PROTECTION[id]
+		var protection := pieces.x + pieces.y + pieces.z
+		if weakest < protection and protection < best:
+			offer = id
+			best = protection
+	return offer
 
 
 func _draw() -> void:

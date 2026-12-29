@@ -5,8 +5,13 @@ const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const HelmetArt := preload("res://actors/ember_guard/guard_helmet_equipment.gd")
 const HelmetTextures := preload("res://actors/ember_guard/guard_helmet_textures.gd")
-const HELMETS: Array[StringName] = [&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet"]
-const ARMOR: Array[StringName] = [&"ember_guard", &"leather", &"chainmail", &"plate"]
+const HELMETS: Array[StringName] = [
+	&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet",
+	&"forge_helmet", &"grove_helmet", &"frostfang_helmet", &"bone_helmet",
+]
+const ARMOR: Array[StringName] = [
+	&"ember_guard", &"leather", &"chainmail", &"plate", &"forge", &"grove", &"frostfang", &"bone",
+]
 const EXPRESSIONS: Array[StringName] = [&"neutral", &"effort", &"pain", &"closed"]
 const DELTA := 1.0 / 120.0
 const EPSILON := 0.001
@@ -31,7 +36,7 @@ func _run() -> void:
 	_rear = _guard.get_part(&"helmet_rear")
 	_expect(_guard.helmet_ids() == HELMETS and _guard.helmet_id().is_empty()
 		and not _front.visible and not _rear.visible,
-		"All four helmets are available and guards start with unaltered head paint")
+		"All eight helmets are available and guards start with unaltered head paint")
 	var matches := true
 	for index in ARMOR.size():
 		matches = matches and HelmetArt.for_armor(ARMOR[index]) == HELMETS[index] \
@@ -57,7 +62,9 @@ func _check_appearance() -> void:
 		var info := _guard.helmet_info(helmet)
 		if info.icon != null:
 			icons[info.icon] = true
-		var closed := helmet == &"plate_helmet"
+		var closed := helmet in [&"plate_helmet", &"forge_helmet"]
+		if not closed:
+			_expect(_eyes_visible(info.icon, helmet), "%s leaves both eyes visible on every face" % info.label)
 		var stable := true
 		var fitted := true
 		var ordering := true
@@ -86,9 +93,22 @@ func _check_appearance() -> void:
 		_expect(fitted, "%s uses registered paint and its matching alpha outline" % info.label)
 		_expect(ordering, "%s preserves approved depth, face and compatible hair policies" % info.label)
 		_expect(hair_restored, "%s removal restores all seven hairstyles and the dye selection" % info.label)
-	_expect(icons.size() == HELMETS.size(), "Helmets use four unique painted assets")
+	_expect(icons.size() == HELMETS.size(), "Each helmet has unique artwork")
 	_expect(not _guard.equip_helmet(&"unknown_helmet") and not _guard.equip_helmet(&"open_iron")
 		and _guard.helmet_id().is_empty(), "Unknown and removed helmet choices preserve the current equipment")
+
+
+func _eyes_visible(texture: Texture2D, helmet: StringName) -> bool:
+	var paint := texture.get_image()
+	for head_id: StringName in _guard.head_ids():
+		var face := HelmetArt.HEADS.registration(head_id)
+		for eye: Vector2 in [face.near_eye_px, face.far_eye_px]:
+			var point := Vector2i(eye + HelmetArt.canvas_offset(helmet))
+			for x in range(point.x - 5, point.x + 6):
+				for y in range(point.y - 5, point.y + 6):
+					if paint.get_pixel(x, y).a > 0.01:
+						return false
+	return true
 
 
 func _check_motion() -> void:
@@ -131,7 +151,7 @@ func _check_motion() -> void:
 			&"knockdown", &"grounded", &"get_up", &"dying", &"dead"]),
 			"%s tracks the head in both facings from movement and jumps through falling, recovery and death" % helmet)
 		_expect(overhead_front, "%s stays behind the active edge during both hands' overhead strikes" % helmet)
-	_expect(_guard.helmet_id() == &"plate_helmet" and _guard.equipped_hairstyle() == &"long_hair",
+	_expect(_guard.helmet_id() == HELMETS.back() and _guard.equipped_hairstyle() == &"long_hair",
 		"Movement, attacks, recovery, death and reset keep cosmetic choices")
 
 
@@ -171,7 +191,7 @@ func _shell_matches_outline(head: Sprite2D, helmet: StringName) -> bool:
 		return false
 	var fitted: Array = _guard.module_spec(&"head").contact_outline_px
 	for i in raw.size():
-		var shell_pixel: Vector2 = raw[i] + HelmetArt.CANVAS_OFFSET + _front.offset
+		var shell_pixel: Vector2 = raw[i] + HelmetArt.canvas_offset(helmet) + _front.offset
 		var head_pixel: Vector2 = shell_to_head * shell_pixel - head.offset
 		if head_pixel.distance_to(fitted[i]) >= EPSILON:
 			return false

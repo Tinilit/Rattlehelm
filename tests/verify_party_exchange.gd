@@ -145,15 +145,24 @@ func _barter() -> void:
 
 func _gift() -> void:
 	var other: Pack = party.guests[3].pack
+	guest.collect(&"forge", &"armor", 2)
+	var coat := guest.items[guest.worn.armor]
 	_send(2, "open")
 	_send(2, "invite", 3)
 	_send(3, "accept")
+	var row := _row(desk.state(3).theirs, coat.index)
+	_check(row.size() == 12 and row[2] == 1 and row[4] == "trade-icons/armor-forge.png"
+		and row[5] == Pack.Grade.RARE and row[10] == "Body · 27% armor",
+		"The browser sees the spare Forge coat with its icon, grade and protection")
+	_send(3, "request", coat.index, 1)
 	_send(3, "request", guest.entry(Pack.POTION).index, 1)
 	_send(3, "confirm")
 	_check(guest.item_count(Pack.POTION) == 2, "A requester cannot approve the owner's debit")
 	_send(2, "confirm")
 	_check(other.item_count(Pack.POTION) == 3 and guest.item_count(Pack.POTION) == 1
 		and host.item_count(Pack.POTION) == 2, "Guest-to-guest gift leaves host inventory untouched")
+	_check(coat.stock == 1 and coat.available == 0 and party.guests[2].rig.armor_id() == &"forge"
+		and party.guests[3].rig.armor_id() == &"forge", "The recipient equips the spare and the giver keeps the worn coat")
 
 
 func _proposals() -> void:

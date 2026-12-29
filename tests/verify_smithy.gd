@@ -25,9 +25,17 @@ func _step(frames: int) -> void:
 
 
 func _run() -> void:
-	_check(Stand.upgrade_for(15) == &"leather" and Stand.upgrade_for(16) == &"chainmail"
-		and Stand.upgrade_for(31) == &"chainmail" and Stand.upgrade_for(32) == &"plate",
-		"Match the first complete set strictly above the worn armor rating")
+	var ratings := {&"leather": 16, &"grove": 21, &"bone": 27, &"chainmail": 32,
+		&"frostfang": 37, &"forge": 45, &"plate": 50}
+	var previous := 0
+	for kit: StringName in ratings:
+		var total: int = ratings[kit]
+		var helmet := EmberGuard.HELMET_EQUIPMENT.for_armor(kit)
+		_check(EmberGuard.armor_value(&"torso", kit) + EmberGuard.armor_value(&"legs", kit)
+			+ EmberGuard.armor_value(&"helmet", helmet) == total, "Full protection for %s" % kit)
+		for worn in range(previous, total):
+			_check(Stand.upgrade_for(worn) == kit, "Next complete set at %d%% protection is %s" % [worn, kit])
+		previous = total
 	for depth in range(1, 25):
 		var street := Plan.new(depth, 17)
 		_check(street.smithy_house == (depth % 8 == 3), "Smithy schedule on street %d" % depth)
@@ -86,7 +94,7 @@ func _guest_pickup() -> void:
 	host.collect(&"plate", &"armor")
 	host.collect(&"plate", &"legs")
 	host.collect(&"plate_helmet", &"helmet")
-	# The guest has 23% worn protection. Counting the shield would incorrectly yield Plate.
+	# The guest has 23% worn protection. Counting the shield would incorrectly yield Forge.
 	guest.pack.collect(&"leather", &"armor")
 	guest.pack.collect(&"plate", &"legs")
 	guest.pack.collect(&"leather_cap", &"helmet")
@@ -94,18 +102,18 @@ func _guest_pickup() -> void:
 	guest.pack.reconcile()
 	_door(street.house)
 	var home: Plan = yard._stage.plan
-	_check(home.smithy and yard._encounter.cleared() and home.stand_items == [&"chainmail"],
+	_check(home.smithy and yard._encounter.cleared() and home.stand_items == [&"bone"],
 		"Offer the next complete set above the weakest party member without the shield bonus")
 	guest.rig.position = yard._stage.display.approach(1)
 	_check("Take" in yard.interaction_hint(guest) and yard.guest_interact(guest), "Guest starts taking armor")
 	_step(30)
-	_check(_stock(guest.pack, &"chainmail", 0) and not home.stand_items.is_empty(), "Wait for hand contact")
+	_check(_stock(guest.pack, &"bone", 0) and not home.stand_items.is_empty(), "Wait for hand contact")
 	yard.guard.position = yard._stage.display.approach(-1)
 	_check(yard.request_interaction(), "Host also reaches for the unclaimed set")
 	_step(90)
-	_check(_stock(guest.pack, &"chainmail", 1) and _stock(host, &"chainmail", 0)
+	_check(_stock(guest.pack, &"bone", 1) and _stock(host, &"bone", 0)
 		and home.stand_items.is_empty(), "One complete set goes to the collector")
-	_check(guest.rig.armor_id() == &"chainmail" and guest.rig.helmet_id() == &"chainmail_coif"
+	_check(guest.rig.armor_id() == &"bone" and guest.rig.helmet_id() == &"bone_helmet"
 		and guest.rig.equipped_leg_set() == &"plate" and guest.rig.has_shield(),
 		"Upgrade only weaker pieces and keep the shield")
 	_door(home.exit)

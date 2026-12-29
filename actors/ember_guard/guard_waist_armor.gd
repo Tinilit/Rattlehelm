@@ -18,6 +18,22 @@ const ART := {
 		preload("res://actors/ember_guard/art/armor/plate/belt-module.png"),
 		preload("res://actors/ember_guard/art/armor/plate/belt-module-profile.png"),
 	],
+	&"forge": [
+		preload("res://actors/ember_guard/art/armor/forge/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/forge/belt-module-profile.png"),
+	],
+	&"grove": [
+		preload("res://actors/ember_guard/art/armor/grove/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/grove/belt-module-profile.png"),
+	],
+	&"frostfang": [
+		preload("res://actors/ember_guard/art/armor/frostfang/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/frostfang/belt-module-profile.png"),
+	],
+	&"bone": [
+		preload("res://actors/ember_guard/art/armor/bone/belt-module.png"),
+		preload("res://actors/ember_guard/art/armor/bone/belt-module-profile.png"),
+	],
 }
 
 

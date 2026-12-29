@@ -56,6 +56,7 @@ func _run() -> void:
 	_check_chest_stock()
 	_check_supplies()
 	_check_preset_reset()
+	_check_outfit_loot()
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -71,13 +72,20 @@ func _check_grades() -> void:
 				and INVENTORY.SANS.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= 238
 				and INVENTORY.SANS.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x <= 344,
 				"Matching equipment stats fit the shop and touch bag · %s" % item.label)
+	# More than one strength now fits in each middle grade.
+	var grade_by_family := {&"ember_guard": PACK.Grade.COMMON, &"leather": PACK.Grade.FINE,
+		&"grove": PACK.Grade.FINE, &"bone": PACK.Grade.FINE, &"chainmail": PACK.Grade.RARE,
+		&"frostfang": PACK.Grade.RARE, &"forge": PACK.Grade.RARE, &"plate": PACK.Grade.EPIC}
 	for slot in PACK.OUTFIT:
-		for high in _pack.items:
-			if high.slot != slot:
-				continue
-			for low in _pack.items:
-				if low.slot == slot and PACK.armor_bonus(low) < PACK.armor_bonus(high):
-					_expect(low.grade < high.grade, "Higher %s protection has a higher grade" % slot)
+		var prior := -1
+		for family: StringName in grade_by_family:
+			var id := EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
+			var piece := _item(slot, id)
+			_expect(piece.grade == grade_by_family[family] and PACK.armor_bonus(piece) > prior,
+				"%s has the expected grade and improves protection within the slot" % piece.label)
+			_expect(INVENTORY.SERIF.get_string_size(piece.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x <= 344,
+				"The touch inventory has room for %s" % piece.label)
+			prior = PACK.armor_bonus(piece)
 	var previous := 0
 	for id in [&"dagger", &"falchion", &"greatsword", &"battle_axe"]:
 		var item := _item(&"weapon", id)
@@ -629,6 +637,19 @@ func _check_preset_reset() -> void:
 	_expect(_pack.active_preset == 0 and _starter_bag() and _guard.held_item(&"near") == &"dagger",
 		"Touch restores the new run's only dagger")
 	_key(KEY_TAB)
+
+
+func _check_outfit_loot() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 890
+	var candidates := _pack.items.filter(func(item): return item.slot in PACK.OUTFIT and not PACK.is_base_outfit(item))
+	for i in candidates.size():
+		var piece := _pack.roll_armor(rng)
+		_expect(piece.stock == 0 and not PACK.is_base_outfit(piece), "Favor missing gear on drop %d" % i)
+		_pack.collect(piece.id, piece.slot)
+	for piece in candidates:
+		_expect(piece.stock == 1, "Chest can grant %s" % piece.label)
+	_expect(_guard.armor_rating() == 50 and _valid_grid(), "All families fit the bag and the strongest pieces stay equipped")
 
 
 func _item(kind: StringName, id: StringName) -> Dictionary:

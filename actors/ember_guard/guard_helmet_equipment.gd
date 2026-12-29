@@ -7,26 +7,42 @@ const ART := preload("res://actors/ember_guard/guard_helmet_textures.gd")
 const HEAD_SCALE: float = BODY_ART.PARTS[&"head"].units_per_px
 const MOUNT := Vector2(0.0, -28.0)
 const CANVAS_OFFSET := Vector2(64.0, 48.0)
-const PIVOT := HEADS.HEAD_PIVOT + MOUNT / HEAD_SCALE + CANVAS_OFFSET
+const MOUNT_PX := HEADS.HEAD_PIVOT + MOUNT / HEAD_SCALE
 const ARMOR_MATCHES := {
 	&"ember_guard": &"ember_guard_helmet",
 	&"leather": &"leather_cap",
 	&"chainmail": &"chainmail_coif",
 	&"plate": &"plate_helmet",
+	&"forge": &"forge_helmet",
+	&"grove": &"grove_helmet",
+	&"frostfang": &"frostfang_helmet",
+	&"bone": &"bone_helmet",
 }
 const LAYERS: Array[StringName] = [&"helmet_rear", &"helmet"]
-const IDS: Array[StringName] = [&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet"]
+const IDS: Array[StringName] = [
+	&"ember_guard_helmet", &"leather_cap", &"chainmail_coif", &"plate_helmet",
+	&"forge_helmet", &"grove_helmet", &"frostfang_helmet", &"bone_helmet",
+]
 const LABELS := {
 	&"ember_guard_helmet": "Ember Guard Helmet",
 	&"leather_cap": "Leather Cap",
 	&"chainmail_coif": "Chainmail Coif",
 	&"plate_helmet": "Plate Helmet",
+	&"forge_helmet": "Forge Helmet",
+	&"grove_helmet": "Grove Helmet",
+	&"frostfang_helmet": "Frostfang Helmet",
+	&"bone_helmet": "Bone Helmet",
 }
 const NAPE := ART.NAPE
 
 
 static func for_armor(armor_id: StringName) -> StringName:
 	return ARMOR_MATCHES.get(armor_id, &"")
+
+
+static func canvas_offset(id: StringName) -> Vector2:
+	# The curled horn extends 96 px beyond the standard left margin.
+	return CANVAS_OFFSET + Vector2(96.0, 0.0) if id == &"bone_helmet" else CANVAS_OFFSET
 
 
 static func info(id: StringName) -> Dictionary:
@@ -40,7 +56,7 @@ static func info(id: StringName) -> Dictionary:
 		&"icon": ART.FRONT.get(id),
 		&"hair_policy": &"hidden" if closed(id) else &"nape",
 		&"face_policy": &"covered" if closed(id) else &"visible",
-		&"pivot_px": PIVOT,
+		&"pivot_px": MOUNT_PX + canvas_offset(id),
 		&"reference_scale": HEAD_SCALE,
 		&"helmet_mount": MOUNT,
 		&"front_layer": &"helmet",
@@ -49,7 +65,7 @@ static func info(id: StringName) -> Dictionary:
 
 
 static func closed(id: StringName) -> bool:
-	return id == &"plate_helmet"
+	return id in [&"plate_helmet", &"forge_helmet"]
 
 
 static func shows_nape(id: StringName, hairstyle: StringName) -> bool:
@@ -60,7 +76,7 @@ static func paint_spec(id: StringName, layer: StringName) -> Dictionary:
 	var texture: Texture2D = ART.FRONT.get(id) if layer == &"helmet" else ART.REAR.get(id)
 	if texture == null:
 		return {}
-	return {&"texture": texture, &"pivot_px": PIVOT, &"units_per_px": HEAD_SCALE}
+	return {&"texture": texture, &"pivot_px": MOUNT_PX + canvas_offset(id), &"units_per_px": HEAD_SCALE}
 
 
 static func paint_scale(_id: StringName) -> float:

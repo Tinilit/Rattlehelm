@@ -11,7 +11,10 @@ const STEP := 1.0 / 120.0
 const FRAME := 1.0 / 60.0
 const SIDES := [&"near", &"far"]
 const CUTS := [&"horizontal", &"reverse", &"overhead", &"thrust"]
-const KITS := [&"ember_guard", &"leather", &"chainmail", &"plate"]
+const KITS := [
+	&"ember_guard", &"leather", &"chainmail", &"plate",
+	&"forge", &"grove", &"frostfang", &"bone",
+]
 const LOWER_MODULES := [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 
 var _passed := 0
@@ -95,10 +98,13 @@ func _check_kits() -> void:
 		seen[id] = [original]
 	_expect(guard.leg_set_ids() == KITS and guard.leg_set_info(&"unknown_kit").is_empty()
 		and not guard.equip_leg_set(&"unknown_kit"),
-		"The rig catalog exposes four registered legwear sets")
+		"The rig catalog exposes all eight registered legwear sets")
 	for kit: StringName in KITS:
 		var problems: Array[String] = []
 		var textures := LEG_EQUIPMENT.resolve(kit)
+		var info := guard.leg_set_info(kit)
+		if info.get(&"icon") != textures.get(&"near_lower_leg") or info.get(&"label", "").is_empty():
+			problems.append("missing legwear label or incorrect boot icon")
 		var prior := guard.diagnostics()
 		if not guard.equip_leg_set(kit) or guard.diagnostics().joints != prior.joints \
 				or guard.diagnostics().contacts != prior.contacts:
@@ -156,7 +162,7 @@ func _check_kits() -> void:
 		_expect(problems.is_empty(), "%s stays seated over gait, attacks, knockdown, get-up and death" % kit,
 			problems.slice(0, 5))
 	var equipped_texture := guard.get_part(&"pelvis").texture
-	_expect(not guard.equip_leg_set(&"unknown_kit") and guard.equipped_leg_set() == &"plate" \
+	_expect(not guard.equip_leg_set(&"unknown_kit") and guard.equipped_leg_set() == KITS.back() \
 		and guard.get_part(&"pelvis").texture == equipped_texture,
 		"A rejected equip leaves the full current kit in place")
 	guard.free()
