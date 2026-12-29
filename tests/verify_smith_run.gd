@@ -112,20 +112,17 @@ func _check_cuirass_fit(facing: int) -> void:
 		var motion := MOTION.new(rig, &"combat")
 		motion.reset(facing)
 		var j: Dictionary = rig.diagnostics().joints
-		# Forge's far cap is painted into its sleeve.
+		var up: Vector2 = j.torso.direction_to(j.neck)
 		var fit := Vector3(
-			_reach(&"torso", j.torso.direction_to(j.neck)),
-			_reach(&"near_pauldron", j.near_forearm.direction_to(j.near_upper_arm)),
-			_reach(&"far_upper_arm" if kit == &"forge" else &"far_pauldron", j.far_forearm.direction_to(j.far_upper_arm)))
+			_reach(&"torso", up), _reach(&"near_pauldron", up), _reach(&"far_pauldron", up))
 		if kit == &"forge":
 			reference = j
 			heights = fit
-			continue
 		var delta := (fit - heights).abs()
 		_check(delta.x < 1.0 and delta.y < 2.0 and delta.z < 2.0, "%s matches Forge collar and cap heights %s" % [kit, delta])
 		for joint in [&"near_upper_arm", &"far_upper_arm", &"neck", &"head", &"near_hand", &"far_hand"]:
 			_check(j[joint].distance_to(reference[joint]) < 0.01, "%s keeps Forge joint %s" % [kit, joint])
-		_check(not rig.get_part(&"neck").visible, "%s shows its own collar without a second neckline" % kit)
+		_check(rig.get_part(&"neck").visible == (kit == &"forge"), "%s shows just its own collar" % kit)
 		_check(motion.request_attack(&"heavy"), "Swing with " + kit)
 		var head := rig.get_part(&"head")
 		var chest := rig.get_part(&"torso")
@@ -137,12 +134,21 @@ func _check_cuirass_fit(facing: int) -> void:
 				_check(head.is_pixel_opaque(head.to_local(point)) or chest.is_pixel_opaque(chest.to_local(point)),
 					"%s covers the neck during the swing and run" % kit)
 			for side in EmberGuard.SIDES:
-				var sleeve := rig.get_part(side + "_upper_arm")
-				var cap := rig.get_part(side + "_pauldron")
-				_check(cap.visible and cap.offset == sleeve.offset and cap.global_transform.is_equal_approx(sleeve.global_transform),
-					"%s %s cap stays on sleeve" % [kit, side])
+				_check_cap(side, kit)
 	rig.equip_hand(&"near", &"")
 	rig.equip_armor(&"")
+
+
+func _check_cap(side: StringName, kit: StringName) -> float:
+	var sleeve := rig.get_part(side + "_upper_arm")
+	var plate := rig.get_part(side + "_pauldron")
+	var joint := sleeve.global_position
+	var offset := rig.to_local(plate.global_position) - rig.to_local(joint)
+	var angle := rig.get_part(&"torso").global_transform.x.angle_to(plate.global_transform.x)
+	_check(plate.visible and offset.length() <= 2.5 and plate.is_pixel_opaque(plate.to_local(joint)),
+		"%s %s covers the shoulder throughout the movement" % [kit, side])
+	_check(absf(angle) < deg_to_rad(8.0), "%s %s stays upright on the chest" % [kit, side])
+	return angle
 
 
 func _check_pauldron(facing: int) -> void:
@@ -153,6 +159,9 @@ func _check_pauldron(facing: int) -> void:
 		_check(rig.equip_hand(&"near", weapon), "Equip " + weapon)
 		var motion := MOTION.new(rig, &"combat")
 		motion.reset(facing)
+		var previous := _check_cap(&"near", &"forge")
+		var span := Vector2(previous, previous)
+		var separation := 0.0
 		for frame in 200:
 			if frame == 60:
 				if weapon == &"pistol":
@@ -160,10 +169,37 @@ func _check_pauldron(facing: int) -> void:
 				else:
 					_check(motion.request_attack(&"heavy"), "Swing overhead")
 			motion.advance(DT, facing if frame < 48 else 0, frame < 48)
-			# Compare the paint origins and both axes, not just the shoulder joint.
-			var arm := sleeve.global_transform.translated_local(sleeve.get_rect().position)
-			var plate := cap.global_transform.translated_local(cap.get_rect().position)
-			_check(cap.visible and plate.is_equal_approx(arm), "Pauldron follows the sleeve / %s" % weapon)
+			var angle := _check_cap(&"near", &"forge")
+			_check(absf(angle - previous) < deg_to_rad(2), "No abrupt plate rotation / %s" % weapon)
+			previous = angle
+			span.x = minf(span.x, angle)
+			span.y = maxf(span.y, angle)
+			separation = maxf(separation, absf(sleeve.global_transform.x.angle_to(cap.global_transform.x)))
+		_check(span.y - span.x > deg_to_rad(1), "Plate yields to the arm / %s" % weapon)
+		_check(separation > deg_to_rad(45), "The sleeve swings freely beneath the plate / %s" % weapon)
+	# Interrupt a high windup. Repainting the guard alone must not advance
+	# time, and doubling the frame rate must not change the settling time.
+	var motion := MOTION.new(rig, &"combat")
+	var halfway := 0.0
+	for hz in [60, 120]:
+		motion.reset(facing)
+		var rest := cap.global_position.distance_to(sleeve.global_position)
+		_check(motion.request_attack(&"heavy"), "Begin high windup")
+		motion.advance(0.32, 0, false)
+		var raised := cap.global_position.distance_to(sleeve.global_position)
+		rig.apply_motion_pose(rig.motion_base_pose())
+		_check(raised > rest + 0.5 and absf(cap.global_position.distance_to(sleeve.global_position) - raised) < 0.01,
+			"Plate retains lift when the arm drops")
+		for frame in int(hz * 0.1):
+			rig.advance_pauldrons(1.0 / hz)
+		var settling := cap.global_position.distance_to(sleeve.global_position)
+		_check(settling > rest + 0.1 and settling < raised - 0.1, "Gradual return to rest")
+		if hz == 60:
+			halfway = settling
+		else:
+			_check(absf(settling - halfway) < 0.01, "Equal settling at 60 and 120 Hz")
+		rig.advance_pauldrons(0.8)
+		_check(absf(cap.global_position.distance_to(sleeve.global_position) - rest) < 0.01, "Plate settles")
 	rig.equip_armor(&"")
 
 
@@ -189,11 +225,11 @@ func _check_armored_transition(facing: int) -> void:
 				for side in EmberGuard.SIDES:
 					_check(rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < .06,
 						"Both grips stay on %s during %s" % [weapon, stance])
-					for layer: String in ["pauldron", "bracer"]:
-						var paint := rig.get_part(side + "_" + layer)
-						var limb := rig.get_part(side + ("_upper_arm" if layer == "pauldron" else "_forearm"))
-						_check(paint.visible and paint.global_transform.is_equal_approx(limb.global_transform)
-							and paint.offset == limb.offset, "%s follows %s / %s" % [layer, side, weapon])
+					_check_cap(side, &"bone")
+					var paint := rig.get_part(side + "_bracer")
+					var limb := rig.get_part(side + "_forearm")
+					_check(paint.visible and paint.global_transform.is_equal_approx(limb.global_transform)
+						and paint.offset == limb.offset, "Bracer follows %s / %s" % [side, weapon])
 	rig.equip_armor(&"")
 	rig.equip_leg_set(&"")
 

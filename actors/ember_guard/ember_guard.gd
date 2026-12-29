@@ -291,6 +291,11 @@ func set_body_type(id: StringName) -> bool:
 	_skeleton.name = "Skeleton"
 	_skeleton.show()
 	_bones = joints
+	_smith_rig.pauldrons.clear()
+	for side in SIDES:
+		var cap := _attachments[_side_id(side, "pauldron")]
+		cap.reparent(_bones[&"torso" if _smith else _side_id(side, "upper_arm")], false)
+		cap.transform = Transform2D.IDENTITY
 	for key: StringName in _attachments:
 		var mount := _attachments[key]
 		mount.remote_path = mount.get_path_to(_sprites[key])
@@ -908,6 +913,7 @@ func equip_armor(id: StringName) -> bool:
 	_armor = id
 	_armor_textures = textures
 	if _smith:
+		_smith_rig.pauldrons.clear()
 		_refresh_outfit()
 	elif is_node_ready():
 		for part: StringName in ARMOR_EQUIPMENT.PARTS:
@@ -1951,7 +1957,11 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var bracer := _side_id(side, "bracer")
 	var pauldron := _side_id(side, "pauldron")
 	if _smith:
-		_attach_arm_layer(pauldron, upper)
+		if _parts.has(pauldron):
+			if not _smith_rig.pauldrons.has(side):
+				_smith_rig.pauldrons[side] = SMITH.Pauldron.new(
+					_attachments[pauldron], _sprites[pauldron], _parts[pauldron])
+			_smith_rig.pauldrons[side].place(_bones[upper])
 		_attach_arm_layer(bracer, lower)
 		return
 	if _parts.has(bracer):
@@ -1970,6 +1980,12 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	else:
 		_attachments[pauldron].position = Vector2.ZERO
 		_fit_art(pauldron, -upper_axis.angle(), UPPER_ARM / upper_axis.length())
+
+
+func advance_pauldrons(step: float, snap := false) -> void:
+	if _smith:
+		for side in _smith_rig.pauldrons:
+			_smith_rig.pauldrons[side].advance(step, snap)
 
 
 func _attach_arm_layer(layer: StringName, limb: StringName) -> void:

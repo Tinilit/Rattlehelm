@@ -75,8 +75,13 @@ const PARTS := {
 		units_per_px = UNIT, pivot_px = Vector2(52, 49),
 	},
 	&"far_upper_arm": {
-		texture = preload("res://actors/ember_guard/art/smith/far-upper-arm.png"),
-		units_per_px = UNIT, pivot_px = Vector2(33, 34), end_px = Vector2(54, 95),
+		# Keep the original far arm painting, split at the overlapping cuff.
+		texture = preload("res://actors/ember_guard/art/smith/far-sleeve.tres"),
+		units_per_px = UNIT, pivot_px = Vector2(33, -18), end_px = Vector2(54, 43),
+	},
+	&"far_pauldron": {
+		texture = preload("res://actors/ember_guard/art/smith/far-pauldron.tres"),
+		units_per_px = UNIT, pivot_px = Vector2(33, 34),
 	},
 	&"near_forearm": {
 		texture = preload("res://actors/ember_guard/art/smith/near-forearm.png"),
@@ -159,19 +164,63 @@ const BELT := preload("res://actors/ember_guard/art/smith/plain/belt.png")
 # collar to Forge while keeping the hem tucked behind the belt.
 const CHEST_SCALE := Vector2(0.136, 0.154)
 const CHEST_PIVOT := Vector2(214, 337)
-# The sleeve and cap share one shoulder center and one elbow seam per side.
+# Tuck the sleeve head under the mantle even with the elbow above the neck.
+# Its painted cuff ends at the elbow, independently of the cap's overhang.
 const SLEEVES := {
-	&"near_upper_arm": {pivot_px = Vector2(158, 178), end_px = Vector2(127, 424), width_scale = 1.10},
-	&"far_upper_arm": {pivot_px = Vector2(99, 112), end_px = Vector2(97, 370), width_scale = 1.32},
+	&"near_upper_arm": {pivot_px = Vector2(174, 119), end_px = Vector2(126, 406), width_scale = 1.24},
+	&"far_upper_arm": {pivot_px = Vector2(112, 95), end_px = Vector2(95, 398), width_scale = 1.50},
 }
-# The fur mantles overhang the upper arms. Preserve the height of the
-# shoulder ridges and give the pelts more room down to the elbow.
-const FUR_SLEEVES := {
-	&"near_upper_arm": {pivot_px = Vector2(158, 159), end_px = Vector2(131, 375), width_scale = 1.09},
-	&"far_upper_arm": {pivot_px = Vector2(99, 102), end_px = Vector2(97, 332), width_scale = 1.32},
+const LEAF_CAPS := {
+	&"near_pauldron": {pivot_px = Vector2(158, 178), units_per_px = 0.10, width_scale = 1.10},
+	&"far_pauldron": {pivot_px = Vector2(99, 112), units_per_px = 0.096, width_scale = 1.32},
+}
+const FUR_CAPS := {
+	&"near_pauldron": {pivot_px = Vector2(158, 159), units_per_px = 0.114, width_scale = 1.09},
+	&"far_pauldron": {pivot_px = Vector2(99, 102), units_per_px = 0.107, width_scale = 1.32},
 }
 
 var bones: Dictionary[StringName, Bone2D] = {}
+var pauldrons: Dictionary[StringName, Pauldron] = {}
+
+
+class Pauldron:
+	# The mount and upper arm are siblings on the chest. Only the shoulder
+	# socket is shared. The elbow can push the plate up but never invert it.
+	var mount: RemoteTransform2D
+	var paint: Sprite2D
+	var rest: Transform2D
+	var socket: Vector2
+	var target: Vector2
+	var pressure := Vector2.INF
+
+	func _init(anchor: RemoteTransform2D, sprite: Sprite2D, spec: Dictionary) -> void:
+		mount = anchor
+		paint = sprite
+		rest = Transform2D.IDENTITY.scaled(Vector2(spec.get(&"width_scale", 1.0), 1.0) * spec.units_per_px)
+
+	func place(arm: Bone2D) -> void:
+		socket = arm.position
+		var swing := arm.transform.x
+		target = Vector2(swing.x, smoothstep(-0.95, 0.4, -swing.y))
+		if not pressure.is_finite():
+			pressure = target
+		_fit()
+
+	func advance(step: float, snap: bool) -> void:
+		if pressure == target:
+			return
+		# Take the load promptly and settle more slowly after the arm drops.
+		var tau := 0.045 if target.y > pressure.y else 0.115
+		pressure = target if snap else pressure.lerp(target, 1.0 - exp(-step / tau))
+		if pressure.is_equal_approx(target):
+			pressure = target
+		_fit()
+
+	func _fit() -> void:
+		var frame := rest.rotated(-deg_to_rad(6.0) * pressure.x)
+		frame.origin = socket + Vector2(0.0, -2.4 * pressure.y)
+		mount.transform = frame
+		paint.global_transform = mount.global_transform
 
 
 # Fit the shell around the bridge of the nose in unpadded head pixels.
@@ -206,6 +255,7 @@ static func outfit(armor: StringName, legs: StringName, forge_helm: bool) -> Dic
 	if armor == ARMOR.DEFAULT_ID:
 		parts.merge(SHIRT, true)
 		parts.erase(&"near_pauldron")
+		parts.erase(&"far_pauldron")
 		parts.neck = PARTS.neck.merged({&"texture": null}, true)
 		parts.belt = PARTS.belt.merged({&"texture": BELT}, true)
 	elif armor != &"forge":
@@ -247,12 +297,11 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 			continue
 		var source := &"far_upper_arm" if id == &"far_pauldron" else id
 		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
-	var sleeves := FUR_SLEEVES if armor in [&"frostfang", &"bone"] else SLEEVES
+	var caps := LEAF_CAPS if armor == &"grove" else FUR_CAPS
 	for side: String in ["near", "far"]:
-		var sleeve: Dictionary = sleeves[side + "_upper_arm"]
-		parts[side + "_upper_arm"].merge(sleeve, true)
+		parts[side + "_upper_arm"].merge(SLEEVES[side + "_upper_arm"], true)
 		if parts.has(side + "_pauldron"):
-			parts[side + "_pauldron"].merge(sleeve, true)
+			parts[side + "_pauldron"].merge(caps[side + "_pauldron"], true)
 		parts[side + "_forearm"].width_scale = 1.22
 
 

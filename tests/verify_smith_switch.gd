@@ -270,12 +270,11 @@ func _check_gloves(rig: EmberGuard) -> void:
 		for side in EmberGuard.SIDES:
 			var hand := rig.get_part(side + "_hand")
 			_check(hand.texture.resource_path.ends_with("-gauntlet.png"), "%s has a gloved %s fist" % [kit, side])
-		if kit != &"forge":
-			var motion := preload("res://actors/ember_guard/guard_motion.gd").new(rig, &"relaxed")
-			motion.reset(1)
-			var cap := rig.get_part(&"far_pauldron")
-			_check(cap.get_index() > rig.get_part(&"far_upper_arm").get_index()
-				and cap.get_index() < rig.get_part(&"torso").get_index(), "%s far cap covers the sleeve" % kit)
+		var motion := preload("res://actors/ember_guard/guard_motion.gd").new(rig, &"relaxed")
+		motion.reset(1)
+		var cap := rig.get_part(&"far_pauldron")
+		_check(cap.get_index() > rig.get_part(&"far_upper_arm").get_index()
+			and cap.get_index() < rig.get_part(&"torso").get_index(), "%s far cap covers the sleeve" % kit)
 	rig.equip_hand(&"near", &"greatsword")
 	rig.apply_motion_pose(rig.motion_base_pose())
 	for kit in [&"forge", &"", &"bone", &""]:

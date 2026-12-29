@@ -1441,6 +1441,7 @@ func reset(facing: int = 0) -> void:
 	_phase = 0.0
 	_set_pose(_standing_pose(_rig.motion_base_pose()))
 	flush_paint()
+	_rig.advance_pauldrons(0.0, true)
 
 
 func snapshot() -> Dictionary:
@@ -1682,6 +1683,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 
 
 func _finish_motion_step(previous_position: Vector2, step: float) -> void:
+	_rig.advance_pauldrons(step)
 	_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
 	_tick_remaining -= step
 	if _tick_remaining <= EPSILON:
