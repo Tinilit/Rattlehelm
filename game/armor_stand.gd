@@ -11,12 +11,12 @@ var family: StringName:
 			queue_redraw()
 
 
-static func upgrade_for(weakest: int) -> StringName:
+static func upgrade_for(weakest: int, includes_smith := false) -> StringName:
 	# The Workshop's display order is independent of protection.
-	var offer := &"plate"
+	var offer := &"forge" if includes_smith else &"plate"
 	var best := INF
 	for id: StringName in EmberGuard.ARMOR_EQUIPMENT.IDS:
-		if id == EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID:
+		if id == EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID or (includes_smith and id in EmberGuard.EMBER_GUARD_ONLY):
 			continue
 		var pieces: Vector3i = EmberGuard.ARMOR_PROTECTION[id]
 		var protection := pieces.x + pieces.y + pieces.z

@@ -73,7 +73,7 @@ func _ready() -> void:
 
 
 # Sample the catalogue, never the player's duplicates or current stock.
-# The same house keeps its selection after purchases, exits and restarts.
+# Each house keeps a stable selection for the current body across visits.
 static func stock(pack: Pack, room_seed: int, amulet_sold := false) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room_seed
@@ -84,7 +84,7 @@ static func stock(pack: Pack, room_seed: int, amulet_sold := false) -> Array[Dic
 		var item := pack.items[index]
 		match item.slot:
 			&"armor", &"legs", &"helmet":
-				if not Pack.is_base_outfit(item):
+				if not Pack.is_base_outfit(item) and pack.fits_body(item):
 					armor.append(item)
 			&"weapon":
 				if not pack.weapon_available(item.id):

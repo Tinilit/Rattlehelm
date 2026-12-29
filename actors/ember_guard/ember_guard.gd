@@ -3,6 +3,7 @@ extends Node2D
 ## Bones own the pose and sockets. One sibling list owns paint order.
 
 signal mana_multiplier_changed(previous: int)
+signal body_changed
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const SMITH := preload("res://actors/ember_guard/smith_rig.gd")
@@ -42,6 +43,7 @@ const CRYSTAL_STAFF := &"crystal_staff"
 const EMERALD_STAFF := &"emerald_staff"
 const SHIELD_ARMOR := 20
 const SHIELD_BLOCK := 30
+const EMBER_GUARD_ONLY := [&"leather", &"chainmail", &"plate"]
 # Percentage points per piece, in torso / legs / helmet order.
 const ARMOR_PROTECTION := {
 	&"ember_guard": Vector3i(0, 0, 2),
@@ -246,6 +248,12 @@ func body_type() -> StringName:
 	return &"smith" if _smith else &"ember_guard"
 
 
+func can_wear(id: StringName) -> bool:
+	if not _smith:
+		return true
+	return id not in EMBER_GUARD_ONLY and HELMET_EQUIPMENT.ARMOR_MATCHES.find_key(id) not in EMBER_GUARD_ONLY
+
+
 func set_body_type(id: StringName) -> bool:
 	if id == body_type():
 		return true
@@ -255,6 +263,16 @@ func set_body_type(id: StringName) -> bool:
 		_smith_rig = SMITH.new(LINKS)
 		add_child(_smith_rig)
 	_smith = id == &"smith"
+	# Resolve all three slots before repainting or notifying the backpack.
+	# A mixed outfit keeps each compatible piece and its protection.
+	if not can_wear(_armor):
+		_armor = ARMOR_EQUIPMENT.DEFAULT_ID
+		_armor_textures = ARMOR_EQUIPMENT.ORIGINAL
+	if not can_wear(_leg_set):
+		_leg_set = LEG_EQUIPMENT.DEFAULT_ID
+		_leg_textures = LEG_EQUIPMENT.ORIGINAL
+	if not can_wear(_helmet_id):
+		_helmet_id = &""
 	var next: Skeleton2D = _smith_rig if _smith else _original_rig
 	var joints := _smith_rig.bones if _smith else _original_bones
 	# Move only mounts, including the existing weapon and its grip points.
@@ -285,6 +303,7 @@ func set_body_type(id: StringName) -> bool:
 	_paint.material = null if _smith else INK
 	_refresh_outfit()
 	reset_physics_interpolation()
+	body_changed.emit()
 	return true
 
 
@@ -295,23 +314,10 @@ func _smith_helm() -> bool:
 func _refresh_outfit() -> void:
 	if _smith:
 		_parts = SMITH.outfit(_armor, _leg_set, _smith_helm())
-	# Leather, mail and plate rely on the original body's outline pass.
-	# Keep it local to each slot so a change of boots never retints the shirt.
-	for id: StringName in ARMOR_EQUIPMENT.PARTS + [&"belt"]:
-		_fit_ink(id, _armor)
-	for id: StringName in LEG_EQUIPMENT.PARTS:
-		_fit_ink(id, _leg_set)
 	# The smaller exposed head keeps the same scalp, beard and helmet anchors.
 	_helmet_mount.position = HELMET_EQUIPMENT.MOUNT * (SMITH.FACE_SCALE / HELMET_EQUIPMENT.HEAD_SCALE if _smith else 1.0)
 	_register_helmet()
 	_set_pose(_pose, POLISH.FITTINGS[_variant_index])
-
-
-func _fit_ink(id: StringName, kit: StringName) -> void:
-	var layer := get_painted_part(id)
-	var ink := _smith and kit in [&"leather", &"chainmail", &"plate"]
-	layer.use_parent_material = not ink
-	layer.material = INK if ink else null
 
 
 func stance_count() -> int:
@@ -847,7 +853,7 @@ func module_spec(id: StringName) -> Dictionary:
 
 
 func leg_set_ids() -> Array[StringName]:
-	return LEG_EQUIPMENT.IDS.duplicate()
+	return LEG_EQUIPMENT.IDS.filter(can_wear)
 
 
 func leg_set_info(id: StringName) -> Dictionary:
@@ -859,6 +865,8 @@ func equipped_leg_set() -> StringName:
 
 
 func equip_leg_set(id: StringName) -> bool:
+	if not can_wear(id):
+		return false
 	id = LEG_EQUIPMENT.DEFAULT_ID if id.is_empty() else id
 	var textures := LEG_EQUIPMENT.resolve(id)
 	if textures.is_empty():
@@ -876,7 +884,7 @@ func equip_leg_set(id: StringName) -> bool:
 
 
 func armor_ids() -> Array[StringName]:
-	return ARMOR_EQUIPMENT.IDS.duplicate()
+	return ARMOR_EQUIPMENT.IDS.filter(can_wear)
 
 
 func armor_info(id: StringName) -> Dictionary:
@@ -888,6 +896,8 @@ func armor_id() -> StringName:
 
 
 func equip_armor(id: StringName) -> bool:
+	if not can_wear(id):
+		return false
 	id = ARMOR_EQUIPMENT.DEFAULT_ID if id.is_empty() else id
 	var textures := ARMOR_EQUIPMENT.resolve(id)
 	if textures.is_empty():
@@ -929,7 +939,7 @@ func equip_head(id: StringName) -> bool:
 
 
 func helmet_ids() -> Array[StringName]:
-	return HELMET_EQUIPMENT.IDS.duplicate()
+	return HELMET_EQUIPMENT.IDS.filter(can_wear)
 
 
 func helmet_info(id: StringName) -> Dictionary:
@@ -941,7 +951,7 @@ func helmet_id() -> StringName:
 
 
 func equip_helmet(id: StringName) -> bool:
-	if not id.is_empty() and id not in HELMET_EQUIPMENT.IDS:
+	if not id.is_empty() and (id not in HELMET_EQUIPMENT.IDS or not can_wear(id)):
 		return false
 	if _smith and _helmet_id == id:
 		return true

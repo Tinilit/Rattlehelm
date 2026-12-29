@@ -120,6 +120,7 @@ func try_open() -> bool:
 
 func _on_body_changed() -> void:
 	%SmithCaption.visible = _guard.body_type() == &"smith"
+	_populate_options()
 	_preview.sync_appearance(_guard)
 
 

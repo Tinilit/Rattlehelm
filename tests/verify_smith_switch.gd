@@ -6,6 +6,7 @@ const Inventory := preload("res://game/guard_inventory.gd")
 const ARMOR := EmberGuard.ARMOR_EQUIPMENT
 const LEGS := EmberGuard.LEG_EQUIPMENT
 const HELMETS := EmberGuard.HELMET_EQUIPMENT
+const GUARD_ONLY := [&"leather", &"chainmail", &"plate"]
 
 var yard
 var failures := 0
@@ -79,6 +80,7 @@ func _run() -> void:
 		"Opening the Workshop shows the current body")
 	_check(stand.set_preview_mode(&"run") and stand.select_item(&"armor", &"grove"), "Equip armor on Smith")
 	_check(stand.select_item(&"legs", &"bone"), "Equip Bone boots independently of Grove armor")
+	_check_catalog(stand, guard)
 	_check_kit(guard, &"grove", &"bone")
 	_check_kit(stand._preview._figure, &"grove", &"bone")
 	var protection := 17 + EmberGuard.armor_value(&"legs", &"bone")
@@ -89,6 +91,20 @@ func _run() -> void:
 		and stand.preview_mode() == &"run" and guard.armor_id() == &"grove" and guard.helmet_id() == &"grove_helmet",
 		"Switching back restores the selected outfit without interrupting the preview")
 	_check_kit(guard, &"grove", &"bone")
+	_check_catalog(stand, guard)
+	_check(stand.select_item(&"armor", &"plate"), "Ember Guard can select Plate in the workshop")
+	var plated := guard.armor_rating()
+	_click(stand._bodies.buttons.smith)
+	_check_catalog(stand, guard)
+	for figure: EmberGuard in [guard, stand._preview._figure]:
+		_check(figure.armor_id() == ARMOR.DEFAULT_ID and figure.helmet_id().is_empty()
+			and figure.equipped_leg_set() == &"bone" and figure.armor_rating() == EmberGuard.armor_value(&"legs", &"bone"),
+			"Switching in the workshop removes Plate and retains only Bone boots and their protection")
+	_click(stand._bodies.buttons.ember_guard)
+	_check(stand.select_item(&"armor", &"plate") and guard.armor_rating() == plated,
+		"Ember Guard can re-equip Plate and regain its protection")
+	_check_kit(stand._preview._figure, &"plate", &"bone")
+	_check(stand.select_item(&"armor", &"grove"), "Restore the Grove armor")
 	stand.close()
 
 	bag.touch_mode = true
@@ -115,6 +131,22 @@ func _run() -> void:
 	yard.free()
 	print("Smith menu failures: %d" % failures)
 	quit(int(failures > 0))
+
+
+func _check_catalog(stand, guard: EmberGuard) -> void:
+	var catalogs := {&"armor": guard.armor_ids(), &"legs": guard.leg_set_ids(), &"helmet": guard.helmet_ids()}
+	for slot: StringName in catalogs:
+		var picker: OptionButton = stand._pickers[slot]
+		var options := []
+		for i in picker.item_count:
+			options.append(picker.get_item_metadata(i))
+		for kit in ARMOR.IDS:
+			var id := HELMETS.for_armor(kit) if slot == &"helmet" else kit
+			var allowed := guard.body_type() == &"ember_guard" or kit not in GUARD_ONLY
+			_check((id in catalogs[slot]) == allowed and (id in options) == allowed,
+				"%s catalog and workshop agree on %s / %s" % [guard.body_type(), slot, id])
+			if not allowed:
+				_check(not stand.select_item(slot, id), "Smith rejects %s / %s in the workshop" % [slot, id])
 
 
 func _check_kit(rig: EmberGuard, armor: StringName, legs: StringName) -> void:
@@ -193,17 +225,21 @@ func _check_outfit() -> void:
 		and rig.get_part(&"torso").texture == EmberGuard.SMITH.PARTS.torso.texture
 		and rig.get_lower_leg(&"near").texture == EmberGuard.SMITH.PARTS.near_lower_leg.texture,
 		"Forge helmet and armored boots remain available")
-	for kit in rig.armor_ids():
-		if kit in [ARMOR.DEFAULT_ID, &"forge"]:
-			continue
+	for kit in GUARD_ONLY:
+		_check(not rig.equip_armor(kit), "Smith rejects %s armor" % kit)
+		_check(not rig.equip_leg_set(kit), "Smith rejects %s boots" % kit)
+		_check(not rig.equip_helmet(HELMETS.for_armor(kit)), "Smith rejects %s headgear" % kit)
+	_check(rig.armor_id() == &"forge" and rig.equipped_leg_set() == &"forge" and rig.helmet_id() == &"forge_helmet",
+		"Rejecting incompatible gear leaves the current Smith outfit intact")
+	for kit: StringName in [&"grove", &"frostfang", &"bone"]:
 		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit) and rig.equip_helmet(HELMETS.for_armor(kit)),
 			"Equip %s on Smith" % kit)
 		_check_kit(rig, kit, kit)
-	_check(rig.set_equipment_visible(&"near_bracer", false) and rig.equip_armor(&"leather")
+	_check(rig.set_equipment_visible(&"near_bracer", false) and rig.equip_armor(&"frostfang")
 		and not rig.get_part(&"near_bracer").visible, "Changing Smith's armor respects hidden bracers")
-	_check(rig.set_equipment_visible(&"near_bracer", true) and rig.equip_leg_set(&"bone") and rig.equip_helmet(&"leather_cap"),
-		"Replace heavy armor with leather")
-	_check_kit(rig, &"leather", &"bone")
+	_check(rig.set_equipment_visible(&"near_bracer", true) and rig.equip_helmet(&"frostfang_helmet"),
+		"Replace Bone chest and helmet with Frostfang")
+	_check_kit(rig, &"frostfang", &"bone")
 	_check_mixed_grips(rig)
 	_check_all_grips(rig)
 	rig.equip_armor(&"")
@@ -212,6 +248,17 @@ func _check_outfit() -> void:
 	_check(rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
 		and rig.get_part(&"head").texture == face and rig.get_part(&"hair_front").visible,
 		"Removing gear restores Smith's clothes and appearance")
+	for kit in GUARD_ONLY:
+		rig.set_body_type(&"ember_guard")
+		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit) and rig.equip_helmet(HELMETS.for_armor(kit)),
+			"Ember Guard can equip the full %s set" % kit)
+		_check_kit(rig, kit, kit)
+		rig.set_body_type(&"smith")
+		_check(rig.armor_id() == ARMOR.DEFAULT_ID and rig.equipped_leg_set() == LEGS.DEFAULT_ID
+			and rig.helmet_id().is_empty() and rig.armor_rating() == 0
+			and rig.get_part(&"torso").texture == body and rig.get_lower_leg(&"near").texture == legs
+			and rig.get_part(&"head").visible and rig.get_part(&"head").texture == face,
+			"Switching to Smith removes the %s set, its appearance and all protection" % kit)
 	for layer in ARMOR.OVERLAYS + HELMETS.LAYERS:
 		var sprite := rig.get_part(layer)
 		_check(not sprite.visible and sprite.texture == null, "No stale %s on the plain shirt" % layer)

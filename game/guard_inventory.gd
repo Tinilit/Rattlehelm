@@ -88,6 +88,11 @@ func _ready() -> void:
 	add_child(_preview)
 	add_child(_bodies)
 	_bodies.changed.connect(func() -> void:
+		if not _slot.is_empty() and pack.worn.get(_slot, -1) != _selected:
+			_slot = &""
+			_selected = -1
+		_holding = false
+		_dragging = false
 		_preview.sync_appearance(_guard)
 		queue_redraw())
 	add_child(book)
@@ -456,7 +461,9 @@ func _details() -> void:
 	_label(Grid.grade_label(item),Vector2(596,542),14,Grid.GRADE_COLORS[item.grade])
 	_label(item.label,Vector2(596,568),21,Grid.name_color(item.id,GOLD),0,SERIF)
 	_label(_description(item),Vector2(596,593),15,MUTED)
-	if not _slot.is_empty():
+	if not pack.fits_body(item):
+		_label("Ember Guard only",Vector2(933,571),16,MUTED,178)
+	elif not _slot.is_empty():
 		if Backpack.is_base_outfit(item):
 			_label("Base outfit",Vector2(993,571),14,MUTED)
 		else:
@@ -662,6 +669,8 @@ func _draw_touch() -> void:
 		_label("×%d" % selected.available, Vector2(887,625),25,PAPER,353)
 	elif selected.slot == &"ammo":
 		_label(selected.fits, Vector2(887, 625), 21, PAPER, 353)
+	elif not pack.fits_body(selected):
+		_label("Ember Guard only", Vector2(887, 625), 23, MUTED, 353)
 	elif not _slot.is_empty():
 		if Backpack.is_base_outfit(selected):
 			_label("Base outfit", Vector2(887, 625), 23, MUTED, 353)

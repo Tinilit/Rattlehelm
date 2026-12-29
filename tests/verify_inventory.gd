@@ -57,6 +57,7 @@ func _run() -> void:
 	_check_supplies()
 	_check_preset_reset()
 	_check_outfit_loot()
+	await _check_smith_inventory()
 	_yard.free()
 	print("Inventory checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -650,6 +651,49 @@ func _check_outfit_loot() -> void:
 	for piece in candidates:
 		_expect(piece.stock == 1, "Chest can grant %s" % piece.label)
 	_expect(_guard.armor_rating() == 50 and _valid_grid(), "All families fit the bag and the strongest pieces stay equipped")
+
+
+func _check_smith_inventory() -> void:
+	_yard._new_run()
+	_inventory.touch_mode = false
+	var legacy := [_item(&"helmet", &"leather_cap"), _item(&"armor", &"plate"), _item(&"legs", &"chainmail")]
+	for piece: Dictionary in legacy:
+		_pack.collect(piece.id, piece.slot)
+		_expect(_pack.worn.get(piece.slot) == piece.index, "Ember Guard starts with %s equipped" % piece.label)
+	_key(KEY_TAB)
+	await process_frame
+	var buttons := _inventory._bodies.buttons
+	_click(buttons.smith.get_global_rect().get_center())
+	_expect(_guard.body_type() == &"smith" and _guard.armor_rating() == 0 and _guard.helmet_id().is_empty()
+		and _guard.held_item(&"near") == &"dagger" and _valid_grid(), "Tab restores Smith's clothes and keeps the dagger")
+	for piece: Dictionary in legacy:
+		_expect(piece.stock == 1 and piece.available == 1 and not _pack.can_equip(piece.index, piece.slot),
+			"Switching to Smith returns %s to the bag" % piece.label)
+		_double_click(_item_point(piece))
+		_pack.collect(piece.id, piece.slot)
+		_expect(piece.stock == 2 and piece.available == 2 and _guard.armor_rating() == 0 and _valid_grid(),
+			"Neither double-click nor picking up another %s equips it on Smith" % piece.label)
+	_click(buttons.ember_guard.get_global_rect().get_center())
+	for piece: Dictionary in legacy:
+		_double_click(_item_point(piece))
+		_expect(_pack.worn.get(piece.slot) == piece.index and piece.available == 1 and piece.stock == 2,
+			"Ember Guard can wear the stored %s again" % piece.label)
+	_click(buttons.smith.get_global_rect().get_center())
+	_key(KEY_TAB)
+
+	# Exhaust the missing-piece pool, then sample the fallback pool with legacy gear still missing.
+	var allowed := [_item(&"helmet", &"ember_guard_helmet").index]
+	for family in [&"forge", &"grove", &"frostfang", &"bone"]:
+		for slot in PACK.OUTFIT:
+			var id: StringName = EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
+			allowed.append(_item(slot, id).index)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 241
+	for i in allowed.size() + 24:
+		var roll := _pack.roll_armor(rng)
+		_expect(roll.index in allowed and (i >= allowed.size() or roll.stock == 0),
+			"Smith gets compatible chest loot and prioritizes missing pieces · %s" % roll.label)
+		_pack.collect(roll.id, roll.slot)
 
 
 func _item(kind: StringName, id: StringName) -> Dictionary:

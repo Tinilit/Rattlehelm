@@ -4,7 +4,7 @@ The anatomical polish starts from the approved Ember Guard art and Balanced Guar
 
 ## Smith
 
-Smith uses the proportions of Forge concept 01. Empty equipment slots show the work shirt, trousers and boots. Only the Forge pieces use the original Smith armor paintings. Other sets use the same item art as Ember Guard, registered on Smith's joints. Each cuirass supplies its own sleeves, optional pauldrons and bracers, and a single belt with tassets. Arm guards follow their underlying limb transforms. The Forge helmet includes the head and the fire origin sits at its vents. Other helmets, expressions and hairstyles follow the smaller head scale.
+Smith uses the proportions of Forge concept 01. Empty equipment slots show the work shirt, trousers and boots. Only the Forge pieces use the original Smith armor paintings. Grove, Frostfang and Bone use the same item art as Ember Guard, registered on Smith's joints. Leather, Chainmail and Plate retain their original Ember Guard artwork and are exclusive to that body. The backpack keeps stable item indices across body changes and checks compatibility before equipping each piece. Each cuirass supplies its own sleeves, optional pauldrons and bracers, and a single belt with tassets. Arm guards follow their underlying limb transforms. The Forge helmet includes the head and the fire origin sits at its vents. Other helmets, expressions and hairstyles follow the smaller head scale.
 
 `smith_leg_fit.gd` maps the painted trousers and boots to the existing hip sockets, knee bends and ankle-to-sole distances. The leg slot can change independently of the cuirass. Each boot and shin shares a mesh with a level cuff and separate ankle and knee transforms.
 

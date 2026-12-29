@@ -1687,10 +1687,13 @@ func _fit_smithy_set() -> void:
 	if not plan.smithy or plan.stand_items.is_empty():
 		return
 	var weakest := guard.outfit_rating()
+	# The stand has one shared set. Every party member must be able to wear it.
+	var includes_smith := guard.body_type() == &"smith"
 	if party:
 		for hero in party.guests.values():
 			weakest = mini(weakest, hero.rig.outfit_rating())
-	_stage.display.fit_armor(weakest)
+			includes_smith = includes_smith or hero.rig.body_type() == &"smith"
+	_stage.display.fit_armor(weakest, includes_smith)
 
 
 func _take_display_loot(guest := {}) -> void:

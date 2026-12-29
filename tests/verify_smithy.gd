@@ -43,6 +43,7 @@ func _run() -> void:
 			_check(street.special_house and street.special_plan().smithy and not street.house.is_zero_approx(),
 				"Street %d has a reachable smithy" % depth)
 	_guest_pickup()
+	_mixed_bodies()
 	_plate_cap()
 	_autoplay()
 	print("Smithy failures: ", failures)
@@ -119,6 +120,24 @@ func _guest_pickup() -> void:
 	_door(home.exit)
 	_door(street.house)
 	_check(yard._stage.plan == home and home.stand_items.is_empty(), "Returning cannot duplicate a set")
+	yard.free()
+
+
+func _mixed_bodies() -> void:
+	var street := _street(true)
+	_door(street.house)
+	var guest: Dictionary = yard.party.guests[2]
+	var home: Plan = yard._stage.plan
+	_check(home.stand_items == [&"leather"], "Ember Guard party can take Leather")
+	guest.rig.set_body_type(&"smith")
+	_step(2)
+	_check(home.stand_items == [&"grove"], "Changing body at equal protection refits the shared stand")
+	_check(Stand.upgrade_for(27, true) == &"frostfang" and Stand.upgrade_for(45, true) == &"forge",
+		"A Smith party skips Chainmail and caps at Forge")
+	guest.rig.position = yard._stage.display.approach(1)
+	_check(yard.guest_interact(guest), "Smith guest reaches for shared gear")
+	_step(90)
+	_check(_stock(guest.pack, &"grove", 1) and guest.rig.outfit_rating() == 21, "Smith guest equips the full set")
 	yard.free()
 
 

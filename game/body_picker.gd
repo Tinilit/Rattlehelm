@@ -1,12 +1,11 @@
 extends HBoxContainer
-## Each menu binds its own live actor. Changing the build leaves the current
-## attack, worn gear and backpack untouched, including in a guest's menu.
+## Each menu binds its own live actor, including a guest's menu.
 
 signal changed
 
 const FONT := preload("res://ui/fonts/InterfaceSans.ttf")
 const NAMES := {&"ember_guard": "Ember Guard", &"smith": "Smith"}
-const HINT := "Switch bodies without changing your equipment. Mix helmets, armor and boots on either body."
+const HINT := "Leather, Chainmail and Plate fit Ember Guard only. Switching to Smith returns them to your backpack."
 const SMITH_CAPTION := "Smith  ·  Equipped gear"
 
 var _actor: EmberGuard

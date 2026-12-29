@@ -63,15 +63,18 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	_actor = actor
 	_ammo = ammo
 	_ammo.reserves_changed.connect(reconcile)
+	_actor.body_changed.connect(reconcile)
 	for id in actor.held_item_ids():
 		var info := actor.held_item_info(id)
 		var width := 4 if info.two_handed else (3 if id == &"falchion" or id in EmberGuard.STAFFS else 2)
 		_add(&"weapon", id, info, Vector2i.ONE if info.shield else Vector2i(width, 1))
-	for id in actor.helmet_ids():
+	# Keep stable item indices for storage and co-op trades, even when the
+	# current body can't equip an item.
+	for id in EmberGuard.HELMET_EQUIPMENT.IDS:
 		_add(&"helmet", id, actor.helmet_info(id))
-	for id in actor.leg_set_ids():
+	for id in EmberGuard.LEG_EQUIPMENT.IDS:
 		_add(&"legs", id, actor.leg_set_info(id))
-	for id in actor.armor_ids():
+	for id in EmberGuard.ARMOR_EQUIPMENT.IDS:
 		_add(&"armor", id, actor.armor_info(id), Vector2i(2, 2))
 	_add(&"amulet", MANA_AMULET, {label = "Mana Amulet", description = "2× maximum mana",
 		icon = preload("res://ui/mana-amulet.svg")})
@@ -235,7 +238,7 @@ func collect(id: StringName, kind: StringName = &"weapon", count := 1) -> void:
 		item.stock += 1 if kind == &"weapon" else count
 		# Chest and shop acquisitions use the same slot-specific protection
 		# as combat. Never re-equip old stock during a sort or a manual swap.
-		if kind in OUTFIT and not is_base_outfit(item):
+		if kind in OUTFIT and not is_base_outfit(item) and fits_body(item):
 			sync()
 			var current := armor_bonus(items[worn[kind]]) if worn.has(kind) else 0
 			if armor_bonus(item) > current:
@@ -341,11 +344,15 @@ func sell(index: int, quantity := 1) -> bool:
 	return true
 
 
+func fits_body(item: Dictionary) -> bool:
+	return item.slot not in OUTFIT or _actor.can_wear(item.id)
+
+
 func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
 	var gear: Array[Dictionary] = []
 	var missing: Array[Dictionary] = []
 	for item in items:
-		if item.slot in OUTFIT and not is_base_outfit(item):
+		if item.slot in OUTFIT and not is_base_outfit(item) and fits_body(item):
 			gear.append(item)
 			if item.stock == 0:
 				missing.append(item)
@@ -418,7 +425,7 @@ func can_equip(index: int, slot: StringName) -> bool:
 		return false
 	if item.slot == &"weapon":
 		return _actor.item_fits_hand(slot, item.id)
-	return item.slot == slot
+	return item.slot == slot and fits_body(item)
 
 
 func equip(index: int, slot: StringName) -> bool:
