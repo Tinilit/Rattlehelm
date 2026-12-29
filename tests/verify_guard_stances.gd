@@ -24,7 +24,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_check_idle_poses()
 	_check_combat_free_arm()
-	_check_offhand_sword()
+	_check_offhand_guard()
 	_check_carry_configurations()
 	_check_rigid_grips()
 	_check_relaxed_arm_layers()
@@ -137,31 +137,36 @@ func _check_combat_free_arm() -> void:
 			relaxed.rig.free()
 
 
-func _check_offhand_sword() -> void:
+func _check_offhand_guard() -> void:
 	for body: StringName in [&"smith", &"ember_guard"]:
-		var free := _actor(&"relaxed", &"falchion", &"")
-		var armed := _actor(&"relaxed", &"falchion", &"falchion")
-		for actor in [free, armed]:
+		var reference := _actor(&"combat", &"falchion", &"falchion")
+		var sword := _actor(&"relaxed", &"falchion", &"falchion")
+		var pistol := _actor(&"relaxed", &"falchion", &"pistol")
+		var actors := [reference, sword, pistol]
+		for actor in actors:
 			actor.rig.set_body_type(body)
 		for facing in [-1, 1]:
-			free.motion.reset(facing)
-			armed.motion.reset(facing)
-			var max_gap := 0.0
-			var aligned := true
+			for actor in actors:
+				actor.motion.reset(facing)
+			var guard_error := 0.0
+			var matching := true
 			for mode in [&"idle", &"walk", &"run", &"idle"]:
 				var axis := 0.0 if mode == &"idle" else float(facing)
-				for frame in 48:
-					for actor in [free, armed]:
-						actor.motion.advance(2.0 * TICK, axis, mode == &"run")
-					var empty: Vector2 = free.rig.get_grip_point(&"far").global_position
-					var grip: Vector2 = armed.rig.get_grip_point(&"far").global_position
-					max_gap = maxf(max_gap, empty.distance_to(grip))
-					aligned = aligned and _neutral_wrist(armed.rig.diagnostics(), &"far")
-			_expect(max_gap <= TOLERANCE and aligned,
-				"%s relaxed sword follows the empty offhand through idle, walk, run and stop facing %s" % [body, facing],
-				[max_gap, aligned])
-		free.rig.free()
-		armed.rig.free()
+				for frame in 24:
+					for actor in actors:
+						actor.motion.advance(4.0 * TICK, axis, mode == &"run")
+					var guard := _arm_frame(reference.rig.diagnostics())[1]
+					var blade := _arm_frame(sword.rig.diagnostics())[1]
+					var gun := _arm_frame(pistol.rig.diagnostics())[1]
+					# The breathing torso may shift the guard slightly, but the
+					# pistol must use exactly the same elbow and grip as the sword.
+					guard_error = maxf(guard_error, absf(guard.y - blade.y))
+					matching = matching and gun.distance_to(blade) < TOLERANCE
+			_expect(guard_error < 5.0 and matching,
+				"%s offhand pistol and sword keep guard through idle, walk, run and stop facing %s" % [body, facing],
+				[guard_error, matching])
+		for actor in actors:
+			actor.rig.free()
 
 
 func _check_carry_configurations() -> void:
@@ -230,9 +235,13 @@ func _check_carry_cycle(fixture: Dictionary, reference: Dictionary, mode: String
 			if rig.held_item(side).is_empty():
 				carries = carries and blade.is_empty()
 			elif blade.size() == 2:
-				carries = carries and _neutral_wrist(view, side) and blade[1].y - rig.position.y < -1.0
 				var blade_delta := blade[1] - blade[0]
-				carries = carries and blade_delta.x * facing > 0.0
+				if side == &"far":
+					var guard := combat_rig.weapon_segment(side)
+					carries = carries and blade_delta.y < 0.0 and blade_delta.distance_to(guard[1] - guard[0]) < TOLERANCE
+				else:
+					carries = carries and _neutral_wrist(view, side) and blade_delta.x * facing > 0.0
+				carries = carries and blade[1].y - rig.position.y < -1.0
 				if side == &"near" and kit[0] == &"falchion":
 					tilt += rad_to_deg(atan2(blade_delta.y, blade_delta.x * facing))
 			else:
@@ -245,10 +254,10 @@ func _check_carry_cycle(fixture: Dictionary, reference: Dictionary, mode: String
 	var readable_carry := readable >= frames * 0.8
 	var near_tilt := tilt / frames
 	var natural_tilt := mode != &"idle" or kit[0] != &"falchion" or (near_tilt >= 7.0 and near_tilt <= 30.0)
+	var free_swing := far_span.x >= arm_minimum and far_span.y > 0.6 and (not moving or anti_phase < 0.0)
 	_expect(carries and fixed_grips and legs_match and closed_loop and readable_carry and natural_tilt
-		and minf(near_span.x, far_span.x) >= arm_minimum and minf(near_span.y, far_span.y) > 0.6
-		and (not moving or anti_phase < 0.0),
-		"Relaxed %s for %s facing %s keeps its leg path and grip through reciprocal arm motion" % [mode, kit, facing],
+		and near_span.x >= arm_minimum and near_span.y > 0.6 and (not kit[1].is_empty() or free_swing),
+		"Relaxed %s for %s facing %s keeps its leg path, grip and offhand guard or free swing" % [mode, kit, facing],
 		{"carry": carries, "fixed": fixed_grips, "legs": legs_match, "closed": closed_loop, "cuff": readable,
 			"frames": frames, "shoulders": Vector2(near_span.x, far_span.x), "elbows": Vector2(near_span.y, far_span.y),
 			"covariance": anti_phase, "near_tilt": near_tilt})

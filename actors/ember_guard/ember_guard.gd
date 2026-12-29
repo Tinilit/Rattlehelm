@@ -1512,7 +1512,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_depths.merge(pose_layers, true)
 	var attack_side: StringName = pose.get(&"attack_side", &"")
 	var carrying := attack_side.is_empty() \
-		and float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT \
+		and (pose.has(&"far_carry_depth") or float(pose.get(&"far_wrist_alignment", 0.0)) >= FAR_CARRY_DEPTH_ALIGNMENT) \
 		and float(pose.get(&"far_pistol_weight", 0.0)) < 0.5
 	var far_reserved := attack_side == &"near" or (attack_side.is_empty() and not carrying and has_firearm())
 	# The reserve sits behind the coat. Relaxed carry also passes behind

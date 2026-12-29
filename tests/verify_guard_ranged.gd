@@ -263,7 +263,7 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_yard.set_loadout(&"dual_pistols")
 		_yard.motion.aim_at(rig.to_global(PISTOL.AIM_ORIGIN) + Vector2(250 * facing, 0))
 		_yard.tick(0.2, Vector2.ZERO, false)
-		_check(_lowered(rig, &"near") and _lowered(rig, &"far"), "Dual pistols rest even in combat")
+		_check(_lowered(rig, &"near") and _handgun_rest(rig, &"far"), "Dual pistols rest with the offhand in guard")
 		_yard.request_pistol(&"near")
 		_yard.request_pistol(&"far")
 		_yard.tick(STEP, Vector2.ZERO, false)
@@ -280,8 +280,8 @@ func _check_both_hands(rig: EmberGuard) -> void:
 			_yard.motion.aim_at(rig.global_position + offset)
 			_yard.tick(STEP, Vector2.ZERO, false)
 			for side: StringName in EmberGuard.SIDES:
-				steady = steady and _lowered(rig, side)
-		_check(steady and _yard.motion.facing() == facing, "Moving the pointer across the body leaves both arms down facing %d" % facing)
+				steady = steady and _handgun_rest(rig, side)
+		_check(steady and _yard.motion.facing() == facing, "Moving the pointer across the body preserves offhand guard facing %d" % facing)
 		var mouse := _yard.get_canvas_transform() * target
 		_click(mouse, MOUSE_BUTTON_RIGHT)
 		_click(mouse, MOUSE_BUTTON_LEFT)
@@ -311,6 +311,12 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_yard.tick(0.39, Vector2.ZERO, false)
 		_check(rig.get_part(&"far_item").global_position.distance_to(rig.get_grip_point(&"far").global_position) < 0.05,
 			"The casting hand regrips its own pistol")
+	_reset()
+	_yard.set_loadout(&"dual")
+	_yard.tick(0.36, Vector2.ZERO, false)
+	_click(Vector2(846, 450), MOUSE_BUTTON_LEFT)
+	_yard.tick(0.09, Vector2.ZERO, false)
+	var reserve: Dictionary = rig.diagnostics().joints
 	for side: StringName in EmberGuard.SIDES:
 		_reset()
 		var main := side == &"near"
@@ -320,9 +326,22 @@ func _check_both_hands(rig: EmberGuard) -> void:
 		_yard.tick(0.36, Vector2.ZERO, false)
 		_click(Vector2(846, 450), MOUSE_BUTTON_RIGHT if main else MOUSE_BUTTON_LEFT)
 		_yard.tick(0.09, Vector2.ZERO, false)
+		var current: Dictionary = rig.diagnostics().joints
+		var same_guard := _lowered(rig, side) if main else (
+			(current.far_forearm as Vector2).distance_to(reserve.far_forearm) < 0.05
+			and (current.far_hand as Vector2).distance_to(reserve.far_hand) < 0.05)
 		_check(_released.size() == 1 and _yard.motion.snapshot().attack_side == blade
-			and rig.weapon_segment(side).is_empty() and _lowered(rig, side),
-			"Mixed loadout lowers the %s pistol while swinging the %s falchion" % [side, blade])
+			and rig.weapon_segment(side).is_empty() and same_guard,
+			"Mixed loadout keeps the %s pistol in reserve while swinging the %s falchion" % [side, blade])
+
+
+func _handgun_rest(rig: EmberGuard, side: StringName) -> bool:
+	if side == &"near":
+		return _lowered(rig, side)
+	var joints: Dictionary = rig.diagnostics().joints
+	var upper: Vector2 = joints.far_forearm - joints.far_upper_arm
+	var forearm: Vector2 = joints.far_hand - joints.far_forearm
+	return upper.angle_to(forearm) < -deg_to_rad(45.0) and forearm.x > 12.0
 
 
 func _lowered(rig: EmberGuard, side: StringName) -> bool:
@@ -583,7 +602,7 @@ func _check_tesla(rig: EmberGuard) -> void:
 			var handle := body.to_global(body.offset + Vector2(356, 595))
 			_check(order and handle.distance_to(rig.get_grip_point(side).global_position) < 0.05,
 				"Tesla grip wraps the wood from the %s side facing %d" % [side, facing])
-			_check(_lowered(rig, side), "The Tesla emitter rests until fired")
+			_check(_handgun_rest(rig, side), "The Tesla emitter rests until fired")
 			var button := MOUSE_BUTTON_LEFT if side == &"near" else MOUSE_BUTTON_RIGHT
 			var cursor: Vector2 = _yard.get_canvas_transform() * aim
 			_mouse_button(cursor, button, true)
@@ -606,7 +625,7 @@ func _check_tesla(rig: EmberGuard) -> void:
 			_mouse_button(cursor, button, false)
 			_check(not _yard._magic.channel_active(side), "Trigger release immediately ends the Tesla arc")
 			_yard.tick(0.12, Vector2.ZERO, false)
-			_check(_lowered(rig, side), "The released Tesla arm drops immediately in combat")
+			_check(_handgun_rest(rig, side), "The released Tesla arm returns to its own resting pose")
 			_yard.tick(0.38, Vector2.ZERO, false)
 			_check(_released.size() == 5 and _yard.request_spell()
 				and _yard.motion.snapshot().spell == &"lightning", "Tesla ticks stop on release and preserve the learned palm spell")

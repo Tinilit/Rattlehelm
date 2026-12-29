@@ -84,7 +84,7 @@ const JUMP_STATES := [&"jump_preparation", &"jump_takeoff", &"jump_rise", &"jump
 const JUMP_PHASES := [&"preparation", &"takeoff", &"rise", &"apex", &"fall", &"landing"]
 const AIR_UPPER_FIELDS := [&"torso_deg", &"neck_deg", &"head_deg", &"scarf_tail_deg", &"expression",
 	&"near_grip", &"far_grip", &"near_hand_deg", &"far_hand_deg", &"weapon_deg", &"near_weapon_deg", &"far_weapon_deg",
-	&"near_arm_bend", &"far_arm_bend", &"near_wrist_alignment", &"far_wrist_alignment", &"layers", &"attack_side",
+	&"near_arm_bend", &"far_arm_bend", &"near_wrist_alignment", &"far_wrist_alignment", &"far_carry_depth", &"layers", &"attack_side",
 	&"two_hand_hilt", &"two_hand_deg"]
 const AIR_IMPULSE_TIME := 0.044
 
@@ -2700,8 +2700,7 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 func _smith_offhand_swing() -> bool:
 	if _rig.body_type() != &"smith" or not _rig.two_handed_item().is_empty() or _looting():
 		return false
-	var item := _rig.held_item(&"far")
-	return item.is_empty() or (_stance == RELAXED_STANCE and item == &"falchion")
+	return _rig.held_item(&"far").is_empty()
 
 
 func _standing_pose(base: Dictionary) -> Dictionary:

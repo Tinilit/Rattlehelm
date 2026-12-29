@@ -40,7 +40,7 @@ static func idle(base: Dictionary, clock: float, near_item: StringName, far_item
 	var sway := sin(breath + 0.78) + 0.17 * sin(2.0 * breath - 0.8)
 	var pose := base.merged({
 		"name": "Relaxed idle",
-		"reason": "Weight rests on two feet while the hands carry low beside the hips.",
+		"reason": "Weight rests on two feet. The main hand rests low and an armed offhand stays ready.",
 		"support": "both",
 		"pelvis": Vector2(-1.8 + sway * 0.64, -60.8 - expansion * 0.53),
 		"pelvis_deg": -2.0 + sway * 0.80,
@@ -59,7 +59,7 @@ static func idle(base: Dictionary, clock: float, near_item: StringName, far_item
 		"fit_standing_knees": true,
 		"expression": &"neutral",
 	}, true)
-	_carry(pose, near_item, far_item, breath - 0.38, 1.0)
+	_carry(pose, near_item, far_item, breath - 0.38, 1.0, 0.0, Carry.ALL, base)
 	return pose
 
 
@@ -81,7 +81,7 @@ static func locomotion(gait: Dictionary, phase: float, running: bool,
 		pose["scarf_tail_deg"] = gait.scarf_tail_deg * 0.76 + sin(swing - 1.35) * 0.9
 	pose["expression"] = &"neutral"
 	var near_lift := _running_lift(cycle) if running and not near_item.is_empty() else 0.0
-	_carry(pose, near_item, far_item, swing, _swing_effort(running), near_lift)
+	_carry(pose, near_item, far_item, swing, _swing_effort(running), near_lift, Carry.ALL, gait)
 	return pose
 
 
@@ -91,7 +91,7 @@ static func _running_lift(cycle: float) -> float:
 
 
 static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName,
-		phase: float, effort: float, near_lift: float = 0.0, mode := Carry.ALL) -> void:
+		phase: float, effort: float, near_lift: float, mode: Carry, guard := {}) -> void:
 	var pelvis: Dictionary = ART.PARTS[&"pelvis"]
 	var torso: Dictionary = ART.PARTS[&"torso"]
 	var waist_offset: Vector2 = (pelvis.end_px - pelvis.pivot_px) * pelvis.units_per_px
@@ -103,15 +103,24 @@ static func _carry(pose: Dictionary, near_item: StringName, far_item: StringName
 			continue
 		if mode == Carry.FREE and not item.is_empty():
 			continue
+		var shoulder_px: Vector2 = torso.sockets_px[_side_key(side, "shoulder")]
+		var shoulder_offset: Vector2 = (shoulder_px - torso.pivot_px) * torso.units_per_px
+		var shoulder := waist + shoulder_offset.rotated(deg_to_rad(pose.torso_deg))
+		if not near and not item.is_empty():
+			# Keep the sword guard for every offhand weapon, including a resting pistol.
+			# Follow the relaxed torso without changing the bend at the elbow.
+			if mode == Carry.ALL:
+				var guard_waist: Vector2 = guard.pelvis + waist_offset.rotated(deg_to_rad(guard.pelvis_deg))
+				var guard_shoulder := guard_waist + shoulder_offset.rotated(deg_to_rad(guard.torso_deg))
+				pose.far_grip += shoulder - guard_shoulder
+				pose.far_carry_depth = true
+			continue
 		# As the near foot reaches forward its upper arm trails. The far
 		# shoulder follows half a cycle later with a smaller timing offset.
 		var arm_phase := phase - 0.12 if near else phase + PI + 0.24
 		var angles := _arm_angles(item, near, arm_phase, effort)
 		if near:
 			angles.y -= near_lift
-		var shoulder_px: Vector2 = torso.sockets_px[_side_key(side, "shoulder")]
-		var shoulder_offset: Vector2 = (shoulder_px - torso.pivot_px) * torso.units_per_px
-		var shoulder := waist + shoulder_offset.rotated(deg_to_rad(pose.torso_deg))
 		var elbow := shoulder + Vector2.from_angle(deg_to_rad(angles.x)) * EmberGuard.UPPER_ARM
 		var grip := elbow + Vector2.from_angle(deg_to_rad(angles.y)) * (EmberGuard.FOREARM + EmberGuard.HAND)
 		var shaft_angle := angles.y + float(GRIP_ART.HANDS[side].weapon_grip.palm.grip_axis_offset_deg)
@@ -128,14 +137,13 @@ static func _arm_angles(item: StringName, near: bool, phase: float, effort: floa
 	var amplitude: Vector2
 	var lag: float
 	match item:
-		# The offhand sword follows the same low swing as an empty hand.
-		&"falchion" when near:
+		&"falchion":
 			rest = Vector2(129.1, 101.4 - 2.7 * (effort - 1.0))
 			amplitude = Vector2(3.55, 1.42)
 			lag = 0.48
 		&"dagger":
-			rest = Vector2(126.0, 98.5 - 1.8 * (effort - 1.0)) if near else Vector2(91.0, 55.4)
-			amplitude = Vector2(4.45, 2.28) if near else Vector2(4.2, 2.16)
+			rest = Vector2(126.0, 98.5 - 1.8 * (effort - 1.0))
+			amplitude = Vector2(4.45, 2.28)
 			lag = 0.28
 		_:
 			rest = Vector2(118.0, 89.0) if near else Vector2(98.0, 54.5)
