@@ -40,7 +40,7 @@ const BUTCHER := 2
 const BOSS := 3
 const SUMMONER := 4
 const BRUTE := 5
-const GATE_LORD := &"gate_lord"
+const GATE_LORDS := [&"kragmol", &"velzar", &"gornox"]
 const ESCORTS := [BRUTE, BRUTE, BOSS, BRUTE, BRUTE]
 const BURST_SIZE := 6 # Five swordsmen and their escort.
 const BURST_INTERVAL := 10.0
@@ -137,6 +137,8 @@ class Demon:
 	var intent: StringName = &"idle"
 	var kind := -1
 	var skin: StringName
+	var gate_lord: bool:
+		get: return skin in GATE_LORDS
 	var formation := 0
 	var cooldown := 0.0
 	var block_time := 0.0
@@ -172,7 +174,9 @@ var _player_health := 100:
 var _portal: Portal
 var _bounds: Rect2
 var _portal_room := true
-var _second_portal := false
+var _gate_lord_skin: StringName
+var _second_portal: bool:
+	get: return not _gate_lord_skin.is_empty()
 var _room_positions := PackedVector2Array()
 var _room_slots := 0
 var _with_elites := false
@@ -285,7 +289,7 @@ func _nearest_hero(point: Vector2) -> Hero:
 func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = [],
 		with_elites := false, street: Street = null) -> void:
 	_portal_room = false
-	_second_portal = false
+	_gate_lord_skin = &""
 	_with_elites = with_elites
 	_roster.clear()
 	if street != null and street.number > Street.PORTAL_STREET:
@@ -295,9 +299,10 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 	reset()
 
 
-func start_portal_room(bounds: Rect2, pits: Array[Rect2] = [], second := false) -> void:
+func start_portal_room(bounds: Rect2, pits: Array[Rect2] = [], second := false, room_seed := 0) -> void:
 	_portal_room = true
-	_second_portal = second
+	# The same run always meets the same lord, including after a restart.
+	_gate_lord_skin = GATE_LORDS[posmod(room_seed, GATE_LORDS.size())] if second else &""
 	_with_elites = false
 	_roster.clear()
 	_room_positions.clear()
@@ -617,7 +622,7 @@ func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 	# Pick by spawn order so recycling a pool slot never locks it to one costume.
 	var skin: StringName = &"smith" if kind == FIEND and ordinal % 2 == 1 else TYPES[kind]
 	if _second_portal and kind == BOSS and ordinal == GATE_ARMY - 1:
-		skin = GATE_LORD
+		skin = _gate_lord_skin
 	var carry_shield := kind < BOSS and ordinal % 4 == 2
 	if enemy.prepared and enemy.skin == skin and enemy.motion.facing() == facing and enemy.rig.has_shield() == carry_shield:
 		return true
@@ -661,7 +666,7 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
 	enemy.rig.reset_physics_interpolation()
 	var base_health: int = boss_health if boss else HEALTH[kind]
-	if enemy.skin == GATE_LORD:
+	if enemy.gate_lord:
 		base_health = roundi(boss_health * 1.5)
 	enemy.health_max = maxi(1, roundi(base_health * health_multiplier))
 	enemy.health = enemy.health_max
@@ -1178,7 +1183,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 		return Vector2.ZERO
 	var target_height := target.motion.visual_height()
 	var boss := enemy.kind == BOSS
-	var axeman := boss or enemy.kind == BRUTE
+	var giant := boss or enemy.kind == BRUTE
 	if enemy.kind == SUMMONER and action in [&"idle", &"walk", &"run", &"summon"]:
 		return _summoner_intent(enemy, delta, action, target)
 	# Let both attacks see the same recovery clock. Otherwise an axe swing
@@ -1186,7 +1191,8 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 	var mobile := action in [&"idle", &"walk", &"run"]
 	if mobile:
 		enemy.cooldown = maxf(0.0, enemy.cooldown - delta)
-	if axeman:
+	# The three Gate Lords fight with an off-hand sword and have no specials.
+	if giant and not enemy.gate_lord:
 		var special := enemy.special
 		var was_spinning := special.spinning()
 		special.advance(enemy.rig, enemy.motion, delta, target.rig.position - enemy.rig.position,
@@ -1211,8 +1217,8 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 	var offset := target.rig.position - center
 	var facing := signf(offset.x)
 	# At point blank the player's feet are inside the rig's aim dead zone.
-	# Keep axe wielders facing the incoming side until the wind-up starts.
-	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if axeman else target.rig.global_position)
+	# Keep giants facing the incoming side until the wind-up starts.
+	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if giant else target.rig.global_position)
 	if enemy.rig.has_shield():
 		_guard_sword(enemy, offset, delta, target)
 	var side := 1.0 if enemy.formation % 2 == 0 else -1.0
@@ -1221,7 +1227,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 	# instead of queueing behind whoever reached the portal-facing side first.
 	var goal := target.rig.position + Vector2(side * 60.0, lane)
 	var room := _bounds.grow(-16)
-	if axeman:
+	if giant:
 		# Move into the lane even at touching distance. Never back off
 		# through the player just to bring the outside blade into range.
 		goal = target.rig.position - Vector2(facing * minf(58.0, absf(offset.x)), 0)
@@ -1233,10 +1239,10 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 			goal = (target.rig.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
 	# A player can stand right on the lip of a pit. In that case the
 	# assigned attacking shoulder may have no floor underneath it.
-	if not axeman and _inside_any(goal, _rims):
+	if not giant and _inside_any(goal, _rims):
 		side = -side
 		goal = (target.rig.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
-	var flank := not axeman and side == facing and absf(offset.x) < 190.0
+	var flank := not giant and side == facing and absf(offset.x) < 190.0
 	if flank:
 		var turn := -1.0 if enemy.formation % 4 == 1 else 1.0
 		if not room.has_point(target.rig.position + Vector2(0, turn * 52.0)):
@@ -1245,30 +1251,29 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 		if absf(offset.x) < 115 and absf(offset.y) < 35:
 			goal.x = center.x
 	var in_reach := absf(offset.x) <= 74 and absf(offset.x) > 24
-	if axeman:
+	if giant:
 		# Close the gap before committing if a retreating player would
 		# already be beyond the sweep by the end of the wind-up.
 		var retreat := maxf(0, target.velocity.x * facing)
 		enemy.motion.movement_multiplier = pursuit_multiplier * lerpf(PACE[enemy.kind], 1.11, smoothstep(95, 200, retreat))
 		in_reach = absf(offset.x) + 0.31 * retreat <= 155
 	# Strike on arrival even if the assigned flank is across the player.
-	if in_reach and absf(offset.y) <= (19.0 if axeman else Combat.LANE_REACH):
+	if in_reach and absf(offset.y) <= (19.0 if giant else Combat.LANE_REACH):
 		if enemy.motion.is_blocking():
 			enemy.intent = &"block"
 			return Vector2.ZERO
 		if enemy.cooldown <= 0 and target_height < 29.0:
 			var heavy: bool = enemy.kind == BUTCHER or (enemy.motion.attack_id() + enemy.formation) % 4 == 2
 			var attack := &"overhead" if heavy and absf(offset.x) < 66 else &"horizontal"
-			if enemy.skin == GATE_LORD:
-				# At this scale the horizontal blade passes above a guard's head.
-				# Use its pommel up close, a descending cut at midrange and
-				# alternate the rising cut only where it reaches the target.
-				attack = &"heavy"
-				if absf(offset.x) < 38.0:
-					attack = &"horizontal"
+			if enemy.gate_lord:
+				# The far arm reaches farther away from the torso on rising and
+				# overhead cuts. Use the horizontal sweep at touching distance.
+				attack = &"horizontal"
+				if absf(offset.x) >= 130.0 and enemy.motion.attack_id() % 3 == 2:
+					attack = &"overhead"
 				elif absf(offset.x) >= 80.0 and enemy.motion.attack_id() % 2 == 1:
 					attack = &"reverse"
-			elif axeman:
+			elif giant:
 				attack = BOSS_ATTACKS[enemy.motion.attack_id() % BOSS_ATTACKS.size()]
 				if attack == &"heavy" and (absf(offset.x + 0.54 * target.velocity.x) > 185 or absf(target.velocity.y) > 50):
 					attack = &"horizontal"
@@ -1279,7 +1284,7 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 		enemy.intent = &"recover"
 		# Close a little between swings so the first rank does not form
 		# a stationary wall at the outer edge of sword reach.
-		if not axeman and enemy.cooldown > 0.0 and absf(offset.x) > 40:
+		if not giant and enemy.cooldown > 0.0 and absf(offset.x) > 40:
 			return Vector2(facing, 0)
 		return Vector2.ZERO
 	enemy.intent = &"flank" if flank else &"approach"
@@ -1390,7 +1395,7 @@ func cleared() -> bool:
 
 
 func _boss_phase(enemy: Demon) -> int:
-	if enemy == null or enemy.health <= 0:
+	if enemy == null or enemy.health <= 0 or enemy.gate_lord:
 		return 0
 	if enemy.health * 3 <= enemy.health_max:
 		return 3
@@ -1434,10 +1439,11 @@ func progress() -> Dictionary:
 	var index := _visible_boss()
 	var phase := &"cleared" if _cleared else (&"boss" if index >= 0 else &"wave")
 	var boss := _enemies[index] if index >= 0 else null
+	var lord := boss != null and boss.gate_lord
 	return {&"phase": phase, &"total": _total, &"spawned": _spawned, &"killed": _killed,
 		&"wave_number": mini(ESCORTS.size(), ceili(float(_spawned) / BURST_SIZE)) if _second_portal else 0,
 		&"next_wave": ceili(_next_spawn) if _second_portal and is_finite(_next_spawn) else 0,
-		&"gate_lord": boss != null and boss.skin == GATE_LORD,
+		&"gate_lord": lord, &"boss_name": String(boss.skin).capitalize() if lord else "Ash Sovereign",
 		&"boss_index": index, &"boss_health": boss.health if boss != null else 0,
 		&"boss_health_max": boss.health_max if boss != null else roundi(boss_health * health_multiplier),
 		&"boss_phase": _boss_phase(boss), &"ability": boss.special.kind if boss != null else &"",
@@ -1456,7 +1462,7 @@ func snapshot() -> Array[Dictionary]:
 		state.merge({&"health": enemy.health, &"health_max": enemy.health_max,
 			&"mana": enemy.mana, &"mana_max": enemy.mana_max,
 			&"intent": enemy.intent, &"position": enemy.rig.position,
-			&"outfit": GATE_LORD if enemy.skin == GATE_LORD else TYPES[enemy.kind],
+			&"outfit": enemy.skin if enemy.gate_lord else TYPES[enemy.kind],
 			&"boss": enemy.kind == BOSS,
 			&"dispersed": enemy.dispersed, &"visible": enemy.rig.visible}, true)
 		result.append(state)
@@ -1916,10 +1922,11 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 		enemy.last_swing = serial
 		swing.emit(enemy.rig, side, current[0])
 	var shaft := PackedVector2Array()
-	if enemy.skin == GATE_LORD:
-		# Include Dawnfall's pommel when the player is inside the blade's reach.
-		var sword := enemy.rig.get_part(&"near_item")
-		shaft = PackedVector2Array([sword.to_global(sword.offset + Vector2(12, 150)), current[0]])
+	if enemy.gate_lord:
+		# Inside the blade's arc a close sweep can still hit with the
+		# armored sword arm. Use its actual elbow and the hilt for contact.
+		var elbow := enemy.rig.get_part(&"far_forearm").global_position
+		shaft = PackedVector2Array([elbow, current[0]])
 	elif enemy.kind in [BOSS, BRUTE]:
 		# Sweep the haft once per sample, with the same history for every hero.
 		var axe := enemy.rig.get_part(&"near_item")

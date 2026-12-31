@@ -178,7 +178,9 @@ Walk east from Market Square and press **F** or **RT** at the passage to reach *
 
 When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **F** or **RT** to take a random weapon from the full weapon pool. Continue east past the portal and press **F** or **RT** at the exit to advance.
 
-**Street 10** has a second portal. Five swordsmen emerge together at 0, 10, 20, 30 and 40 seconds, even if earlier enemies are still alive. A Brute accompanies each group except the third, which brings the Ash Sovereign. The HUD counts down to the next wave. Just after the 25th swordsman, the **Gate Lord** arrives with **900 HP** and the Dawnfall greatsword. He uses the Sovereign's three phases, switching at **600** and **300 HP**. His health bar takes priority. Defeat all 31 enemies to break the portal, claim the chest and open the street exit.
+**Street 10** has a second portal. Five swordsmen emerge together at 0, 10, 20, 30 and 40 seconds, even if earlier enemies are still alive. A Brute accompanies each group except the third, which brings the Ash Sovereign. The HUD counts down to the next wave.
+
+Just after the 25th swordsman, one of three **Gate Lords** arrives. Kragmol carries a notched cleaver, Velzar wields a crimson flamberge and Gornox bears a broad furnace blade. Each has **900 HP**, keeps his main hand free and attacks with the sword in his off hand. They currently use only standard melee attacks. Restarting the street keeps the same boss. His health bar takes priority over the Sovereign's. Defeat all 31 enemies to break the portal, claim the chest and open the street exit.
 
 On patrol streets beyond the first portal, ordinary fighters travel with increasingly large groups of elites. The boss bar follows the closest living Sovereign. Defeat the whole patrol, including reinforcements and summoned fiends, to open the east gate.
 

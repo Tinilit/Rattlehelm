@@ -155,18 +155,13 @@ func _second_portal() -> void:
 	_check(arena.living_count() == 30, "All 25 swordsmen arrive before the final boss")
 	arena.tick(0.15)
 	var final: Dictionary = arena.progress()
-	_check(final.gate_lord and final.boss_phase == 1 and final.boss_health == 900 and final.total == 31
+	_check(final.gate_lord and final.boss_health == 900 and final.total == 31
 		and arena.living_count() == 31 and _living_elites() == Vector3i(2, 4, 0),
 		"The Gate Lord takes priority over the living Sovereign after wave five")
 	if not final.gate_lord:
 		yard.motion.cheats_enabled = false
 		return
-	var lord = arena._enemies[final.boss_index]
-	_check(lord.rig.held_item(&"near") == &"greatsword" and lord.rig.weapon_segment(&"near").size() == 2,
-		"The Gate Lord has a two-handed blade with an active strike segment")
-	for phase in [2, 3]:
-		arena.spell_hit(final.boss_index, {&"damage": 300, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
-		_check(arena.progress().boss_phase == phase, "Gate Lord reaches phase %d" % phase)
+	var original: StringName = arena._enemies[final.boss_index].skin
 	arena.spell_hit(final.boss_index, FINISH, Vector2.RIGHT)
 	var other: Dictionary = arena.progress()
 	_check(other.phase == &"boss" and not other.gate_lord and not arena.cleared(),
@@ -180,12 +175,34 @@ func _second_portal() -> void:
 	_check(arena.progress().portal_destroyed and yard.snapshot().exit_open and yard.boss_chest.landed()
 		and yard.boss_chest.has_loot(), "Street 10 breaks its portal and delivers one reward after all 31 kills")
 	yard.motion.cheats_enabled = false
-	_gate_lord_melee()
+	_gate_lords(original)
 
 
-func _gate_lord_melee() -> void:
-	# Now clear each group before the next one. Skip the waits tested above.
+func _gate_lords(original: StringName) -> void:
+	# Replay the same seed, then use the same rig pool for both other outfits.
+	var rooms := {original: yard._stage.plan}
+	for run_seed in 64:
+		var room := Plan.new(Plan.SECOND_PORTAL, run_seed)
+		var skin: StringName = Encounter.GATE_LORDS[posmod(room.room_seed, Encounter.GATE_LORDS.size())]
+		if not rooms.has(skin):
+			rooms[skin] = room
+		if rooms.size() == 3:
+			break
+	var faces := {}
+	var swords := {}
 	yard.restart_encounter()
+	for skin: StringName in rooms:
+		if skin != original:
+			yard._stage._upcoming = rooms[skin]
+			yard._next_room()
+		_gate_lord_melee(skin, faces, swords)
+	_check(rooms.has_all([&"kragmol", &"velzar", &"gornox"]) and faces.size() == 3 and swords.size() == 3
+		and not faces.has(null) and not swords.has(null),
+		"Street 10 can spawn all three lords with distinct faces and blades")
+
+
+func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -> void:
+	# Clear each group before the next one. Skip the waits tested above.
 	for wave in 5:
 		for index in arena.live_positions():
 			arena.spell_hit(index, FINISH, Vector2.RIGHT)
@@ -195,24 +212,56 @@ func _gate_lord_melee() -> void:
 		arena._next_spawn = 0.0
 		_step(1)
 	var state: Dictionary = arena.progress()
-	_check(state.gate_lord and state.killed == 30 and arena.living_count() == 1,
-		"Clearing every group on arrival leaves the Gate Lord alone")
+	_check(state.gate_lord and state.killed == 30 and arena.living_count() == 1
+		and state.boss_health == 900 and state.boss_name == String(skin).capitalize()
+		and state.boss_name in yard._room_status.text, "The seed selects %s alone with a named health bar" % skin)
 	if not state.gate_lord:
 		return
 	var lord = arena._enemies[state.boss_index]
+	var rig: EmberGuard = lord.rig
+	var sword := rig.get_part(&"far_item")
+	var cape := rig.get_part(&"back_gear")
+	_check((cape != null and cape.visible) == (skin == &"velzar"),
+		"%s uses the matching back layer after rig reuse" % skin)
+	faces[rig.get_part(&"head").texture] = true
+	swords[sword.texture] = true
+	_check(lord.skin == skin and rig.held_item(&"far") == skin and rig.held_item(&"near").is_empty()
+		and rig.two_handed_item().is_empty() and rig.primary_weapon_hand() == &"far"
+		and rig.weapon_segment(&"far").size() == 2 and rig.weapon_segment(&"near").is_empty()
+		and not rig.get_part(&"near_item").visible and sword.texture == rig.held_item_info(skin).icon,
+		"%s carries its own blade in the offhand with an empty main hand" % skin)
+	var strikes: Array[StringName] = []
+	var record := func(_attack, hand, _serial): strikes.append(hand)
+	lord.motion.strike_started.connect(record)
 	for side: int in [-1, 1]:
-		for distance in [26, 55, 118]:
+		for distance: int in [26, 55, 118, 360]:
+			var approaching := distance == 360
 			yard.set_training_health(&"player", 100)
-			lord.rig.position = Vector2(700, 550)
-			yard.guard.position = lord.rig.position + Vector2(side * distance, 0)
+			rig.position = Vector2(700, 550)
+			yard.guard.position = rig.position + Vector2(side * distance, 0)
 			yard.motion.reset(-side)
 			lord.motion.reset(side)
-			lord.special.reset(lord.rig)
+			lord.health = 300 if approaching else lord.health_max
 			lord.cooldown = 0
 			arena._last_player_position = yard.guard.position
-			_step(51)
-			_check(yard.snapshot().player_health < 100,
-				"Gate Lord can hit at distance %d facing %d" % [distance, side])
+			strikes.clear()
+			var ready := true
+			for frame in (20 if approaching else 51):
+				_step(1)
+				ready = ready and arena.special_attack(state.boss_index) == null and sword.visible \
+					and rig.get_part(&"far_fingers").visible \
+					and sword.global_position.distance_to(rig.get_grip_point(&"far").global_position) < 0.05
+				if yard._health.player < 100:
+					break
+			if approaching:
+				var closing: Dictionary = arena.progress()
+				_check(ready and closing.ability.is_empty() and closing.boss_phase == 0
+					and rig.position.distance_to(yard.guard.position) < distance,
+					"%s approaches without charging or casting at low HP facing %d" % [skin, side])
+			else:
+				_check(ready and strikes == [&"far"] and yard._health.player < 100,
+					"%s keeps its grip and hits with the offhand at distance %d facing %d" % [skin, distance, side])
+	lord.motion.strike_started.disconnect(record)
 	arena.spell_hit(state.boss_index, FINISH, Vector2.RIGHT)
 	_step(150)
 	_check(yard.snapshot().exit_open and yard.boss_chest.landed(), "Defeating the Gate Lord last opens the exit")

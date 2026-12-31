@@ -146,7 +146,7 @@ var _leg_textures: Dictionary = LEG_EQUIPMENT.ORIGINAL
 var _armor := ARMOR_EQUIPMENT.DEFAULT_ID
 var _armor_textures: Dictionary = ARMOR_EQUIPMENT.ORIGINAL
 var _costume: Dictionary = {}
-var _head_paint_offset := Vector2.ZERO
+var _costume_offsets: Dictionary = {}
 var _profile_costume: Dictionary = {}
 var _hidden_armor: Dictionary[StringName, bool] = {}
 # Players wear the base clothing without its detachable guards until
@@ -1104,10 +1104,10 @@ func head_registration() -> Dictionary:
 
 ## Non-inventory artwork uses the same joints and pixel registrations as
 ## equipment. An empty costume restores every layer on a recycled actor.
-func set_costume(paint: Dictionary, profile: Dictionary = {}, head_offset := Vector2.ZERO) -> void:
-	# Horned costume heads sit deeper over the neck on the same skeleton.
-	_head_paint_offset = head_offset
-	_sprites[&"head"].offset = -_parts[&"head"].pivot_px + head_offset
+func set_costume(paint: Dictionary, profile: Dictionary = {}, offsets: Dictionary = {}) -> void:
+	# Offsets are in texture pixels. The head is a face swap outside the costume layers.
+	_costume_offsets = offsets
+	_sprites[&"head"].offset = -_parts[&"head"].pivot_px + offsets.get(&"head", Vector2.ZERO)
 	if paint.is_empty() and _costume.is_empty():
 		return
 	var changed := _costume.merged(paint)
@@ -1352,9 +1352,7 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 		return
 	var sprite := _sprites[id]
 	sprite.texture = texture
-	sprite.offset = -spec.pivot_px
-	if id == &"head":
-		sprite.offset += _head_paint_offset
+	sprite.offset = -spec.pivot_px + _costume_offsets.get(id, Vector2.ZERO)
 	if id in ARMOR_EQUIPMENT.OVERLAYS or id == &"belt":
 		var bare := plain_clothes and _armor == ARMOR_EQUIPMENT.DEFAULT_ID and id in ARMOR_EQUIPMENT.OVERLAYS
 		sprite.visible = not bare and texture != null and not _hidden_armor.get(id, false)

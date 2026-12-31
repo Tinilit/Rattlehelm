@@ -1927,7 +1927,7 @@ func _start_street() -> void:
 	if plan.number > Stage.Plan.PORTAL_STREET:
 		_unlock_advanced_gear()
 	if plan.has_portal:
-		_encounter.start_portal_room(plan.bounds, plan.pits, plan.number == Stage.Plan.SECOND_PORTAL)
+		_encounter.start_portal_room(plan.bounds, plan.pits, plan.number == Stage.Plan.SECOND_PORTAL, plan.room_seed)
 	else:
 		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.allows_elite_patrol, plan)
 	_street_started = true
@@ -2220,12 +2220,11 @@ func _refresh_passage() -> void:
 			hint = "Leap · Get ready"
 		elif wave.ability == &"fire_breath":
 			hint = "Breath · Move"
-		_boss_ability.text = "Phase %d   %s" % [wave.boss_phase, hint]
+		_boss_ability.text = hint if wave.gate_lord else "Phase %d   %s" % [wave.boss_phase, hint]
 		_boss_ability.modulate.a = 0.78 if wave.ability == &"" else 1.0
 		_boss_health.max_value = wave.boss_health_max
 		_boss_health.value = wave.boss_health
-		var boss_name := "Gate Lord" if wave.gate_lord else "Ash Sovereign"
-		title = "%s   %d / %d" % [boss_name, wave.boss_health, wave.boss_health_max]
+		title = "%s   %d / %d" % [wave.boss_name, wave.boss_health, wave.boss_health_max]
 	elif wave.phase == &"cleared":
 		title = "Exit open"
 		if _boss_reward_launched:
