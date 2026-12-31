@@ -223,6 +223,18 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 	var cape := rig.get_part(&"back_gear")
 	_check((cape != null and cape.visible) == (skin == &"velzar"),
 		"%s uses the matching back layer after rig reuse" % skin)
+	var collar := rig.get_part(&"neck")
+	_check(collar.texture != null and collar.texture.resource_path == "res://actors/demon/art/lords/%s/collar.png" % skin
+		and collar.get_index() > rig.get_part(&"head").get_index(),
+		"%s tucks the base of the neck behind its own collar" % skin)
+	var furnace := skin == &"gornox"
+	var under_chest := rig.get_part(&"belt").get_index() < rig.get_part(&"torso").get_index()
+	var fitted := under_chest == furnace
+	for part: StringName in [&"pelvis", &"near_thigh", &"far_thigh"]:
+		var paint := rig.get_part(part).transform
+		var broad := paint.x.length() > 1.2 * paint.y.length()
+		fitted = fitted and broad == furnace
+	_check(fitted, "%s keeps the wide trousers and overhanging breastplate exclusive to Gornox" % skin)
 	faces[rig.get_part(&"head").texture] = true
 	swords[sword.texture] = true
 	_check(lord.skin == skin and rig.held_item(&"far") == skin and rig.held_item(&"near").is_empty()

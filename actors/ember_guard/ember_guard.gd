@@ -147,6 +147,8 @@ var _armor := ARMOR_EQUIPMENT.DEFAULT_ID
 var _armor_textures: Dictionary = ARMOR_EQUIPMENT.ORIGINAL
 var _costume: Dictionary = {}
 var _costume_offsets: Dictionary = {}
+var _costume_scales: Dictionary = {}
+var _costume_layers: Dictionary = {}
 var _profile_costume: Dictionary = {}
 var _hidden_armor: Dictionary[StringName, bool] = {}
 # Players wear the base clothing without its detachable guards until
@@ -1104,9 +1106,12 @@ func head_registration() -> Dictionary:
 
 ## Non-inventory artwork uses the same joints and pixel registrations as
 ## equipment. An empty costume restores every layer on a recycled actor.
-func set_costume(paint: Dictionary, profile: Dictionary = {}, offsets: Dictionary = {}) -> void:
+func set_costume(paint: Dictionary, profile: Dictionary = {}, offsets: Dictionary = {},
+		scales: Dictionary = {}, layers: Dictionary = {}) -> void:
 	# Offsets are in texture pixels. The head is a face swap outside the costume layers.
 	_costume_offsets = offsets
+	_costume_scales = scales
+	_costume_layers = layers
 	_sprites[&"head"].offset = -_parts[&"head"].pivot_px + offsets.get(&"head", Vector2.ZERO)
 	if paint.is_empty() and _costume.is_empty():
 		return
@@ -1500,6 +1505,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_skeleton.transform = Transform2D.IDENTITY
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
+	if not _costume_layers.is_empty():
+		_depths.merge(_costume_layers, true)
 	# The costume's round shin tops tuck under the loose trouser folds.
 	if _costume.has(&"near_lower_leg"):
 		_depths[&"near_lower_leg"] = DRAW_DEPTHS.near_thigh - 1
@@ -1702,6 +1709,14 @@ func _boot_forward_extent(side: StringName, pitch: float) -> float:
 
 
 func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pitch: float, pose: Dictionary) -> void:
+	# A broader pelvis carries the entire leg outward by a constant amount.
+	# The planted foot and hip move together, preserving the original stride.
+	var spread := 0.0
+	if _costume_scales.has(&"pelvis"):
+		var width: float = _costume_scales[&"pelvis"].x
+		spread = _socket_offset(&"pelvis", _side_id(side, "hip")).x * (width - 1.0)
+		hip.x += spread
+		ankle.x += spread
 	var thigh := _side_id(side, "thigh")
 	var shin := _side_id(side, "shin")
 	var foot := _side_id(side, "foot")
@@ -1716,6 +1731,7 @@ func _place_leg(side: StringName, hip: Vector2, ankle: Vector2, pitch: float, po
 	_lower_legs[art].fit(chain[0], chain[1], pitch)
 	_knees[side] = absf(rad_to_deg((chain[0] - hip).angle_to(chain[1] - chain[0])))
 	var sole: Vector2 = pose[_side_id(side, "sole")]
+	sole.x += spread
 	var heel: Vector2 = spec.get(&"heel_px", spec.sole_outline_px.front())
 	var toe: Vector2 = spec.get(&"toe_px", spec.sole_outline_px.back())
 	var floor_y := float(pose.get(_side_id(side, "floor_y"), 0.0 if side == &"near" else -2.2))
@@ -2137,6 +2153,9 @@ func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 	# The shared transform changes with the bone, but the art's local
 	# registration usually stays fixed for the entire animation.
 	var size := Vector2.ONE * amount
+	# Change the outline without stretching bones, hand sockets or the step length.
+	if not _costume_scales.is_empty():
+		size *= _costume_scales.get(id, Vector2.ONE)
 	if id == &"torso":
 		size.x *= _parts[id].get(&"width_scale", 1.0)
 	if mount.rotation != rotation:

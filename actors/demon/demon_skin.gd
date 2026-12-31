@@ -5,6 +5,13 @@ const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
 const LORD_REACH := 104.0
 const WARRIOR_OFFSETS := {&"head": Vector2(-6, 56)}
+const LORD_BUILD := {
+	&"near_upper_arm": Vector2(1.33, 1.02), &"far_upper_arm": Vector2(1.29, 1.02),
+	&"near_forearm": Vector2(1.2, 1.02), &"far_forearm": Vector2(1.2, 1.02),
+	&"near_bracer": Vector2(1.37, 1.07), &"far_bracer": Vector2(1.35, 1.06),
+	&"near_hand": Vector2(1.33, 1.23),
+	&"far_hand": Vector2(1.19, 1.19), &"far_fingers": Vector2(1.19, 1.19), &"far_thumb": Vector2(1.19, 1.19),
+}
 # Both portals use the same bare forearms and overlapping fingers on the far grip.
 const BOSS_HANDS := {
 	&"near_forearm": preload("res://actors/demon/art/warriors/bare-forearm.png"),
@@ -22,13 +29,18 @@ const SKINS := {
 		head = preload("res://actors/demon/art/lords/kragmol/head.png"), size = 1.82,
 		armor = &"plate", weapon = &"", tone = Color("c72c1d"),
 		offsets = {
-			&"head": Vector2(15, 62),
-			&"near_pauldron": Vector2(-36, -79), &"far_pauldron": Vector2(11, -68),
+			&"head": Vector2(20, 78), &"neck": Vector2(0, 9),
+			&"belt": Vector2(-60, 0),
+			&"near_pauldron": Vector2(-129, -175), &"far_pauldron": Vector2(-6, -102),
+		},
+		scales = {
+			&"head": Vector2(0.92, 0.92), &"torso": Vector2(1.11, 1.12),
 		},
 		arm_tint = Color(0.97, 0.59, 0.56), cloth_tint = Color(0.59, 0.34, 0.46),
 		sword = preload("res://actors/demon/art/lords/kragmol/sword.png"),
 		grip = Vector2(291, 132), tip = Vector2(1489, 115),
 		paint = {
+			&"neck": preload("res://actors/demon/art/lords/kragmol/collar.png"),
 			&"torso": preload("res://actors/demon/art/lords/kragmol/torso.png"),
 			&"belt": preload("res://actors/demon/art/lords/kragmol/waist.png"),
 			&"near_pauldron": preload("res://actors/demon/art/lords/kragmol/near-pauldron.png"),
@@ -47,14 +59,19 @@ const SKINS := {
 		head = preload("res://actors/demon/art/lords/velzar/head.png"), size = 1.82,
 		armor = &"plate", weapon = &"", tone = Color("c72c1d"),
 		offsets = {
-			&"head": Vector2(-51, 50),
-			&"near_pauldron": Vector2(-45, -64), &"far_pauldron": Vector2(22, -60),
+			&"head": Vector2(-51, 74), &"neck": Vector2(-3, 4),
+			&"torso": Vector2(5, 49), &"belt": Vector2(-7, -4),
+			&"near_pauldron": Vector2(-149, -155), &"far_pauldron": Vector2(-8, -95),
+		},
+		scales = {
+			&"head": Vector2(0.93, 0.93), &"torso": Vector2(1.05, 1.3),
 		},
 		arm_tint = Color(1.07, 0.58, 0.65), cloth_tint = Color(0.45, 0.33, 0.56),
 		sword = preload("res://actors/demon/art/lords/velzar/sword.png"),
 		cape = preload("res://actors/demon/art/lords/velzar/cape.png"),
 		grip = Vector2(222, 150), tip = Vector2(1481, 146),
 		paint = {
+			&"neck": preload("res://actors/demon/art/lords/velzar/collar.png"),
 			&"torso": preload("res://actors/demon/art/lords/velzar/torso.png"),
 			&"belt": preload("res://actors/demon/art/lords/velzar/waist.png"),
 			&"near_pauldron": preload("res://actors/demon/art/lords/velzar/near-pauldron.png"),
@@ -73,13 +90,20 @@ const SKINS := {
 		head = preload("res://actors/demon/art/lords/gornox/head.png"), size = 1.87,
 		armor = &"plate", weapon = &"", tone = Color("c72c1d"),
 		offsets = {
-			&"head": Vector2(5, 55),
-			&"near_pauldron": Vector2(-43, -131), &"far_pauldron": Vector2(26, -106),
+			&"head": Vector2(20, 67), &"neck": Vector2(-10, 13),
+			&"torso": Vector2(-7, 10), &"belt": Vector2(-83, -22),
+			&"near_pauldron": Vector2(-146, -258), &"far_pauldron": Vector2(-11, -173),
+		},
+		scales = {
+			&"head": Vector2(0.95, 0.95), &"torso": Vector2(1.15, 1.2),
+			&"belt": Vector2(1.05, 1.10), &"pelvis": Vector2(1.45, 1.10),
+			&"near_thigh": Vector2(1.38, 1.04), &"far_thigh": Vector2(1.38, 1.04),
 		},
 		arm_tint = Color(1.13, 0.57, 0.55), cloth_tint = Color(0.45, 0.52, 0.43),
 		sword = preload("res://actors/demon/art/lords/gornox/sword.png"),
 		grip = Vector2(201, 141), tip = Vector2(1489, 132),
 		paint = {
+			&"neck": preload("res://actors/demon/art/lords/gornox/collar.png"),
 			&"torso": preload("res://actors/demon/art/lords/gornox/torso.png"),
 			&"belt": preload("res://actors/demon/art/lords/gornox/waist.png"),
 			&"near_pauldron": preload("res://actors/demon/art/lords/gornox/near-pauldron.png"),
@@ -272,6 +296,7 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		return false
 	var skin: Dictionary = SKINS[kind]
 	var summoner := kind == &"summoner"
+	var lord := skin.has(&"sword")
 	var weapon: StringName = skin.get(&"weapon", &"falchion")
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_armor(skin.armor) \
 			or not rig.equip_leg_set(skin.armor) or not rig.set_part_texture(&"head", skin.head) \
@@ -282,13 +307,22 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	var profile := SUMMONER_PROFILE if summoner else {}
 	if skin.has(&"paint"):
 		paint = WARRIOR_PAINT.merged(skin.paint, true)
-		if kind == &"boss" or skin.has(&"sword"):
+		if kind == &"boss" or lord:
 			paint.merge(BOSS_HANDS, true)
 		profile = skin.profile
-	rig.set_costume(paint, profile, skin.get(&"offsets", {} if summoner else WARRIOR_OFFSETS))
+	var scales := {}
+	var layers := {}
+	if lord:
+		# The neck is part of the head painting. Its lower edge tucks into the collar.
+		layers[&"neck"] = EmberGuard.DRAW_DEPTHS.head + 1
+		if kind == &"gornox":
+			# Let the round furnace hang over the chain without covering its vents.
+			layers[&"belt"] = EmberGuard.DRAW_DEPTHS.torso - 1
+		scales = LORD_BUILD.merged(skin.scales)
+	rig.set_costume(paint, profile, skin.get(&"offsets", {} if summoner else WARRIOR_OFFSETS), scales, layers)
 	# Detach the cape when Velzar's rig returns to the pool.
-	rig.mount_equipment(&"back_gear", skin.get(&"cape"), Vector2(241, 66), 0.109)
-	if skin.has(&"sword"):
+	rig.mount_equipment(&"back_gear", skin.get(&"cape"), Vector2(280, 68), 0.135)
+	if lord:
 		# Boss blades use one offhand grip even when longer than a player's greatsword.
 		if rig.held_item_info(kind).is_empty() and not rig.register_held_item(
 				kind, skin.sword, skin.grip, skin.tip, LORD_REACH / skin.grip.distance_to(skin.tip)):
@@ -305,8 +339,10 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	rig.set_equipment_visible(&"scarf_tail", false)
 	var head := rig.get_part(&"head")
 	head.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for part: StringName in [&"neck", &"pelvis", &"near_thigh", &"far_thigh"]:
-		rig.get_part(part).self_modulate = skin.get(&"cloth_tint", Color.WHITE)
+	var cloth: Color = skin.get(&"cloth_tint", Color.WHITE)
+	rig.get_part(&"neck").self_modulate = Color.WHITE if lord else cloth
+	for part: StringName in [&"pelvis", &"near_thigh", &"far_thigh"]:
+		rig.get_part(part).self_modulate = cloth
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = FLESH
