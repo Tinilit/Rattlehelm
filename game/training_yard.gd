@@ -487,8 +487,8 @@ func _enable_touch() -> void:
 	_refresh_passage()
 
 
-func crafting_allowed() -> bool:
-	return _health.player > 0 and not _stage.falling and _room_cleared()
+func crafting_allowed(guest := {}) -> bool:
+	return guest.get(&"health", _health.player) > 0 and not _stage.falling
 
 
 func _room_cleared() -> bool:
@@ -1124,11 +1124,11 @@ func _spell_blockers(kind: StringName, source: Vector2, shooter: EmberGuard = gu
 	return obstacles
 
 
-func _staff_target(caster: EmberGuard = guard) -> Dictionary:
+func _staff_target(caster: EmberGuard = guard, slot := 1) -> Dictionary:
 	# Acquire on release, after movement. A crate, the cursor or another body
 	# on the painted line must never divert a bolt from a living enemy.
 	if _in_crypt:
-		var first := _encounter.next_lightning_target(caster.global_position, [])
+		var first := _encounter.next_lightning_target(caster.global_position, [], slot)
 		if first >= 0:
 			return {&"target": first, &"point": _encounter.aim_point(first)}
 	elif _training_target == &"straw":
@@ -1139,12 +1139,12 @@ func _staff_target(caster: EmberGuard = guard) -> Dictionary:
 	return {}
 
 
-func _lightning_target(cursor: Vector2, staff: bool) -> Dictionary:
+func _lightning_target(cursor: Vector2, staff: bool, slot := 1) -> Dictionary:
 	if not cursor.is_finite():
 		return {}
 	if _in_crypt:
 		# The staff can still break scenery after the last enemy dies.
-		return _props.lightning_target(cursor) if staff else _encounter.lightning_target(cursor)
+		return _props.lightning_target(cursor) if staff else _encounter.lightning_target(cursor, slot)
 	if _training_target == &"opponent" and _health[&"opponent"] > 0:
 		var point := Sweep.lightning_contact(opponent, cursor)
 		if point.is_finite():
@@ -1161,7 +1161,8 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> D
 	var bounds := (global_transform * _floor.world_rect()).grow(-radius)
 	var blockers := _spell_blockers(&"lightning", source, caster)
 	var obstructed := false
-	var selected := _lightning_target(controller.aim_target(), staff)
+	var slot: int = guest.get(&"slot", 1)
+	var selected := _lightning_target(controller.aim_target(), staff, slot)
 	# A hovered body supplies the depth independently of the height of the
 	# body part under the pointer. Another demon cannot steal this selection.
 	var base := Vector2(source.x, feet.y)
@@ -1184,7 +1185,7 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> D
 				contact = prop
 	elif staff:
 		end = source + axis * Flight.ray_exit(base, axis, bounds, blockers)
-		contact = _spell_contact(height, source, end, radius)
+		contact = _world_contact(height, source, end, radius, false, slot)
 	else:
 		# Check the reach of the extended hand as well as the forward ray.
 		var reach := base - feet
@@ -1192,14 +1193,14 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> D
 		if safe <= reach.length() and not reach.is_zero_approx():
 			obstructed = true
 			end = origin + reach.normalized() * safe
-			contact = _spell_contact(height, origin, end, radius)
+			contact = _world_contact(height, origin, end, radius, false, slot)
 		else:
 			end = source
-			contact = _spell_contact(height, origin, source, radius)
+			contact = _world_contact(height, origin, source, radius, false, slot)
 			if not is_finite(contact.fraction):
 				origin = source
 				end = source + axis * Flight.ray_exit(base, axis, bounds, blockers)
-				contact = _spell_contact(height, origin, end, radius)
+				contact = _world_contact(height, origin, end, radius, false, slot)
 	var hit := is_finite(contact.fraction)
 	if hit:
 		end = origin.lerp(end, contact.fraction)
@@ -1211,7 +1212,7 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> D
 func _release_chain(source: Vector2, direction: Vector2, guest := {}) -> void:
 	var controller: Motion = guest.get(&"motion", motion)
 	var effects: SpellEffects = guest.get(&"effects", _magic)
-	var locked := _staff_target(guest.get(&"rig", guard))
+	var locked := _staff_target(guest.get(&"rig", guard), guest.get(&"slot", 1))
 	if locked.is_empty():
 		var ray := _arc_path(source, direction, true, guest)
 		if not ray.hit:
@@ -1245,7 +1246,7 @@ func _release_chain(source: Vector2, direction: Vector2, guest := {}) -> void:
 		if not enemy or hop + 1 == SpellBook.CHAIN_TARGETS:
 			return
 		struck.append(target)
-		target = _encounter.next_lightning_target(feet, struck)
+		target = _encounter.next_lightning_target(feet, struck, guest.get(&"slot", 1))
 		if target < 0:
 			return
 		source = point
@@ -1337,13 +1338,14 @@ func _rail_contact(height: float, start: Vector2, end: Vector2, radius: float, h
 	if party:
 		stop = party.trace_shot(shooter, stop, height, start, end, radius)
 	if _in_crypt:
-		_encounter.rail_contacts(height, start, end, radius, stop.fraction, hits)
+		_encounter.rail_contacts(height, start, end, radius, stop.fraction, hits, shooter)
 	return stop
 
 
-func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
+func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false,
+		shooter := 1) -> Dictionary:
 	if _in_crypt:
-		var enemy := _encounter.spell_contact(height, start, end, radius, firearm)
+		var enemy := _encounter.spell_contact(height, start, end, radius, firearm, shooter)
 		var prop := _props.contact(height, start, end, radius, INF, firearm)
 		return prop if prop.fraction < enemy.fraction else enemy
 	var fraction := INF
@@ -2206,7 +2208,7 @@ func _refresh_passage() -> void:
 	if not playing:
 		title = "Party defeated" if party != null else "Defeated"
 	elif wave.phase == &"boss":
-		var hint := "Sword strike" if wave.gate_lord else "Axe strike"
+		var hint: String = wave.hint if wave.gate_lord else "Axe strike"
 		if wave.ability == &"charge":
 			hint = "Return · Dodge" if wave.return_pass else "Charge · Dodge"
 		elif wave.ability == &"whirlwind":

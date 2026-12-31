@@ -93,6 +93,8 @@ enum JumpStage {PREPARATION, TAKEOFF, RISE, APEX, FALL, LANDING}
 ## Seconds of simulation time. Zero keeps AI and preview stances under explicit control.
 var auto_relax_after := 0.0
 var movement_multiplier := 1.0
+# A tether pins the feet while leaving both weapon hands usable.
+var rooted := false
 var _lightning_sprint_left := 0.0
 # Crowds may sample locomotion less often without skipping attack boundaries.
 var simulation_step := STEP
@@ -418,7 +420,7 @@ func is_dashing() -> bool:
 
 
 func request_dash(axis: Vector2) -> bool:
-	if not _player or _dash_cooldown > EPSILON or is_dashing() or not axis.is_finite() \
+	if rooted or not _player or _dash_cooldown > EPSILON or is_dashing() or not axis.is_finite() \
 			or _damage != null or _looting() or _state in [&"craft", &"drink", &"finisher"]:
 		return false
 	# Dash can break startup, active contact or a frozen attack.
@@ -631,7 +633,7 @@ func _travel_speed(running: bool) -> float:
 
 
 func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> bool:
-	if not move_axis.is_finite():
+	if rooted or not move_axis.is_finite():
 		return false
 	if is_jumping():
 		if not _can_double_jump():
@@ -1291,6 +1293,12 @@ func hitstop(seconds: float) -> void:
 		_hitstop = maxf(_hitstop, seconds)
 
 
+func break_dash() -> void:
+	_dash_remaining = 0.0
+	if _state == &"dash":
+		_change_state(&"idle", 0.065)
+
+
 func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal: bool = false) -> bool:
 	if is_dashing() or execution_invulnerable:
 		return false
@@ -1391,6 +1399,7 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	rooted = false
 	_preview_lower.clear()
 	_lightning_sprint_left = 0.0
 	_block_held = false
@@ -1525,6 +1534,8 @@ func snapshot() -> Dictionary:
 
 func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		area: WALKABLE_AREA, in_place: bool) -> void:
+	if rooted:
+		move_axis = Vector2.ZERO
 	if not is_finite(delta) or delta <= 0.0 or not move_axis.is_finite():
 		return
 	if _in_place != in_place:
@@ -2582,6 +2593,8 @@ func _move_on_plane(displacement: Vector2, bounds: Vector2, area: WALKABLE_AREA)
 
 
 func _plane_destination(displacement: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> Vector2:
+	if rooted:
+		return _rig.position
 	if area == null:
 		return Vector2(clampf(_rig.position.x + displacement.x, bounds.x, bounds.y), _rig.position.y)
 	return area.move(_rig.position, displacement)
@@ -2713,7 +2726,7 @@ func _standing_pose(base: Dictionary, fit_idle := false) -> Dictionary:
 	var idle := _idle_pose(base)
 	var phase := _relaxed_clock / RELAXED_POSES.BREATH_PERIOD
 	if fit_idle and _stance == RELAXED_STANCE and _rig.body_type() == &"smith" and not _looting() \
-			and _rig.two_handed_item().is_empty() and SMITH_GAIT.RIG.COLLAR_RISE.has(_rig.armor_id()):
+			and _rig.two_handed_item().is_empty() and SMITH_GAIT.RIG.TUNIC_HEIGHT.has(_rig.armor_id()):
 		SMITH_GAIT.armored_idle(idle, phase)
 	elif _smith_offhand_swing():
 		SMITH_GAIT.free_arm(idle, phase, SMITH_GAIT.IDLE_SWING)

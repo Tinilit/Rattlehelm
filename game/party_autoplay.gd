@@ -77,7 +77,7 @@ func _decide() -> void:
 	var door: StringName = _party.doors.ready.get(1, &"")
 	var foes: Dictionary[int, Vector2] = {}
 	if _yard._in_crypt and door.is_empty():
-		foes = _yard._encounter.live_positions()
+		foes = _yard._encounter.combat_targets(_hero.slot)
 	_target = -1
 	var best := INF
 	for id in foes:

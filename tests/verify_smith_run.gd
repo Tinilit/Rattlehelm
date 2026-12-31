@@ -9,9 +9,9 @@ const SPEED := 1.35
 # Distance from the waist to the collar and from each shoulder to the cap
 # on drawings 03, 09 and 14, in the same pixel space as Smith's joints.
 const TUNIC_EXTENTS := {
-	&"hauberk": Vector3(169, 33, 40),
-	&"scale": Vector3(169, 67, 57),
-	&"blacksteel": Vector3(153, 44, 40),
+	&"hauberk": Vector3(153, 33, 40),
+	&"scale": Vector3(141, 67, 57),
+	&"blacksteel": Vector3(138, 44, 40),
 }
 
 var rig: EmberGuard
@@ -30,6 +30,7 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _run() -> void:
+	_check_armor_height()
 	rig = GUARD.instantiate()
 	root.add_child(rig)
 	_check(rig.set_body_type(&"smith"), "Switch to Smith")
@@ -50,6 +51,39 @@ func _run() -> void:
 	rig.free()
 	print("Smith run failures: ", errors.size())
 	quit(int(not errors.is_empty()))
+
+
+func _check_armor_height() -> void:
+	# Hold the pose still while swapping individual slots. Crests and horns
+	# can add height to a helmet, but the skull and eyes stay in place.
+	var actor := GUARD.instantiate() as EmberGuard
+	root.add_child(actor)
+	actor.plain_clothes = true
+	var head := actor.get_part(&"head")
+	var eye: Vector2 = EmberGuard.HEAD_EQUIPMENT.registration(actor.equipped_head()).near_eye_px
+	for body: StringName in [&"smith", &"ember_guard"]:
+		actor.set_body_type(body)
+		actor.equip_armor(&"")
+		actor.equip_leg_set(&"")
+		actor.equip_helmet(&"")
+		var motion := MOTION.new(actor, &"relaxed")
+		motion.reset(1)
+		var skull := head.global_position
+		var gaze := head.to_global(head.offset + eye)
+		for kit in actor.armor_ids():
+			actor.equip_armor(kit)
+			_check(head.global_position.distance_to(skull) < 0.01, "%s %s keeps skull height" % [body, kit])
+			actor.equip_leg_set(kit)
+			actor.equip_helmet(EmberGuard.HELMET_EQUIPMENT.for_armor(kit))
+			_check(head.global_position.distance_to(skull) < 0.01, "%s %s keeps height in boots" % [body, kit])
+			# Smith's Forge helm replaces the head texture entirely.
+			if not EmberGuard.HELMET_EQUIPMENT.closed(actor.helmet_id()):
+				_check(head.to_global(head.offset + eye).distance_to(gaze) < 0.01,
+					"%s %s keeps eye level with a helmet" % [body, kit])
+			actor.equip_helmet(&"")
+			_check(head.to_global(head.offset + eye).distance_to(gaze) < 0.01,
+				"%s %s keeps eye level without a helmet" % [body, kit])
+	actor.free()
 
 
 func _outline(texture: Texture2D) -> Array:
@@ -129,12 +163,8 @@ func _check_cuirass_fit(facing: int) -> void:
 		var target: Vector3 = TUNIC_EXTENTS[kit] * EmberGuard.SMITH.UNIT if TUNIC_EXTENTS.has(kit) else heights
 		var delta := (fit - target).abs()
 		_check(delta.x < 1.0 and delta.y < 2.0 and delta.z < 2.0, "%s matches collar and cap heights %s" % [kit, delta])
-		for joint in [&"near_upper_arm", &"far_upper_arm", &"neck", &"near_hand", &"far_hand"]:
+		for joint in [&"near_upper_arm", &"far_upper_arm", &"neck", &"head", &"near_hand", &"far_hand"]:
 			_check(j[joint].distance_to(reference[joint]) < 0.01, "%s keeps Forge joint %s" % [kit, joint])
-		var rise: Vector2 = EmberGuard.SMITH.COLLAR_RISE.get(kit, Vector2.ZERO)
-		var neck := rig.global_transform.affine_inverse() * rig.get_part(&"neck").global_transform
-		var expected_head: Vector2 = reference.head + rise.rotated(neck.get_rotation())
-		_check(j.head.distance_to(expected_head) < 0.01, "%s seats the head on its collar" % kit)
 		_check(rig.get_part(&"neck").visible == (kit == &"forge"), "%s shows just its own collar" % kit)
 		_check(motion.request_attack(&"heavy"), "Swing with " + kit)
 		var head := rig.get_part(&"head")

@@ -690,7 +690,7 @@ func friendly_targets(slot: int) -> Array:
 
 
 func _guest_trace(height: float, start: Vector2, end: Vector2, radius: float, firearm: bool, slot: int) -> Dictionary:
-	var hit: Dictionary = yard._world_contact(height, start, end, radius, firearm)
+	var hit: Dictionary = yard._world_contact(height, start, end, radius, firearm, slot)
 	return trace_shot(slot, hit, height, start, end, radius)
 
 

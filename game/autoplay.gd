@@ -112,7 +112,7 @@ func _decide() -> void:
 		return
 	var nearest := -1
 	var best := INF
-	var foes := _arena.live_positions()
+	var foes := _arena.combat_targets(1)
 	for index in foes:
 		var cost := ((_hero.position - foes[index]) / PROJECTION).length_squared()
 		if can_drink and _arena.special_attack(index) != null:

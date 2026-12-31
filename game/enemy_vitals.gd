@@ -8,14 +8,16 @@ const BLOOD := Color("d82c32")
 const MANA := Color("257ece")
 
 var _enemies: Array = []
+var _original
 
 
 func _init() -> void:
 	z_index = 190 # Above weapons, below floating damage numbers.
 
 
-func update_vitals(enemies: Array) -> void:
+func update_vitals(enemies: Array, original = null) -> void:
 	_enemies = enemies
+	_original = original
 	queue_redraw()
 
 
@@ -47,7 +49,8 @@ static func head_top(rig: EmberGuard) -> Vector2:
 func _draw() -> void:
 	var local := global_transform.affine_inverse()
 	for enemy in _enemies:
-		var hurt := shows_health(enemy)
+		var health = _original if _original != null and enemy.mirror and enemy.health > 0 else enemy
+		var hurt := shows_health(health)
 		var caster := shows_mana(enemy)
 		if not hurt and not caster:
 			continue
@@ -61,7 +64,7 @@ func _draw() -> void:
 			_strip(Rect2(left, Vector2(half * 2, 3)), float(enemy.mana) / enemy.mana_max, MANA, Color("90deff"))
 			left.y -= 6
 		if hurt:
-			_strip(Rect2(left, Vector2(half * 2, 4)), float(enemy.health) / enemy.health_max, BLOOD, Color("ff7863"))
+			_strip(Rect2(left, Vector2(half * 2, 4)), float(health.health) / health.health_max, BLOOD, Color("ff7863"))
 
 
 func _strip(track: Rect2, fraction: float, color: Color, highlight: Color) -> void:

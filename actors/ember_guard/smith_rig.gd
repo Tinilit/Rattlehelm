@@ -5,13 +5,6 @@ extends Skeleton2D
 
 const UNIT := 0.38
 const FACE_SCALE := 0.105
-# Raised collars on the three long tunics cover part of the neck. Mount
-# the head at the top of the collar so the jaw clears it through a turn.
-const COLLAR_RISE := {
-	&"hauberk": Vector2(-3.0, -6.0),
-	&"scale": Vector2(-3.0, -10.5),
-	&"blacksteel": Vector2(-2.0, -5.7),
-}
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const ARMOR := preload("res://actors/ember_guard/guard_armor_equipment.gd")
 const LEGS := preload("res://actors/ember_guard/guard_leg_equipment.gd")
@@ -177,6 +170,9 @@ const TROUSERS := {
 # collar to Forge while keeping the hem tucked behind the belt.
 const CHEST_SCALE := Vector2(0.136, 0.154)
 const CHEST_PIVOT := Vector2(214, 337)
+# Fit each tunic's raised collar under the same jaw. Only the paint
+# between the belt and collar changes height, never the neck or face.
+const TUNIC_HEIGHT := {&"hauberk": 0.176, &"scale": 0.162, &"blacksteel": 0.175}
 # Tuck the sleeve head under the mantle even with the elbow above the neck.
 # Its painted cuff ends at the elbow, independently of the cap's overhang.
 const SLEEVES := {
@@ -298,9 +294,7 @@ static func outfit(armor: StringName, legs: StringName, helmet: StringName) -> D
 	elif legs != &"forge":
 		LEG_FIT.apply(parts, legs)
 	if helmet != &"forge_helmet":
-		var fitted := (armor == &"hauberk" and helmet == &"hauberk_helmet") \
-			or (armor == &"scale" and helmet == &"scale_helmet")
-		parts.head = ART.PARTS.head.merged({&"units_per_px": 0.095 if fitted else FACE_SCALE}, true)
+		parts.head = ART.PARTS.head.merged({&"units_per_px": FACE_SCALE}, true)
 	return parts
 
 
@@ -308,7 +302,7 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	# Register the catalog paintings on the armored Smith's waist, shoulders
 	# and neck. Changing the breastplate must not move either weapon socket.
 	var textures: Dictionary = ARMOR.SETS[armor]
-	var chest_scale := Vector2(0.136, 0.194) if COLLAR_RISE.has(armor) else CHEST_SCALE
+	var chest_scale := Vector2(CHEST_SCALE.x, TUNIC_HEIGHT.get(armor, CHEST_SCALE.y))
 	var chest := ART.PARTS.torso.merged({
 		texture = textures.torso, pivot_px = CHEST_PIVOT, units_per_px = chest_scale.y,
 		width_scale = chest_scale.x / chest_scale.y, sockets_px = {},
@@ -321,8 +315,6 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 	# Each of these cuirasses already includes its own raised collar.
 	# Keep the neck bone for the head, without painting Forge's collar over it.
 	parts.neck = PARTS.neck.merged({&"texture": null}, true)
-	if COLLAR_RISE.has(armor):
-		parts.neck.end_px += COLLAR_RISE[armor] / UNIT
 	parts.belt = ART.PARTS.belt.merged({
 		texture = ARMOR.WAIST.texture_for(armor, false, true), units_per_px = 0.102, pivot_px = Vector2(307, 222),
 	}, true)
@@ -357,7 +349,7 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 		parts.near_bracer.pivot_px = marks.elbow
 		parts.near_bracer.fit = Transform2D(painted.angle_to(axis), Vector2.ZERO)
 	var caps := FUR_CAPS if armor in [&"frostfang", &"bone"] else LEAF_CAPS
-	if COLLAR_RISE.has(armor):
+	if TUNIC_HEIGHT.has(armor):
 		caps = TUNIC_CAPS
 	for side: String in ["near", "far"]:
 		parts[side + "_upper_arm"].merge(SLEEVES[side + "_upper_arm"], true)

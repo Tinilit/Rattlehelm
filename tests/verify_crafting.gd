@@ -55,7 +55,7 @@ func _run() -> void:
 	shop = yard.trade
 	var book: Inventory.Book = yard.inventory.book
 	yard.set_training_target(&"opponent")
-	_check(not yard.crafting_allowed(), "A live sparring opponent blocks crafting")
+	_check(yard.crafting_allowed(), "Recipes are available while sparring")
 	yard.set_training_target(&"straw")
 	_key(KEY_TAB)
 	var potion := pack.entry(Pack.POTION)
@@ -130,15 +130,18 @@ func _run() -> void:
 	pack.add_resource(&"yarrow",1)
 	pack.add_resource(&"sage",1)
 	_key(KEY_J)
-	_check(book.is_visible_in_tree() and pack.can_craft(Pack.POTION) and not book.craft() and not yard.request_craft(),
-		"An occupied room allows recipe inspection only")
+	_check(book.is_visible_in_tree() and yard._encounter.living_count() > 0 and book.craft()
+		and not book.craft() and pack.item_count(&"yarrow") == 0,
+		"Crafting consumes ingredients once while enemies are alive")
 	_key(KEY_J)
 	for id in yard._encounter.live_positions():
 		yard._encounter.spell_hit(id,{&"damage": 5000, &"reaction": &"hit_reaction"},Vector2.RIGHT)
 	_advance(65)
+	pack.add_resource(&"yarrow",1)
+	pack.add_resource(&"sage",1)
 	_key(KEY_J)
-	_check(yard._encounter.living_count() == 0 and not yard.crafting_allowed() and not book.craft()
-		and pack.item_count(&"yarrow") == 1, "A wave gap does not unlock crafting")
+	_check(yard._encounter.living_count() == 0 and yard.crafting_allowed() and book.craft()
+		and pack.item_count(&"yarrow") == 0, "Crafting stays available between portal waves")
 	_key(KEY_J)
 	yard.free()
 	yard = MAIN.instantiate()
@@ -155,7 +158,7 @@ func _run() -> void:
 	pack.add_resource(&"sage",1)
 	_key(KEY_J)
 	_check(yard.crafting_allowed() and pack.quick_count() == 0 and yard.inventory.book.craft() and pack.quick_count() == 1,
-		"Clearing the street unlocks the book and crafting the first potion fills Q")
+		"Crafting the first potion on a cleared street fills Q")
 	_key(KEY_J)
 	_check(not paused, "Direct J shortcut toggles the window")
 	_advance(120)

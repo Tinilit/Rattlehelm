@@ -6,7 +6,7 @@ const Chest := preload("res://game/loot_chest.gd")
 const Props := preload("res://game/arena_props.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const LANDMARK_CLEARANCE := 205.0
-const FINISH := {&"damage": 1000, &"reaction": &"hit_reaction"}
+const FINISH := {&"damage": 100000, &"reaction": &"hit_reaction"}
 var yard
 var arena
 var failures := 0
@@ -155,7 +155,7 @@ func _second_portal() -> void:
 	_check(arena.living_count() == 30, "All 25 swordsmen arrive before the final boss")
 	arena.tick(0.15)
 	var final: Dictionary = arena.progress()
-	_check(final.gate_lord and final.boss_health == 900 and final.total == 31
+	_check(final.gate_lord and final.boss_health == Encounter.Lord.health(arena._gate_lord_skin, 1) and final.total == 31
 		and arena.living_count() == 31 and _living_elites() == Vector3i(2, 4, 0),
 		"The Gate Lord takes priority over the living Sovereign after wave five")
 	if not final.gate_lord:
@@ -213,7 +213,7 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 		_step(1)
 	var state: Dictionary = arena.progress()
 	_check(state.gate_lord and state.killed == 30 and arena.living_count() == 1
-		and state.boss_health == 900 and state.boss_name == String(skin).capitalize()
+		and state.boss_health == Encounter.Lord.health(skin, 1) and state.boss_name == String(skin).capitalize()
 		and state.boss_name in yard._room_status.text, "The seed selects %s alone with a named health bar" % skin)
 	if not state.gate_lord:
 		return
@@ -260,7 +260,10 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 			yard.guard.position = rig.position + Vector2(side * distance, 0)
 			yard.motion.reset(-side)
 			lord.motion.reset(side)
-			lord.health = 300 if approaching else lord.health_max
+			# Keep this probe on the basic swing, independently of the spell rotation.
+			arena._lord.delay = 10.0
+			lord.health = roundi(lord.health_max * 0.30) if approaching else lord.health_max
+			arena._lord.rage = false
 			lord.cooldown = 0
 			arena._last_player_position = yard.guard.position
 			strikes.clear()
@@ -277,7 +280,7 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 					break
 			if approaching:
 				var closing: Dictionary = arena.progress()
-				_check(ready and closing.ability.is_empty() and closing.boss_phase == 0
+				_check(ready and closing.ability.is_empty() and closing.boss_phase == 3
 					and rig.position.distance_to(yard.guard.position) < distance,
 					"%s approaches without charging or casting at low HP facing %d" % [skin, side])
 			else:

@@ -21,7 +21,7 @@ func bind_guest(hero: Dictionary) -> void:
 	var inventory := Inventory.new()
 	inventory.name = "InventoryP%d" % hero.slot
 	party.yard.get_node("Overlay").add_child(inventory)
-	inventory.bind(hero.rig, hero.motion.ammunition(), party.yard.crafting_allowed)
+	inventory.bind(hero.rig, hero.motion.ammunition(), party.yard.crafting_allowed.bind(hero))
 	inventory.equipment_changed.connect(_changed)
 	inventory.book.crafted.connect(_on_crafted)
 	inventory.closed.connect(_closed)

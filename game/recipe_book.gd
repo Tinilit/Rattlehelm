@@ -252,7 +252,7 @@ func _draw() -> void:
 	var can_make := allowed and _pack.can_craft(product)
 	var title := "Craft  × %d" % recipe.count
 	if not allowed:
-		title = "Clear the room first"
+		title = "Crafting unavailable"
 	elif not can_make:
 		title = "Missing ingredients"
 	var fill := GREEN if can_make else Color("775e48")
