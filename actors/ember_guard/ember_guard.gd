@@ -1995,10 +1995,10 @@ func advance_pauldrons(step: float, snap := false) -> void:
 
 
 func _attach_arm_layer(layer: StringName, limb: StringName) -> void:
-	# These layers share the painted pivot and canvas of the underlying limb.
 	if _parts.has(layer):
-		_attachments[layer].transform = _attachments[limb].transform
-		_sprites[layer].global_transform = _sprites[limb].global_transform
+		var mount := _attachments[layer]
+		mount.transform = _attachments[limb].transform * _parts[layer].get(&"fit", Transform2D.IDENTITY)
+		_sprites[layer].global_transform = mount.global_transform
 
 
 func _fit_held_paint(side: StringName) -> void:

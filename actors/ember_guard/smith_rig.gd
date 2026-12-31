@@ -183,6 +183,11 @@ const SLEEVES := {
 	&"near_upper_arm": {pivot_px = Vector2(174, 119), end_px = Vector2(126, 406), width_scale = 1.24},
 	&"far_upper_arm": {pivot_px = Vector2(112, 95), end_px = Vector2(95, 398), width_scale = 1.50},
 }
+# Elbow and cuff center in each overlay's source pixels.
+const NEAR_CUFFS := {
+	&"hauberk": {elbow = Vector2(98, 65), cuff = Vector2(189, 320)},
+	&"scale": {elbow = Vector2(115, 58), cuff = Vector2(229, 303)},
+}
 const LEAF_CAPS := {
 	&"near_pauldron": {pivot_px = Vector2(158, 178), units_per_px = 0.10, width_scale = 1.10},
 	&"far_pauldron": {pivot_px = Vector2(99, 112), units_per_px = 0.096, width_scale = 1.32},
@@ -344,6 +349,13 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 			continue
 		var source := &"far_upper_arm" if id == &"far_pauldron" else id
 		parts[id] = ART.PARTS[source].merged({texture = textures[id]}, true)
+	if NEAR_CUFFS.has(armor):
+		# Align the cuff to the forearm before applying Smith's sleeve width.
+		var marks: Dictionary = NEAR_CUFFS[armor]
+		var painted: Vector2 = marks.cuff - marks.elbow
+		var axis: Vector2 = parts.near_forearm.end_px - parts.near_forearm.pivot_px
+		parts.near_bracer.pivot_px = marks.elbow
+		parts.near_bracer.fit = Transform2D(painted.angle_to(axis), Vector2.ZERO)
 	var caps := FUR_CAPS if armor in [&"frostfang", &"bone"] else LEAF_CAPS
 	if COLLAR_RISE.has(armor):
 		caps = TUNIC_CAPS

@@ -67,6 +67,8 @@ func _run() -> void:
 
 
 func _check_armor_idle() -> void:
+	# Midpoints across the painted cuffs just above their curved openings.
+	var cuff_centers := {&"hauberk": Vector2(189, 320), &"scale": Vector2(229, 303)}
 	for kit: StringName in [&"hauberk", &"scale", &"blacksteel"]:
 		_check(rig.equip_armor(kit) and rig.equip_leg_set(kit), "Equip %s for idle" % kit)
 		for direction: int in [-1, 1]:
@@ -84,6 +86,11 @@ func _check_armor_idle() -> void:
 				var run := frame >= 138 and frame < 166
 				_frames(1, run, run)
 				var j: Dictionary = rig.diagnostics().joints
+				if cuff_centers.has(kit):
+					var cuff := rig.get_part(&"near_bracer")
+					var center := rig.to_local(cuff.to_global(cuff.offset + cuff_centers[kit]))
+					var axis := Geometry2D.get_closest_point_to_segment(center, j.near_forearm, j.near_hand)
+					_check(center.distance_to(axis) < .15, "%s cuff stays centered above the wrist" % kit)
 				if frame < 138 or frame >= 180:
 					var near: float = j.near_upper_arm.x - j.near_forearm.x
 					var far: float = j.far_forearm.x - j.far_upper_arm.x
