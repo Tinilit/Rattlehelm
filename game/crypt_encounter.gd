@@ -152,6 +152,7 @@ class Demon:
 	var propelled := false
 	var repel := Vector2.ZERO
 	var stun := 0.0
+	var shocked := false
 	var dispersed := true
 	var prepared := false
 	var summoned := false
@@ -714,6 +715,7 @@ func _spawn(point: Vector2, kind: int, summoned := false, mirror := false) -> in
 	enemy.propelled = false
 	enemy.repel = Vector2.ZERO
 	enemy.stun = 0.0
+	enemy.shocked = false
 	enemy.intent = &"approach"
 	enemy.dispersed = false
 	enemy.emerging = 0.18 if _portal_room or summoned else 0.0
@@ -778,6 +780,7 @@ func repel_enemies(origin: Vector2, radius: float) -> void:
 			continue
 		var direction := offset.normalized() if not offset.is_zero_approx() else Vector2(-enemy.motion.facing(), 0)
 		enemy.stun = Book.RENEWAL_STUN
+		enemy.shocked = false
 		enemy.block_time = 0.0
 		enemy.motion.set_blocking(false)
 		if enemy.kind == SUMMONER:
@@ -920,7 +923,8 @@ func tick(delta: float) -> void:
 		if enemy.gate_lord or (enemy.mirror and _lord != null and _lord.rage):
 			tint *= _lord.tint()
 		if enemy.stun > 0.0 and enemy.health > 0:
-			tint = tint.lerp(Color(0.56, 1.4, 0.84), minf(1.0, enemy.stun * 4.0))
+			var color := Color(0.56, 1.14, 1.85) if enemy.shocked else Color(0.56, 1.4, 0.84)
+			tint = tint.lerp(color, minf(1.0, enemy.stun * 4.0))
 		enemy.rig.modulate = tint.lerp(Color(3.0, 1.7, 1.3), enemy.flash / 0.095)
 	# Wait for all movement and secondary impacts before claiming a spawn
 	# point or reusing a slot from the current floor simulation.
@@ -1215,7 +1219,8 @@ func _guard_sword(enemy: Demon, offset: Vector2, delta: float, target: Hero) -> 
 
 func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Vector2:
 	if enemy.stun > 0.0 and enemy.health > 0:
-		enemy.stun = maxf(0.0, enemy.stun - delta)
+		# Rage speeds up the lord's actions, not effects applied by the player.
+		enemy.stun = maxf(0.0, enemy.stun - (delta / _lord.speed() if enemy.gate_lord else delta))
 		if enemy.stun < Motion.EPSILON:
 			enemy.stun = 0.0
 		enemy.intent = &"stunned"
@@ -1792,6 +1797,74 @@ func next_lightning_target(from: Vector2, struck: Array[int], shooter := 1) -> i
 			closest = distance
 			target = index
 	return target
+
+
+# Prefer an untouched neighbour, then loop back through the local group.
+# Count visits per discharge so two emitters can independently hold a crowd.
+func _tesla_neighbor(previous: int, origin: Vector2, visits: Dictionary) -> int:
+	var best := -1
+	var count := Book.TESLA_BOUNCES + 1
+	var nearest := INF
+	for i in _enemies.size():
+		if i == previous or _enemies[i].health <= 0 or _reserved.has(i):
+			continue
+		if _enemies[i].gate_lord and _lord.action == &"statue":
+			continue
+		var distance := ((target_position(i) - origin) / WalkableArea.GROUND_PROJECTION).length_squared()
+		if distance > Book.TESLA_JUMP * Book.TESLA_JUMP:
+			continue
+		var hits: int = visits.get(i, 0)
+		if hits < count or (hits == count and distance < nearest):
+			best = i
+			count = hits
+			nearest = distance
+	return best
+
+
+func _shock(enemy: Demon, direction: Vector2) -> void:
+	if enemy.health <= 0 or _committed(enemy) or (enemy.gate_lord and not _lord.action.is_empty()):
+		return
+	if enemy.stun <= Book.TESLA_STUN:
+		enemy.stun = Book.TESLA_STUN
+		enemy.shocked = true
+	enemy.block_time = 0.0
+	enemy.motion.set_blocking(false)
+	if enemy.kind == SUMMONER:
+		enemy.magic.cancel_ritual()
+	if enemy.special != null and not enemy.special.kind.is_empty():
+		enemy.special.cancel(enemy.rig)
+	# A light hit by itself cannot stop a brute in mid-swing.
+	if not enemy.motion.attack_name().is_empty():
+		var flinch := Damage.preset(&"hit_reaction")
+		flinch.hitstop_duration = 0.0
+		enemy.motion.receive_hit(flinch, direction)
+	enemy.motion.hold_hit_reaction(Book.TESLA_STUN)
+	enemy.pending_time = 0.0
+
+
+func tesla_discharge(index: int, direction: Vector2, guest: Dictionary) -> PackedVector2Array:
+	var links := PackedVector2Array()
+	var hero := _host if guest.is_empty() else _guest(guest)
+	if not _active or hero == null or hero.health <= 0:
+		return links
+	var visits := {}
+	var hit := {damage = Book.ARC_DAMAGE, reaction = &"hit_reaction", pause = 0.0}
+	for hop in Book.TESLA_BOUNCES + 1:
+		var origin := target_position(index)
+		var count: int = visits.get(index, 0)
+		hit.damage = Book.ARC_DAMAGE if count == 0 else Book.TESLA_RETURN_DAMAGE
+		if not _hero_spell_hit(hero, index, hit, direction, &"lightning", {}):
+			break
+		_shock(_enemies[index], direction)
+		if hop == Book.TESLA_BOUNCES:
+			break
+		visits[index] = count + 1
+		index = _tesla_neighbor(index, origin, visits)
+		if index < 0:
+			break
+		direction = origin.direction_to(target_position(index))
+		links.append(aim_point(index))
+	return links
 
 
 func flame_contacts(source: Vector2, axis: Vector2, reach: float) -> PackedInt32Array:

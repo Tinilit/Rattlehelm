@@ -2,6 +2,11 @@ extends RefCounted
 
 const MAX_MANA := 90
 const ARC_DAMAGE := 8
+const TESLA_RANGE := 220.0
+const TESLA_JUMP := 135.0
+const TESLA_BOUNCES := 5
+const TESLA_RETURN_DAMAGE := 2
+const TESLA_STUN := 0.5
 const RENEWAL_COST := MAX_MANA / 6
 const RENEWAL_RADIUS := 600.0
 const RENEWAL_STUN := 1.0

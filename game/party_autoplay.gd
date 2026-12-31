@@ -206,7 +206,7 @@ func _fight(foes: Dictionary[int, Vector2]) -> void:
 		# Attack from the other flank instead of shooting through a teammate.
 		_go(point + Vector2(facing * range_x, 0))
 	elif gun:
-		var short_range := id in [Book.GUNS.SHOTGUN, Book.GUNS.SAWED_OFF, Book.GUNS.FLAMETHROWER]
+		var short_range := id in [Book.GUNS.SHOTGUN, Book.GUNS.SAWED_OFF, Book.GUNS.FLAMETHROWER, Book.GUNS.TESLA]
 		if absf(offset.y) > 22 or absf(offset.x) > (245 if short_range else Solo.ENGAGE_RANGE):
 			_motion.cancel_triggers()
 		elif id == Book.GUNS.RAILGUN:

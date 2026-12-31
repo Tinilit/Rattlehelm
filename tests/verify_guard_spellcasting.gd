@@ -160,6 +160,7 @@ func _run() -> void:
 		_check_retarget(yard)
 		_check_arc_cover(yard)
 		_check_tesla_retarget(yard)
+		_check_tesla_crowd(yard)
 		_check_demon_contacts(yard)
 	else:
 		_check(false, "Reach the Watch Crypt")
@@ -462,8 +463,9 @@ func _check_arc_cover(yard: Node) -> void:
 func _check_tesla_retarget(yard: Node) -> void:
 	var arena = yard._encounter
 	arena.demon_types = 1
-	arena.spawn_interval = 0.1
 	yard.restart_encounter()
+	# Isolate the lanes so portal arrivals cannot bridge them with a bounce.
+	arena.start_room(yard._floor.world_rect(), PackedVector2Array([Vector2(800, 547), Vector2(985, 581)]))
 	yard.set_loadout(&"tesla")
 	yard.set_training_stance(&"combat")
 	yard.guard.position = Vector2(565, 547)
@@ -471,14 +473,14 @@ func _check_tesla_retarget(yard: Node) -> void:
 		yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 	var first := yard.get_node(^"Demon1") as EmberGuard
 	var second := yard.get_node(^"Demon2") as EmberGuard
-	first.position = Vector2(735, 547)
-	second.position = Vector2(918, 581)
+	first.position = Vector2(696, 547)
+	second.position = Vector2(850, 581)
 	yard.motion.aim_at(second.position - Vector2(0, 102))
 	yard.motion.set_trigger(&"near", true)
 	yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 	var wave: Array = arena.snapshot()
 	_check(wave[0].health == wave[0].health_max and wave[1].health == wave[1].health_max - 8,
-		"Held Tesla can target a second lane")
+		"Held Tesla can target a second lane outside bounce range of the first")
 	for i in 6:
 		yard.motion.aim_at(first.position - Vector2(0, 100))
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
@@ -493,6 +495,75 @@ func _check_tesla_retarget(yard: Node) -> void:
 	wave = arena.snapshot()
 	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max - 8,
 		"Only the newly aimed demon takes the next tick")
+	yard.motion.set_trigger(&"near", false)
+
+
+func _check_tesla_crowd(yard: Node) -> void:
+	var arena = yard._encounter
+	var feet := Vector2(500, 548)
+	yard._magic.stop_channel(&"near")
+	yard.motion.reset(1)
+	yard.motion.reset_ammo()
+	yard.guard.position = feet
+	var points := PackedVector2Array([feet + Vector2(175, 0), feet + Vector2(277, 0),
+		feet + Vector2(381, 0), feet + Vector2(608, 0)])
+	arena.start_room(yard._floor.world_rect(), points)
+	var mana: int = yard.mana
+	var loaded: int = yard.motion.ammo(&"near").loaded
+	yard.motion.aim_at(arena.aim_point(0))
+	yard.motion.set_trigger(&"near", true)
+	# Reset lowers the gun. Wait for the actual shot, not a single pose tick.
+	for i in 30:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard.motion.ammo(&"near").loaded < loaded:
+			break
+	var beam: Dictionary = yard._magic.arc(&"near")
+	var wave: Array = arena.snapshot()
+	_check(beam.get(&"bounces", []).size() == BOOK.TESLA_BOUNCES and wave[0].health_max - wave[0].health == 10
+		and wave[1].health_max - wave[1].health == 12 and wave[2].health_max - wave[2].health == 8
+		and wave[3].health == wave[3].health_max,
+		"One cell reaches three nearby enemies, returns to earlier targets and skips the distant fourth")
+	_check(yard.motion.ammo(&"near").loaded == loaded - 1 and yard.mana == mana,
+		"All Tesla jumps share the original battery pulse")
+	for i in 24:
+		yard.tick(STEP, Vector2.ZERO, false)
+	yard.motion.set_trigger(&"near", false)
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(not yard._magic.channel_active(&"near") and yard.motion.ammo(&"near").loaded == loaded - 2,
+		"Release ends the main arc and all returns")
+	for i in 3:
+		var demon = arena._enemies[i]
+		_check(demon.stun > 0.47 and demon.intent == &"stunned" and demon.health < wave[i].health,
+			"Second pulse refreshes the stun on demon %d" % i)
+	for frame in 57:
+		arena.tick(STEP)
+	_check(arena._enemies[0].stun > 0.0 and arena._enemies[0].intent == &"stunned",
+		"Stun lasts until half a second after the last pulse")
+	for frame in 4:
+		arena.tick(STEP)
+	_check(arena._enemies[0].stun == 0.0 and arena._enemies[0].intent != &"stunned",
+		"Enemies resume pursuit after the last shock")
+	arena.start_room(yard._floor.world_rect(), PackedVector2Array([points[3]]))
+	yard.motion.aim_at(arena.aim_point(0))
+	yard.motion.set_trigger(&"near", true)
+	for i in 30:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard.motion.ammo(&"near").loaded == loaded - 3:
+			break
+	beam = yard._magic.arc(&"near")
+	var far = arena._enemies[0]
+	_check(not beam.is_empty() and is_equal_approx(beam.start.distance_to(beam.end), BOOK.TESLA_RANGE)
+		and beam.bounces.is_empty() and far.health == far.health_max and far.stun == 0.0,
+		"Hovering a distant enemy cannot extend the arc")
+	arena.start_room(yard._floor.world_rect(), PackedVector2Array([points[0], points[1]]))
+	arena._enemies[0].health = 1
+	yard.motion.aim_at(arena.aim_point(0))
+	for i in 30:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard.motion.ammo(&"near").loaded == loaded - 4:
+			break
+	_check(arena._enemies[0].health <= 0 and arena._enemies[1].stun > 0.47 and yard._magic._beams.size() >= 2,
+		"Killing the first enemy keeps the visible jump to its neighbour")
 	yard.motion.set_trigger(&"near", false)
 
 

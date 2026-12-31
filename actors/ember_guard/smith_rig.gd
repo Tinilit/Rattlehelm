@@ -262,9 +262,10 @@ static func helmet_fit(id: StringName) -> Transform2D:
 	var slope := 0.0
 	match id:
 		&"hauberk_helmet":
-			# Pull the lower coif snug to the jaw without shifting the brow.
-			size = Vector2(1.10, 1.055)
-			drop = -2.0
+			# Lift the rim above the brows. The chin seam sits 260 px
+			# below this anchor, so lengthen the mail to keep it in place.
+			size = Vector2(1.10, 1.18)
+			drop = -36.0
 		&"scale_helmet":
 			size = Vector2(1.09, 1.10)
 			drop = 0.0

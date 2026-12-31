@@ -256,13 +256,15 @@ func _impact(kind: StringName, point: Vector2, target := Grenade.NO_TARGET) -> v
 	impacted.emit(kind, point)
 
 
-func channel(source: Vector2, end: Vector2, delta: float, emitter := &"spell") -> void:
+func channel(source: Vector2, end: Vector2, delta: float, emitter := &"spell",
+		bounces: PackedVector2Array = PackedVector2Array()) -> void:
 	# One live beam per emitter. A pair of guns may be released independently.
 	if not _channels.has(emitter):
 		_channels[emitter] = {&"age": 0.0, &"phase": 2.4 if emitter == &"far" else 0.0}
 	var beam: Dictionary = _channels[emitter]
 	beam.start = source
 	beam.end = end
+	beam.bounces = bounces
 	beam.phase += delta * 38.0
 	queue_redraw()
 
@@ -325,10 +327,17 @@ func _draw() -> void:
 		_tracer(trace.kind, local * trace.origin, local * trace.position, 1.0 - trace.age / TRACER_LIFE)
 	for live: Dictionary in _channels.values():
 		_draw_beam(live, local)
-		var glow := Color(0.51, 0.82, 1.0, 0.42)
-		for point: Vector2 in [live.start, live.end]:
-			draw_circle(local * point, 8.0 + sin(live.phase), glow, true, -1, true)
-			draw_circle(local * point, 3.6, WHITE, true, -1, true)
+		var previous: Vector2 = local * live.end
+		_draw_contact(local * live.start, live.phase)
+		_draw_contact(previous, live.phase)
+		var phase: float = live.phase
+		for target: Vector2 in live.bounces:
+			var next := local * target
+			# Offset the wobble on each hop so a return path remains legible.
+			phase += 1.7
+			_draw_bolt(previous, next, 1.0, phase, 1.0)
+			_draw_contact(next, phase)
+			previous = next
 	for beam: Dictionary in _beams:
 		_draw_beam(beam, local)
 	for burst: Dictionary in _bursts:
@@ -376,14 +385,21 @@ func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> vo
 	draw_line(path[1], tip, Color(WHITE, fade), 1.0 if pellet else 1.3, true)
 
 
+func _draw_contact(point: Vector2, phase: float) -> void:
+	draw_circle(point, 8.0 + sin(phase), Color(0.51, 0.82, 1.0, 0.42), true, -1, true)
+	draw_circle(point, 3.6, WHITE, true, -1, true)
+
+
 func _draw_beam(beam: Dictionary, local: Transform2D) -> void:
-	var start: Vector2 = local * beam.start
-	var end: Vector2 = local * beam.end
-	var distance := start.distance_to(end)
-	var axis := (end - start).normalized()
 	var fade := 1.0 - smoothstep(0.022, BEAM_LIFE, beam.age)
 	var phase: float = beam.get(&"phase", 0.0)
 	var width := 2.4 if beam.get(&"chained", false) else 1.0
+	_draw_bolt(local * beam.start, local * beam.end, fade, phase, width)
+
+
+func _draw_bolt(start: Vector2, end: Vector2, fade: float, phase: float, width: float) -> void:
+	var distance := start.distance_to(end)
+	var axis := (end - start).normalized()
 	var count := clampi(ceili(distance / 20.0), 2, 15)
 	var points := PackedVector2Array([start])
 	for index in range(1, count):

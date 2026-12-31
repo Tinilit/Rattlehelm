@@ -2210,6 +2210,12 @@ func resists_stun() -> bool:
 		and (_damage != null or _action_clock + EPSILON < _stun_grace_until)
 
 
+# Repeated shocks extend a standing flinch without restarting its first frame.
+func hold_hit_reaction(seconds: float) -> void:
+	if not _player and _state == &"hit_reaction" and _damage != null:
+		_damage.hitstun = maxf(_damage.hitstun, _state_time + seconds - _hitstop)
+
+
 func _can_take_hit(profile: GuardDamageProfile) -> bool:
 	if resists_stun():
 		return false

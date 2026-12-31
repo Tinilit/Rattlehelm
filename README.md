@@ -6,7 +6,7 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 Every new game starts with **Smith** for solo players, hosts and guests. Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
 
-Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith keeps both hands bare with every outfit. Equipping chest armor replaces the sash and adds shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Forge, Grove, Frostfang, Bone, Hauberk, Scale and Blacksteel pieces.
+Smith starts in a rolled-sleeve linen shirt, a red sash tied at the hip, plain trousers and leather boots. The sash is part of the shirt and grants no armor. The face, hairstyle, facial hair and helmet follow your selections. Smith keeps both hands bare with every outfit. Equipping chest armor replaces the sash and adds shoulder guards that lift slightly as the arms rise and settle back against the chest. Both bodies can mix Hauberk, Scale and Blacksteel pieces. Forge pieces unlock after the first portal.
 
 **Leather, Chainmail and Plate** are exclusive to Ember Guard. Switching to Smith returns their helmets, body armor and legwear to your backpack and removes their protection. You can equip them again after switching back. Compatible pieces, weapons and the current action stay in place.
 
@@ -50,7 +50,7 @@ Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap
 
 During autoplay, the guard fights with the equipped weapon, reloads from the backpack and switches to an owned blade when ammunition runs out. After finding the lightning book, the guard casts short bursts of lightning while closing in or lining up a two-handed weapon. A free hand can cast during a slash or a pistol shot. Each regular burst costs up to 12 mana and can stop early for a ready two-handed attack.
 
-When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when any living party member needs HP or mana. After combat it breaks barrels, crates and urns and collects loose coins. At a trader it pauses for four seconds. Tap **Trade** to pause play and shop. Closing the shop resumes the route. Autoplay never buys or sells anything on its own. In Solo it visits each marked house after clearing the street and looting any chest. It collects the equipment from racks and altars into the backpack while keeping your current loadout. To try the optional house in Market Square first in Solo, tap its brass house marker while autoplay is off. The guard walks to the door, fights inside, collects the reward and resumes the regular route.
+When surrounded, the guard dashes toward a clear landing, then checks for pursuers after the normal cooldown. If at least two remain close, the guard can dash again. Autoplay drinks from wells when any living party member needs HP or mana. After combat it breaks barrels, crates and urns and collects loose coins. At a trader it pauses for four seconds. Tap **Trade** to pause play and shop. Closing the shop resumes the route. Autoplay never buys or sells anything on its own. In Solo it visits each marked house after clearing the street and looting any chest. It collects the equipment from racks and altars into the backpack while keeping your current loadout. To try the optional house in Market Square first in Solo, tap the shield marker while autoplay is off. The guard visits the Watchman’s Hut, collects the equipment from its rack and resumes the regular route.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 
 The Training Tools button also opens the panel with the mouse. The panel selects an attack, equipped weapons, a target and incoming hit severity. It also displays shortcuts and shares the current player and opponent states with the HUD.
 
-**Learning magic.** Each staff grants its own spell while equipped, even before you find a book. Casting from the palm requires the lightning book. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can clear Hearth Hall off Market Square for an early book, search the equipment chest on Lantern Row or claim a later reward. Taking the loot teaches **Блискавка** (lightning) for the rest of the run, including room restarts.
+**Learning magic.** Each staff grants its own spell while equipped, even before you find a book. Casting from the palm requires the lightning book. The first reward chest you loot in a house or on a street contains a blue lightning book alongside the normal gear. You can search the equipment chest on Lantern Row, clear the combat house on that street or claim a later reward. Taking the loot teaches **Блискавка** (lightning) for the rest of the run, including room restarts.
 
 **Staves** fit only in the off hand. All three have green names. All three recipes are available from the start. In a safe room, combine two iron ingots with a ruby, a crystal or sage. The Wise Woman’s altar still opens after you defeat the street 5 portal boss. Havel buys spare staves for 18 gold each. He does not stock new staves. To try advanced weapons early in training, toggle cheats with **L** before opening **V → Loadout**. Press **RMB** or gamepad **X** once to cast. All three spells have a two-second cooldown. Ruby and Crystal cost 30 mana each. Emerald costs 15.
 
@@ -132,7 +132,7 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 
 Each ammo type gets its starting reserve once, with the first gun of that type. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
-Hold a **Tesla Gun** trigger for continuous lightning. One pulse uses one cell every 0.2 seconds. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
+Hold a **Tesla Gun** trigger to keep nearby enemies stunned. The arc reaches 220 units from the muzzle and jumps up to five times between enemies within 135 ground units of one another. It favors fresh targets and can return to earlier ones. Each pulse deals 8 base damage per enemy on first contact and 2 on each return. Hits refresh a half-second stun unless a ward or a protected boss action prevents it. One pulse uses one cell every 0.2 seconds, including all jumps. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
 ### Potions and recipes
 
@@ -166,7 +166,7 @@ The Workshop offers three heads, six hairstyles and a bald option, and independe
 
 Choose a falchion, dagger, pistol, SMG, Tesla Gun, Sawed-Off, Hand Launcher or empty slot independently for each hand. All three staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle, Ember Shotgun, Railgun, Ember Launcher and Flamethrower equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-Market Square has no supply chest. Look for the guaranteed chest on Lantern Row or clear Hearth Hall for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
+Market Square has no supply chest. Look for the guaranteed chest on Lantern Row or clear the house on that street for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
 
 ## Town streets and houses
 
@@ -201,7 +201,7 @@ On patrol streets beyond the first portal, ordinary fighters travel with increas
 
 Every five streets the patrol gains one additional boss, brute and summoner. The next brute arrives two streets before the milestone, the summoner one street before it and the boss on the milestone itself. Groups larger than 15 send reserves into open positions. The run seed determines street layouts, enemy positions and loot locations. Spikes and pits are disabled throughout town.
 
-Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room. All interiors now fit on a single screen at the same scale as the street. Market Square still opens into Hearth Hall. The new everyday objects on the square, in the hall and on Lantern Row are scenery and leave the walkways clear.
+Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room. All interiors now fit on a single screen at the same scale as the street. Market Square opens into the Watchman’s Hut. The new everyday objects on the square, in the hall and on Lantern Row are scenery and leave the walkways clear.
 
 Hearth Hall and streets 1 and 2 have only regular fighters. On streets **3 and 4**, the second sentry is a **summoner** and the fifth is a **Brute** with **280 HP**. The Brute fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
 
@@ -222,7 +222,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **F** or **RT** to restore full HP and mana to all living party members. Each well works once. It stays available if everyone alive is already at full HP and mana.
 - **Houses** have a brass house marker above the door. Try the one in Market Square right away or clear a street with a marked door. Press **F** or **RT** at the door. Inside, a single central door serves as both entrance and exit. In a combat house, defeat the four guards and any reinforcements to unlock the equipment chest and reopen the door. Loot the chest before returning outside. Each combat house opens only once.
 
-- **Watchman's Hut** appears on streets **1, 9, 17** and every eighth street thereafter. Look for a shield over the door. Walk left to the rack and press **F** or **RT** to take an Oak Buckler, a Falchion and an Ember Pistol.
+- **Watchman's Hut** is available in Market Square immediately. It returns on streets **9, 17** and every eighth street thereafter. Look for a shield over the door. Walk left to the rack and press **F** or **RT** to take an Oak Buckler, a Falchion and an Ember Pistol.
 - **Smithy** appears on streets **3, 11, 19** and every eighth street thereafter. Clear the street and enter the door marked with an anvil. Press **F** or **RT** at the stand on the right to take a matching helmet, body armor and legwear. The stand offers the first available full set that beats the party's lowest equipped armor total, excluding shields. See the [armor table](#armor-protection) for the upgrade order. At the cap, the stand offers a spare Blacksteel set before the first portal or Forge after it. The first player to collect the set gets all three pieces.
 - **Wise Woman's House** appears only on the portal street, **street 5**, and opens after the boss falls. A crescent marks the door. Press **F** or **RT** beside the altar on the right to take the staff it displays. Each house rolls a Ruby, Crystal or Emerald Staff once. You can revisit the hut, smithy and altar, and their stands stay empty after looting.
 - **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. Two matching backpacks appear side by side. Havel’s is on the left and yours is on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (shields join the pool after the portal), one weapon, two distinct ammunition bundles, both potions and one amulet. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag sell one unit at a time. To undo a sale, drag the teal item back from Havel’s grid before closing the shop. You pay exactly what he gave you, including for a whole stack. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
@@ -263,29 +263,22 @@ Each trading house stocks exactly one amulet for **36 gold**, starting on street
 - **Mana Amulet** doubles maximum mana from **90 to 180**. One mana potion fills all 180 points. Equipping or removing it preserves the fraction of mana remaining, rounded down. Wells fill the entire pool. Spell costs and finisher rewards stay the same.
 - **Critical Medallion** raises your critical chance from **5% to 25%**. The damage multiplier stays at ×2.
 
-Take a guaranteed **Oak Buckler** from the Watchman’s Hut on street 1. After the portal, check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. To keep a sword and shield ready, equip the shield in the main hand and a falchion in the off hand of the same set.
+Take a guaranteed **Oak Buckler** from the Watchman’s Hut in Market Square. After the portal, check Havel’s stock for an **Oak Buckler**, **Griffin Shield** or **Ram Shield**. Each shield stays ready in the main hand. Hold **RMB** or **X** to block attacks from the front. With a shield and any staff, hold **LMB** or **A** to block so **RMB** or **X** can cast. Release to attack or cast. To keep a sword and shield ready, equip the shield in the main hand and a falchion in the off hand of the same set.
 
 The Workshop and Training Tools follow the weapon unlocks. Enabling cheats with **L** opens the entire training list. Dual copies require two weapons of the same kind. Equipped copies become available in the backpack when you swap them out or unequip them. Each chest adds a copy of its reward. The guard draws a chest weapon only when both hands are empty. Items and custom positions follow you between rooms for the current play session. **Tab**, **Esc** or the close button resumes play.
 
 ### Armor protection
 
-The inventory adds up the protection of the pieces you wear, including mixed sets. You start in a shirt without a helmet, for 0% protection. For both bodies, chests, Havel and the smithy offer **Hauberk**, **Scale** and **Blacksteel**. Clearing the first portal unlocks the **Forge** set. The Workshop also lets you try the other families in the table.
+The inventory adds up the protection of the pieces you wear, including mixed sets. You start in a shirt without a helmet, for 0% protection. For both bodies, chests, Havel and the smithy offer **Hauberk**, **Scale** and **Blacksteel**. Clearing the first portal unlocks the **Forge** set. The Workshop follows the same unlock for Forge.
 
 | Family | Body | Legs | Helmet | Complete set |
 | --- | ---: | ---: | ---: | ---: |
-| Ember Guard | 0% | 0% | 2% | 2% |
-| Leather | 10% | 3% | 3% | 16% |
-| Grove | 13% | 4% | 4% | 21% |
-| Bone | 17% | 5% | 5% | 27% |
 | Hauberk | 18% | 6% | 6% | 30% |
-| Chainmail | 20% | 6% | 6% | 32% |
 | Scale | 22% | 6% | 6% | 34% |
-| Frostfang | 23% | 7% | 7% | 37% |
 | Blacksteel | 26% | 8% | 8% | 42% |
 | Forge | 27% | 9% | 9% | 45% |
-| Plate | 30% | 10% | 10% | 50% |
 
-Any equipped shield adds 20 percentage points of passive armor. A successful frontal block adds 30 more. Full plate including the helmet plus a raised shield stops 100% of a frontal weapon hit. Attacks from behind, spells and fire bypass the active block but still meet passive armor.
+Any equipped shield adds 20 percentage points of passive armor. A successful frontal block adds 30 more. A full Forge set and a raised shield stop 95% of a frontal weapon hit. Attacks from behind, spells and fire bypass the active block but still meet passive armor.
 
 ## Attacks and movement
 

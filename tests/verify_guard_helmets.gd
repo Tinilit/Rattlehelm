@@ -199,6 +199,14 @@ func _check_smith() -> void:
 		_guard.equip_armor(&"ember_guard")
 		_guard.equip_helmet(helmet)
 		_expect(_shell_matches_outline(head, helmet), "%s also fits Smith's shirt" % helmet)
+		if kit == &"hauberk":
+			# The bridge should frame the eyes and the mail should still meet the jaw.
+			var paint := _front.texture.get_image()
+			var brow := Vector2i(_front.to_local(head.to_global(head.offset + Vector2(262, 164))) - _front.offset)
+			var chin := Vector2i(_front.to_local(head.to_global(head.offset + Vector2(307, 427))) - _front.offset)
+			_expect(paint.get_pixelv(brow).a < 0.02 and paint.get_pixelv(chin).a > 0.9,
+				"Hauberk leaves Smith's brow clear and covers the neck below his chin")
+		_expect((_front.material != null) == (kit == &"hauberk"), "%s uses its own rear edge" % helmet)
 		_guard.equip_armor(kit)
 		var art := _front.texture.get_image()
 		var clear := true

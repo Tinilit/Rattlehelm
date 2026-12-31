@@ -381,7 +381,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var heavy: bool = _yard._heavy_only()
 	var reach := 116.0 if heavy else 80.0
 	var gun := _hero.held_item(hand)
-	var short_range := gun in [Motion.GUNS.SHOTGUN, Motion.GUNS.SAWED_OFF, Motion.GUNS.FLAMETHROWER]
+	var short_range := gun in [Motion.GUNS.SHOTGUN, Motion.GUNS.SAWED_OFF, Motion.GUNS.FLAMETHROWER, Motion.GUNS.TESLA]
 	var space := reach
 	if short_range:
 		space = 165.0

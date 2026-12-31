@@ -11,7 +11,7 @@ const PALETTE := {
 	&"demon": [Color("871932"), Color("f95325"), Color("ffb742")],
 	&"armour": [Color("ff991b"), Color("fffbd8")],
 	&"dust": [Color("ab8470"), Color("e1bc99")],
-	&"ceramic": [Color("666575"), Color("9ba5b7"), Color("df9c55")],
+	&"ceramic": [Color("d46c34"), Color("307080"), Color("ffcc82")],
 	&"wood": [Color("aa5730"), Color("eeb46a"), Color("60362a")],
 	&"lightning": [Color("80d6ff"), Color("fffaff")],
 	&"fire": [Color("ff5726"), Color("fff579")],

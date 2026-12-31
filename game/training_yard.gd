@@ -1151,7 +1151,7 @@ func _lightning_target(cursor: Vector2, staff: bool, slot := 1) -> Dictionary:
 	return {}
 
 
-func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> Dictionary:
+func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}, max_reach := INF) -> Dictionary:
 	var caster: EmberGuard = guest.get(&"rig", guard)
 	var controller: Motion = guest.get(&"motion", motion)
 	var feet := caster.global_position
@@ -1165,6 +1165,12 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> D
 	# A hovered body supplies the depth independently of the height of the
 	# body part under the pointer. Another demon cannot steal this selection.
 	var base := Vector2(source.x, feet.y)
+	# A distant hover cannot extend a Tesla shot. A nearer body on the
+	# same line can still be hit by the ordinary clipped ray.
+	if is_finite(max_reach) and not selected.is_empty():
+		var path: Vector2 = (selected.feet - base) / WalkableArea.GROUND_PROJECTION
+		if path.length() > max_reach or source.distance_to(selected.point) > max_reach:
+			selected = {}
 	var origin := source if staff else Vector2(feet.x, source.y)
 	var end: Vector2
 	var contact: Dictionary
@@ -1198,7 +1204,7 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}) -> D
 			contact = _world_contact(height, origin, source, radius, false, slot)
 			if not is_finite(contact.fraction):
 				origin = source
-				end = source + axis * Flight.ray_exit(base, axis, bounds, blockers)
+				end = source + axis * minf(max_reach, Flight.ray_exit(base, axis, bounds, blockers))
 				contact = _world_contact(height, origin, end, radius, false, slot)
 	var hit := is_finite(contact.fraction)
 	if hit:
@@ -1289,17 +1295,32 @@ func _tesla_pulse(side: StringName, source: Vector2, axis: Vector2, guest := {})
 	var controller: Motion = guest.get(&"motion", motion)
 	var effects: SpellEffects = guest.get(&"effects", _magic)
 	# Damage follows the firearm clock. The visible beam tracks the muzzle every tick.
-	var ray := _arc_path(source, axis, false, guest)
+	var ray := _arc_path(source, axis, false, guest, SpellBook.TESLA_RANGE)
 	if not effects.channel_active(side):
 		_play_spell(&"lightning", 1, source)
+	var links := PackedVector2Array()
+	if ray.hit:
+		if _in_crypt and ray.target >= 0 and ray.target < CryptEncounter.Lord.Targets.FIRST:
+			links = _encounter.tesla_discharge(ray.target, ray.direction, guest)
+		elif _on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, true, false, guest):
+			if not _in_crypt and _training_target == &"opponent":
+				opponent_motion.hold_hit_reaction(SpellBook.TESLA_STUN)
+	# A killing pulse has no live target on the next tracking update. Keep
+	# its path as a short flash so the jumps still reach the screen.
+	var lethal := not links.is_empty() and not _encounter.aim_point(ray.target).is_finite()
 	if ray.obstructed:
 		effects.stop_channel(side)
-	elif controller.trigger_held(side):
-		effects.channel(source, ray.end, 0.0, side)
+	elif controller.trigger_held(side) and not lethal:
+		effects.channel(source, ray.end, 0.0, side, links)
+		effects.arc(side).target = ray.target
 	else:
+		if lethal:
+			effects.stop_channel(side)
 		effects.show_lightning(source, ray.end)
-	if ray.hit:
-		_on_spell_struck(ray.target, &"lightning", ray.end, ray.direction, {}, true, false, guest)
+		var previous: Vector2 = ray.end
+		for point in links:
+			effects.show_lightning(previous, point)
+			previous = point
 	if ray.hit or ray.obstructed:
 		effects.channel_impact(ray.end)
 
@@ -1315,11 +1336,14 @@ func _update_tesla(delta: float, guest := {}) -> void:
 			effects.stop_channel(side)
 			continue
 		var muzzle := caster.pistol_origin(side)
-		var ray := _arc_path(muzzle, caster.pistol_direction(side), false, guest)
+		var ray := _arc_path(muzzle, caster.pistol_direction(side), false, guest, SpellBook.TESLA_RANGE)
 		if ray.obstructed:
 			effects.stop_channel(side)
 		else:
-			effects.channel(muzzle, ray.end, delta, side)
+			var beam := effects.arc(side)
+			# Retarget the muzzle immediately. New jumps wait for the next paid pulse.
+			var keep: bool = ray.hit and ray.target == beam.get(&"target", -1)
+			effects.channel(muzzle, ray.end, delta, side, beam.bounces if keep else PackedVector2Array())
 
 
 func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:

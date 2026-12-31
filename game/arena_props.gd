@@ -11,9 +11,9 @@ const Plan := preload("res://game/depth_room.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
 const GoldPile := preload("res://game/gold_pile.gd")
 const Search := preload("res://game/scenery_search.gd")
-const CRATE := preload("res://content/rooms/watch_gate/crate.svg")
+const CRATE := preload("res://content/rooms/watch_gate/crate.png")
 const CASK := preload("res://content/rooms/watch_gate/cask.svg")
-const URN := preload("res://content/rooms/watch_gate/reliquary.svg")
+const URN := preload("res://content/rooms/watch_gate/reliquary.png")
 const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
 const HALF_SIZE := Vector2(32, 13)
 const HEIGHT := 123.0
@@ -22,7 +22,7 @@ const HITBOX := Rect2(-33, -HEIGHT, 66, HEIGHT)
 # The hoops and staves extend past the narrower footprint used for movement.
 const SHOT_ZONES := {
 	CASK: [Rect2(-44, -93, 88, 65), Rect2(-39, -115, 78, 110), Rect2(-26, -123, 52, 123)],
-	URN: [Rect2(-39, -81, 78, 40), Rect2(-31, -88, 62, 59), Rect2(-24, -122, 48, 116)],
+	URN: [Rect2(-39, -79, 78, 42), Rect2(-33, -95, 66, 69), Rect2(-25, -125, 50, 124)],
 	CRATE: [Rect2(-45, -101, 76, 101), Rect2(-29, -118, 73, 105)],
 }
 const SPELL_ZONES := [HITBOX]

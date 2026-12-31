@@ -48,6 +48,7 @@ func _run() -> void:
 	_check_targeting()
 	_check_attacks()
 	_check_specials()
+	_check_tesla()
 	_check_repel()
 	_arena.set_allies([])
 	_check(not _arena.ally_spell_hit(_guest, 0, 1, Vector2.RIGHT) and _arena._nearest_hero(_guest.rig.position).rig == _host.rig,
@@ -137,6 +138,22 @@ func _check_specials() -> void:
 	_guest.motion.reset(1)
 	_guest.health = 100
 	_arena.update_player_health(100)
+
+
+func _check_tesla() -> void:
+	_arena.start_room(FLOOR, PackedVector2Array([Vector2(960, 512), Vector2(867, 512), Vector2(680, 512)]))
+	var first := _arena._enemies[0]
+	var second := _arena._enemies[1]
+	var far := _arena._enemies[2]
+	first.motion.request_attack(&"horizontal")
+	var links := _arena.tesla_discharge(0, Vector2.LEFT, _guest)
+	_check(links.size() == 5 and first.health == first.health_max - 12 and second.health == second.health_max - 12
+		and far.health == far.health_max and far.stun == 0.0, "A guest can repeatedly shock a close pair without reaching a distant third")
+	_check(first.stun == 0.5 and second.stun == 0.5 and first.motion.attack_name().is_empty()
+		and _guest.health == 100 and _friend.health == 100, "Tesla interrupts a swing and stuns both enemies without hitting allies")
+	second.health = 1
+	links = _arena.tesla_discharge(0, Vector2.LEFT, _guest)
+	_check(links.size() == 2 and second.health <= 0, "A dead enemy is never picked again in the same discharge")
 
 
 func _check_repel() -> void:

@@ -320,7 +320,7 @@ static func equipment_stats(item: Dictionary) -> String:
 	var capacity: int = Guns.AMMUNITION[item.id].x
 	var interval := String.num(Guns.CADENCE[item.id], 3)
 	if item.id == Guns.TESLA:
-		return "%s · %d dmg · %ss · %d cells" % [grip, Spells.ARC_DAMAGE, interval, capacity]
+		return "Arc ×%d · %ss stun · %d cells" % [Spells.TESLA_BOUNCES + 1, Spells.TESLA_STUN, capacity]
 	if item.id == Guns.FLAMETHROWER:
 		return "%s · %d dmg · %ss · %d fuel" % [grip, Spells.FLAME_HIT.damage, interval, capacity]
 	var damage := str(Spells.projectile(item.id).damage)

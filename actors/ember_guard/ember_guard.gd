@@ -1368,6 +1368,9 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 
 
 func _register_helmet() -> void:
+	var coif := _smith and _helmet_id == &"hauberk_helmet"
+	_sprites[&"helmet"].material = PAINT_EDGES.mail_coif() if coif else null
+	_sprites[&"helmet"].use_parent_material = not coif
 	if _smith_helm():
 		for layer in HELMET_EQUIPMENT.LAYERS:
 			_sprites[layer].texture = null
