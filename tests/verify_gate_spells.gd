@@ -124,7 +124,28 @@ func _gornox() -> void:
 	_check(lord.action == &"furnace" and boss.rig.position.x < origin.x and not hits.is_empty(),
 		"The moving furnace burns targets in its lane")
 	yard.motion.cheats_enabled = true
-	_step(140)
+	var rig: EmberGuard = boss.rig
+	var torso := rig.get_part(&"torso")
+	var attached := true
+	var clear := true
+	var mounts := {}
+	for frame in 96:
+		_step(1)
+		for side: String in ["near", "far"]:
+			var plate := rig.get_part(side + "_pauldron")
+			var arm := rig.get_part(side + "_upper_arm")
+			var stack := torso.to_local(plate.to_global(plate.get_rect().get_center()))
+			if frame == 0:
+				mounts[side] = stack
+			attached = attached and plate.global_position.distance_to(arm.global_position) < 0.01 \
+				and stack.distance_to(mounts[side]) < 0.1
+		var elbow := rig.to_local(rig.get_part(&"near_forearm").global_position)
+		var shoulder := rig.to_local(rig.get_part(&"near_upper_arm").global_position)
+		clear = clear and elbow.x > shoulder.x - 15.0 \
+			and rig.get_grip_point(&"far").global_position.y < lord._socket(&"furnace").y - 35
+	_check(attached, "Both furnace stacks stay fixed to the cuirass above the arms")
+	_check(clear, "Elbow stays under its plate and sword hand clears the jet")
+	_step(44)
 	_cast(&"heat")
 	_step(90)
 	for swing in 4:

@@ -1323,6 +1323,10 @@ func _fit_nape(stock: bool) -> void:
 
 
 func _register_texture(id: StringName, spec: Dictionary) -> void:
+	if id == &"torso":
+		var mail := _smith and _armor == &"hauberk"
+		_sprites[id].material = PAINT_EDGES.mail_collar() if mail else null
+		_sprites[id].use_parent_material = not mail
 	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not _parts.has(id):
 		_sprites[id].texture = null
 		_sprites[id].hide()
@@ -1638,6 +1642,11 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	# shoulder cap over its sleeve, even when the forearm passes behind a leg.
 	if _smith and _parts.has(&"far_pauldron"):
 		_depths[&"far_pauldron"] = _depths[&"far_upper_arm"] + 1
+		# The overlapping scales slide under the cheek guard when leaning
+		# into a strike. The bracer, wrist and weapon keep their own depth.
+		if _armor == &"scale":
+			_depths[&"near_upper_arm"] = 56
+			_depths[&"near_pauldron"] = 57
 	_update_far_grip_occlusion()
 	_sort_paint()
 	_workpiece.fit(self, pose)
@@ -2001,6 +2010,11 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 		var tilt := turn - deg_to_rad(15.0) * (1.0 + swing.x)
 		# Give the far cap enough travel to clear the silhouette of the chest.
 		var travel := 0.25 if side == &"far" else 0.09
+		# Gornox braces both pipe assemblies against his cuirass during the jet.
+		var brace: float = pose.get(&"pauldron_brace", 0.0)
+		if brace > 0.0:
+			tilt = lerpf(tilt, turn - deg_to_rad(8.0 if side == &"near" else 14.0), brace)
+			travel *= 1.0 - brace
 		_attachments[pauldron].position.x = UPPER_ARM * travel * smoothstep(0.0, 0.45, -swing.y)
 		_fit_art(pauldron, tilt - arm.angle(), UPPER_ARM / upper_axis.length())
 	else:

@@ -9,9 +9,9 @@ const SPEED := 1.35
 # Distance from the waist to the collar and from each shoulder to the cap
 # on drawings 03, 09 and 14, in the same pixel space as Smith's joints.
 const TUNIC_EXTENTS := {
-	&"hauberk": Vector3(153, 33, 40),
-	&"scale": Vector3(141, 67, 57),
-	&"blacksteel": Vector3(138, 44, 40),
+	&"hauberk": Vector3(146, 30, 37),
+	&"scale": Vector3(134, 46, 40),
+	&"blacksteel": Vector3(138, 45, 39),
 }
 
 var rig: EmberGuard
@@ -169,8 +169,13 @@ func _check_cuirass_fit(facing: int) -> void:
 		_check(motion.request_attack(&"heavy"), "Swing with " + kit)
 		var head := rig.get_part(&"head")
 		var chest := rig.get_part(&"torso")
+		_check((chest.material != null) == (kit == &"hauberk"), "%s uses its own collar edge" % kit)
 		for frame in 120:
 			motion.advance(DT, facing if frame >= 85 else 0, frame >= 85)
+			if kit == &"scale":
+				var cap := rig.get_part(&"near_pauldron")
+				_check(cap.get_index() > rig.get_part(&"near_upper_arm").get_index()
+					and cap.get_index() < head.get_index(), "Scales stay over the sleeve and under the jaw")
 			# Check the seam between the jaw and the painted collar as the head tilts.
 			for step in 13:
 				var point := head.global_position.lerp(chest.global_position, step / 48.0)

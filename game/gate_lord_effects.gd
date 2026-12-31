@@ -146,29 +146,12 @@ func _star(at: Vector2, r: float, color: Color) -> void:
 func _draw_floor() -> void:
 	if not visible or _state.is_empty():
 		return
-	match _action:
-		&"magnet", &"blast", &"overheat", &"eruption":
-			var charging := _action == &"magnet" or _action == &"overheat"
-			var r := 440.0 if _action == &"overheat" or _action == &"eruption" else 240.0
-			var alpha := 1.0 if charging else 1.0 - _t
-			_floor.draw_set_transform(_feet, 0, PLANE)
-			_floor.draw_circle(Vector2.ZERO, r, Color(BLOOD, (0.11 + 0.14 * _t) * alpha))
-			_floor.draw_arc(Vector2.ZERO, r, 0, TAU, 80, Color(INK, 0.72 * alpha), 7, true)
-			_floor.draw_arc(Vector2.ZERO, r, 0, TAU, 80, Color(FIRE, alpha), 3, true)
-			_floor.draw_arc(Vector2.ZERO, r * _t, 0, TAU, 80, Color(LIGHT, alpha), 3, true)
-			for i in 24:
-				var angle := TAU * i / 24 + _clock * 0.22
-				_floor.draw_arc(Vector2.ZERO, r - 8, angle, angle + 0.13, 5, Color(GOLD, alpha), 2, true)
-			if _action == &"magnet":
-				for i in 4:
-					var f := fposmod(i * 0.25 + _clock * 0.58, 1.0)
-					_floor.draw_arc(Vector2.ZERO, 690 * (1.0 - f), 0, TAU, 84, Color(COIL, 0.64 * sin(PI * f)), 3, true)
-		&"shackle":
-			_floor.draw_set_transform(_state.aim, 0, PLANE)
-			_floor.draw_circle(Vector2.ZERO, 43, Color(INK, 0.68))
-			_floor.draw_arc(Vector2.ZERO, 42, 0, TAU, 36, GOLD, 3, true)
-			_floor.draw_arc(Vector2.ZERO, 4 + 36 * _t, 0, TAU, 36, LIGHT, 2, true)
-	_floor.draw_set_transform_matrix(IDENTITY)
+	if _action == &"shackle":
+		_floor.draw_set_transform(_state.aim, 0, PLANE)
+		_floor.draw_circle(Vector2.ZERO, 43, Color(INK, 0.68))
+		_floor.draw_arc(Vector2.ZERO, 42, 0, TAU, 36, GOLD, 3, true)
+		_floor.draw_arc(Vector2.ZERO, 4 + 36 * _t, 0, TAU, 36, LIGHT, 2, true)
+		_floor.draw_set_transform_matrix(IDENTITY)
 	for trail: Dictionary in _state.trails:
 		_floor.draw_line(trail.a, trail.b, Color(INK, 0.82 * trail.life), 21, true)
 		_floor.draw_line(trail.a, trail.b, Color(FIRE, trail.life), 13, true)
@@ -500,14 +483,17 @@ func _magnet(at: Vector2) -> void:
 	_star(at, 19, LIGHT)
 
 
-func _blast(radius: float) -> void:
-	var wave := smoothstep(0, 0.8, _t)
+func _blast(at: Vector2, spread: float) -> void:
+	var wave := 1.0 - (1.0 - _t) * (1.0 - _t)
 	var fade := 1.0 - _t
-	_glow(_feet + Vector2.UP * 93, Vector2(radius, 260), Color(FIRE, fade))
-	_glow(_feet + Vector2.UP * 75, Vector2(147, 128), Color(LIGHT, fade * fade))
+	_glow(at, Vector2(spread, 260), Color(FIRE, fade))
+	_glow(at, Vector2(147, 128), Color(LIGHT, fade * fade))
+	# Scatter jets from the furnace at different speeds and heights.
 	for i in 25:
-		var ray := Vector2.from_angle(TAU * i / 25) * PLANE
-		var foot := _feet + ray * (wave * radius * (0.9 + 0.1 * sin(i * 27)))
+		var ray := Vector2.from_angle(i * 2.4) * PLANE
+		var speed := 0.18 + 0.82 * fposmod(i * 0.317, 1.0)
+		var foot := at + ray * (wave * spread * speed)
+		foot.y += _t * (108 * _t - 56 * sin(i * 4.7))
 		_flame(foot, (87 + 42 * sin(3.9 * i)) * fade, float(i))
 		draw_line(foot - ray * 17, foot + ray * 18, Color(LIGHT, fade), 3, true)
 
@@ -547,7 +533,7 @@ func _forge() -> void:
 			_magnet(at)
 		&"furnace_windup", &"furnace":
 			var windup := _action == &"furnace_windup"
-			var pressure := _t if windup else 1 - smoothstep(0.86, 1, _t)
+			var pressure := smoothstep(0.1, 0.94, _t) if windup else 1 - smoothstep(0.935, 0.985, _t)
 			_grate(pressure, 0.5 + 0.5 * pressure)
 			_glow(at, Vector2.ONE * 52, Color(FIRE, pressure))
 			if windup:
@@ -555,13 +541,25 @@ func _forge() -> void:
 				_sparks(at, 16, 39, 11, GOLD)
 			else:
 				var reach: float = maxf(1.0, absf(_state.aim.x - at.x))
-				draw_set_transform(at, 0, Vector2(_facing, 1))
+				# The last damage pulse lands before the bars shut. Pinch the
+				# stream at the grate as it closes instead of cutting it off.
+				if pressure <= 0.001:
+					return
+				draw_set_transform(at, 0, Vector2(_facing * sqrt(pressure), pressure))
 				Jet.draw(self, reach, reach, _clock, func(_f: float): return 0.0, 14.0)
 				draw_set_transform_matrix(IDENTITY)
 		&"heat":
 			var weight := smoothstep(0.12, 0.39, _t) * (1 - smoothstep(0.65, 0.89, _t))
-			_flame(at, 58 * weight, 0)
-			_sparks(at + Vector2.DOWN * 20, 26, weight * 71, 19, GOLD)
+			var sword := _rig.weapon_segment(&"far")
+			if weight > 0.0 and sword.size() == 2:
+				var contact := sword[0].lerp(sword[1], lerpf(0.48, 0.25, smoothstep(0.28, 0.74, _t)))
+				var length := maxf(1.0, at.distance_to(contact) + 17.0)
+				_grate(weight, weight)
+				draw_set_transform(at, at.angle_to_point(contact), Vector2.ONE * weight)
+				Jet.draw(self, length, length, _clock, func(_f: float): return 0.0, 11.0)
+				draw_set_transform_matrix(IDENTITY)
+				_flame(contact, 47 * weight, 0)
+				_sparks(contact, 22, weight * 64, 19, GOLD)
 		&"overheat":
 			_smoke(0.52 + 0.48 * _t)
 			_sparks(_feet, 72, 230, 20, FIRE)
@@ -569,7 +567,7 @@ func _forge() -> void:
 			for seam: Vector2 in [Vector2(111,224), Vector2(272,172), Vector2(448,161), Vector2(201,324)]:
 				_flame(_paint(_rig, &"torso", seam), 49 * _t, seam.x)
 		&"blast", &"eruption":
-			_blast(440 if _action == &"eruption" else 240)
+			_blast(at, 460 if _action == &"eruption" else 280)
 		&"kneel":
 			_grate(1.0 - smoothstep(0.9, 1, _t), 1)
 			_smoke(0.68 - 0.47 * _t)

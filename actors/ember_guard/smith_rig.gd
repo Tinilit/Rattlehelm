@@ -172,7 +172,7 @@ const CHEST_SCALE := Vector2(0.136, 0.154)
 const CHEST_PIVOT := Vector2(214, 337)
 # Fit each tunic's raised collar under the same jaw. Only the paint
 # between the belt and collar changes height, never the neck or face.
-const TUNIC_HEIGHT := {&"hauberk": 0.176, &"scale": 0.162, &"blacksteel": 0.175}
+const TUNIC_HEIGHT := {&"hauberk": 0.167, &"scale": 0.153, &"blacksteel": 0.175}
 # Tuck the sleeve head under the mantle even with the elbow above the neck.
 # Its painted cuff ends at the elbow, independently of the cap's overhang.
 const SLEEVES := {
@@ -192,11 +192,21 @@ const FUR_CAPS := {
 	&"near_pauldron": {pivot_px = Vector2(158, 159), units_per_px = 0.114, width_scale = 1.09},
 	&"far_pauldron": {pivot_px = Vector2(99, 102), units_per_px = 0.107, width_scale = 1.32},
 }
-# The mail and scale shoulder pieces extend up to the collar. The deeper
-# pivot keeps their top edges inside the texture when the arm is lowered.
+# The tops of the three shells start at very different heights on their
+# canvases. Fit each pair to the sleeve, leaving the ear and cheek free.
 const TUNIC_CAPS := {
-	&"near_pauldron": {pivot_px = Vector2(158, 260), units_per_px = 0.10, width_scale = 1.10},
-	&"far_pauldron": {pivot_px = Vector2(94, 239), units_per_px = 0.096, width_scale = 1.32},
+	&"hauberk": {
+		&"near_pauldron": {pivot_px = Vector2(133, 243), units_per_px = 0.103, width_scale = 1.00},
+		&"far_pauldron": {pivot_px = Vector2(87, 222), units_per_px = 0.096, width_scale = 1.32},
+	},
+	&"scale": {
+		&"near_pauldron": {pivot_px = Vector2(166, 175), units_per_px = 0.102, width_scale = 1.12},
+		&"far_pauldron": {pivot_px = Vector2(93, 172), units_per_px = 0.095, width_scale = 1.32},
+	},
+	&"blacksteel": {
+		&"near_pauldron": {pivot_px = Vector2(154, 241), units_per_px = 0.112, width_scale = 1.10},
+		&"far_pauldron": {pivot_px = Vector2(91, 233), units_per_px = 0.096, width_scale = 1.32},
+	},
 }
 
 var bones: Dictionary[StringName, Bone2D] = {}
@@ -252,8 +262,9 @@ static func helmet_fit(id: StringName) -> Transform2D:
 	var slope := 0.0
 	match id:
 		&"hauberk_helmet":
-			size = Vector2(1.10, 1.10)
-			drop = 0.0
+			# Pull the lower coif snug to the jaw without shifting the brow.
+			size = Vector2(1.10, 1.055)
+			drop = -2.0
 		&"scale_helmet":
 			size = Vector2(1.09, 1.10)
 			drop = 0.0
@@ -350,12 +361,15 @@ static func _fit_armor(parts: Dictionary, armor: StringName) -> void:
 		parts.near_bracer.fit = Transform2D(painted.angle_to(axis), Vector2.ZERO)
 	var caps := FUR_CAPS if armor in [&"frostfang", &"bone"] else LEAF_CAPS
 	if TUNIC_HEIGHT.has(armor):
-		caps = TUNIC_CAPS
+		caps = TUNIC_CAPS[armor]
 	for side: String in ["near", "far"]:
 		parts[side + "_upper_arm"].merge(SLEEVES[side + "_upper_arm"], true)
 		if parts.has(side + "_pauldron"):
 			parts[side + "_pauldron"].merge(caps[side + "_pauldron"], true)
 		parts[side + "_forearm"].width_scale = cuff_width
+	if armor == &"blacksteel":
+		# Keep the sleeve's squared top inside the plate at full elbow lift.
+		parts.near_upper_arm.merge({pivot_px = Vector2(185, 84), width_scale = 1.36}, true)
 
 
 func _init(links: Array) -> void:

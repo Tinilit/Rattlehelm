@@ -6,15 +6,24 @@ const SHADER := preload("res://actors/ember_guard/art/fitted-edge.gdshader")
 # Row, left edge below the ear. Leave the face, hair and jaw untouched.
 const SMITH_NAPE := [308, 0, 315, 56, 322, 70, 332, 86, 342, 99, 355, 106, 369, 108, 390, 104]
 const GUARD_NAPE := [308, 0, 315, 56, 322, 74, 337, 88, 355, 93, 385, 92]
+# Round off the high back corner of the mail collar under Smith's ear.
+const MAIL_COLLAR := [0, 119, 14, 106, 26, 93, 38, 76, 50, 54, 64, 23, 73, 0]
 # One byte of inset per row for the nape.
 const SAMPLES := 640
 static var _materials := {}
 
 
 static func head(smith: bool) -> ShaderMaterial:
-	if _materials.has(smith):
-		return _materials[smith]
-	var guide := SMITH_NAPE if smith else GUARD_NAPE
+	return _edge(&"smith" if smith else &"guard", SMITH_NAPE if smith else GUARD_NAPE, not smith)
+
+
+static func mail_collar() -> ShaderMaterial:
+	return _edge(&"mail", MAIL_COLLAR, false)
+
+
+static func _edge(id: StringName, guide: Array, ink: bool) -> ShaderMaterial:
+	if _materials.has(id):
+		return _materials[id]
 	var positions := PackedFloat32Array()
 	var colors := PackedColorArray()
 	for i in range(0, guide.size(), 2):
@@ -29,6 +38,6 @@ static func head(smith: bool) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
 	material.set_shader_parameter(&"edge", edge)
-	material.set_shader_parameter(&"ink", not smith)
-	_materials[smith] = material
+	material.set_shader_parameter(&"ink", ink)
+	_materials[id] = material
 	return material

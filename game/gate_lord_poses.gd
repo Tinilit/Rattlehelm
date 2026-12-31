@@ -128,18 +128,25 @@ static func _gornox(p: Dictionary, action: StringName, t: float) -> void:
 	match action:
 		&"furnace_windup", &"furnace":
 			var jet := action == &"furnace"
-			var pressure := 1 - smoothstep(0.9, 1, t) if jet else smoothstep(0, 0.91, t)
-			var recoil := sin(17 * TAU * t) if jet else 0.0
-			_shape(p, pressure, Vector2.ZERO, -8 + recoil, 4 + recoil * 2,
-				Vector3(155, 93, 110), Vector3(46, -18, -4))
+			var brace := 1 - smoothstep(0.91, 1, t) if jet else smoothstep(0, 0.87, t)
+			# Set the shoulders first. Take the initial recoil in the torso,
+			# then walk into the flame with the fist beside the hip.
+			var kick := sin(PI * smoothstep(0.0, 0.115, t)) if jet else 0.0
+			var drive := smoothstep(0.05, 0.23, t) if jet else 0.0
+			var pulse := sin(6 * TAU * t) * drive
+			var lean := -4.0 - 3.0 * kick + 4.0 * drive + 0.55 * pulse
+			p.pauldron_brace = brace
+			_shape(p, brace, Vector2(-1.5 * kick, 1.5 + kick), lean, 3 + 3 * drive - kick,
+				Vector3(115 + 4 * kick + 2 * pulse, 69 - 5 * drive + 2 * pulse, 77 - 4 * drive),
+				Vector3(31 - 3 * drive, -35 + 3 * pulse, 1 + 4 * pulse))
 		&"heat":
-			# Draw the hilt across the belly. Bring the offhand in front
-			# of the breastplate until the blade clears the furnace.
-			p.attack_side = &"far"
+			# Pass the edge through a short forge flame. The hilt stays
+			# outside the belly on the sword side of the cuirass.
 			var pull := smoothstep(0.28, 0.74, t)
-			_shape(p, smoothstep(0, 0.32, t) * (1 - smoothstep(0.72, 1, t)),
-				Vector2(-3, 4), 0, 22, Vector3(145, 74, 93),
-				Vector3(163, 120, 77).lerp(Vector3(212, 120, 75), pull))
+			var brace := smoothstep(0, 0.28, t) * (1 - smoothstep(0.74, 1, t))
+			p.pauldron_brace = brace
+			_shape(p, brace, Vector2(-3, 4), 0, 20, Vector3(115, 64, 76),
+				Vector3(62, 47, 21).lerp(Vector3(97, 57, 10), pull))
 		&"magnet", &"blast":
 			var blast := action == &"blast"
 			var pull := 1.0 if blast else smoothstep(0.28, 0.94, t)
