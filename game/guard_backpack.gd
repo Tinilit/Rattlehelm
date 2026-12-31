@@ -37,6 +37,9 @@ const MATERIALS := {
 const GRID := Vector2i(10, 6)
 const HANDS := [&"near", &"far"]
 const OUTFIT := [&"helmet", &"armor", &"legs"]
+# Keep their catalog indices stable, but never grant any part of these
+# parked sets, including when a workshop selection is synced to the bag.
+const INACTIVE_ARMOR := [&"grove", &"frostfang", &"bone"]
 const SLOTS := [&"helmet", &"amulet", &"armor", &"legs", &"near", &"far"]
 const BASE_OUTFIT := {
 	&"armor": EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID,
@@ -213,6 +216,8 @@ func _obtain(kind: StringName, id: StringName) -> Dictionary:
 	for item in items:
 		if item.slot != kind or item.id != id:
 			continue
+		if kind in OUTFIT and item.get(&"armor_id", id) in INACTIVE_ARMOR:
+			return {}
 		if kind != &"weapon" or item.stock == 0:
 			return item
 		original = item

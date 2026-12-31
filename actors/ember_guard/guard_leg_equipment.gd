@@ -9,7 +9,7 @@ const IDS: Array[StringName] = [
 ]
 const PARTS: Array[StringName] = [&"pelvis", &"near_thigh", &"far_thigh", &"near_lower_leg", &"far_lower_leg"]
 const LABELS := {
-	DEFAULT_ID: "Ember Guard",
+	DEFAULT_ID: "Trousers",
 	&"leather": "Leather Legwear", &"chainmail": "Chainmail Legwear", &"plate": "Plate Legwear",
 	&"forge": "Forge Legwear", &"grove": "Grove Legwear",
 	&"frostfang": "Frostfang Legwear", &"bone": "Bone Legwear",

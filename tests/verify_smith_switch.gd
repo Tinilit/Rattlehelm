@@ -84,33 +84,37 @@ func _run() -> void:
 	_check(stand._bodies.buttons.smith.button_pressed and stand._preview._figure.body_type() == &"smith"
 		and stand.get_node(^"%SmithCaption").visible,
 		"Opening the Workshop shows the current body")
-	_check(stand.set_preview_mode(&"run") and stand.select_item(&"armor", &"grove"), "Equip armor on Smith")
-	_check(stand.select_item(&"legs", &"bone"), "Equip Bone boots independently of Grove armor")
 	_check_catalog(stand, guard)
-	_check_kit(guard, &"grove", &"bone")
-	_check_kit(stand._preview._figure, &"grove", &"bone")
-	var protection := 17 + EmberGuard.armor_value(&"legs", &"bone")
-	_check(guard.armor_rating() == protection, "Grove armor, helmet and Bone boots contribute separately")
+	_check(stand.set_preview_mode(&"run") and stand.select_item(&"armor", &"scale"), "Equip armor on Smith")
+	_check(stand.select_item(&"legs", &"hauberk"), "Equip Hauberk boots independently of Scale armor")
+	_check_kit(guard, &"scale", &"hauberk")
+	_check_kit(stand._preview._figure, &"scale", &"hauberk")
+	var protection := 28 + EmberGuard.armor_value(&"legs", &"hauberk")
+	_check(guard.armor_rating() == protection, "Scale armor, helmet and Hauberk boots contribute separately")
 	_click(stand._bodies.buttons.ember_guard)
 	_check(guard.body_type() == &"ember_guard" and stand._preview._figure.body_type() == &"ember_guard"
 		and not stand.get_node(^"%SmithCaption").visible
-		and stand.preview_mode() == &"run" and guard.armor_id() == &"grove" and guard.helmet_id() == &"grove_helmet",
+		and stand.preview_mode() == &"run" and guard.armor_id() == &"scale" and guard.helmet_id() == &"scale_helmet",
 		"Switching back restores the selected outfit without interrupting the preview")
-	_check_kit(guard, &"grove", &"bone")
+	_check_kit(guard, &"scale", &"hauberk")
 	_check_catalog(stand, guard)
-	_check(stand.select_item(&"armor", &"plate"), "Ember Guard can select Plate in the workshop")
-	var plated := guard.armor_rating()
+	_check(stand.select_item(&"armor", ARMOR.DEFAULT_ID), "Return to the base shirt")
 	_click(stand._bodies.buttons.smith)
 	_check_catalog(stand, guard)
 	for figure: EmberGuard in [guard, stand._preview._figure]:
 		_check(figure.armor_id() == ARMOR.DEFAULT_ID and figure.helmet_id().is_empty()
-			and figure.equipped_leg_set() == &"bone" and figure.armor_rating() == EmberGuard.armor_value(&"legs", &"bone"),
-			"Switching in the workshop removes Plate and retains only Bone boots and their protection")
+			and figure.equipped_leg_set() == &"hauberk" and figure.armor_rating() == EmberGuard.armor_value(&"legs", &"hauberk"),
+			"The shirt has no helmet and preserves separately equipped boots")
+	stand.close()
+	yard._unlock_advanced_gear()
+	_check(stand.try_open(), "Reopen the workshop after the portal")
+	_check_catalog(stand, guard, true)
+	_check(stand.select_item(&"armor", &"forge") and guard.helmet_id() == &"forge_helmet",
+		"The portal unlocks the Forge set")
 	_click(stand._bodies.buttons.ember_guard)
-	_check(stand.select_item(&"armor", &"plate") and guard.armor_rating() == plated,
-		"Ember Guard can re-equip Plate and regain its protection")
-	_check_kit(stand._preview._figure, &"plate", &"bone")
-	_check(stand.select_item(&"armor", &"grove"), "Restore the Grove armor")
+	_check_catalog(stand, guard, true)
+	_check_kit(stand._preview._figure, &"forge", &"hauberk")
+	_check(stand.select_item(&"armor", &"scale"), "Restore Scale armor")
 	stand.close()
 
 	bag.touch_mode = true
@@ -119,8 +123,8 @@ func _run() -> void:
 	_click(bag._bodies.buttons.smith)
 	_check(bag._bodies.buttons.smith.size.y >= 50 and guard.body_type() == &"smith" and guard.armor_rating() == protection,
 		"The touch control switches body and keeps the selected gear's protection")
-	_check_kit(guard, &"grove", &"bone")
-	_check_kit(bag._preview._figure, &"grove", &"bone")
+	_check_kit(guard, &"scale", &"hauberk")
+	_check_kit(bag._preview._figure, &"scale", &"hauberk")
 	bag.close()
 	yard.start_coop()
 	yard.party.join(2)
@@ -140,20 +144,24 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
-func _check_catalog(stand, guard: EmberGuard) -> void:
+func _check_catalog(stand, guard: EmberGuard, advanced := false) -> void:
 	var catalogs := {&"armor": guard.armor_ids(), &"legs": guard.leg_set_ids(), &"helmet": guard.helmet_ids()}
 	for slot: StringName in catalogs:
 		var picker: OptionButton = stand._pickers[slot]
 		var options := []
 		for i in picker.item_count:
 			options.append(picker.get_item_metadata(i))
+		var visible := [&"" if slot == &"helmet" else ARMOR.DEFAULT_ID]
+		for family in [&"hauberk", &"scale", &"blacksteel", &"forge"]:
+			if family != &"forge" or advanced:
+				visible.append(HELMETS.for_armor(family) if slot == &"helmet" else family)
+		_check(options == visible, "Only unlocked %s pieces appear on %s" % [slot, guard.body_type()])
 		for kit in ARMOR.IDS:
 			var id := HELMETS.for_armor(kit) if slot == &"helmet" else kit
-			var allowed := guard.body_type() == &"ember_guard" or kit not in GUARD_ONLY
-			_check((id in catalogs[slot]) == allowed and (id in options) == allowed,
-				"%s catalog and workshop agree on %s / %s" % [guard.body_type(), slot, id])
-			if not allowed:
-				_check(not stand.select_item(slot, id), "Smith rejects %s / %s in the workshop" % [slot, id])
+			var supported := guard.body_type() == &"ember_guard" or kit not in GUARD_ONLY
+			_check((id in catalogs[slot]) == supported, "Keep the fitted art catalog for %s / %s" % [slot, id])
+			if id not in visible:
+				_check(not stand.select_item(slot, id), "Workshop rejects direct selection of %s / %s" % [slot, id])
 
 
 func _check_kit(rig: EmberGuard, armor: StringName, legs: StringName) -> void:

@@ -103,6 +103,13 @@ func _workshop() -> void:
 	if menus.owner == 2:
 		# Give the newly instanced panel one layout pass before clicking it.
 		await process_frame
+		for family in [&"grove", &"frostfang", &"bone"]:
+			for slot in guest.pack.OUTFIT:
+				var id: StringName = EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
+				_check(not menus.stand.select_item(slot, id), "Guest workshop rejects %s" % id)
+				guest.pack.collect(id, slot)
+				_check(not guest.pack.items.any(func(piece): return piece.slot == slot and piece.id == id and piece.stock > 0),
+					"Guest bag cannot acquire %s" % id)
 		var picker: OptionButton = menus.stand._main_hand
 		_click(picker.get_global_rect().get_center())
 		await process_frame

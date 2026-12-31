@@ -11,7 +11,7 @@ const IDS: Array[StringName] = [
 	&"forge", &"grove", &"frostfang", &"bone",
 	&"hauberk", &"scale", &"blacksteel",
 ]
-const LABELS := {DEFAULT_ID: "Ember Guard", &"leather": "Leather Armor",
+const LABELS := {DEFAULT_ID: "Shirt", &"leather": "Leather Armor",
 	&"chainmail": "Chainmail Armor", &"plate": "Plate Armor",
 	&"forge": "Forge Armor", &"grove": "Grove Armor",
 	&"frostfang": "Frostfang Armor", &"bone": "Bone Armor",

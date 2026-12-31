@@ -49,7 +49,8 @@ func _layouts() -> void:
 		valid = valid and (plan.enemies.is_empty() if plan.has_portal else plan.enemies.size() >= 5)
 		valid = valid and plan.bounds.has_point(plan.exit) and plan.well == same.well and plan.house == same.house
 		valid = valid and plan.herbalist_house == (index == Plan.PORTAL_STREET)
-		valid = valid and plan.watchman_house == (index % 8 == 1)
+		valid = valid and plan.watchman_house == (index >= 9 and index % 8 == 1)
+		valid = valid and plan.smithy_house == (index % 8 == 3)
 		valid = valid and (plan.house != Vector2.ZERO) == (index % 2 == 0 or plan.special_house)
 		valid = valid and (plan.well != Vector2.ZERO) == ((index - 1) % 3 == 0)
 		for prop in plan.props:
@@ -82,7 +83,8 @@ func _interiors() -> void:
 		var room := Plan.new(0, run_seed)
 		late_rewards[Plan.new(0, run_seed, -1, false, &"", true).chest_reward] = true
 		var plans: Array[Plan] = [room, Plan.new(0, run_seed, 0, true),
-			Plan.new(1, run_seed).special_plan(), Plan.new(Plan.PORTAL_STREET, run_seed).special_plan()]
+			Plan.new(0, run_seed, Plan.WATCHMAN_DISTRICT, false, &"watchman"),
+			Plan.new(9, run_seed).special_plan(), Plan.new(Plan.PORTAL_STREET, run_seed).special_plan()]
 		for inside in plans:
 			safe = safe and inside.width == 1032 and inside.bounds == Rect2(47, 472, 938, 178) \
 				and inside.entry == Vector2(516, 530) and inside.entry == inside.exit
@@ -346,18 +348,23 @@ func _special_houses() -> void:
 	_check(street.special_plan() == room and street.special_plan().stand_items.is_empty(),
 		"The altar stays empty after a return visit")
 	var opening := Plan.new(1, 191)
-	var hut: Plan = opening.special_plan()
-	_check(opening.watchman_house and opening.house == Vector2(1008, 530) and opening.theme == 0
-		and hut.indoors and hut.watchman and not hut.herbalist and not hut.merchant
+	_check(not opening.special_house and not opening.merchant_house
+		and opening.house == Vector2(1008, 530) and opening.theme == 0 and opening.scenery == -1,
+		"Lantern Row retains its doorway for an ordinary patrol house")
+	var hut := Plan.new(0, 191, Plan.WATCHMAN_DISTRICT, false, &"watchman")
+	_check(hut.indoors and hut.watchman and not hut.herbalist and not hut.merchant
 		and hut.enemies.is_empty() and hut.chest_reward.is_empty() and hut.entry == hut.exit
 		and hut.scenery == 9 and hut.location_name() == "Watchman's Hut"
 		and hut.stand_items == [&"oak_buckler", &"falchion", &"pistol"],
-		"Lantern Row's hut offers an oak shield, a sword and a pistol")
-	_check(Plan.new(9, 191).special_plan().stand_items == hut.stand_items,
-		"Later watchman's huts offer the same three items")
-	hut.stand_items.clear()
-	_check(opening.special_plan() == hut and opening.special_plan().stand_items.is_empty(),
-		"Re-entering the hut never restocks the rack")
+		"Market Square's hut offers an oak shield, a sword and a pistol")
+	for depth in [9, 17]:
+		var later := Plan.new(depth, 191)
+		var visit: Plan = later.special_plan()
+		_check(later.watchman_house and visit.watchman and visit.stand_items == hut.stand_items,
+			"Street %d has its own watchman's rack" % depth)
+		visit.stand_items.clear()
+		_check(later.special_plan() == visit and later.special_plan().stand_items.is_empty()
+			and hut.stand_items.size() == 3, "Re-entry preserves each hut's independent stock")
 	var stable := true
 	var opening_clear := true
 	for run_seed in 32:
@@ -367,7 +374,7 @@ func _special_houses() -> void:
 		stable = stable and next.stand_items.size() == 1 and next.stand_items.front() in EmberGuard.STAFFS \
 			and next.stand_items == same.stand_items
 		opening_clear = opening_clear and _chest_has_clear_ground(Plan.new(1, run_seed))
-	_check(opening_clear, "Lantern Row keeps its guaranteed chest clear of the hut and well")
+	_check(opening_clear, "Lantern Row keeps its guaranteed chest clear of the house and well")
 	_check(stable and staves.size() == EmberGuard.STAFFS.size(),
 		"A seeded altar rolls one player staff, with both spells available across runs")
 

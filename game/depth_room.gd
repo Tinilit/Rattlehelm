@@ -26,6 +26,7 @@ const CHEST_CHANCE := 0.36
 const CHEST_CLEARANCE := Vector2(106, 38)
 const HOUSE_X := 1095
 const YARD_HOUSE := Vector2(901, 528)
+const WATCHMAN_DISTRICT := 9
 
 var number: int
 var room_seed: int
@@ -78,7 +79,8 @@ var patrol_size: int:
 var merchant_house: bool:
 	get: return number % 4 == 2
 var watchman_house: bool:
-	get: return number % 8 == 1
+	# The opening rack belongs to Market Square. Keep later visits on 9, 17, ...
+	get: return number > 1 and number % 8 == 1
 var smithy_house: bool:
 	get: return number % 8 == 3
 var herbalist_house: bool:
@@ -98,7 +100,7 @@ func special_plan() -> RefCounted:
 		var district := 0
 		if watchman_house:
 			kind = &"watchman"
-			district = 9
+			district = WATCHMAN_DISTRICT
 		elif smithy_house:
 			kind = &"smithy"
 			district = 2
@@ -225,7 +227,7 @@ func _place_chest(rng: RandomNumberGenerator) -> void:
 			if _chest_site_clear(site):
 				sites.append(site)
 	if number == 1 and sites.is_empty():
-		# A narrow front-lane gap between the watchman's door and the
+		# A narrow front-lane gap between the house door and the
 		# well remains clear even when patrols block every random site.
 		var fallback := Vector2(1220, 603)
 		if _chest_site_clear(fallback):

@@ -41,6 +41,7 @@ func _run() -> void:
 	_starter_gear()
 	_controls()
 	var appearance := _look(hero.rig)
+	_watchman_hut()
 	_search_and_travel()
 	_check(_look(hero.rig) == appearance, "P2 keeps their style between rooms")
 	_chest_and_well()
@@ -218,37 +219,56 @@ func _floor_loot() -> void:
 		"Coins follow their first collector and cannot be awarded twice")
 
 
+func _both_through(door: Vector2) -> void:
+	hero.rig.position = door
+	yard.guard.position = door
+	_check(yard.request_interaction() and yard.party.doors.label(1) == "Ready 1/2", "P1 waits at %s" % door)
+	_check(yard.guest_interact(hero) and yard.party.doors.ready.is_empty(), "P2 confirms the same door")
+
+
+func _watchman_hut() -> void:
+	var street = yard._stage.plan
+	_both_through(Plan.YARD_HOUSE)
+	_check(yard._stage.plan.watchman and yard._encounter.cleared() and yard._encounter.living_count() == 0,
+		"P2 can enter the peaceful watchman's hut before visiting Lantern Row")
+	hero.rig.position = yard._stage.display.approach(-1)
+	_check(yard.interaction_hint(hero) == "Take weapons" and yard.guest_interact(hero), "Approach the weapon rack")
+	_step(88)
+	for id in [&"oak_buckler", &"falchion", &"pistol"]:
+		_check(hero.pack.owned_count(id) == 1 and yard.inventory.pack.owned_count(id) == 0,
+			"Only P2 receives the rack's %s" % id)
+	_check(not yard.guest_interact(hero), "P2 cannot take the weapons twice")
+	_both_through(yard._stage.plan.exit)
+	_check(not yard._in_crypt and yard._stage.plan == street, "The hut leads back to Market Square")
+	_both_through(Plan.YARD_HOUSE)
+	yard.guard.position = yard._stage.display.approach(-1)
+	_check(yard._stage.plan.watchman and yard._stage.plan.stand_items.is_empty() and not yard.request_interaction(),
+		"P1 can revisit the hut but cannot refill the shared rack")
+	_both_through(yard._stage.plan.exit)
+
+
 func _house_and_shop() -> void:
 	var street = yard._stage.plan
-	hero.rig.position = street.house
-	yard.guard.position = hero.rig.position
-	_check(yard.request_interaction(), "P1 confirms the same door")
-	_check(yard.guest_interact(hero) and yard._stage.plan.watchman, "P2 enters the watchman's hut")
-	var stand = yard._stage.display
-	hero.rig.position = stand.approach(-1)
-	var blades: int = hero.pack.owned_count(&"falchion")
-	_check(yard.guest_interact(hero), "Approach the weapon rack")
-	_step(88)
-	_check(hero.pack.owned_count(&"falchion") == blades + 1 and hero.pack.owned_count(&"oak_buckler") == 1
-		and yard.inventory.pack.owned_count(&"oak_buckler") == 0 and not yard.guest_interact(hero),
-		"The rack grants its contents to P2 once")
 	_check(not hero.pack.advanced_gear and yard.party.equip(hero, &"oak_buckler") and hero.rig.has_shield()
 		and hero.rig.held_item(&"far") == &"falchion", "P2 can equip the rack's shield and sword before the portal")
+	_both_through(street.house)
 	hero.rig.position = yard._stage.plan.exit
-	yard.guard.position = hero.rig.position
-	_check(yard.request_interaction(), "P1 confirms the same door")
-	_check(yard.guest_interact(hero) and yard._stage.plan == street, "P2 leads everyone outside")
-	hero.rig.position = street.exit
+	_check(yard._stage.plan.indoors and not yard._stage.plan.watchman and yard._encounter.living_count() == 4
+		and yard._active_chest() != null and not yard.request_passage(hero),
+		"Lantern Row's indoor patrol guards a chest and locks the guest's exit")
+	for id in yard._encounter.live_positions():
+		yard._encounter.trap_hit(id, 1000)
+	_step(90)
+	_both_through(yard._stage.plan.exit)
+	_check(yard._stage.plan == street and street.house_cleared, "P2 leads everyone outside after the fight")
 	var shop_street := Plan.new(2, 303)
 	shop_street.enemies.clear()
 	yard._stage._upcoming = shop_street
-	yard.guard.position = street.exit
-	_check(yard.request_interaction(), "P1 waits at the open east gate")
-	_check(yard.guest_interact(hero) and yard._stage.plan == shop_street, "P2 crosses the open east gate")
-	hero.rig.position = shop_street.house
-	yard.guard.position = hero.rig.position
-	_check(yard.request_interaction(), "P1 confirms the same door")
-	_check(yard.guest_interact(hero) and yard._stage.plan.merchant, "P2 enters the trader's house")
+	_both_through(street.exit)
+	_check(yard._stage.plan == shop_street, "P2 crosses the open east gate")
+	_both_through(shop_street.house)
+	_check(yard._stage.plan.merchant and yard._active_chest() == null,
+		"P2 enters the trader's house without the previous house's chest")
 	hero.rig.position = yard._stage.merchant.position + Vector2(38, 35)
 	_check(yard.interaction_hint(hero) == "Trade" and yard.guest_interact(hero)
 		and yard.party.menus.owner == 2 and yard.party.menus.trade._pack == hero.pack

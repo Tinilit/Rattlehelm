@@ -241,7 +241,7 @@ var _street_started := false
 var party: Party
 var _home_encounter: CryptEncounter
 var _from_yard := false
-var _yard_house_done := false
+var _yard_hut: Stage.Plan
 var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
 var _loadout: StringName = STARTING_LOADOUT
@@ -458,7 +458,7 @@ func _setup_square() -> void:
 	passage.show()
 	passage.advance(1.0, true)
 	square.add_child(_yard_marker)
-	_yard_marker.place(Stage.Plan.YARD_HOUSE)
+	_yard_marker.place(Stage.Plan.YARD_HOUSE, false, true)
 
 
 func _enable_touch() -> void:
@@ -632,8 +632,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _autoplay != null:
 			set_autoplay(false)
 		elif _auto_button != null and _yard_marker.is_visible_in_tree() and event.button_index == MOUSE_BUTTON_LEFT:
-			# A tap on the house offers the optional fight before the portal,
-			# even without a movement stick. Walk to the same door as on desktop.
+			# Tapping the shield takes a touch player to the starting weapon rack.
 			var local: Vector2 = _yard_marker.get_global_transform_with_canvas().affine_inverse() * event.position
 			if _yard_marker.hit_test(local):
 				set_autoplay(true)
@@ -1583,7 +1582,10 @@ func _advance_boss_reward(delta: float) -> void:
 func _active_chest() -> LootChest:
 	if not _in_crypt:
 		return null
-	return boss_chest if _stage.plan.has_portal else _stage.room_chest
+	if _stage.plan.has_portal:
+		return boss_chest
+	# The shared indoor stage can still own the last house's hidden chest.
+	return null if _stage.plan.chest_reward.is_empty() else _stage.room_chest
 
 
 func _room_obstacles() -> Array[Rect2]:
@@ -1865,8 +1867,6 @@ func _near_house(actor: EmberGuard = guard) -> bool:
 			return false
 		if _stage.plan.house_cleared and not (_stage.plan.merchant_house or _stage.plan.special_house):
 			return false
-	elif _yard_house_done:
-		return false
 	return ((actor.position - _door_point(&"house")) / PASSAGE_REACH).length_squared() <= 1.0
 
 
@@ -1883,18 +1883,20 @@ func _enter_house() -> void:
 	if _in_crypt:
 		_encounter.set_active(false, _health.player)
 	_stage.configure(false)
-	var seed_id := _stage.run_seed if _from_yard else _stage.plan.room_seed
-	var scenery := -1 if _from_yard else _stage.plan.scenery
 	var street := _stage.plan
 	_stage = _home_stage
-	if not _from_yard and street.special_house:
+	if _from_yard:
+		if _yard_hut == null:
+			_yard_hut = Stage.Plan.new(0, _street_stage.run_seed, Stage.Plan.WATCHMAN_DISTRICT, false, &"watchman")
+		_stage.plan = _yard_hut
+	elif street.special_house:
 		_stage.plan = street.special_plan()
-	elif not _from_yard and street.merchant_house:
+	elif street.merchant_house:
 		if _shop_plan == null:
-			_shop_plan = Stage.Plan.new(0, seed_id, scenery, true)
+			_shop_plan = Stage.Plan.new(0, street.room_seed, street.scenery, true)
 		_stage.plan = _shop_plan
 	else:
-		_stage.plan = Stage.Plan.new(0, seed_id, scenery, false, &"", inventory.pack.advanced_gear)
+		_stage.plan = Stage.Plan.new(0, street.room_seed, street.scenery, false, &"", inventory.pack.advanced_gear)
 	_encounter = _home_encounter
 	# Market Square can still have a later street parked behind it.
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], not _from_yard and street.allows_elite_patrol)
@@ -1908,10 +1910,7 @@ func _leave_house() -> void:
 	_stage = _street_stage
 	_encounter = $CryptEncounter
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
-	if _from_yard:
-		_yard_house_done = true
-		_yard_marker.hide()
-	else:
+	if not _from_yard:
 		_stage.plan.house_cleared = true
 	_set_room(not _from_yard)
 	var threshold := Stage.Plan.YARD_HOUSE if _from_yard else _stage.plan.house
@@ -2006,8 +2005,7 @@ func _new_run() -> void:
 	_street_started = false
 	_shop_plan = null
 	_from_yard = false
-	_yard_house_done = false
-	_yard_marker.show()
+	_yard_hut = null
 	_boss_reward_launched = false
 	boss_chest.reset_boss()
 	_notice_time = 0.0
@@ -2151,9 +2149,11 @@ func _interaction_label(actor: EmberGuard) -> String:
 		if _near_well(actor):
 			return "Drink · HP + mana" if needs_well() else "HP and mana full"
 		if _near_house(actor):
-			if _in_crypt and _stage.plan.merchant_house:
+			if not _in_crypt:
+				return "Enter Watchman's Hut"
+			if _stage.plan.merchant_house:
 				return "Visit trader"
-			if _in_crypt and _stage.plan.special_house:
+			if _stage.plan.special_house:
 				return "Enter " + _stage.plan.special_plan().location_name()
 			return "Enter house"
 		if _stage.plan.indoors:
@@ -2196,8 +2196,8 @@ func _refresh_passage() -> void:
 		_boss_health.hide()
 		_boss_ability.hide()
 		_room_status.text = "Market Square"
-		if not _yard_house_done and _autoplay == null:
-			_room_status.text += "   ·   Tap house" if _auto_button != null else "   ·   House open"
+		if _autoplay == null and (_yard_hut == null or not _yard_hut.stand_items.is_empty()):
+			_room_status.text += "   ·   Tap shield" if _auto_button != null else "   ·   Watchman's Hut"
 		_set_room_detail()
 		return
 	var playing: bool = _health.player > 0 or (party != null and party.has_living_guest())

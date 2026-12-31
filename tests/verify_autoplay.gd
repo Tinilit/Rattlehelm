@@ -334,7 +334,7 @@ func _touch_pack() -> void:
 	_check(yard.guard.armor_id() == &"forge" and bag.pack.remove(&"armor"),
 		"Put away the automatically fitted Forge armor before choosing it again on touch")
 	bag.pack.reconcile()
-	for family: StringName in [&"forge", &"bone"]:
+	for family: StringName in [&"forge", &"scale"]:
 		var items: Array = bag._touch_items()
 		var index := items.find_custom(func(item): return item.slot == &"armor" and item.id == family)
 		_check(index >= bag.TOUCH_COUNT, "%s is available beyond the first page" % family)

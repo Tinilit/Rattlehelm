@@ -33,13 +33,13 @@ func _run() -> void:
 	var opened: bool = reached_workshop and workshop.try_open()
 	var dressed: bool = opened and workshop.select_item(&"head", yard.guard.head_ids().back()) \
 		and workshop.select_item(&"hairstyle", &"long_hair") and workshop.select_item(&"hair_color", &"silver") \
-		and workshop.select_item(&"armor", &"chainmail") \
-		and workshop.select_item(&"helmet", &"chainmail_coif") and workshop.select_item(&"near", &"falchion") \
+		and workshop.select_item(&"armor", &"hauberk") \
+		and workshop.select_item(&"helmet", &"blacksteel_helmet") and workshop.select_item(&"near", &"falchion") \
 		and workshop.select_item(&"beard", &"short_boxed") and workshop.select_item(&"moustache", &"trimmed") \
 		and workshop.select_item(&"far", &"dagger")
-	_check(dressed and yard.guard.armor_id() == &"chainmail" and yard.guard.helmet_id() == &"chainmail_coif" \
+	_check(dressed and yard.guard.armor_id() == &"hauberk" and yard.guard.helmet_id() == &"blacksteel_helmet" \
 		and yard.guard.equipped_beard() == &"short_boxed" and yard.guard.equipped_moustache() == &"trimmed",
-		"Workshop fits chainmail, a coif, both blades and facial hair together")
+		"Workshop fits Hauberk, a Blacksteel helmet, both blades and facial hair together")
 	workshop.close()
 	var before: Array = _equipment(yard.guard)
 	var jumped: bool = yard.request_jump(Vector2(0, -1), true)
@@ -616,7 +616,7 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 	_check(yard.snapshot().player_health < 100 and yard.guard.position.x < 1100,
 		"The guardian catches a running player and hits before the wall")
 
-	_check(yard.guard.armor_rating() == 26, "Chainmail and coif together mitigate 26% of each hit")
+	_check(yard.guard.armor_rating() == 26, "Hauberk and Blacksteel helmet together mitigate 26% of each hit")
 	_check_whirlwind(yard, arena)
 	_check_spin_defense(yard, arena)
 	_check_breath_leap(yard, arena)

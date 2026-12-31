@@ -5,7 +5,7 @@ signal changed
 
 const FONT := preload("res://ui/fonts/InterfaceSans.ttf")
 const NAMES := {&"ember_guard": "Ember Guard", &"smith": "Smith"}
-const HINT := "Leather, Chainmail and Plate fit Ember Guard only. Switching to Smith returns them to your backpack."
+const HINT := "Switch body type and keep your equipped gear."
 const SMITH_CAPTION := "Smith  ·  Equipped gear"
 
 var _actor: EmberGuard

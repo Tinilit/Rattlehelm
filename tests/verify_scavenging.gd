@@ -229,7 +229,11 @@ func _caster() -> void:
 	yard.free()
 
 
-func _enter_display_street(yard, plan: Plan) -> void:
+func _approach_display_house(yard, depth: int) -> Plan:
+	if depth == 0:
+		yard.guard.position = Plan.YARD_HOUSE
+		return yard._stage.plan
+	var plan := Plan.new(depth, 29)
 	plan.enemies.clear()
 	plan.props.clear()
 	plan.chest_reward = &""
@@ -239,8 +243,6 @@ func _enter_display_street(yard, plan: Plan) -> void:
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage(), "Enter the loot street")
 	yard.guard.position = plan.house
-	if not plan.has_portal:
-		return
 	_check(not yard._near_house() and not yard.inventory.pack.advanced_gear,
 		"The altar and advanced equipment stay locked during the portal fight")
 	for frame in 240:
@@ -251,28 +253,34 @@ func _enter_display_street(yard, plan: Plan) -> void:
 			break
 	_check(yard.boss_chest.landed() and yard._near_house() and yard.inventory.pack.advanced_gear,
 		"Defeating the portal boss opens the wise woman's house and unlocks advanced equipment")
+	return plan
 
 
 func _displays() -> void:
-	for depth in [1, Plan.PORTAL_STREET]:
+	for depth in [0, Plan.PORTAL_STREET]:
 		var yard = MAIN.instantiate()
 		root.add_child(yard)
 		yard.set_physics_process(false)
 		yard.set_combat_effects(false)
-		var plan := Plan.new(depth, 29)
-		_enter_display_street(yard, plan)
+		var plan := _approach_display_house(yard, depth)
 		yard.tick(STEP, Vector2.ZERO, false)
-		var home: Plan = plan.special_plan()
-		_check(home.location_name() in yard._passage.text, "Identify the house before entering")
+		var destination := "Watchman's Hut" if depth == 0 else "Wise Woman's House"
+		_check(destination in yard._passage.text, "Identify the house before entering")
 		_press_f()
+		var home: Plan = yard._stage.plan
 		var stand = yard._stage.display
 		var pack = yard.inventory.pack
 		var goods := home.stand_items.duplicate()
-		_check(yard._stage.plan == home and yard._encounter.cleared() and stand.visible
+		_check(home.location_name() == destination and yard._encounter.cleared() and stand.visible
 			and not yard._near_display(), "Enter a safe house away from the goods")
+		if depth == 0:
+			_check(goods == [&"oak_buckler", &"falchion", &"pistol"], "The starting rack offers three weapons")
+		else:
+			_check(home == plan.special_plan() and goods.size() == 1 and goods[0] in EmberGuard.STAFFS,
+				"The portal street altar offers one staff")
 		var sounds: Array[StringName] = []
 		yard.sound_event.connect(func(id, _where): sounds.append(id))
-		var facing := -1 if depth == 1 else 1
+		var facing := -1 if home.watchman else 1
 		yard.guard.position = stand.approach(facing)
 		yard.tick(STEP, Vector2.ZERO, false)
 		_check("Take" in yard._passage.text and yard._passage.visible, "F prompt at the stand")
@@ -308,22 +316,33 @@ func _displays() -> void:
 			_check(not pack.advanced_gear and yard._owns_loadout(&"oak_buckler"),
 				"The first weapon rack supplies the complete shield and sword loadout")
 		_check(home.stand_items.is_empty(), "Restarting cannot duplicate the display")
+		if home.watchman:
+			yard._new_run()
+			yard.guard.position = Plan.YARD_HOUSE
+			_check(yard.request_passage() and yard._stage.plan != home and yard._stage.plan.stand_items == goods
+				and pack.owned_count(&"pistol") == 0, "A fresh run replaces the looted rack and resets the bag")
 		yard.free()
 
-		# Enter from a cleared street and allow the mobile driver to loot and leave.
+		# The optional square visit is requested by tapping its shield.
 		yard = MAIN.instantiate()
 		root.add_child(yard)
 		yard.set_physics_process(false)
 		yard.set_combat_effects(false)
-		plan = Plan.new(depth, 29)
-		_enter_display_street(yard, plan)
+		plan = _approach_display_house(yard, depth)
 		yard.set_autoplay(true)
+		if depth == 0:
+			yard._autoplay.visit_square_house = true
+		var visited := false
 		for frame in 60 * 35:
 			yard.tick(STEP, Vector2.ZERO, false)
-			if plan.house_cleared:
+			if yard._stage.plan.indoors:
+				visited = true
+			elif visited:
 				break
-		_check(plan.house_cleared and plan.special_plan().stand_items.is_empty()
-			and yard._stage.plan == plan, "Autoplay visits the stand and returns outside")
+		var display_room: Plan = yard._yard_hut if depth == 0 else plan.special_plan()
+		_check(visited and display_room.stand_items.is_empty() and yard._stage.plan == plan
+			and (not yard._in_crypt if depth == 0 else plan.house_cleared),
+			"Autoplay visits the stand and returns outside")
 		for id in goods:
 			_check(yard.inventory.pack.owned_count(id) == 1,
 				"Autoplay collects " + id)

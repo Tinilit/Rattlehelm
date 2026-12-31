@@ -62,9 +62,11 @@ func _house_and_gate() -> void:
 	var street = yard._stage.plan
 	guest.rig.position = street.house - Vector2(215, 0)
 	_follow_door(street.house)
-	_check(yard._stage.plan.watchman, "Auto enters the same house as P1")
-	_step(60)
-	_check(yard._stage.plan.watchman and party.doors.ready.is_empty(), "Spawning near the exit cannot cause a return trip")
+	_check(yard._stage.plan.indoors and yard._encounter.living_count() == 4 and guest.auto != null,
+		"Auto enters the guarded house with P1 after clearing Lantern Row")
+	for id in yard._encounter.live_positions():
+		yard._encounter.trap_hit(id, 1000)
+	_step(90)
 	_follow_door(yard._stage.plan.exit)
 	_check(yard._stage.plan == street, "Auto follows P1 back through the house entrance")
 	_follow_door(street.exit)
@@ -149,6 +151,12 @@ func _run() -> void:
 	guest.rig.position = after_fight
 	_follow_door(Plan.ENTRY)
 	_check(not yard._in_crypt, "Auto returns to Market Square with P1")
+	_follow_door(Plan.YARD_HOUSE)
+	_check(yard._stage.plan.watchman and yard._encounter.cleared(), "Auto follows P1 into the peaceful yard hut")
+	_step(60)
+	_check(yard._stage.plan.watchman and party.doors.ready.is_empty(), "Spawning near the exit cannot cause a return trip")
+	_follow_door(yard._stage.plan.exit)
+	_check(not yard._in_crypt and yard._stage.plan == plan, "Auto leaves the hut with P1 and keeps the parked street")
 	_follow_door(yard.YARD_DOOR)
 	_check(yard._in_crypt, "Auto re-enters the cleared street")
 	party.command([2, "input", -1, 0, 0.1, 0.5, 0])

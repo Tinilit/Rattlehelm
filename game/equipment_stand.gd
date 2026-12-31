@@ -85,6 +85,17 @@ func _available_weapon(item: StringName) -> bool:
 	return _pack == null or _pack.weapon_available(item)
 
 
+# The rig catalog also contains outfits kept for artwork and NPCs. The
+# workshop grants real items, so use the same unlocks as the armor stand.
+func _outfit_choices(slot: StringName) -> Array[StringName]:
+	var options: Array[StringName] = [Backpack.BASE_OUTFIT.get(slot, &"")]
+	for family: StringName in Backpack.Loot.armor_families(_pack == null or _pack.advanced_gear):
+		var id := HelmetEquipment.for_armor(family) if slot == &"helmet" else family
+		if _guard.can_wear(id):
+			options.append(id)
+	return options
+
+
 func footprint() -> Rect2:
 	return Rect2(global_position + SOLID_FOOTPRINT.position, SOLID_FOOTPRINT.size)
 
@@ -141,6 +152,8 @@ func select_item(slot: StringName, item: StringName) -> bool:
 		return false
 	if slot in EmberGuard.SIDES and not _available_weapon(item):
 		return false
+	if slot in Backpack.OUTFIT and item not in _outfit_choices(slot):
+		return false
 	var previous := _equipped(slot)
 	var equipped: bool
 	match slot:
@@ -170,8 +183,8 @@ func _equip_armor_kit(item: StringName) -> bool:
 	var previous_helmet := _guard.helmet_id()
 	if not _guard.equip_armor(item):
 		return false
-	var helmet := HelmetEquipment.for_armor(_guard.armor_id())
-	if helmet.is_empty() or _guard.equip_helmet(helmet):
+	var helmet := &"" if item == Backpack.BASE_OUTFIT.armor else HelmetEquipment.for_armor(item)
+	if _guard.equip_helmet(helmet):
 		return true
 	_guard.equip_armor(previous_armor)
 	_guard.equip_helmet(previous_helmet)
@@ -233,7 +246,7 @@ func _populate_options() -> void:
 		for item: StringName in items:
 			if _available_weapon(item) and _guard.item_fits_hand(side, item):
 				_add_option(picker, item, _guard.held_item_info(item))
-	_fill(_legs, _guard.leg_set_ids(), _guard.leg_set_info)
+	_fill(_legs, _outfit_choices(&"legs"), _guard.leg_set_info)
 	_fill(_head, _guard.head_ids(), _guard.head_info)
 	_fill(_hairstyle, _guard.hairstyle_ids(), _guard.hairstyle_info)
 	var beards: Array[StringName] = [&""]
@@ -243,10 +256,8 @@ func _populate_options() -> void:
 	moustaches.append_array(_guard.moustache_ids())
 	_fill(_moustache, moustaches, _guard.moustache_info)
 	_fill(_hair_color, _guard.hair_color_ids(), _guard.hair_color_info)
-	var helmets: Array[StringName] = [&""]
-	helmets.append_array(_guard.helmet_ids())
-	_fill(_helmet, helmets, _guard.helmet_info)
-	_fill(_armor, _guard.armor_ids(), _guard.armor_info)
+	_fill(_helmet, _outfit_choices(&"helmet"), _guard.helmet_info)
+	_fill(_armor, _outfit_choices(&"armor"), _guard.armor_info)
 	for slot: StringName in _pickers:
 		_update_selection(slot)
 	_update_off_hand()

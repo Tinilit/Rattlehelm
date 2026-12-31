@@ -1,5 +1,5 @@
 extends SceneTree
-## Play the same side encounter from both the training square and a generated street.
+## Visit the square's watchman and play the patrol houses along the seeded streets.
 const MAIN := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
@@ -56,8 +56,11 @@ func _scenery_cycle() -> void:
 		var street := Plan.new(depth, 29)
 		var id := (depth - 1) % 11 - 1
 		_check(street.scenery == id, "Scenery sequence at street %d" % depth)
-		# Safe houses on odd streets are extra visits outside the regular cycle.
-		if not street.house.is_zero_approx() and not street.special_house:
+		# Lantern Row has an extra patrol house before the regular even-street cycle.
+		if depth == 1:
+			_check(not street.house.is_zero_approx() and not street.special_house and not street.merchant_house,
+				"The first street has a regular combat house")
+		elif not street.house.is_zero_approx() and not street.special_house:
 			_check(depth % 2 == 0 and not doors.has(id), "One entrance per pair of visits at %d" % depth)
 			doors[id] = true
 		var home := Plan.new(0, street.room_seed, street.scenery)
@@ -147,12 +150,33 @@ func _check_patrol(summoners: int, brutes: int) -> void:
 		and roster.count(&"brute") == brutes, "Unexpected patrol in %s: %s" % [yard._stage.plan.location_name(), roster])
 
 
+func _square_hut() -> void:
+	var parked: Plan = yard._stage.plan
+	yard.guard.position = Plan.YARD_HOUSE
+	_step(1)
+	_check(yard._room_status.text.contains("Market Square") and yard._yard_marker.is_visible_in_tree()
+		and yard._yard_marker._watchman and yard._near_house(), "Shield marks the open watchman's hut")
+	_interact()
+	_step(1)
+	_check_arrival()
+	var hut: Plan = yard._stage.plan
+	_check(hut.watchman and hut.scenery == Plan.WATCHMAN_DISTRICT and hut.enemies.is_empty()
+		and yard._encounter.cleared() and yard._encounter.living_count() == 0
+		and yard._stage.display.visible and hut.stand_items == [&"oak_buckler", &"falchion", &"pistol"]
+		and yard._room_status.text.contains("Safe"), "A peaceful watchman's hut keeps its untouched equipment")
+	_check(yard._active_chest() == null and yard._room_obstacles().is_empty(),
+		"A chest from a previous patrol house cannot block the watchman's floor")
+	_return_through_door(yard.guard.position)
+	_check(not yard._in_crypt and yard._stage.plan == parked and yard._yard_marker.visible and yard._near_house(),
+		"The watchman's door stays open and preserves the parked street")
+
+
 func _house(summoners: int) -> void:
 	var street = yard._stage
 	var encounter = yard._encounter
 	var outside: Plan = street.plan
-	var id: int = outside.scenery if yard._in_crypt else -1
-	var entrance := outside.house if yard._in_crypt else Plan.YARD_HOUSE
+	var id: int = outside.scenery
+	var entrance := outside.house
 	var street_path := _art_path(street._background)
 	var remaining: int = yard.mana
 	_check(yard.request_passage(), "Enter the marked house")
@@ -200,11 +224,8 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	yard._stage.run_seed = 29
 	yard.mana = 17
-	yard.guard.position = Plan.YARD_HOUSE
-	_check(yard._room_status.text.contains("Market Square") and yard._yard_marker.visible,
-		"The original square still leads to Hearth Hall")
-	_house(0)
-	_check(not yard._in_crypt and not yard._yard_marker.visible, "Outside the workshop again")
+	_square_hut()
+	_check(not yard.knows_lightning and yard.mana == 17, "Visiting the watchman grants no spell or mana")
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_passage() and not yard._encounter.progress().portal_room, "Opening street has a patrol")
 	_check_patrol(0, 0)
@@ -231,7 +252,19 @@ func _run() -> void:
 	yard.guard.position = well.position + Vector2(0, 60)
 	_check(not yard.request_passage() and well.spent and yard.mana == 5 and yard._health.player == 27,
 		"No duplicate drinks by re-entry")
-	_special_house()
+	var first: Plan = yard._stage.plan
+	yard.guard.position = first.house
+	_check(yard._stage.marker.visible and not yard._stage.marker._watchman
+		and not yard.request_passage(), "The Lantern Row patrol guards the entrance to Hearth Hall")
+	_clear()
+	_check(yard._stage.marker.unlocked, "Clearing the street unlocks Hearth Hall")
+	_house(0)
+	yard.guard.position = Plan.ENTRY
+	_check(yard.request_passage() and not yard._in_crypt, "Return west after the first house fight")
+	_square_hut()
+	yard.guard.position = yard.YARD_DOOR
+	_check(yard.request_passage() and yard._stage.plan == first and first.house_cleared
+		and not yard._stage.marker.visible, "Revisiting the watchman leaves Hearth Hall cleared")
 	yard._next_room()
 	var street: Plan = yard._stage.plan
 	_check(streets[0] == [_art_path(yard._stage._background), street.location_name()]
@@ -308,11 +341,12 @@ func _touch_route() -> void:
 		_step(1)
 		if yard._in_crypt:
 			break
-	_check(yard._stage.plan.indoors and yard._stage.plan.scenery == -1 and yard._stage._background._art == null
-		and yard._autoplay._arena == yard._encounter, "The square's touch route still targets the original Hearth Hall patrol")
+	_check(yard._stage.plan.watchman and yard._stage.plan.scenery == Plan.WATCHMAN_DISTRICT
+		and yard._encounter.cleared() and yard._autoplay._arena == yard._encounter,
+		"Tapping the square's shield enters the watchman's hut even with a smithy street parked")
 	yard.set_autoplay(false)
 	yard.guard.position = Plan.ENTRY
-	_check(yard.restart_encounter(), "Restart inside Hearth Hall")
+	_check(yard.restart_encounter() and yard._encounter.cleared(), "Restart keeps the watchman's hut peaceful")
 	_check_patrol(0, 0)
 	_step(1)
 	_check_arrival()

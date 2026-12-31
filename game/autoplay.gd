@@ -100,7 +100,7 @@ func _decide() -> void:
 	if not _yard._in_crypt:
 		if can_drink:
 			_yard.request_consumable()
-		if visit_square_house and not _yard._yard_house_done:
+		if visit_square_house:
 			if _yard._near_house():
 				_passage()
 			else:
@@ -140,6 +140,8 @@ func _decide() -> void:
 		_go(_arena.portal_position + Vector2(-324, 42))
 		return
 	var plan = _yard._stage.plan
+	if plan.watchman:
+		visit_square_house = false
 	var box: Chest = _yard._active_chest()
 	if plan.has_portal and not box.landed():
 		return
