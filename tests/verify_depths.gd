@@ -227,6 +227,13 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 	_check(collar.texture != null and collar.texture.resource_path == "res://actors/demon/art/lords/%s/collar.png" % skin
 		and collar.get_index() > rig.get_part(&"head").get_index(),
 		"%s tucks the base of the neck behind its own collar" % skin)
+	for side: String in ["near", "far"]:
+		var cuff := rig.get_part(side + "_bracer")
+		var wrist := rig.get_part(side + "_hand").global_position
+		var across := cuff.global_position.direction_to(wrist).orthogonal() * 7.0
+		_check(cuff.visible and cuff.is_pixel_opaque(cuff.to_local(wrist - across))
+			and cuff.is_pixel_opaque(cuff.to_local(wrist + across)),
+			"%s centers the %s cuff across the wrist" % [skin, side])
 	var furnace := skin == &"gornox"
 	var under_chest := rig.get_part(&"belt").get_index() < rig.get_part(&"torso").get_index()
 	var fitted := under_chest == furnace
@@ -262,6 +269,9 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 				_step(1)
 				ready = ready and arena.special_attack(state.boss_index) == null and sword.visible \
 					and rig.get_part(&"far_fingers").visible \
+					and rig.get_part(&"near_hand").get_index() < rig.get_part(&"near_bracer").get_index() \
+					and rig.get_part(&"far_hand").get_index() < rig.get_part(&"far_bracer").get_index() \
+					and rig.get_part(&"far_bracer").get_index() < sword.get_index() \
 					and sword.global_position.distance_to(rig.get_grip_point(&"far").global_position) < 0.05
 				if yard._health.player < 100:
 					break

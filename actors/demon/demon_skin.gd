@@ -5,10 +5,10 @@ const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
 const LORD_REACH := 104.0
 const WARRIOR_OFFSETS := {&"head": Vector2(-6, 56)}
+# The flared elbow rims need extra canvas to the left of the arm's pivot.
+const LORD_OFFSETS := {&"near_bracer": Vector2(-32, 0), &"far_bracer": Vector2(-32, 0)}
 const LORD_BUILD := {
 	&"near_upper_arm": Vector2(1.33, 1.02), &"far_upper_arm": Vector2(1.29, 1.02),
-	&"near_forearm": Vector2(1.2, 1.02), &"far_forearm": Vector2(1.2, 1.02),
-	&"near_bracer": Vector2(1.37, 1.07), &"far_bracer": Vector2(1.35, 1.06),
 	&"near_hand": Vector2(1.33, 1.23),
 	&"far_hand": Vector2(1.19, 1.19), &"far_fingers": Vector2(1.19, 1.19), &"far_thumb": Vector2(1.19, 1.19),
 }
@@ -312,14 +312,19 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		profile = skin.profile
 	var scales := {}
 	var layers := {}
+	var offsets: Dictionary = skin.get(&"offsets", {} if summoner else WARRIOR_OFFSETS)
 	if lord:
+		offsets = LORD_OFFSETS.merged(offsets)
+		# The cuffs are painted from the front and cover the bases of the palms.
+		layers[&"near_bracer"] = EmberGuard.DRAW_DEPTHS.near_hand + 1
+		layers[&"far_bracer"] = EmberGuard.DRAW_DEPTHS.far_hand + 1
 		# The neck is part of the head painting. Its lower edge tucks into the collar.
 		layers[&"neck"] = EmberGuard.DRAW_DEPTHS.head + 1
 		if kind == &"gornox":
 			# Let the round furnace hang over the chain without covering its vents.
 			layers[&"belt"] = EmberGuard.DRAW_DEPTHS.torso - 1
 		scales = LORD_BUILD.merged(skin.scales)
-	rig.set_costume(paint, profile, skin.get(&"offsets", {} if summoner else WARRIOR_OFFSETS), scales, layers)
+	rig.set_costume(paint, profile, offsets, scales, layers)
 	# Detach the cape when Velzar's rig returns to the pool.
 	rig.mount_equipment(&"back_gear", skin.get(&"cape"), Vector2(280, 68), 0.135)
 	if lord:

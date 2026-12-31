@@ -1478,6 +1478,12 @@ func _order_grip(side: StringName, depth: int) -> void:
 	var order := _grip_paint_order(side)
 	for index: int in order.size():
 		_depths[_side_id(side, order[index])] = depth + index
+	# Preserve a custom cuff's position relative to the palm during windup
+	# and carry. At equal depth the weapon still draws above the cuff.
+	if not _costume_layers.is_empty():
+		var cuff := _side_id(side, "bracer")
+		if _costume_layers.has(cuff):
+			_depths[cuff] = _costume_layers[cuff] + depth - DRAW_DEPTHS[_side_id(side, "hand")]
 
 
 func _grip_paint_order(side: StringName) -> Array[StringName]:
