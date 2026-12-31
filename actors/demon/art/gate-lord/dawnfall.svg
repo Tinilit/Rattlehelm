@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="306" viewBox="0 0 1280 306" stroke-linejoin="round">
+  <!-- GuardTwoHanded greatsword sockets: palms (179,150) and (370,150), point (1257,150). -->
+  <defs>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#fff3b8"/><stop offset=".22" stop-color="#f5ae46"/>
+      <stop offset=".55" stop-color="#a95117"/><stop offset=".78" stop-color="#54242a"/>
+      <stop offset="1" stop-color="#c06b24"/>
+    </linearGradient>
+    <linearGradient id="hellfire" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop stop-color="#b72a0a"/><stop offset=".42" stop-color="#ff4507"/>
+      <stop offset=".78" stop-color="#ff9f0d"/><stop offset="1" stop-color="#fffac5"/>
+    </linearGradient>
+    <g id="cord">
+      <path d="M0 181L21 114L58 115L34 186L0 184Z" fill="#75262a" stroke="#1b0b14" stroke-width="9"/>
+      <path d="M11 175L26 122L49 122L42 134L21 140Z" fill="#e45f30"/>
+    </g>
+    <g id="edge">
+      <path d="M469 147L543 56L656 46L635 74L833 71L862 86L874 71L1050 76L1085 57L1059 100L1257 150"
+            fill="#191220" stroke="#100917" stroke-width="16"/>
+      <path d="M509 120L549 63L642 53L619 81L829 78L866 95L880 79L1053 83L1070 74L1048 105L1235 149L1036 136L850 107L615 119L501 141Z" fill="url(#hellfire)"/>
+      <path d="M535 110L558 69L630 60L600 88L821 85L840 94L620 99Z M881 86L1044 89L1031 99L900 97Z" fill="#fff5be"/>
+      <path d="M492 142L602 95L926 103L1159 143L1079 151L500 151Z" fill="#483747"/>
+      <path d="M524 135L598 100L744 104L617 118L592 136Z M885 108L1027 124L925 123Z" fill="#977975"/>
+      <path d="M522 101L599 59L557 116L652 104L568 147L505 143Z" fill="url(#brass)" stroke="#2a1016" stroke-width="8"/>
+    </g>
+    <g id="horn">
+      <path d="M438 149L409 89L444 93Q456 6 578 11Q480 42 551 127L504 157Z" fill="url(#brass)" stroke="#180d18" stroke-width="14"/>
+      <path d="M462 105Q459 39 524 24Q471 60 529 132L493 137Z" fill="#2b1b27"/>
+      <path d="M449 101Q459 34 511 28Q471 51 462 103Z" fill="#ffed9e"/>
+      <path d="M412 90L454 102L478 128L444 119Z" fill="#fa9f33"/>
+    </g>
+    <g id="runes" fill="none" stroke-linejoin="miter">
+      <path d="M625 150L677 127L663 150L677 173ZM714 124L741 150L714 176M747 124L776 150L747 176M809 150L849 127L885 150L849 173ZM913 132L948 150L913 168M965 150H1023"/>
+    </g>
+  </defs>
+  <path d="M66 150H469" stroke="#180d18" stroke-width="85"/>
+  <use xlink:href="#cord" x="92"/><use xlink:href="#cord" x="129"/><use xlink:href="#cord" x="166"/>
+  <use xlink:href="#cord" x="203"/><use xlink:href="#cord" x="240"/><use xlink:href="#cord" x="277"/>
+  <use xlink:href="#cord" x="314"/><use xlink:href="#cord" x="351"/><use xlink:href="#cord" x="388"/>
+  <path d="M12 150L75 88L125 109L125 191L75 212Z M246 188V111L273 100L296 111V188L274 200Z" fill="url(#brass)" stroke="#180d18" stroke-width="13"/>
+  <path d="M43 150L79 121L102 150L79 179Z" fill="#ff460e" stroke="#591321" stroke-width="8"/>
+  <path d="M51 150L78 129L72 155Z" fill="#ffeeb3"/>
+  <use xlink:href="#edge" transform="translate(0,300) scale(1,-1)"/>
+  <use xlink:href="#edge"/>
+  <path d="M519 150L638 107L906 116L1173 150L906 184L638 193Z" fill="#25101a" stroke="#0c0a16" stroke-width="9"/>
+  <use xlink:href="#runes" stroke="#ec3309" stroke-width="24" opacity=".5"/>
+  <use xlink:href="#runes" stroke="url(#hellfire)" stroke-width="16"/>
+  <use xlink:href="#runes" stroke="#fffca1" stroke-width="8"/>
+  <use xlink:href="#horn"/>
+  <use xlink:href="#horn" transform="translate(0,300) scale(1,-1)"/>
+  <path d="M406 150L479 81L606 150L479 219Z" fill="url(#brass)" stroke="#1c0a10" stroke-width="14"/>
+  <path d="M441 150L484 108L565 150L484 192Z" fill="#e83908" stroke="#47131c" stroke-width="12"/>
+  <path d="M454 150L486 117L546 150L482 165Z" fill="#ff9c00"/>
+  <path d="M462 150L482 119L511 150L482 164Z" fill="#fffbd5"/>
+</svg>

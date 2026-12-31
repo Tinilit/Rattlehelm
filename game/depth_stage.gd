@@ -156,7 +156,7 @@ func advance(delta: float, player: EmberGuard, height: float, encounter: Encount
 	if encounter.cleared() and not plan.indoors:
 		if _upcoming == null:
 			_upcoming = Plan.new(plan.number + 1, run_seed)
-		encounter.prepare_slots(_upcoming.enemies.size())
+		encounter.prepare_slots(Encounter.BURST_SIZE if _upcoming.number == Plan.SECOND_PORTAL else _upcoming.enemies.size())
 	var victims: Dictionary[int, Vector2]
 	for i in plan.spikes.size():
 		var trap := traps[i]

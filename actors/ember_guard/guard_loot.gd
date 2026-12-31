@@ -5,6 +5,9 @@ const ART := preload("res://actors/ember_guard/guard_art.gd")
 const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
+# Ordered by full-set protection for the smithy. Both bodies can wear every reward.
+const BASIC_ARMOR := [&"hauberk", &"scale", &"blacksteel"]
+const ADVANCED_ARMOR := BASIC_ARMOR + [&"forge"]
 const BASIC_REWARDS: Array[StringName] = [
 	&"greatsword", &"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
 ]
@@ -21,6 +24,10 @@ const PICKUP_DEG := -5.0
 const OPEN := 0.44
 const TAKE := 0.74
 const DURATION := 1.24
+
+
+static func armor_families(advanced_gear: bool) -> Array:
+	return ADVANCED_ARMOR if advanced_gear else BASIC_ARMOR
 
 
 static func reward(rng: RandomNumberGenerator, advanced_gear: bool) -> StringName:

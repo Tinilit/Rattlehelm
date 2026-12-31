@@ -40,6 +40,12 @@ const BUTCHER := 2
 const BOSS := 3
 const SUMMONER := 4
 const BRUTE := 5
+const GATE_LORD := &"gate_lord"
+const ESCORTS := [BRUTE, BRUTE, BOSS, BRUTE, BRUTE]
+const BURST_SIZE := 6 # Five swordsmen and their escort.
+const BURST_INTERVAL := 10.0
+const FINAL_ARRIVAL := 0.65
+const GATE_ARMY := BURST_SIZE * len(ESCORTS) + 1
 const SUMMON_LIMIT := 4
 const SUMMON_RECOVERY := 0.85
 const CAST_RANGE := 730.0
@@ -166,6 +172,7 @@ var _player_health := 100:
 var _portal: Portal
 var _bounds: Rect2
 var _portal_room := true
+var _second_portal := false
 var _room_positions := PackedVector2Array()
 var _room_slots := 0
 var _with_elites := false
@@ -278,6 +285,7 @@ func _nearest_hero(point: Vector2) -> Hero:
 func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2] = [],
 		with_elites := false, street: Street = null) -> void:
 	_portal_room = false
+	_second_portal = false
 	_with_elites = with_elites
 	_roster.clear()
 	if street != null and street.number > Street.PORTAL_STREET:
@@ -287,8 +295,9 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 	reset()
 
 
-func start_portal_room(bounds: Rect2, pits: Array[Rect2] = []) -> void:
+func start_portal_room(bounds: Rect2, pits: Array[Rect2] = [], second := false) -> void:
 	_portal_room = true
+	_second_portal = second
 	_with_elites = false
 	_roster.clear()
 	_room_positions.clear()
@@ -321,7 +330,9 @@ func reset() -> void:
 	_room_slots = 0
 	_clear_finishers()
 	_spawned = 0
-	_total = randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max)) if _portal_room else _room_positions.size()
+	_total = _room_positions.size()
+	if _portal_room:
+		_total = GATE_ARMY if _second_portal else randi_range(mini(wave_min, wave_max), maxi(wave_min, wave_max))
 	_killed = 0
 	_boss_index = -1
 	_last_player_position = _player.position if _player != null else Vector2.ZERO
@@ -370,6 +381,8 @@ func update_player_health(health: int) -> void:
 func _acquire_slot() -> int:
 	# Lifetime summon counts can grow without increasing the rig budget.
 	var capacity := max_demons if _portal_room else _room_positions.size() + SUMMON_LIMIT
+	if _second_portal:
+		capacity = GATE_ARMY
 	var pool_size := mini(_enemies.size(), capacity)
 	for i in pool_size:
 		if _enemies[i].dispersed:
@@ -419,9 +432,14 @@ func prepare_slots(target: int) -> void:
 		var kinds := _demon_kinds()
 		if not kinds.is_empty():
 			var ordinal := _spawned if _active and _portal_room and not _cleared else index - 1
-			_prepare_pose(_spares.back(), kinds[ordinal % kinds.size()], -1, ordinal)
+			var kind := kinds[ordinal % kinds.size()]
+			if _active and _second_portal and not _cleared:
+				# Spare rigs enter in queue order. Stage the escort with its own weapon.
+				ordinal = mini(_spawned + _spares.size() - 1, GATE_ARMY - 1)
+				kind = _burst_kind(ordinal, kinds)
+			_prepare_pose(_spares.back(), kind, -1, ordinal)
 	elif index < target and demon_types != 0:
-		if _active and _portal_room and not _cleared:
+		if _active and _portal_room and not _second_portal and not _cleared:
 			for enemy in _enemies:
 				if enemy.dispersed:
 					return  # The portal will reuse this slot before it needs another rig.
@@ -504,7 +522,61 @@ func _refill_patrol() -> void:
 		return
 
 
+# Search two rows at the threshold first. If players or earlier waves camp
+# the portal, fan out into the surrounding lanes without stacking bodies.
+func _burst_site(area: WalkableArea) -> Vector2:
+	for column in 13:
+		var dx := ((column + 1) >> 1) * (1 if column % 2 else -1) * 64
+		for lane in [12, 48, 84, 120]:
+			if column < 3 and lane > 48:
+				continue
+			var point := portal_position + Vector2(dx, lane)
+			if area.contains(point) and not _occupied(point) and not _inside_any(point, _pits):
+				return point
+	return Vector2.INF
+
+
+func _burst_kind(ordinal: int, kinds: Array[int]) -> int:
+	if ordinal == GATE_ARMY - 1:
+		return BOSS
+	if (ordinal + 1) % BURST_SIZE == 0:
+		return ESCORTS[ordinal / BURST_SIZE]
+	return kinds[ordinal % kinds.size()]
+
+
+func _spawn_burst() -> void:
+	var wave := _spawned / BURST_SIZE
+	var final := wave == ESCORTS.size()
+	var end := mini((wave + 1) * BURST_SIZE, GATE_ARMY)
+	var area := WalkableArea.new(_bounds, _obstacles, HALF_EXTENT)
+	var kinds := _demon_kinds()
+	var arrival := Vector2.ZERO
+	while _spawned < end and not kinds.is_empty():
+		var point := _burst_site(area)
+		if not point.is_finite():
+			break
+		var slot := _spawn(point, _burst_kind(_spawned, kinds))
+		if slot < 0:
+			break
+		if final:
+			_boss_index = slot
+		_spawned += 1
+		arrival = _enemies[slot].rig.global_position
+	if not arrival.is_zero_approx():
+		_portal.burst(arrival)
+		feedback.emit(&"spawn", arrival, Vector2.UP)
+	if _spawned < end:
+		_next_spawn = 0.10 # Resume this group without duplicating its first arrivals.
+	elif final:
+		_next_spawn = INF
+	else:
+		_next_spawn += FINAL_ARRIVAL if wave == ESCORTS.size() - 1 else BURST_INTERVAL
+
+
 func _try_spawn() -> void:
+	if _second_portal:
+		_spawn_burst()
+		return
 	var boss := _killed == _total
 	if _boss_index >= 0 or (_spawned >= _total and not boss):
 		_next_spawn = INF
@@ -544,6 +616,8 @@ func _try_spawn() -> void:
 func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 	# Pick by spawn order so recycling a pool slot never locks it to one costume.
 	var skin: StringName = &"smith" if kind == FIEND and ordinal % 2 == 1 else TYPES[kind]
+	if _second_portal and kind == BOSS and ordinal == GATE_ARMY - 1:
+		skin = GATE_LORD
 	var carry_shield := kind < BOSS and ordinal % 4 == 2
 	if enemy.prepared and enemy.skin == skin and enemy.motion.facing() == facing and enemy.rig.has_shield() == carry_shield:
 		return true
@@ -587,6 +661,8 @@ func _spawn(point: Vector2, kind: int, summoned := false) -> int:
 	enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
 	enemy.rig.reset_physics_interpolation()
 	var base_health: int = boss_health if boss else HEALTH[kind]
+	if enemy.skin == GATE_LORD:
+		base_health = roundi(boss_health * 1.5)
 	enemy.health_max = maxi(1, roundi(base_health * health_multiplier))
 	enemy.health = enemy.health_max
 	enemy.mana_max = SUMMONER_MANA if kind == SUMMONER else 0
@@ -694,6 +770,10 @@ func tick(delta: float) -> void:
 		_next_spawn -= delta
 		if _next_spawn < 0.00001:
 			_try_spawn()
+		elif _second_portal:
+			if _spawned < _total and _next_spawn > 0.15:
+				# Warm the next group over several frames, reusing retired slots first.
+				prepare_slots(mini(GATE_ARMY, living_count() + BURST_SIZE + 1))
 		elif (_spawned < _total and _next_spawn > 0.15 and _next_spawn < 0.75 * spawn_interval
 				and (_spares.is_empty() or not _spares.back().prepared)):
 			# Prepare only one spare ahead, well away from the portal's burst.
@@ -702,7 +782,7 @@ func tick(delta: float) -> void:
 		_next_spawn -= delta
 		if _next_spawn <= 0:
 			_refill_patrol()
-	if (_boss_index >= 0 or not _portal_room) and not _cleared:
+	if (_boss_index >= 0 or _second_portal or not _portal_room) and not _cleared:
 		for hero in _party:
 			var last := _last_player_position if hero == _host else hero.previous
 			hero.velocity = ((hero.rig.position - last) / delta).limit_length(240.0)
@@ -1179,7 +1259,16 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 		if enemy.cooldown <= 0 and target_height < 29.0:
 			var heavy: bool = enemy.kind == BUTCHER or (enemy.motion.attack_id() + enemy.formation) % 4 == 2
 			var attack := &"overhead" if heavy and absf(offset.x) < 66 else &"horizontal"
-			if axeman:
+			if enemy.skin == GATE_LORD:
+				# At this scale the horizontal blade passes above a guard's head.
+				# Use its pommel up close, a descending cut at midrange and
+				# alternate the rising cut only where it reaches the target.
+				attack = &"heavy"
+				if absf(offset.x) < 38.0:
+					attack = &"horizontal"
+				elif absf(offset.x) >= 80.0 and enemy.motion.attack_id() % 2 == 1:
+					attack = &"reverse"
+			elif axeman:
 				attack = BOSS_ATTACKS[enemy.motion.attack_id() % BOSS_ATTACKS.size()]
 				if attack == &"heavy" and (absf(offset.x + 0.54 * target.velocity.x) > 185 or absf(target.velocity.y) > 50):
 					attack = &"horizontal"
@@ -1326,7 +1415,7 @@ func is_boss(index: int) -> bool:
 
 
 func _visible_boss() -> int:
-	if _portal_room:
+	if _portal_room and (not _second_portal or _boss_index >= 0):
 		return _boss_index
 	var selected := -1
 	var distance := INF
@@ -1346,6 +1435,9 @@ func progress() -> Dictionary:
 	var phase := &"cleared" if _cleared else (&"boss" if index >= 0 else &"wave")
 	var boss := _enemies[index] if index >= 0 else null
 	return {&"phase": phase, &"total": _total, &"spawned": _spawned, &"killed": _killed,
+		&"wave_number": mini(ESCORTS.size(), ceili(float(_spawned) / BURST_SIZE)) if _second_portal else 0,
+		&"next_wave": ceili(_next_spawn) if _second_portal and is_finite(_next_spawn) else 0,
+		&"gate_lord": boss != null and boss.skin == GATE_LORD,
 		&"boss_index": index, &"boss_health": boss.health if boss != null else 0,
 		&"boss_health_max": boss.health_max if boss != null else roundi(boss_health * health_multiplier),
 		&"boss_phase": _boss_phase(boss), &"ability": boss.special.kind if boss != null else &"",
@@ -1363,7 +1455,8 @@ func snapshot() -> Array[Dictionary]:
 		var state := enemy.motion.snapshot()
 		state.merge({&"health": enemy.health, &"health_max": enemy.health_max,
 			&"mana": enemy.mana, &"mana_max": enemy.mana_max,
-			&"intent": enemy.intent, &"position": enemy.rig.position, &"outfit": TYPES[enemy.kind],
+			&"intent": enemy.intent, &"position": enemy.rig.position,
+			&"outfit": GATE_LORD if enemy.skin == GATE_LORD else TYPES[enemy.kind],
 			&"boss": enemy.kind == BOSS,
 			&"dispersed": enemy.dispersed, &"visible": enemy.rig.visible}, true)
 		result.append(state)
@@ -1726,17 +1819,20 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 			_retire_mage(enemy)
 		if not _mages.is_empty() and _party_alive():
 			_harvest(enemy)
-		if _portal_room and enemy.kind == BOSS:
-			_cleared = true
-			_portal.shatter()
-			feedback.emit(&"wall", portal_position - Vector2(0, 120), Vector2.DOWN)
-		else:
+		# Only the first portal keeps its guardian outside the counted wave.
+		var first_guardian := _portal_room and not _second_portal and enemy.kind == BOSS
+		if not first_guardian:
 			_killed += 1
-			if _killed == _total:
+		if _second_portal and index == _boss_index:
+			_boss_index = -1
+		if _killed == _total:
+			if _portal_room and not _second_portal and not first_guardian:
+				_next_spawn = FINAL_ARRIVAL
+			else:
+				_cleared = true
 				if _portal_room:
-					_next_spawn = 0.65
-				else:
-					_cleared = true
+					_portal.shatter()
+					feedback.emit(&"wall", portal_position - Vector2(0, 120), Vector2.DOWN)
 	if blocked and not fatal:
 		reaction = &"block"
 		point = enemy.rig.get_grip_point(&"near").global_position
@@ -1820,7 +1916,11 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 		enemy.last_swing = serial
 		swing.emit(enemy.rig, side, current[0])
 	var shaft := PackedVector2Array()
-	if enemy.kind in [BOSS, BRUTE]:
+	if enemy.skin == GATE_LORD:
+		# Include Dawnfall's pommel when the player is inside the blade's reach.
+		var sword := enemy.rig.get_part(&"near_item")
+		shaft = PackedVector2Array([sword.to_global(sword.offset + Vector2(12, 150)), current[0]])
+	elif enemy.kind in [BOSS, BRUTE]:
 		# Sweep the haft once per sample, with the same history for every hero.
 		var axe := enemy.rig.get_part(&"near_item")
 		shaft = PackedVector2Array([axe.to_global(axe.offset + Vector2(39, 270)),

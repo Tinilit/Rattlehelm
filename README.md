@@ -178,14 +178,16 @@ Walk east from Market Square and press **F** or **RT** at the passage to reach *
 
 When the portal collapses, a reward chest lands in the middle of the street. Walk up to it and press **F** or **RT** to take a random weapon from the full weapon pool. Continue east past the portal and press **F** or **RT** at the exit to advance.
 
-After the portal, ordinary fighters patrol every street alongside increasingly large groups of elites. Bosses join the patrol from street 10 onward. The boss bar follows the closest living Sovereign. Defeat the whole patrol, including reinforcements and summoned fiends, to open the east gate.
+**Street 10** has a second portal. Five swordsmen emerge together at 0, 10, 20, 30 and 40 seconds, even if earlier enemies are still alive. A Brute accompanies each group except the third, which brings the Ash Sovereign. The HUD counts down to the next wave. Just after the 25th swordsman, the **Gate Lord** arrives with **900 HP** and the Dawnfall greatsword. He uses the Sovereign's three phases, switching at **600** and **300 HP**. His health bar takes priority. Defeat all 31 enemies to break the portal, claim the chest and open the street exit.
+
+On patrol streets beyond the first portal, ordinary fighters travel with increasingly large groups of elites. The boss bar follows the closest living Sovereign. Defeat the whole patrol, including reinforcements and summoned fiends, to open the east gate.
 
 | Street | Sovereigns | Brutes | Summoners |
 | --- | ---: | ---: | ---: |
 | 6–7 | 0 | 1 | 1 |
 | 8 | 0 | 2 | 1 |
 | 9 | 0 | 2 | 2 |
-| 10 | 1 | 2 | 2 |
+| 11–12 | 1 | 2 | 2 |
 | 15 | 2 | 3 | 3 |
 | 20 | 3 | 4 | 4 |
 
@@ -213,7 +215,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Houses** have a brass house marker above the door. Try the one in Market Square right away or clear a street with a marked door. Press **F** or **RT** at the door. Inside, a single central door serves as both entrance and exit. In a combat house, defeat the four guards and any reinforcements to unlock the equipment chest and reopen the door. Loot the chest before returning outside. Each combat house opens only once.
 
 - **Watchman's Hut** appears on streets **1, 9, 17** and every eighth street thereafter. Look for a shield over the door. Walk left to the rack and press **F** or **RT** to take an Oak Buckler, a Falchion and an Ember Pistol.
-- **Smithy** appears on streets **3, 11, 19** and every eighth street thereafter. Clear the street and enter the door marked with an anvil. Press **F** or **RT** at the stand on the right to take a matching helmet, body armor and legwear. The stand offers the first full set everyone can wear that beats the party's lowest equipped armor total, excluding shields. See the [armor table](#armor-protection) for the upgrade order. At the cap, the stand offers a spare Forge set if anyone plays Smith, or Plate if everyone plays Ember Guard. The first player to collect the set gets all three pieces.
+- **Smithy** appears on streets **3, 11, 19** and every eighth street thereafter. Clear the street and enter the door marked with an anvil. Press **F** or **RT** at the stand on the right to take a matching helmet, body armor and legwear. The stand offers the first available full set that beats the party's lowest equipped armor total, excluding shields. See the [armor table](#armor-protection) for the upgrade order. At the cap, the stand offers a spare Blacksteel set before the first portal or Forge after it. The first player to collect the set gets all three pieces.
 - **Wise Woman's House** appears only on the portal street, **street 5**, and opens after the boss falls. A crescent marks the door. Press **F** or **RT** beside the altar on the right to take the staff it displays. Each house rolls a Ruby, Crystal or Emerald Staff once. You can revisit the hut, smithy and altar, and their stands stay empty after looting.
 - **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. Two matching backpacks appear side by side. Havel’s is on the left and yours is on the right. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (shields join the pool after the portal), one weapon, two distinct ammunition bundles, both potions and one amulet. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag sell one unit at a time. To undo a sale, drag the teal item back from Havel’s grid before closing the shop. You pay exactly what he gave you, including for a whole stack. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling objects in the square, houses and streets. Stand by the curb beneath the sparkle and use **F** or **RT**. The guard kneels and picks up the item at the same moment as when looting a chest. If interrupted before the pickup, you can try again. Search both outdoor glints on every street from **1 to 4** to gather enough materials for all three staff recipes. Street 1 guarantees two ingots, street 2 sage, street 3 two ingots and a ruby, and street 4 two ingots and a crystal. These guaranteed supplies cover all three staff recipes before the portal. Other sites roll iron ingots, gunpowder, brass casings, sage, mint, yarrow, a ruby (2.5%) or a crystal (2.5%). Returning or restarting keeps the site searched. A pickup sound plays and the item icon, name and quantity float above the guard. Chest rewards appear in separate rows. Walk over loose ammunition and coins to collect them without stopping.
@@ -259,7 +261,7 @@ The Workshop and Training Tools follow the weapon unlocks. Enabling cheats with 
 
 ### Armor protection
 
-The inventory adds up the protection of the pieces you wear, including mixed sets. You start in a shirt without a helmet, for 0% protection. Chests and Havel offer armor compatible with your body.
+The inventory adds up the protection of the pieces you wear, including mixed sets. You start in a shirt without a helmet, for 0% protection. For both bodies, chests, Havel and the smithy offer **Hauberk**, **Scale** and **Blacksteel**. Clearing the first portal unlocks the **Forge** set. The Workshop also lets you try the other families in the table.
 
 | Family | Body | Legs | Helmet | Complete set |
 | --- | ---: | ---: | ---: | ---: |

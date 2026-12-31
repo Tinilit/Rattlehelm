@@ -18,7 +18,7 @@ var _plan: Plan
 var _base: Texture2D
 var _stand: ArmorStand
 var _weakest := -1
-var _includes_smith := false
+var _advanced_gear := false
 var _time := 0.0
 
 
@@ -43,11 +43,11 @@ func configure(plan: Plan) -> void:
 	queue_redraw()
 
 
-func fit_armor(weakest: int, includes_smith: bool) -> void:
-	if (weakest != _weakest or includes_smith != _includes_smith) and not _plan.stand_items.is_empty():
+func fit_armor(weakest: int, advanced_gear: bool) -> void:
+	if (weakest != _weakest or advanced_gear != _advanced_gear) and not _plan.stand_items.is_empty():
 		_weakest = weakest
-		_includes_smith = includes_smith
-		_stand.family = ArmorStand.upgrade_for(weakest, includes_smith)
+		_advanced_gear = advanced_gear
+		_stand.family = ArmorStand.upgrade_for(weakest, advanced_gear)
 		_plan.stand_items[0] = _stand.family
 
 

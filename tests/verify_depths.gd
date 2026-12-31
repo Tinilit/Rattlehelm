@@ -45,7 +45,8 @@ func _layouts() -> void:
 		palettes[plan.theme] = true
 		var valid := plan.enemies == same.enemies and plan.props == same.props and plan.width == same.width
 		valid = valid and plan.theme == same.theme and plan.pits.is_empty() and plan.spikes.is_empty()
-		valid = valid and (plan.enemies.is_empty() if index == 5 else plan.enemies.size() >= 5) and plan.bounds.has_point(Plan.ENTRY)
+		valid = valid and plan.has_portal == (index in [5, 10]) and plan.bounds.has_point(Plan.ENTRY)
+		valid = valid and (plan.enemies.is_empty() if plan.has_portal else plan.enemies.size() >= 5)
 		valid = valid and plan.bounds.has_point(plan.exit) and plan.well == same.well and plan.house == same.house
 		valid = valid and plan.herbalist_house == (index == Plan.PORTAL_STREET)
 		valid = valid and plan.watchman_house == (index % 8 == 1)
@@ -100,6 +101,8 @@ func _elite_plans() -> void:
 	for run_seed in 16:
 		for depth in range(6, 51):
 			var plan := Plan.new(depth, run_seed)
+			if depth == 10 and plan.has_portal and plan.patrol_size == 0:
+				continue
 			var tier := floori(depth / 5.0)
 			var valid := not plan.has_portal and plan.boss_count >= tier - 1 \
 				and plan.brute_count >= tier and plan.summoner_count >= tier
@@ -109,7 +112,7 @@ func _elite_plans() -> void:
 			if not valid:
 				_check(false, "Unexpected elite counts at street %d, seed %d" % [depth, run_seed])
 				return
-	_check(true, "Every post-portal street keeps its tier's elites across seeds up to street 50")
+	_check(true, "Street 10 replaces the patrol and later streets retain their tier's elites through street 50")
 
 
 func _living_elites() -> Vector3i:
@@ -123,11 +126,106 @@ func _living_elites() -> Vector3i:
 	return counts
 
 
+func _second_portal() -> void:
+	_check(yard._stage.plan.merchant_house and not yard._stage.plan.herbalist_house
+		and arena._portal.visible and arena.living_count() == 6 and _living_elites() == Vector3i(0, 1, 0),
+		"Street 10 opens with five demons and a brute and retains the trader's house")
+	for index in arena.live_positions():
+		arena.spell_hit(index, FINISH, Vector2.RIGHT)
+	_step(60)
+	_check(arena.living_count() == 0 and not arena.cleared() and not yard.snapshot().exit_open
+		and not yard._boss_reward_launched, "Clearing a group early leaves the portal and timer active")
+	_check(yard.restart_encounter() and arena.progress().killed == 0 and arena.progress().next_wave == 10,
+		"Restart resets the siege clock and the first group")
+	yard.motion.cheats_enabled = true
+	# Leave the entire army alive. Neither the first portal's pool limit nor the
+	# mid-wave Sovereign should hold up the next timed group.
+	for wave in range(1, 6):
+		var state: Dictionary = arena.progress()
+		var bosses := int(wave >= 3)
+		_check(state.wave_number == wave and state.spawned == wave * 6 and arena.living_count() == wave * 6
+			and _living_elites() == Vector3i(bosses, wave - bosses, 0) and not state.gate_lord
+			and not state.portal_broken, "Timed group %d has its five swordsmen and correct escort" % wave)
+		if wave < 5:
+			for step in 99:
+				arena.tick(0.1)
+			_check(arena.progress().spawned == wave * 6, "Group %d waits the full ten seconds" % (wave + 1))
+			arena.tick(0.1)
+	arena.tick(0.5)
+	_check(arena.living_count() == 30, "All 25 swordsmen arrive before the final boss")
+	arena.tick(0.15)
+	var final: Dictionary = arena.progress()
+	_check(final.gate_lord and final.boss_phase == 1 and final.boss_health == 900 and final.total == 31
+		and arena.living_count() == 31 and _living_elites() == Vector3i(2, 4, 0),
+		"The Gate Lord takes priority over the living Sovereign after wave five")
+	if not final.gate_lord:
+		yard.motion.cheats_enabled = false
+		return
+	var lord = arena._enemies[final.boss_index]
+	_check(lord.rig.held_item(&"near") == &"greatsword" and lord.rig.weapon_segment(&"near").size() == 2,
+		"The Gate Lord has a two-handed blade with an active strike segment")
+	for phase in [2, 3]:
+		arena.spell_hit(final.boss_index, {&"damage": 300, &"reaction": &"hit_reaction"}, Vector2.RIGHT)
+		_check(arena.progress().boss_phase == phase, "Gate Lord reaches phase %d" % phase)
+	arena.spell_hit(final.boss_index, FINISH, Vector2.RIGHT)
+	var other: Dictionary = arena.progress()
+	_check(other.phase == &"boss" and not other.gate_lord and not arena.cleared(),
+		"The surviving Sovereign regains the boss bar")
+	arena.spell_hit(other.boss_index, FINISH, Vector2.RIGHT)
+	_check(not arena.progress().portal_broken and not yard._boss_reward_launched,
+		"Defeating both bosses early leaves the exit locked until the last demon dies")
+	for index in arena.live_positions():
+		arena.spell_hit(index, FINISH, Vector2.RIGHT)
+	_step(150)
+	_check(arena.progress().portal_destroyed and yard.snapshot().exit_open and yard.boss_chest.landed()
+		and yard.boss_chest.has_loot(), "Street 10 breaks its portal and delivers one reward after all 31 kills")
+	yard.motion.cheats_enabled = false
+	_gate_lord_melee()
+
+
+func _gate_lord_melee() -> void:
+	# Now clear each group before the next one. Skip the waits tested above.
+	yard.restart_encounter()
+	for wave in 5:
+		for index in arena.live_positions():
+			arena.spell_hit(index, FINISH, Vector2.RIGHT)
+		if wave == 2:
+			_check(not arena.cleared() and not arena.progress().portal_broken,
+				"Killing the third wave's Sovereign keeps reinforcements coming")
+		arena._next_spawn = 0.0
+		_step(1)
+	var state: Dictionary = arena.progress()
+	_check(state.gate_lord and state.killed == 30 and arena.living_count() == 1,
+		"Clearing every group on arrival leaves the Gate Lord alone")
+	if not state.gate_lord:
+		return
+	var lord = arena._enemies[state.boss_index]
+	for side: int in [-1, 1]:
+		for distance in [26, 55, 118]:
+			yard.set_training_health(&"player", 100)
+			lord.rig.position = Vector2(700, 550)
+			yard.guard.position = lord.rig.position + Vector2(side * distance, 0)
+			yard.motion.reset(-side)
+			lord.motion.reset(side)
+			lord.special.reset(lord.rig)
+			lord.cooldown = 0
+			arena._last_player_position = yard.guard.position
+			_step(51)
+			_check(yard.snapshot().player_health < 100,
+				"Gate Lord can hit at distance %d facing %d" % [distance, side])
+	arena.spell_hit(state.boss_index, FINISH, Vector2.RIGHT)
+	_step(150)
+	_check(yard.snapshot().exit_open and yard.boss_chest.landed(), "Defeating the Gate Lord last opens the exit")
+
+
 func _late_patrols() -> void:
-	for depth in [6, 10, 15, 20]:
+	for depth in [6, 10, 11, 15, 20]:
 		if depth != 6:
 			yard._stage._upcoming = Plan.new(depth, yard._stage.run_seed)
 			yard._next_room()
+		if depth == 10:
+			_second_portal()
+			continue
 		var plan: Plan = yard._stage.plan
 		var expected := Vector3i(plan.boss_count, plan.brute_count, plan.summoner_count)
 		var total: int = arena.living_count()

@@ -1688,13 +1688,10 @@ func _fit_smithy_set() -> void:
 	if not plan.smithy or plan.stand_items.is_empty():
 		return
 	var weakest := guard.outfit_rating()
-	# The stand has one shared set. Every party member must be able to wear it.
-	var includes_smith := guard.body_type() == &"smith"
 	if party:
 		for hero in party.guests.values():
 			weakest = mini(weakest, hero.rig.outfit_rating())
-			includes_smith = includes_smith or hero.rig.body_type() == &"smith"
-	_stage.display.fit_armor(weakest, includes_smith)
+	_stage.display.fit_armor(weakest, inventory.pack.advanced_gear)
 
 
 func _take_display_loot(guest := {}) -> void:
@@ -1930,7 +1927,7 @@ func _start_street() -> void:
 	if plan.number > Stage.Plan.PORTAL_STREET:
 		_unlock_advanced_gear()
 	if plan.has_portal:
-		_encounter.start_portal_room(plan.bounds, plan.pits)
+		_encounter.start_portal_room(plan.bounds, plan.pits, plan.number == Stage.Plan.SECOND_PORTAL)
 	else:
 		_encounter.start_room(plan.bounds, plan.enemies, plan.pits, plan.allows_elite_patrol, plan)
 	_street_started = true
@@ -2209,7 +2206,7 @@ func _refresh_passage() -> void:
 	if not playing:
 		title = "Party defeated" if party != null else "Defeated"
 	elif wave.phase == &"boss":
-		var hint := "Axe strike"
+		var hint := "Sword strike" if wave.gate_lord else "Axe strike"
 		if wave.ability == &"charge":
 			hint = "Return · Dodge" if wave.return_pass else "Charge · Dodge"
 		elif wave.ability == &"whirlwind":
@@ -2227,7 +2224,8 @@ func _refresh_passage() -> void:
 		_boss_ability.modulate.a = 0.78 if wave.ability == &"" else 1.0
 		_boss_health.max_value = wave.boss_health_max
 		_boss_health.value = wave.boss_health
-		title = "Ash Sovereign   %d / %d" % [wave.boss_health, wave.boss_health_max]
+		var boss_name := "Gate Lord" if wave.gate_lord else "Ash Sovereign"
+		title = "%s   %d / %d" % [boss_name, wave.boss_health, wave.boss_health_max]
 	elif wave.phase == &"cleared":
 		title = "Exit open"
 		if _boss_reward_launched:
@@ -2257,6 +2255,14 @@ func _refresh_passage() -> void:
 		_set_room_detail(destination)
 	elif _player_down():
 		_set_room_detail("Clear room to revive" if playing else "New run")
+	elif wave.wave_number > 0:
+		var waves := CryptEncounter.ESCORTS.size()
+		if wave.wave_number < waves:
+			_set_room_detail("Wave %d/%d · Next in %ds" % [wave.wave_number, waves, wave.next_wave])
+		elif wave.spawned < wave.total:
+			_set_room_detail("Gate Lord incoming")
+		else:
+			_set_room_detail("Final wave · %d left" % (wave.total - wave.killed))
 	else:
 		_set_room_detail("" if _auto_button != null else "%s Restart" % restart)
 

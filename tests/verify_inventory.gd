@@ -57,6 +57,7 @@ func _run() -> void:
 	_check_chest_stock()
 	_check_supplies()
 	_check_preset_reset()
+	_guard.set_body_type(&"ember_guard")
 	_check_outfit_loot()
 	await _check_smith_inventory()
 	_yard.free()
@@ -647,18 +648,25 @@ func _check_preset_reset() -> void:
 
 
 func _check_outfit_loot() -> void:
-	# Ember Guard can collect the full catalogue, including the three legacy sets.
-	_guard.set_body_type(&"ember_guard")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 890
-	var candidates := _pack.items.filter(func(item): return item.slot in PACK.OUTFIT and not PACK.is_base_outfit(item))
-	for i in candidates.size():
-		var piece := _pack.roll_armor(rng)
-		_expect(piece.stock == 0 and not PACK.is_base_outfit(piece), "Favor missing gear on drop %d" % i)
-		_pack.collect(piece.id, piece.slot)
-	for piece in candidates:
-		_expect(piece.stock == 1, "Chest can grant %s" % piece.label)
-	_expect(_guard.armor_rating() == 50 and _valid_grid(), "All families fit the bag and the strongest pieces stay equipped")
+	var allowed := []
+	for advanced: bool in [false, true]:
+		_pack.advanced_gear = advanced
+		var unlocked := [&"forge"] if advanced else [&"hauberk", &"scale", &"blacksteel"]
+		for family in unlocked:
+			for slot in PACK.OUTFIT:
+				var id: StringName = EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
+				allowed.append(_item(slot, id).index)
+		# Exhaust missing pieces, then check repeat drops while the other families are still missing.
+		var missing := unlocked.size() * PACK.OUTFIT.size()
+		for i in missing + 24:
+			var piece := _pack.roll_armor(rng)
+			_expect(piece.index in allowed and (i >= missing or piece.stock == 0),
+				"%s receives only unlocked chest gear, prioritizing missing pieces · %s" % [_guard.body_type(), piece.label])
+			_pack.collect(piece.id, piece.slot)
+		_expect(_guard.armor_rating() == (45 if advanced else 42) and _valid_grid(),
+			"Chests equip Blacksteel before the portal and Forge afterwards")
 
 
 func _check_smith_inventory() -> void:
@@ -694,19 +702,7 @@ func _check_smith_inventory() -> void:
 	_click(buttons.smith.get_global_rect().get_center())
 	_key(KEY_TAB)
 
-	# Exhaust the missing-piece pool, then sample the fallback pool with legacy gear still missing.
-	var allowed := [_item(&"helmet", &"ember_guard_helmet").index]
-	for family in [&"forge", &"grove", &"frostfang", &"bone", &"hauberk", &"scale", &"blacksteel"]:
-		for slot in PACK.OUTFIT:
-			var id: StringName = EmberGuard.HELMET_EQUIPMENT.for_armor(family) if slot == &"helmet" else family
-			allowed.append(_item(slot, id).index)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 241
-	for i in allowed.size() + 24:
-		var roll := _pack.roll_armor(rng)
-		_expect(roll.index in allowed and (i >= allowed.size() or roll.stock == 0),
-			"Smith gets compatible chest loot and prioritizes missing pieces · %s" % roll.label)
-		_pack.collect(roll.id, roll.slot)
+	_check_outfit_loot()
 
 
 func _item(kind: StringName, id: StringName) -> Dictionary:

@@ -231,12 +231,18 @@ func _check_selection(advanced: bool) -> Dictionary:
 			and not ids.has(EmberGuard.EMERALD_STAFF), "Each shop offers the full mix, seed %d" % room_seed)
 	_check(amulet_seeds.has_all([EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]),
 		"Both amulets appear across different trading houses")
+	var families := [&"hauberk", &"scale", &"blacksteel"]
+	if advanced:
+		families.append(&"forge")
 	for item in pack.items:
-		if item.slot in Pack.OUTFIT and not Pack.is_base_outfit(item):
-			_check(outfits.has(item.index), "Havel can offer %s" % item.label)
+		if item.slot in Pack.OUTFIT:
+			var family: StringName = item.id
+			if item.slot == &"helmet":
+				family = EmberGuard.HELMET_EQUIPMENT.ARMOR_MATCHES.find_key(item.id)
+			_check(outfits.has(item.index) == (family in families), "Trader progression for %s" % item.label)
 	if advanced:
 		_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
-			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"plate_helmet"]),
+			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"forge_helmet"]),
 			"Different houses can sell every ammo type, shields, armor, blades and firearms")
 	else:
 		_check(weapon_ids.size() == Pack.Loot.BASIC_REWARDS.size() and weapon_ids.has_all(Pack.Loot.BASIC_REWARDS),
@@ -297,7 +303,7 @@ func _run() -> void:
 		_check(offer.id not in [&"plate", &"leather", &"chainmail", &"plate_helmet", &"chainmail_coif", &"leather_cap"],
 			"Smith can wear the merchant's offer")
 	yard.guard.set_body_type(&"ember_guard")
-	# Ember Guard can buy the full outfit catalogue, including Plate.
+	# Switching bodies does not bypass the armor unlocks.
 	_check_selection(true)
 	var amulet_seeds := _check_selection(false)
 	_check(yard.set_loadout(&"near"), "Equip a falchion to test buying and selling spare swords")
@@ -305,7 +311,7 @@ func _run() -> void:
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(6, 1057)
+	yard._stage.plan = Plan.new(6, 1604)
 	yard.guard.position = yard.YARD_DOOR
 	_check(yard.request_interaction(), "Enter a street")
 	yard.guard.position = yard._stage.plan.house
@@ -501,12 +507,12 @@ func _run() -> void:
 	var plate_seed := -1
 	for room_seed in 128:
 		var first := Trade.stock(pack, room_seed)[0]
-		if first.slot == &"armor" and first.id == &"plate":
+		if first.slot == &"armor" and first.id == &"blacksteel":
 			plate_seed = room_seed
 			break
 	shop.open(pack, 100, _shop_plan(plate_seed))
 	var plate := shop._offers[0]
-	_check(plate_seed >= 0 and shop.transact() and yard.guard.armor_id() == &"plate"
+	_check(plate_seed >= 0 and shop.transact() and yard.guard.armor_id() == &"blacksteel"
 		and pack.worn.armor == plate.index and plate.available == 0 and not pack.sell(plate.index),
 		"Buying an upgrade equips it and excludes the worn copy from trade")
 	_check(shop.transact() and plate.stock == 2 and plate.available == 1 and pack.item_at(plate.cell) == plate.index,
@@ -514,7 +520,7 @@ func _run() -> void:
 	shop._select_bag(plate.index)
 	_right_click(_bag_point(plate))
 	_check(plate.stock == 1 and plate.available == 0 and pack.worn.armor == plate.index
-		and yard.guard.armor_id() == &"plate", "Selling the available armor stack leaves the worn copy equipped")
+		and yard.guard.armor_id() == &"blacksteel", "Selling the available armor stack leaves the worn copy equipped")
 	_check_shop_pages()
 	shop.close()
 	pack.advanced_gear = false

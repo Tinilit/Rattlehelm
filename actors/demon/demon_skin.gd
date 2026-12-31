@@ -3,41 +3,57 @@ extends RefCounted
 
 const FLESH := preload("res://actors/demon/art/demon_flesh.gdshader")
 const STAFF := preload("res://actors/demon/art/summoner/ritual-staff.png")
-# The two regular swordsmen share the fiend's combat profile. Their outfit
-# keys only choose artwork. Both axe wielders have a second head for breath.
+# Both portal bosses use the same armored torso, cloven hooves and breath sockets.
+const SOVEREIGN_PAINT := {
+	&"torso": preload("res://actors/demon/art/sovereign/torso.png"),
+	&"belt": preload("res://actors/demon/art/sovereign/waist.png"),
+	&"near_forearm": preload("res://actors/demon/art/warriors/bare-forearm.png"),
+	&"far_forearm": preload("res://actors/demon/art/warriors/bare-forearm-far.png"),
+	&"near_bracer": preload("res://actors/demon/art/sovereign/near-bracer.png"),
+	&"far_bracer": preload("res://actors/demon/art/sovereign/far-bracer.png"),
+	&"far_fingers": preload("res://actors/demon/art/summoner/far-grip-fingers.png"),
+	&"far_thumb": preload("res://actors/demon/art/summoner/far-grip-thumb.png"),
+	&"near_lower_leg": preload("res://actors/demon/art/sovereign/near-lower-leg.png"),
+	&"far_lower_leg": preload("res://actors/demon/art/sovereign/far-lower-leg.png"),
+}
+const SOVEREIGN_PROFILE := {
+	&"torso": preload("res://actors/demon/art/sovereign/torso-profile.png"),
+	&"belt": preload("res://actors/demon/art/sovereign/waist-profile.png"),
+	&"near_lower_leg": preload("res://actors/demon/art/sovereign/near-lower-leg-profile.png"),
+}
 const SKINS := {
+	&"gate_lord": {
+		head = preload("res://actors/demon/art/sovereign/head.png"), size = 1.82,
+		beard = preload("res://actors/demon/art/gate-lord/warbraid.svg"),
+		roar = preload("res://actors/demon/art/sovereign/roar.png"), mouth = Vector2(305, 270),
+		armor = &"plate", weapon = &"greatsword", tone = Color("cc241b"),
+		arm_tint = Color(1.06, 0.48, 0.56), head_tint = Color(1.13, 0.81, 0.77),
+		cloth_tint = Color(0.59, 0.34, 0.46),
+		paint = {
+			&"near_pauldron": preload("res://actors/ember_guard/art/armor/bone/near-pauldron.png"),
+			&"far_pauldron": preload("res://actors/ember_guard/art/armor/bone/far-pauldron.png"),
+			&"near_item": preload("res://actors/demon/art/gate-lord/dawnfall.svg"),
+		},
+		profile = SOVEREIGN_PROFILE,
+	},
 	&"boss": {
 		head = preload("res://actors/demon/art/sovereign/head.png"), size = 1.64,
 		roar = preload("res://actors/demon/art/sovereign/roar.png"), mouth = Vector2(305, 270),
-		armor = &"plate", tone = Color("aa2e20"), arm_tint = Color(0.86, 0.66, 0.76),
+		armor = &"plate", weapon = &"battle_axe", tone = Color("aa2e20"), arm_tint = Color(0.86, 0.66, 0.76),
 		cloth_tint = Color(0.76, 0.68, 0.72),
 		paint = {
-			&"torso": preload("res://actors/demon/art/sovereign/torso.png"),
-			&"belt": preload("res://actors/demon/art/sovereign/waist.png"),
-			&"near_forearm": preload("res://actors/demon/art/warriors/bare-forearm.png"),
-			&"far_forearm": preload("res://actors/demon/art/warriors/bare-forearm-far.png"),
 			&"near_pauldron": preload("res://actors/demon/art/sovereign/near-pauldron.png"),
 			&"far_pauldron": preload("res://actors/demon/art/sovereign/far-pauldron.png"),
-			&"near_bracer": preload("res://actors/demon/art/sovereign/near-bracer.png"),
-			&"far_bracer": preload("res://actors/demon/art/sovereign/far-bracer.png"),
-			&"far_fingers": preload("res://actors/demon/art/summoner/far-grip-fingers.png"),
-			&"far_thumb": preload("res://actors/demon/art/summoner/far-grip-thumb.png"),
-			&"near_lower_leg": preload("res://actors/demon/art/sovereign/near-lower-leg.png"),
-			&"far_lower_leg": preload("res://actors/demon/art/sovereign/far-lower-leg.png"),
 			&"near_item": preload("res://actors/demon/art/sovereign/battle-axe.png"),
 		},
-		profile = {
-			&"torso": preload("res://actors/demon/art/sovereign/torso-profile.png"),
-			&"belt": preload("res://actors/demon/art/sovereign/waist-profile.png"),
-			&"near_lower_leg": preload("res://actors/demon/art/sovereign/near-lower-leg-profile.png"),
-		},
+		profile = SOVEREIGN_PROFILE,
 	},
 	&"summoner": {head = preload("res://actors/demon/art/summoner.png"), size = 1.03,
-		armor = &"ember_guard", tone = Color("d04e35"), cloth_tint = Color(0.81, 0.76, 0.75)},
+		armor = &"ember_guard", weapon = &"", tone = Color("d04e35"), cloth_tint = Color(0.81, 0.76, 0.75)},
 	&"brute": {
 		head = preload("res://actors/demon/art/brute/head.png"), size = 1.46,
 		roar = preload("res://actors/demon/art/brute/roar.png"), mouth = Vector2(309, 270),
-		armor = &"ember_guard", tone = Color("cf4834"), arm_tint = Color(1.0, 0.82, 0.88),
+		armor = &"ember_guard", weapon = &"battle_axe", tone = Color("cf4834"), arm_tint = Color(1.0, 0.82, 0.88),
 		cloth_tint = Color(0.76, 0.86, 1.0),
 		paint = {
 			&"torso": preload("res://actors/demon/art/brute/torso.png"),
@@ -191,11 +207,8 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	if not is_instance_valid(rig) or not rig.is_node_ready() or not SKINS.has(kind):
 		return false
 	var skin: Dictionary = SKINS[kind]
-	var sovereign := kind == &"boss"
 	var summoner := kind == &"summoner"
-	var weapon := &"battle_axe" if sovereign or kind == &"brute" else &"falchion"
-	if summoner:
-		weapon = &""
+	var weapon: StringName = skin.get(&"weapon", &"falchion")
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_armor(skin.armor) \
 			or not rig.equip_leg_set(skin.armor) or not rig.set_part_texture(&"head", skin.head) \
 			or not rig.equip_hand(&"far", &"") or not rig.set_hand_pose(&"far", &"closed") \
@@ -205,6 +218,8 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	var profile := SUMMONER_PROFILE if summoner else {}
 	if skin.has(&"paint"):
 		paint = WARRIOR_PAINT.merged(skin.paint, true)
+		if kind in [&"boss", &"gate_lord"]:
+			paint.merge(SOVEREIGN_PAINT, true)
 		profile = skin.profile
 	rig.set_costume(paint, profile, Vector2(-6, 56) if skin.has(&"paint") else Vector2.ZERO)
 	if summoner:
@@ -217,6 +232,17 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	rig.set_equipment_visible(&"scarf_tail", false)
 	var head := rig.get_part(&"head")
 	head.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	head.self_modulate = skin.get(&"head_tint", Color.WHITE)
+	# The braid is drawn in sovereign head space. Its own socket follows
+	# the skull through both breath frames and is cleared on pool reuse.
+	if skin.has(&"beard"):
+		var beard := rig.get_part(&"beard")
+		beard.texture = skin.beard
+		beard.offset = head.offset
+		beard.global_transform = head.global_transform
+		beard.show()
+	elif rig.get_meta(&"demon_skin", &"") == &"gate_lord":
+		rig.equip_beard(&"")
 	for part: StringName in [&"neck", &"pelvis", &"near_thigh", &"far_thigh"]:
 		rig.get_part(part).self_modulate = skin.get(&"cloth_tint", Color.WHITE)
 	if not _materials.has(kind):

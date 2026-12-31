@@ -626,7 +626,7 @@ func _check_flee_cycle() -> void:
 
 
 func _check_multiple_mages() -> void:
-	var street := Encounter.Street.new(10, 13)
+	var street := Encounter.Street.new(11, 13)
 	_player.position = Vector2(1260, 529)
 	_encounter.update_player_health(10000)
 	_encounter.start_room(street.bounds, street.enemies, [], true, street)

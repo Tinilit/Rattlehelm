@@ -2,6 +2,7 @@ extends RefCounted
 ## One seeded street. Depth zero is a side trip into a house, never a new street.
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const PORTAL_STREET := 5
+const SECOND_PORTAL := 10
 # Keep the live patrol within the original portal's rig budget. Late streets
 # refill vacant posts as the party fights its way through the entire roster.
 const PATROL_LIMIT := 15
@@ -57,18 +58,21 @@ var smithy := false
 var stand_items: Array[StringName] = []
 var _special_plan: RefCounted
 var has_portal: bool:
-	get: return number == PORTAL_STREET
+	get: return number == PORTAL_STREET or number == SECOND_PORTAL
 var allows_elite_patrol: bool:
 	get: return number >= 3
 var boss_count: int:
-	get: return maxi(0, number / 5 - 1)
+	get: return 0 if has_portal else maxi(0, number / 5 - 1)
 var brute_count: int:
 	get: return (number + 2) / 5 if allows_elite_patrol and not has_portal else 0
 var summoner_count: int:
-	get: return (number + 1) / 5 if number > PORTAL_STREET else int(allows_elite_patrol and not has_portal)
+	get:
+		if has_portal:
+			return 0
+		return (number + 1) / 5 if number > PORTAL_STREET else int(allows_elite_patrol)
 var patrol_size: int:
 	get:
-		if number <= PORTAL_STREET:
+		if number <= PORTAL_STREET or has_portal:
 			return enemies.size()
 		return boss_count + brute_count + summoner_count + 4 + mini(2, number % 5)
 var merchant_house: bool:
@@ -78,7 +82,7 @@ var watchman_house: bool:
 var smithy_house: bool:
 	get: return number % 8 == 3
 var herbalist_house: bool:
-	get: return has_portal
+	get: return number == PORTAL_STREET
 var special_house: bool:
 	# Extra doors on odd streets preserve the trader and patrol visits.
 	get: return watchman_house or smithy_house or herbalist_house
@@ -164,7 +168,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 			return
 		if smithy:
 			# One family denotes the entire outfit. Fit it to the party on entry.
-			stand_items.append(&"leather")
+			stand_items.append(&"hauberk")
 			return
 		# The second sentry (a summoner on later streets) stands behind the guard on the left.
 		# The other pair flank the chest outside its pickup area.
@@ -175,7 +179,8 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		return
 	# One well every three streets.
 	if (number - 1) % 3 == 0:
-		well = Vector2(width - 594, 478)
+		# Keep the well out of the trader's doorway in the second portal square.
+		well = Vector2(480 if number == SECOND_PORTAL else width - 594, 478)
 	if has_portal:
 		return
 

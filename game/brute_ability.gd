@@ -244,8 +244,11 @@ func contact(rig: EmberGuard, start: Vector2, target: Vector2, height: float) ->
 	_floor = rig.position
 	queue_redraw()
 	if kind == SPIN:
-		var axe := rig.get_part(&"near_item")
-		_blade = to_local(axe.to_global(axe.offset + Vector2(1250, 270)))
+		if rig.two_handed_item() == &"greatsword":
+			_blade = to_local(rig.weapon_segment(&"near")[1])
+		else:
+			var axe := rig.get_part(&"near_item")
+			_blade = to_local(axe.to_global(axe.offset + Vector2(1250, 270)))
 		return spinning() and not dealt_damage and height < 96 and Spin.contact(
 			start, _floor, target, spin_time(), _spin_step, direction)
 	if kind == RUSH:

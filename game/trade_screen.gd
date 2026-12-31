@@ -84,7 +84,7 @@ static func stock(pack: Pack, room_seed: int, amulet_sold := false) -> Array[Dic
 		var item := pack.items[index]
 		match item.slot:
 			&"armor", &"legs", &"helmet":
-				if not Pack.is_base_outfit(item) and pack.fits_body(item):
+				if pack.armor_available(item):
 					armor.append(item)
 			&"weapon":
 				if not pack.weapon_available(item.id):

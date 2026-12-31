@@ -348,11 +348,17 @@ func fits_body(item: Dictionary) -> bool:
 	return item.slot not in OUTFIT or _actor.can_wear(item.id)
 
 
+func armor_available(item: Dictionary) -> bool:
+	# Helmets carry the family ID separately from their own item ID.
+	return item.slot in OUTFIT and item.get(&"armor_id", item.id) in Loot.armor_families(advanced_gear) \
+		and fits_body(item)
+
+
 func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
 	var gear: Array[Dictionary] = []
 	var missing: Array[Dictionary] = []
 	for item in items:
-		if item.slot in OUTFIT and not is_base_outfit(item) and fits_body(item):
+		if armor_available(item):
 			gear.append(item)
 			if item.stock == 0:
 				missing.append(item)
