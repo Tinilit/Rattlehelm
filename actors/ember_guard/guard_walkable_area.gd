@@ -5,6 +5,7 @@ extends RefCounted
 const EPSILON := 0.000001
 const GROUND_PROJECTION := Vector2(1.0, 0.58)
 const NO_COLLISION := Vector3(1.0, 0.0, 0.0)
+const LANDING_INSET := 4.0
 
 var _centers: Rect2
 var _half_extent: Vector2
@@ -37,11 +38,23 @@ func set_platforms(boxes: Array[Rect2], heights: PackedFloat32Array) -> void:
 		_decks[Rect2(box.position - _half_extent, box.size + 2.0 * _half_extent)] = heights[i]
 
 
-func support_at(feet: Vector2, height: float) -> float:
+# A boot can catch the rim in flight. Plant the centre of the stance on
+# the lid, never on the extra clearance used for collisions at street level.
+func landing_at(feet: Vector2, height: float, inset := LANDING_INSET) -> Vector3:
 	for deck in _decks:
 		if _decks[deck] <= height and _inside(feet, deck):
-			return _decks[deck]
-	return 0.0
+			# The painted tops narrow at the back. Leave a little extra
+			# room on touchdown for the first stride out of the landing.
+			var rear := 1.0 - smoothstep(deck.position.y + _half_extent.y, deck.get_center().y, feet.y)
+			var margin := _half_extent + Vector2(6.0 + 10.0 * rear, 2.0) + Vector2.ONE * inset
+			var point := feet.clamp(deck.position + margin, deck.end - margin)
+			return Vector3(point.x, point.y, _decks[deck])
+	return Vector3(feet.x, feet.y, 0.0)
+
+
+func support_at(feet: Vector2, height: float) -> float:
+	var landing := landing_at(feet, height, 0.0)
+	return landing.z if feet == Vector2(landing.x, landing.y) else 0.0
 
 
 # Update one slot in a shared movement pass. An empty footprint temporarily

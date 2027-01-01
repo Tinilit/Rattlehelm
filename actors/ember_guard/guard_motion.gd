@@ -80,6 +80,12 @@ const JUMP_APEX_HALF := 0.022
 const JUMP_LANDING := 0.113
 const JUMP_IMPULSE := 294.0
 const JUMP_GRAVITY := 960.0
+# Clear the 105-unit upper tier, but keep the arc short enough to land
+# on a 60-unit-deep standalone deck while running across the lane.
+const DOUBLE_JUMP_IMPULSE := 492.0
+const DOUBLE_JUMP_GRAVITY := 1800.0
+# Carry over the low step when approaching the tall one from the side.
+const DOUBLE_JUMP_PROJECTION := Vector2(1.15, GROUND_PROJECTION.y)
 const BACKSTEP_IMPULSE := 192.0
 const AIR_STEERING := 124.0
 const JUMP_STATES := [&"jump_preparation", &"jump_takeoff", &"jump_rise", &"jump_apex", &"jump_fall", &"jump_landing"]
@@ -664,7 +670,7 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 		if not move_axis.is_zero_approx():
 			_jump_speed = _travel_speed(running)
 			_direct_jump(move_axis.limit_length())
-		_launch_jump(_visual_height, 0.0)
+		_launch_jump(_visual_height, 0.0, DOUBLE_JUMP_IMPULSE, DOUBLE_JUMP_GRAVITY)
 		return true
 	if not _free_on_ground() and not cancel_recovery():
 		return false
@@ -728,7 +734,7 @@ func _start_jump(impulse: float) -> void:
 	_jump_takeoff_pose = JUMP_POSES.preparation(_jump_base, _jump_source, 1.0, _jump_effort)
 	_change_state(JUMP_STATES[JumpStage.PREPARATION], 0.0)
 	_clear_foot_locks()
-	_launch_jump(0.0, JUMP_PREPARATION, impulse)
+	_launch_jump(0.0, JUMP_PREPARATION, impulse, JUMP_GRAVITY)
 
 
 func _can_double_jump() -> bool:
@@ -745,8 +751,8 @@ func _direct_jump(axis: Vector2) -> void:
 	_jump_effort = clampf(_jump_velocity.length() / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
 
 
-func _launch_jump(height: float, delay: float, impulse := JUMP_IMPULSE) -> void:
-	_set_launch(height, impulse, delay, JUMP_GRAVITY)
+func _launch_jump(height: float, delay: float, impulse: float, gravity: float) -> void:
+	_set_launch(height, impulse, delay, gravity)
 	var apex := _takeoff_time + _launch_speed / _launch_gravity
 	var touchdown := _takeoff_time + _flight_time
 	_descent_span = touchdown - apex
@@ -1983,7 +1989,7 @@ func _jump_in_flight() -> bool:
 
 func _air_plane_velocity() -> Vector2:
 	if _jump_in_flight():
-		return _jump_velocity * GROUND_PROJECTION * _body_scale()
+		return _jump_velocity * _jump_projection() * _body_scale()
 	if _air_reaction_clock and _visual_height > EPSILON:
 		return _knockback
 	return Vector2.ZERO
@@ -2007,6 +2013,9 @@ func _step_off_deck(step: float, area: WALKABLE_AREA) -> void:
 	if support >= _platform_height:
 		_drop_speed = 0.0
 		return
+	if _drop_speed == 0.0:
+		# Clear the solid side even if input stops just past the rim.
+		_rig.position = area.move(_rig.position, Vector2.ZERO, support)
 	_platform_height -= step * (_drop_speed + 0.5 * JUMP_GRAVITY * step)
 	_drop_speed += step * JUMP_GRAVITY
 	if _platform_height <= support:
@@ -2022,13 +2031,15 @@ func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 	if area != null and _jump_in_flight() and _vertical_speed() <= 0.0:
 		# Test the segment from the last sample. Sampling only the end of
 		# the step lets a fast descent skip through the top of a table.
-		var deck := area.support_at(_rig.position, _visual_height)
+		var landing := area.landing_at(_rig.position, _visual_height)
+		var deck := landing.z
 		if deck > 0.0:
 			# Unfold the knees before an early touchdown instead of snapping
 			# out of the tuck when the soles cross a raised surface.
 			var apex_height := _launch_height + _launch_speed * _launch_speed / (2.0 * _launch_gravity)
 			_descent_span = minf(_descent_span, sqrt(2.0 * maxf(0, apex_height - deck) / _launch_gravity))
 		if deck > 0.0 and _height_at(_jump_time) <= deck:
+			_rig.position = Vector2(landing.x, landing.y)
 			_platform_height = deck
 			_flight_time = _jump_time - _takeoff_time
 			_jump_index = JumpStage.FALL
@@ -2051,6 +2062,10 @@ func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 		jump_landed.emit(_rig.to_global(Vector2.UP * _platform_height))
 
 
+func _jump_projection() -> Vector2:
+	return DOUBLE_JUMP_PROJECTION if _jump_count == 2 else GROUND_PROJECTION
+
+
 func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	var travel := _jump_velocity * step
 	if not axis.is_zero_approx():
@@ -2061,11 +2076,11 @@ func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 		_jump_velocity = steered
 	if _in_place:
 		return
-	var destination := _rig.position + travel * GROUND_PROJECTION * _body_scale()
+	var destination := _rig.position + travel * _jump_projection() * _body_scale()
 	_move_on_plane(destination - _rig.position, bounds, area)
 	# Pushing against a step during takeoff must not kill horizontal
 	# momentum before the boots have cleared its side.
-	if area != null and _vertical_speed() > 0 and area.support_at(destination, INF) > 0:
+	if area != null and _vertical_speed() > 0 and area.landing_at(destination, INF).z > 0:
 		return
 	if not is_equal_approx(_rig.position.x, destination.x):
 		_jump_velocity.x = 0.0
@@ -2527,8 +2542,10 @@ func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	if falling and _player and area != null and _platform_height == 0.0 and _visual_height > 0.0:
 		# A hit in midair switches to the reaction clock. The deck is
 		# still solid on descent even though the jump was interrupted.
-		var deck := area.support_at(_rig.position, _visual_height)
+		var landing := area.landing_at(_rig.position, _visual_height)
+		var deck := landing.z
 		if deck > 0.0 and _height_at(_state_time) <= deck and _vertical_speed() <= 0.0:
+			_rig.position = Vector2(landing.x, landing.y)
 			_platform_height = deck
 			_flight_time = _state_time - _takeoff_time
 	var landed := falling and _state_time >= _takeoff_time + _flight_time - EPSILON

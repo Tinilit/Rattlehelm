@@ -17,10 +17,14 @@ const PAIRED_TOP := [
 	[0.10, 0.38], [0.11, 0.25], [0.11, 0.19],
 ]
 const BOOT_OVERLAP := 7.0
+# Extra room for the far boot and the transparent top of the artwork.
+# Extend only the rear edge so the front lip and the base stay aligned.
+const BACK_MARGIN := 12.0
 var _surface: Rect2
 var _image: Texture2D
 var _rise: float
 var _lip: float
+var _finial: float
 
 
 func place(box: Rect2, design: int, height: float) -> void:
@@ -31,6 +35,8 @@ func place(box: Rect2, design: int, height: float) -> void:
 	else:
 		_lip = PAIRED_TOP[design - 21][int(size == "low")]
 	_image = load("res://content/platforms/%d_%s.png" % [design, size])
+	# The brass knob on the round urn sits above the walkable lid.
+	_finial = 38.0 if design == 46 and size == "low" else 0.0
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	# The back edge is the sort line. Match GuardWalkableArea's boot overlap
 	# so the hero is in front even on the very first row of the platform.
@@ -49,6 +55,11 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	var src := _image.get_size()
 	var seam := roundf(src.y * _lip)
-	draw_texture_rect_region(_image, _surface, Rect2(0, 0, src.x, seam), Color("f9f2ea"))
+	var lid := _surface.grow_side(SIDE_TOP, BACK_MARGIN)
+	if _finial > 0:
+		var knob_height := _finial * lid.size.x / src.x
+		draw_texture_rect_region(_image, Rect2(lid.position.x, lid.position.y - knob_height, lid.size.x, knob_height),
+			Rect2(0, 0, src.x, _finial), Color("f9f2ea"))
+	draw_texture_rect_region(_image, lid, Rect2(0, _finial, src.x, seam - _finial), Color("f9f2ea"))
 	var face := Rect2(_surface.position.x, _surface.end.y, _surface.size.x, _rise)
 	draw_texture_rect_region(_image, face, Rect2(0, seam, src.x, src.y - seam), Color("e4dae1"))

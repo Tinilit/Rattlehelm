@@ -134,16 +134,16 @@ func _check_double_jump() -> void:
 			continuous = continuous and previous.distance_to(next_feet[index].point) < 5.0 and not next_feet[index].planted
 		_expect(launched and before.jump_count == 1 and before.can_double_jump and after.jump_count == 2
 			and not after.can_double_jump and blocked and continuous and before.visual_height == after.visual_height
-			and before.ground_position == after.ground_position and after.vertical_speed == MOTION.JUMP_IMPULSE
+			and before.ground_position == after.ground_position and after.vertical_speed == MOTION.DOUBLE_JUMP_IMPULSE
 			and after.air_plane_velocity.x < 0 and after.facing == before.facing,
 			"Second jump from %s redirects immediately from the current pose without a third launch" % before.jump_phase)
-		var ascent := MOTION.JUMP_IMPULSE / MOTION.JUMP_GRAVITY
+		var ascent := MOTION.DOUBLE_JUMP_IMPULSE / MOTION.DOUBLE_JUMP_GRAVITY
 		motion.advance_2d(ascent - TICK, Vector2.LEFT, true, area)
 		var apex := motion.snapshot()
-		var expected := 0.5 * ascent * MOTION.JUMP_IMPULSE
+		var expected := 0.5 * ascent * MOTION.DOUBLE_JUMP_IMPULSE
 		_expect(apex.jump_phase == &"apex" and absf(apex.visual_height - before.visual_height - expected) < TOLERANCE
 			and rig.diagnostics().knees.near > 70.0 and _weapon_fits(rig) and not motion.request_jump(),
-			"Second impulse adds one jump height and tucks the legs while keeping both grips")
+			"Second impulse adds its full rise and tucks the legs while keeping both grips")
 		motion.advance_2d(0.67, Vector2.ZERO, false, area)
 		_expect(motion.snapshot().jump_count == 0 and landings.size() == 1
 			and _planted_feet(rig.diagnostics().contacts) and motion.request_jump(),
@@ -341,10 +341,10 @@ func _check_training_yard() -> void:
 	var ignored_echo: bool = motion.snapshot().can_double_jump
 	key.echo = false
 	yard.call(&"_unhandled_input", key)
-	yard.call(&"tick", 0.30, Vector2.ZERO, false)
+	yard.call(&"tick", MOTION.DOUBLE_JUMP_IMPULSE / MOTION.DOUBLE_JUMP_GRAVITY, Vector2.ZERO, false)
 	yard.call(&"_unhandled_input", key)
 	var peak := motion.snapshot()
-	_expect(ignored_echo and peak.jump_count == 2 and peak.jump_phase == &"apex" and peak.visual_height > 89.0
+	_expect(ignored_echo and peak.jump_count == 2 and peak.jump_phase == &"apex" and peak.visual_height > 110.0
 		and shadow.global_position.is_equal_approx(grounded_shadow), "Only a new Space press triggers the second jump")
 	yard.free()
 

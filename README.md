@@ -15,7 +15,7 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Ground fighting.** Press **G** next to a standing or downed regular enemy. Aim with the mouse and press **G** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold **Z** or left-click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
 
-**Platforms.** Watch the shadow under your boots. It moves onto the landing surface as soon as you are high enough. Use a single jump to reach a low step. Jump twice from there to reach its taller neighbor.
+**Platforms.** Watch the shadow under your boots. Use a single jump for a low step. To reach the highest platform straight from the ground, jump again near the top of your first jump.
 
 **Chasms.** In the second contract, connected tiles form winding chasms. Some span the full depth of the road. Take a running jump across a narrow section or throw a zombie in. A guard who falls takes 24 base damage and returns to their own last safe footing.
 
@@ -233,7 +233,7 @@ The run seed determines street layouts, enemy positions and loot locations. Spik
 
 The guild’s shield-marked door leads to the Watchman’s Hut. Later streets rotate between ten districts from run to run. Each district has its own street and workshop, with interiors that fit on one screen.
 
-**Jump onto furniture.** On Linen Lane, jump on the cloth bundle, then double jump to the tall stack of rugs. On Pine Path, use the bale to reach the hay wagon. Line up with the object, move toward it and press **Space**. For a double jump, press **Space** again near the top of the arc. Landing on a surface restores both jumps. Some rooms have only one object or a clear floor. A tall object standing alone is low enough for a double jump from the street.
+**Jump onto furniture.** Line up with the object, move toward it and press **Space**. Press **Space** again near the top of the arc to jump directly onto the tall stack of rugs on Linen Lane or the hay wagon on Pine Path. You can also use the cloth bundle or bale as a stepping stone. Landing restores both jumps. Walk past the rim to drop back to the floor.
 
 Hearth Hall and streets 1 and 2 have only regular fighters. On streets **3 and 4**, the second sentry is a **summoner** and the fifth is a **Brute** with **280 HP**. The Brute fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
 

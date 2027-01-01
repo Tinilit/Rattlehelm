@@ -102,12 +102,12 @@ func _check_plans() -> void:
 		_check(safe.bounds.size.y == 178 and safe.barriers.is_empty(), "Peaceful interiors stay compact")
 
 
-func _jump(motion: Motion, area: GuardWalkableArea, direction: Vector2, twice: bool, running := true) -> void:
-	_check(motion.request_jump(direction, running), "Jump launches from planted boots")
+func _jump(motion: Motion, area: GuardWalkableArea, direction: Vector2, twice: bool, second_frame := 23) -> void:
+	_check(motion.request_jump(direction, true), "Jump launches from planted boots")
 	for frame in 110:
-		if twice and frame == 23:
-			_check(motion.request_jump(direction, running), "Second impulse near the apex")
-		motion.advance_2d(STEP, direction, running, area)
+		if twice and frame == second_frame:
+			_check(motion.request_jump(direction, true), "Second impulse near the apex")
+		motion.advance_2d(STEP, direction, true, area)
 		if not motion.is_jumping():
 			break
 	_check(not motion.is_jumping(), "Landing resets the jump budget")
@@ -151,6 +151,38 @@ func _jump_in_depth(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWa
 			"The dark jump shadow stays below the rising actor")
 
 
+func _upper_deck(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalkableArea) -> void:
+	var tall := plan.barriers[-1]
+	motion.reset(-1)
+	actor.position = Vector2(tall.end.x + BOOTS.x, tall.get_center().y)
+	_jump(motion, area, Vector2.LEFT, false)
+	_check(motion.visual_height() == 0 and actor.position.x >= tall.end.x,
+		"A single jump still stops at the upper tier")
+	for direction: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		for frame in [18, 23, 28]:
+			motion.reset(-1)
+			actor.position = tall.get_center() - direction * (tall.size * 0.5 + BOOTS)
+			_jump(motion, area, direction, true, frame)
+			_check(motion.visual_height() == Plan.UPPER_DECK and tall.has_point(actor.position)
+				and actor.get_node(^"GroundShadow").position.y == -Plan.UPPER_DECK,
+				"Direct double jump onto upper tier, %s %s frame %d" % [actor.body_type(), direction, frame])
+
+	motion.reset(1)
+	actor.position = Vector2(plan.barriers[0].position.x - BOOTS.x, tall.get_center().y)
+	_jump(motion, area, Vector2.RIGHT, true)
+	_check(motion.visual_height() == Plan.UPPER_DECK, "A double jump can clear the low step on the way up")
+	# A boot touching the rim is enough to land but not enough to stand.
+	var rim := Vector2(tall.get_center().x + 14, tall.position.y - BOOTS.y + 1)
+	var planted := area.landing_at(rim, Plan.UPPER_DECK)
+	_check(planted.z == Plan.UPPER_DECK and tall.has_point(Vector2(planted.x, planted.y))
+		and area.support_at(rim, Plan.UPPER_DECK) == 0, "Catch the rim and plant both boots inside the lid")
+	actor.position = rim
+	for tick in 36:
+		motion.advance_2d(STEP, Vector2.ZERO, false, area)
+	_check(motion.visual_height() == 0 and area.contains(actor.position)
+		and actor.get_node(^"GroundShadow").position.y == 0, "Stopping behind the lid drops to clear ground")
+
+
 func _check_jump_routes() -> void:
 	var actor := Hero.instantiate() as EmberGuard
 	root.add_child(actor)
@@ -166,12 +198,7 @@ func _check_jump_routes() -> void:
 			_test_decks(actor, motion, plan, area)
 			_jump_in_depth(actor, motion, plan, area)
 			if plan.barriers.size() == 2:
-				var tall := plan.barriers[-1]
-				motion.reset(-1)
-				actor.position = Vector2(tall.end.x + BOOTS.x, tall.get_center().y)
-				_jump(motion, area, Vector2.LEFT, true)
-				_check(motion.visual_height() == 0 and actor.position.x >= tall.end.x,
-					"The upper tier cannot be reached from the street in a double jump")
+				_upper_deck(actor, motion, plan, area)
 	actor.free()
 
 
