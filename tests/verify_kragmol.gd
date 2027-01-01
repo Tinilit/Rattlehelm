@@ -53,9 +53,9 @@ func _start() -> void:
 	lord = arena._lord
 	boss = arena._enemies[index]
 	arena.critical_chance = 0.0
-	_check(boss.skin == &"kragmol" and boss.health == ARENA.Lord.health(&"kragmol", 1),
+	_check(boss.skin == &"kragmol" and boss.health == 4410 and boss.health_max == 4410,
 		"Kragmol arrives after the waves with solo vitality")
-	_check(ARENA.Lord.health(&"kragmol", 2) == 11340, "A second player adds 80 percent of solo vitality")
+	_check(ARENA.Lord.health(&"kragmol", 2) == 7938, "A second player adds 80 percent of solo vitality")
 	_check(arena.spell_hit(index, ARENA.Book.RAIL, Vector2.RIGHT, &"railgun")
 		and boss.health == boss.health_max - 120, "Rail shots respect Gate Lord armor")
 
@@ -161,10 +161,13 @@ func _run() -> void:
 	_hook_and_ray()
 	_solo()
 	_party()
+	# 15% of 4410 is 661.5. Rounding up would enrage Kragmol one hit too early.
+	boss.health = 662
 	_cast(2, -270)
-	boss.health = roundi(boss.health_max * 0.30)
+	_check(not lord.rage and lord.speed() == 1.0, "Kragmol stays calm just above 15 percent")
+	boss.health = 661
 	_step(30)
-	_check(lord.rage and lord.speed() == 2.0 and lord.action == &"beam", "Rage halves cast time at 30 percent")
+	_check(lord.rage and lord.speed() == 2.0 and lord.action == &"beam", "Rage halves cast time below 15 percent")
 	arena.critical_chance = 1.0
 	arena.spell_hit(index, HIT, Vector2.RIGHT, &"pistol")
 	_step(60)

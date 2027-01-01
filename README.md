@@ -182,11 +182,11 @@ When the portal collapses, a reward chest lands in the middle of the street. Wal
 
 Just after the 25th swordsman, one of three **Gate Lords** arrives. Restarting the street keeps the same boss. His health bar takes priority over the Sovereign's. Defeat all 31 enemies to break the portal, claim the chest and open the street exit.
 
-- **Kragmol** has 6,300 HP. Dodge the hook or dash away during the cleaver windup. Land three melee hits to interrupt a grab before he throws his victim. Move as soon as the eye locks. Shackles hold for five seconds in solo. In co-op, a teammate must break the ring while another player is alive. At 30% HP he runs, attacks and casts twice as fast.
-- **Velzar** has 4,000 HP. Run out of range to break his drain. Two fragile doubles copy his health bar once per fight. His four teleport strikes always connect. Break the three crystals to stop his statue from healing. At 30% HP he blinks frequently, halves incoming damage and deals 30% more damage with his abilities.
-- **Gornox** has 7,700 HP. Sidestep the furnace jet and the burning trails from his three heated sword swings. Run against the magnetic pull to escape the blast. After the larger overheat explosion, attack the open furnace for triple damage for five seconds.
+- **Kragmol** has 4,410 HP. Dodge the hook or dash away during the cleaver windup. Land three melee hits to interrupt a grab before he throws his victim. Move as soon as the eye locks. Shackles hold for five seconds in solo. In co-op, a teammate must break the ring while another player is alive. At 15% HP he runs, attacks and casts twice as fast.
+- **Velzar** has 2,800 HP. Run out of range to break his drain. Two fragile doubles copy his health bar once per fight. His four teleport strikes always connect. Break the three crystals to stop his statue from healing. At 15% HP he blinks frequently, halves incoming damage and deals 30% more damage with his abilities.
+- **Gornox** has 5,390 HP. Sidestep the furnace jet and the burning trails from his three heated sword swings. Run against the magnetic pull to escape the blast. After the larger overheat explosion, attack the open furnace for triple damage for five seconds.
 
-These totals target about three minutes at 35 effective damage per second, allowing for Velzar's healing, doubles and crystals and Gornox's exposed furnace. Each additional player present at spawn adds 80% of the solo HP. Each lord has his own death animation.
+The final phase starts at 15% HP. Gornox keeps his normal furnace cycle throughout the fight. Each additional player present at spawn adds 80% of the solo HP. Each lord has his own death animation.
 
 On patrol streets beyond the first portal, ordinary fighters travel with increasingly large groups of elites. The boss bar follows the closest living Sovereign. Defeat the whole patrol, including reinforcements and summoned fiends, to open the east gate.
 

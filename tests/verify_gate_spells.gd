@@ -72,6 +72,7 @@ func _cast(expected: StringName) -> void:
 
 
 func _velzar() -> void:
+	_check(boss.health == 2800 and boss.health_max == 2800, "Velzar starts with 2800 HP")
 	boss.health -= 100
 	var hp: int = boss.health
 	_cast(&"drain")
@@ -110,7 +111,10 @@ func _velzar() -> void:
 		_strike(crystal, 1000)
 	_step(1)
 	_check(lord.action.is_empty() and lord.targets.nodes.is_empty(), "Last crystal releases the statue")
-	_strike(index, boss.health - floori(boss.health_max * 0.30))
+	_strike(index, boss.health - 421)
+	_check(not lord.rage and boss.health == 421, "Velzar stays in normal form just above 15 percent")
+	_strike(index, 1)
+	_check(lord.rage and boss.health == 420, "Velzar enters shadow form at exactly 15 percent")
 	hp = boss.health
 	_strike(index, 100)
 	_step(1)
@@ -118,6 +122,7 @@ func _velzar() -> void:
 
 
 func _gornox() -> void:
+	_check(boss.health == 5390 and boss.health_max == 5390, "Gornox starts with 5390 HP")
 	var origin: Vector2 = boss.rig.position
 	_cast(&"furnace_windup")
 	_step(100)
@@ -171,6 +176,8 @@ func _gornox() -> void:
 	_step(12)
 	_strike(index, 20)
 	_check(lord.action.is_empty() and hp - boss.health == 80, "Normal damage after five seconds")
+	_strike(index, boss.health - 808)
+	_check(not lord.rage and boss.health == 808, "Gornox keeps his furnace cycle below 15 percent")
 
 
 func _run() -> void:

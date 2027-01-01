@@ -1460,8 +1460,9 @@ func _boss_phase(enemy: Demon) -> int:
 	if enemy == null or enemy.health <= 0:
 		return 0
 	if enemy.gate_lord:
-		return 3 if enemy.health * 10 <= enemy.health_max * 3 else (2 if enemy.health * 3 <= enemy.health_max * 2 else 1)
-	if enemy.health * 3 <= enemy.health_max:
+		if _lord.in_final_phase():
+			return 3
+	elif enemy.health * 3 <= enemy.health_max:
 		return 3
 	return 2 if enemy.health * 3 <= enemy.health_max * 2 else 1
 

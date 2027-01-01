@@ -264,7 +264,7 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 			lord.motion.reset(side)
 			# Keep this probe on the basic swing, independently of the spell rotation.
 			arena._lord.delay = 10.0
-			lord.health = roundi(lord.health_max * 0.30) if approaching else lord.health_max
+			lord.health = floori(lord.health_max * 0.15) if approaching else lord.health_max
 			arena._lord.rage = false
 			lord.cooldown = 0
 			arena._last_player_position = yard.guard.position

@@ -7,7 +7,8 @@ const Targets := preload("res://game/gate_targets.gd")
 const Combat := preload("res://game/combat_contact.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const Area := preload("res://actors/ember_guard/guard_walkable_area.gd")
-const VITALITY := {&"kragmol": 6300, &"velzar": 4000, &"gornox": 7700}
+const VITALITY := {&"kragmol": 4410, &"velzar": 2800, &"gornox": 5390}
+const FINAL_PHASE_PERCENT := 15
 const EXTRA_PLAYER := 0.8
 const RAIL_DAMAGE := 120
 const ROTATION := {
@@ -131,8 +132,13 @@ func incoming(amount: int) -> int:
 	return amount
 
 
+func in_final_phase() -> bool:
+	# Velzar stays in shadow form even if his drain heals him above the threshold.
+	return rage or boss.health * 100 <= boss.health_max * FINAL_PHASE_PERCENT
+
+
 func check_rage() -> void:
-	if rage or boss.skin == &"gornox" or boss.health * 10 > boss.health_max * 3:
+	if rage or boss.skin == &"gornox" or not in_final_phase():
 		return
 	rage = true
 	arena.feedback.emit(&"heavy", rig.position - Vector2(0, 115), Vector2.UP)
