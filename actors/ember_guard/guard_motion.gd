@@ -679,6 +679,22 @@ func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> b
 	return true
 
 
+# Automatic crossings start on the bank, independent of a zombie's walk
+# speed. The usual takeoff, arc, landing and combat interruptions still run.
+func request_gap_jump(landing: Vector2) -> bool:
+	if rooted or not _free_on_ground() or visual_height() > 0 or descent.active:
+		return false
+	var travel := (landing - _rig.position) / GROUND_PROJECTION
+	if travel.length() > 178.0 or not travel.is_finite():
+		return false
+	var flight := 2.0 * JUMP_IMPULSE / JUMP_GRAVITY
+	_jump_velocity = travel / (flight * _body_scale())
+	_jump_speed = _jump_velocity.length()
+	_jump_effort = clampf(_jump_speed / LOCOMOTION.RUN_SPEED, 0.0, 1.0)
+	_start_jump(JUMP_IMPULSE)
+	return true
+
+
 # A low, committed backward bound. The same flight and landing code sweeps
 # the ground footprint and transfers momentum on a lethal interruption.
 func request_backstep(heading: int, distance: float) -> bool:
@@ -785,6 +801,13 @@ func is_prone() -> bool:
 	return _state in [&"knockdown", &"grounded"]
 
 
+func time_until_get_up() -> float:
+	if not is_prone():
+		return 0.0
+	var landing := _damage.landing_duration if _state == &"knockdown" else 0.0
+	return maxf(EPSILON, landing + _damage.grounded_duration - _state_time)
+
+
 func hold_down(seconds: float) -> void:
 	if is_prone():
 		var elapsed := _state_time if _state == &"grounded" else 0.0
@@ -819,10 +842,10 @@ func place_carried(height: float, roll: float, step: float) -> void:
 	flush_paint()
 
 
-func land_throw(direction: Vector2) -> void:
+func land_throw(direction: Vector2, remaining := 0.0) -> void:
 	_visual_height = 0.0
 	_damage = GuardDamageProfile.preset(&"knockdown")
-	_damage.grounded_duration = GRAPPLE.DOWN_TIME - _damage.landing_duration
+	_damage.grounded_duration = maxf(GRAPPLE.DOWN_TIME, remaining) - _damage.landing_duration
 	_impulse_direction = direction
 	_impact_sent = true
 	_enter_reaction(&"knockdown", 0.0)
@@ -1427,7 +1450,8 @@ func break_dash() -> void:
 		_change_state(&"idle", 0.065)
 
 
-func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal: bool = false) -> bool:
+func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal: bool = false,
+		recover_after := 0.0) -> bool:
 	if is_dashing() or execution_invulnerable:
 		return false
 	if _state in [&"dying", &"dead"] or profile == null or not profile.is_valid() or not impulse_direction.is_finite():
@@ -1465,7 +1489,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	_clear_foot_locks()
 	_settle_from = {}
 	_damage = profile.duplicate() as GuardDamageProfile
-	_fatal = fatal
+	_fatal = fatal and recover_after <= 0.0
 	if fatal:
 		clear_lightning_sprint()
 	_impulse_direction = impulse_direction.normalized()
@@ -1484,6 +1508,12 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	var next := _damage.reaction
 	if fatal:
 		next = &"dying"
+		# A zombie at zero HP takes the full impact, but follows the normal
+		# landing and rise clips. The recovery clock starts on contact.
+		if recover_after > 0.0:
+			next = &"grounded" if down else &"airborne_knockback"
+			_damage.causes_knockdown = true
+			_damage.grounded_duration = recover_after - (0.0 if down else _damage.landing_duration)
 		if not execution_cut.is_empty():
 			reaction_blend = maxf(reaction_blend, 0.10)
 		if down:
@@ -1526,7 +1556,7 @@ func request_get_up() -> bool:
 	return true
 
 
-func reset(facing: int = 0) -> void:
+func reset(facing: int = 0, fallen := false) -> void:
 	descent.restore(_rig)
 	if _state in GRAPPLE.KICKS:
 		_rig.z_index -= 1
@@ -1582,7 +1612,14 @@ func reset(facing: int = 0) -> void:
 	if facing != 0:
 		_face(signi(facing))
 	_phase = 0.0
-	_set_pose(_standing_pose(_rig.motion_base_pose(), true))
+	if fallen:
+		# Relocation through an open combat gate is not a resurrection.
+		_damage = GuardDamageProfile.preset(&"knockdown")
+		_fatal = true
+		_impact_sent = true
+		_enter_reaction(&"dead", 0.0)
+	else:
+		_set_pose(_standing_pose(_rig.motion_base_pose(), true))
 	flush_paint()
 	_rig.advance_pauldrons(0.0, true)
 
@@ -2684,6 +2721,8 @@ func _stop_action_stride(action: Dictionary, step: float) -> void:
 
 func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		area: WALKABLE_AREA, action: Dictionary = {}) -> void:
+	if _rig.is_undead():
+		running = false
 	var base := _rig.motion_base_pose()
 	var acting := not action.is_empty()
 	if not acting and not _looting() and (_stance == RELAXED_STANCE or RELAXED_POSES.has_free_arm(base) \
@@ -2774,6 +2813,8 @@ func _step_movement(step: float, axis: Vector2, running: bool, bounds: Vector2,
 		gait.torso_deg += 7.0 * effort * displacement.normalized().x * _facing
 	if not acting and _smith_offhand_swing():
 		SMITH_GAIT.free_arm(gait, _phase, SMITH_GAIT.RUN_SWING if running else SMITH_GAIT.WALK_SWING)
+	if _rig.is_undead():
+		_rig.undead.shamble(gait, _phase, true)
 	var stride_direction := _project_gait(gait, displacement.normalized(), running, step, backpedaling, smith_run)
 	if acting:
 		_apply_stride(action, gait, is_reloading() or _state == &"drink" or (running and _state == &"attack"))
@@ -2933,6 +2974,9 @@ func _smith_offhand_swing() -> bool:
 
 
 func _standing_pose(base: Dictionary, fit_idle := false) -> Dictionary:
+	if _rig.is_undead():
+		_rig.undead.shamble(base, _relaxed_clock / 2.6, false)
+		return base
 	# Cast and interaction clips still use their authored idle base.
 	if _stance == COMBAT_STANCE and not _looting() and RELAXED_POSES.has_free_arm(base):
 		RELAXED_POSES.carry_free_arm(base, _relaxed_clock)

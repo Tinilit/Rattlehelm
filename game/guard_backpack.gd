@@ -39,7 +39,8 @@ const HANDS := [&"near", &"far"]
 const OUTFIT := [&"helmet", &"armor", &"legs"]
 # Keep their catalog indices stable, but never grant any part of these
 # parked sets, including when a workshop selection is synced to the bag.
-const INACTIVE_ARMOR := [&"grove", &"frostfang", &"bone"]
+const INACTIVE_ARMOR := [&"grove", &"frostfang"]
+const BONE_CHANCE := 0.20
 const SLOTS := [&"helmet", &"amulet", &"armor", &"legs", &"near", &"far"]
 const BASE_OUTFIT := {
 	&"armor": EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID,
@@ -264,13 +265,15 @@ func craft(id: StringName) -> bool:
 
 # Stable indices allow two identical weapons to have different grid cells
 # and hand assignments. Reuse a sold copy before growing the collection.
-func _obtain(kind: StringName, id: StringName) -> Dictionary:
+func _obtain(kind: StringName, id: StringName, allow_bone := false) -> Dictionary:
 	var original: Dictionary
 	for item in items:
 		if item.slot != kind or item.id != id:
 			continue
-		if kind in OUTFIT and item.get(&"armor_id", id) in INACTIVE_ARMOR:
-			return {}
+		if kind in OUTFIT:
+			var family: StringName = item.get(&"armor_id", id)
+			if family in INACTIVE_ARMOR or (family == &"bone" and not allow_bone):
+				return {}
 		if kind != &"weapon" or item.stock == 0:
 			return item
 		original = item
@@ -282,7 +285,7 @@ func _obtain(kind: StringName, id: StringName) -> Dictionary:
 	return copy
 
 
-func collect(id: StringName, kind: StringName = &"weapon", count := 1) -> void:
+func collect(id: StringName, kind: StringName = &"weapon", count := 1, allow_bone := false) -> void:
 	if count <= 0:
 		return
 	if kind == &"ammo":
@@ -290,7 +293,7 @@ func collect(id: StringName, kind: StringName = &"weapon", count := 1) -> void:
 		return
 	var upgraded := false
 	for i in (count if kind == &"weapon" else 1):
-		var item := _obtain(kind, id)
+		var item := _obtain(kind, id, allow_bone)
 		if item.is_empty():
 			return
 		item.stock += 1 if kind == &"weapon" else count
@@ -420,14 +423,20 @@ func armor_available(item: Dictionary) -> bool:
 		and fits_body(item)
 
 
-func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
+func roll_armor(rng: RandomNumberGenerator, cemetery := false) -> Dictionary:
+	# Roll the family first so the odds do not depend on unlocked gear.
+	var bone := cemetery and rng.randf() < BONE_CHANCE
 	var gear: Array[Dictionary] = []
 	var missing: Array[Dictionary] = []
 	for item in items:
-		if armor_available(item):
-			gear.append(item)
-			if item.stock == 0:
-				missing.append(item)
+		if bone:
+			if item.slot not in OUTFIT or item.get(&"armor_id", item.id) != &"bone" or not fits_body(item):
+				continue
+		elif not armor_available(item):
+			continue
+		gear.append(item)
+		if item.stock == 0:
+			missing.append(item)
 	var pool := gear if missing.is_empty() else missing
 	return pool[rng.randi_range(0, pool.size() - 1)]
 

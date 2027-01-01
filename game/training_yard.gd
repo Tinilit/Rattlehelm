@@ -1773,8 +1773,8 @@ func _take_chest_loot(equip: bool, guest := {}) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _stage.plan.room_seed ^ (0xB055 if box == boss_chest else 0xC4357)
 	if box == _stage.room_chest:
-		var armor := pack.roll_armor(rng)
-		pack.collect(armor.id, armor.slot)
+		var armor := pack.roll_armor(rng, _stage.plan.cemetery)
+		pack.collect(armor.id, armor.slot, 1, _stage.plan.cemetery)
 		_item_popup(armor, 1, LootPopups.PAPER, actor)
 	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
 	if not kind.is_empty():
@@ -1897,7 +1897,7 @@ func request_interaction(guest := {}) -> bool:
 	var controller: Motion = guest.get(&"motion", motion)
 	if controller.descent.active or not controller.can_switch_stance():
 		return false
-	if _near_board(actor):
+	if _can_read_board(actor):
 		_open_contracts(guest.get(&"slot", 1))
 		return true
 	if _near_display(actor):
@@ -1921,6 +1921,8 @@ func request_interaction(guest := {}) -> bool:
 
 
 func request_passage(guest := {}) -> bool:
+	if guest.get(&"health", _health.player) <= 0:
+		return false
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	var controller: Motion = guest.get(&"motion", motion)
 	if _menu_navigation or equipment_stand.is_open() or controller.descent.active or not controller.can_switch_stance() or not _near_passage(actor):
@@ -2122,6 +2124,14 @@ func _near_board(actor: EmberGuard) -> bool:
 	return not _in_crypt and ((actor.position - Contracts.BOARD) / Vector2(86, 93)).length_squared() < 1.0
 
 
+# F / RT at the party spawn opens the same board. Mouse aim still requires
+# proximity to the actual board so a shot across the hall never opens a menu.
+func _can_read_board(actor: EmberGuard) -> bool:
+	return _near_board(actor) or (not _in_crypt and not _street_started
+		and ((actor.position - _spawn.player) / Vector2(109, 60)).length_squared() <= 1.0
+		and not _props.search.nearby(actor.position))
+
+
 func _open_contracts(slot: int) -> void:
 	_release_inputs()
 	set_debug_panel_visible(false)
@@ -2309,7 +2319,7 @@ func _place_player(point: Vector2, facing: int, restart := false) -> void:
 	_magic.clear()
 	motion.descent.restore(guard)
 	guard.position = point
-	motion.reset(facing)
+	motion.reset(facing, _health.player <= 0 and not restart)
 	if party:
 		party.relocate(restart)
 	_craft_sound.stop()
@@ -2340,7 +2350,7 @@ func _near_passage(actor: EmberGuard = guard) -> bool:
 	if _near_house(actor) or _near_well(actor):
 		return true
 	if _near_exit(actor):
-		return not _stage.plan.finale and _encounter.cleared() and _stage.gate.lift >= 1.0
+		return not _stage.plan.finale and _stage.gate.lift >= 1.0
 	if _stage.plan.indoors:
 		return false
 	return ((actor.position - _door_point(&"street")) / PASSAGE_REACH).length_squared() <= 1.0
@@ -2356,7 +2366,7 @@ func interaction_hint(hero: Dictionary) -> String:
 
 
 func _interaction_label(actor: EmberGuard) -> String:
-	if _near_board(actor):
+	if _can_read_board(actor):
 		return "Guild contracts"
 	var manual := actor != guard or _autoplay == null or (party != null and not party.guests.is_empty())
 	if manual and _near_display(actor):
@@ -2377,6 +2387,8 @@ func _interaction_label(actor: EmberGuard) -> String:
 		if _stage.plan.indoors:
 			return "Return outside"
 		if _near_exit(actor):
+			if _stage.plan.cemetery:
+				return "Enter " + Stage.Plan.NECROPOLIS[_stage.plan.number]
 			return "Enter street %d" % (_stage.plan.number + 1)
 		if not _in_crypt:
 			return "Enter " + _stage.plan.location_name()

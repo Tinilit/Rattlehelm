@@ -15,7 +15,7 @@ const FRONT := Vector2(846, 368)
 const LANE_WIDTH := 194.0
 # The worktops sit about a quarter of the way up the wall. Leave room
 # for the rafters and jambs instead of enlarging all the furniture.
-const ROOM_HEIGHT := 334.0
+const ROOM_HEIGHT := 306.0
 const JAMB := 52.0
 const FLOOR_SPAN := Vector2(Plan.BAY * 3 + 280, 490)
 const NEIGHBORS := ["cart", "wood", "barn", "laundry"]
@@ -53,7 +53,7 @@ static func painting(plan: Plan) -> String:
 # Shared with the search markers. Portal streets move the whole shop.
 static func wall(plan: Plan) -> Rect2:
 	if plan.indoors:
-		return Rect2(JAMB, CURB - ROOM_HEIGHT, plan.width - JAMB * 2, ROOM_HEIGHT)
+		return Rect2(104, CURB - ROOM_HEIGHT, plan.width - 208, ROOM_HEIGHT)
 	var door := plan.house.x if plan.house.x > 0 else float(Plan.HOUSE_X)
 	return Rect2(door - FRONT.x * 0.5, CURB - FRONT.y, FRONT.x, FRONT.y)
 
@@ -73,6 +73,7 @@ func setup(plan: Plan) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if plan.cemetery:
 		_burial = Burial.new(plan.painting_id)
+		_ground = Burial.FLOOR
 		return
 	var folder := "homes/" if plan.indoors else "streets/"
 	if plan.scenery < 0:
@@ -145,6 +146,9 @@ func _cottage() -> void:
 	for i in 3:
 		draw_texture_rect_region(ANNEX, Rect2(i * Plan.BAY, -10, Plan.BAY + 1, room.position.y + 11),
 			Rect2(129, 100, 1096, 358), Color("716476"))
+	for x in [JAMB, room.end.x - 1]:
+		draw_texture_rect_region(ANNEX, Rect2(x, room.position.y, room.position.x - JAMB + 1, ROOM_HEIGHT),
+			Rect2(0, 377, 132, 877), Color("87757d"))
 	draw_texture_rect(_art, room, false, tint)
 	if _plan.herbalist:
 		var banner := Rect2(room.get_center().x - 56, 34, 112, 128)

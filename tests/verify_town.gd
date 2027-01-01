@@ -356,9 +356,9 @@ func _run() -> void:
 	_check(yard._encounter.cleared() and yard._stage.plan.number == 2 and yard._stage.gate.lift == 1.0
 		and yard._props.footprints() == props and outside.has_loot(), "Street props, unclaimed loot and open exit preserved")
 	yard.guard.position = yard._stage.plan.exit
-	_check(yard.request_passage() and yard._stage.plan.number == 3 and not yard.snapshot().exit_open
+	_check(yard.request_passage() and yard._stage.plan.number == 3 and yard.snapshot().exit_open
 		and streets[yard._stage.plan.scenery] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
-		"The prepared next street changes the painting and relocks the gate")
+		"The prepared next street changes the painting and keeps the passage open")
 	_check_patrol(1, 1)
 	_check(yard._stage.plan.smithy_house and yard._stage.marker.visible and not yard._stage.plan.herbalist_house,
 		"Street three offers the smithy and keeps the altar for the portal")

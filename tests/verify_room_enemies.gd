@@ -684,33 +684,37 @@ func _check_late_reserves() -> void:
 
 func _check_cemetery() -> void:
 	var seen := {}
-	var heads := {}
 	for depth in range(1, Encounter.Street.LAST_VAULT + 1):
+		var patrol := true
 		var room := Encounter.Street.new(depth, 53, -1, false, &"", true, depth)
 		_encounter.start_room(room.bounds, room.enemies, room.pits, true, room)
 		var outfits := {}
-		var kings := 0
-		var patrol := true
 		for slot: int in _encounter.live_positions():
 			var enemy := _encounter._enemies[slot]
-			var face := enemy.rig.get_part(&"head").texture as AtlasTexture
-			patrol = patrol and enemy.kind < Encounter.BOSS and enemy.skin.begins_with("zombie_") \
-				and face != null and face.get_size() == EmberGuard.ART.PARTS.head.texture.get_size()
-			if face != null:
-				heads[face.atlas.resource_path] = true
+			var rig := enemy.rig
+			patrol = patrol and enemy.kind < Encounter.BOSS and enemy.skin in Encounter.DemonSkin.UNDEAD \
+				and rig.is_undead() and rig.body_type() == enemy.skin and rig.get_node(^"Skeleton") == rig.undead \
+				and rig.held_item(&"near") == enemy.skin and rig.held_item(&"far").is_empty() \
+				and rig.get_part(&"head").texture.resource_path == "res://content/undead/%d/head.png" % rig.undead.fit.id
+			if not seen.has(enemy.skin):
+				enemy.motion.advance_in_place(0.32, true)
+				enemy.motion.flush_paint()
+				var joints := rig.undead.bones
+				_check(enemy.motion.combat_state() == &"walk"
+					and rig.to_local(joints.near_hand.global_position).x - rig.to_local(joints.near_upper_arm.global_position).x > 31.0
+					and rig.to_local(joints.far_hand.global_position).x - rig.to_local(joints.far_upper_arm.global_position).x > 31.0,
+					"Undead %s extends both arms and walks even on a run request" % enemy.skin)
+				seen[enemy.skin] = true
 			outfits[enemy.skin] = true
-			if enemy.skin == Encounter.DemonSkin.KING:
-				kings += 1
-				patrol = patrol and enemy.health > Encounter.HEALTH[Encounter.BRUTE]
-		seen.merge(outfits)
-		_check(patrol and not outfits.is_empty() and outfits.size() == _encounter.progress().total
-			and kings == int(room.finale) and not _encounter.progress().portal_room,
-			"Vault %d fields distinct undead with no portal or demon reinforcements" % depth)
-	_check(seen.size() == 20 and heads.size() == 20, "The cemetery uses all twenty painted heads")
+		_check(patrol and outfits.size() == mini(5, _encounter.progress().total)
+			and not _encounter.progress().portal_room,
+			"Vault %d fields only the selected undead with no portal or demon reinforcements" % depth)
+	_check(seen.size() == 5, "All five undead bind poses appear in the cemetery")
 	_encounter.start_portal_room(FLOOR)
 	_check(not _encounter.cemetery and _encounter._enemies[0].skin == &"fiend"
+		and not _encounter._enemies[0].rig.is_undead()
 		and _encounter._enemies[0].rig.get_part(&"torso").self_modulate == Color.WHITE,
-		"Returning to the village restores a normal warrior in the king's slot")
+		"Returning to the village restores a normal warrior in the pooled slot")
 
 
 func _check_spikes() -> void:

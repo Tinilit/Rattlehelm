@@ -16,7 +16,7 @@ const HALLS := [
 	"hearth", "arcade", "tower", "harbour", "maps",
 	"mill", "hunters", "courtyard", "cellar", "chapel",
 ]
-const WALL := Rect2(43, 90, 722, Backdrop.CURB - 89)
+const WALL := Rect2(43, 126, 722, Backdrop.CURB - 125)
 const FLOOR := Rect2(-10, Backdrop.CURB, 1300, 730 - Backdrop.CURB)
 var index := -1
 var _art: Texture2D
@@ -58,7 +58,7 @@ func _draw() -> void:
 	draw_texture_rect_region(ANNEX, Rect2(817, -10, 473, curb + 11),
 		Rect2(293, 0, 758, 1254), wood)
 	for i in 2:
-		draw_texture_rect_region(ANNEX, Rect2(43 + i * 361, -10, 362, 101),
+		draw_texture_rect_region(ANNEX, Rect2(43 + i * 361, -10, 362, WALL.position.y + 11),
 			Rect2(129, 100, 1096, 358), Color("716476"))
 	# End the chart room at its lower shelf, above the extra row of crates.
 	var source := Rect2(Vector2.ZERO, _art.get_size())

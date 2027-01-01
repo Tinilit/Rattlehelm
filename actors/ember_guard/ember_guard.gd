@@ -7,6 +7,7 @@ signal body_changed
 
 const ART := preload("res://actors/ember_guard/guard_art.gd")
 const PAINT_EDGES := preload("res://actors/ember_guard/guard_paint_edges.gd")
+const UNDEAD := preload("res://actors/undead/undead_rig.gd")
 const SMITH := preload("res://actors/ember_guard/smith_rig.gd")
 const SMITH_HANDS := preload("res://actors/ember_guard/smith_hands.gd")
 const GORGET := preload("res://actors/ember_guard/art/center/gorget.svg")
@@ -121,6 +122,7 @@ static var _side_keys := {&"near": {}, &"far": {}}
 var _bones: Dictionary[StringName, Bone2D] = {}
 var _original_rig: Skeleton2D
 var _original_bones: Dictionary[StringName, Bone2D]
+var undead: UNDEAD
 var _smith_rig: SMITH
 var _smith := false
 var _arm := Vector2(UPPER_ARM, FOREARM)
@@ -254,7 +256,13 @@ func _ready() -> void:
 		set_stance(starting_stance)
 
 
+func is_undead() -> bool:
+	return undead != null
+
+
 func body_type() -> StringName:
+	if undead:
+		return undead.kind
 	return &"smith" if _smith else &"ember_guard"
 
 
@@ -285,30 +293,7 @@ func set_body_type(id: StringName) -> bool:
 		_helmet_id = &""
 	var next: Skeleton2D = _smith_rig if _smith else _original_rig
 	var joints := _smith_rig.bones if _smith else _original_bones
-	# Move only mounts, including the existing weapon and its grip points.
-	# Retain both independent bind poses and the active action's timeline.
-	for key: StringName in _bones:
-		for child: Node in _bones[key].get_children():
-			if not child is Bone2D:
-				child.reparent(joints[key], false)
-	for child: Node in _skeleton.get_children():
-		if child is RemoteTransform2D:
-			child.reparent(next, false)
-	_skeleton.hide()
-	_skeleton.name = "EmberGuardSkeleton" if _smith else "SmithSkeleton"
-	_skeleton = next
-	_skeleton.name = "Skeleton"
-	_skeleton.show()
-	_bones = joints
-	_smith_rig.pauldrons.clear()
-	for side in SIDES:
-		var cap := _attachments[_side_id(side, "pauldron")]
-		cap.reparent(_bones[&"torso" if _smith else _side_id(side, "upper_arm")], false)
-		cap.transform = Transform2D.IDENTITY
-	for key: StringName in _attachments:
-		var mount := _attachments[key]
-		mount.remote_path = mount.get_path_to(_sprites[key])
-		mount.force_update_cache()
+	_mount_skeleton(next, joints)
 	_arm = SMITH.ARM if _smith else Vector2(UPPER_ARM, FOREARM)
 	_registered_view = {}
 	_painted_hands.clear()
@@ -320,6 +305,67 @@ func set_body_type(id: StringName) -> bool:
 	reset_physics_interpolation()
 	body_changed.emit()
 	return true
+
+
+func _mount_skeleton(next: Skeleton2D, joints: Dictionary[StringName, Bone2D]) -> void:
+	# Move only mounts, including the existing weapon and its grip points.
+	# Retain both independent bind poses and the active action's timeline.
+	for key: StringName in _bones:
+		for child: Node in _bones[key].get_children():
+			if not child is Bone2D:
+				child.reparent(joints[key], false)
+	for child: Node in _skeleton.get_children():
+		if child is RemoteTransform2D:
+			child.reparent(next, false)
+	_skeleton.hide()
+	if _skeleton == _original_rig:
+		_skeleton.name = "EmberGuardSkeleton"
+	else:
+		_skeleton.name = "SmithSkeleton" if _skeleton == _smith_rig else "RetiredSkeleton"
+	_skeleton = next
+	_skeleton.name = "Skeleton"
+	_skeleton.show()
+	_bones = joints
+	if _smith_rig:
+		_smith_rig.pauldrons.clear()
+	for side in SIDES:
+		var cap := _attachments[_side_id(side, "pauldron")]
+		cap.reparent(_bones[&"torso" if _smith else _side_id(side, "upper_arm")], false)
+		cap.transform = Transform2D.IDENTITY
+	for key: StringName in _attachments:
+		var mount := _attachments[key]
+		mount.remote_path = mount.get_path_to(_sprites[key])
+		mount.force_update_cache()
+
+
+# Patrol slots are pooled across contracts. Release the old joint tree after
+# moving all the gameplay sockets, even when switching between two undead.
+func set_undead(id: StringName) -> void:
+	if (undead == null and id.is_empty()) or (undead and undead.kind == id):
+		return
+	var previous := undead
+	undead = null if id.is_empty() else UNDEAD.new(id, LINKS)
+	if undead:
+		add_child(undead)
+		_mount_skeleton(undead, undead.bones)
+		_parts = undead.parts
+		_arm = undead.fit.arm
+	else:
+		_mount_skeleton(_original_rig, _original_bones)
+		_parts = ART.PARTS
+		_arm = Vector2(UPPER_ARM, FOREARM)
+	if previous:
+		previous.queue_free()
+	_registered_view = {}
+	_painted_hands.clear()
+	_guard_template.clear()
+	_sprites[&"scarf_tail"].hide()
+	_sprites[&"belt"].visible = undead == null
+	_sprites[&"neck"].visible = undead == null
+	for id_part in [&"far_upper_arm", &"far_forearm", &"far_pauldron", &"far_hand", &"far_thigh", &"far_lower_leg"]:
+		get_painted_part(id_part).self_modulate = Color("c6bec8") if undead else Color.WHITE
+	_set_pose(motion_base_pose(), POLISH.FITTINGS[_variant_index])
+	reset_physics_interpolation()
 
 
 func _smith_helm() -> bool:
@@ -860,7 +906,7 @@ func lower_leg_point(side: StringName, pixel: Vector2) -> Vector2:
 
 func module_spec(id: StringName) -> Dictionary:
 	id = _paint_id(id)
-	if _smith and _parts.has(id) and (id != &"head" or _smith_helm()):
+	if _parts.has(id) and (undead or (_smith and (id != &"head" or _smith_helm()))):
 		return _parts[id].duplicate(true)
 	if id in HELMET_EQUIPMENT.LAYERS:
 		return HELMET_EQUIPMENT.paint_spec(_helmet_id, id)
@@ -1242,7 +1288,7 @@ func _paint_driver(id: StringName) -> Node2D:
 
 
 func _register_view(profile: bool) -> void:
-	if not _smith:
+	if not _smith and not undead:
 		_parts = _profile_parts if profile else ART.PARTS
 	for leg: LOWER_LEG_PAINT in _lower_legs.values():
 		leg.transform = Transform2D.IDENTITY
@@ -1255,7 +1301,7 @@ func _register_view(profile: bool) -> void:
 			_attachments[id].skew = 0.0
 		for id: StringName in _parts:
 			_register_texture(id, _parts[id])
-		if _smith:
+		if _smith or undead:
 			for id in ARMOR_EQUIPMENT.OVERLAYS:
 				if not _parts.has(id):
 					_register_texture(id, {})
@@ -1273,6 +1319,8 @@ func _register_hand_paint(side: StringName) -> void:
 	var item := &"" if hands_free else _held_items[side]
 	var style := _hand_style(side)
 	var pose: Dictionary = SMITH_HANDS.pose(side, style) if _smith else _hand_styles[side][style]
+	if undead:
+		pose = undead.hands[side]
 	if is_same(_painted_hands.get(side), pose) and _painted_items.get(side) == item:
 		return
 	_painted_hands[side] = pose
@@ -1339,11 +1387,11 @@ func _register_texture(id: StringName, spec: Dictionary) -> void:
 		var mail := _smith and _armor == &"hauberk"
 		_sprites[id].material = PAINT_EDGES.mail_collar() if mail else null
 		_sprites[id].use_parent_material = not mail
-	if _smith and id in ARMOR_EQUIPMENT.OVERLAYS and not _parts.has(id):
+	if (_smith or undead) and id in ARMOR_EQUIPMENT.OVERLAYS and not _parts.has(id):
 		_sprites[id].texture = null
 		_sprites[id].hide()
 		return
-	if _smith and _parts.has(id) and (id != &"head" or _smith_helm()):
+	if _parts.has(id) and (undead or (_smith and (id != &"head" or _smith_helm()))):
 		spec = _parts[id]
 		if id == &"head":
 			_fit_nape(false)
@@ -1506,6 +1554,8 @@ func _order_grip(side: StringName, depth: int) -> void:
 
 
 func _grip_paint_order(side: StringName) -> Array[StringName]:
+	if undead:
+		return GRIP_PALM_IN_FRONT
 	if _thumb_order(side) == THUMB_BEHIND:
 		# The wide Tesla grip sits under the entire back of the glove.
 		if side == &"near" and held_item(side) == GUNS.TESLA:
@@ -1525,11 +1575,16 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	if _smith:
 		pose = SMITH.retarget(pose, _armor == ARMOR_EQUIPMENT.DEFAULT_ID)
 		_leg = SMITH.LEG
+	elif undead:
+		pose = pose.duplicate()
+		_leg = undead.fit.leg
 	else:
 		_leg = LEG * float(variant.get(&"leg_scale", 1.0))
 	_skeleton.transform = Transform2D.IDENTITY
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
+	if undead:
+		_depths[&"pelvis"] = DRAW_DEPTHS.torso - 1
 	if not _costume_layers.is_empty():
 		_depths.merge(_costume_layers, true)
 	# The costume's round shin tops tuck under the loose trouser folds.
@@ -1581,7 +1636,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	var pelvis: Vector2 = pose.pelvis
 	if not pose.get(&"ground_on_art", false):
 		pelvis = _fit_pelvis(pelvis, hip_offsets, ankles, pose)
-	if _smith and pose.has(&"arm_follow"):
+	if (_smith or undead) and pose.has(&"arm_follow"):
 		# Carry the relaxed hands with the shoulders as the knees settle.
 		# Even a small height correction can snap an almost straight elbow.
 		var shift := pelvis - (pose.pelvis as Vector2)
@@ -2006,6 +2061,11 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	_fit_held_paint(side)
 	var bracer := _side_id(side, "bracer")
 	var pauldron := _side_id(side, "pauldron")
+	if undead:
+		# A loose mantle follows the slope of the shoulder rather than
+		# turning upside down when the forearm reaches out.
+		_fit_art(pauldron, turn - (chain[0] - shoulder).angle(), _scale(pauldron))
+		return
 	if _smith:
 		if _parts.has(pauldron):
 			if not _smith_rig.pauldrons.has(side):
@@ -2053,6 +2113,12 @@ func _attach_arm_layer(layer: StringName, limb: StringName) -> void:
 func _fit_held_paint(side: StringName) -> void:
 	var palm: Dictionary = _active_grip_specs[_side_id(side, "hand")]
 	_hand_sockets[side].rotation = deg_to_rad(palm.grip_axis_offset_deg)
+	if undead and palm.get(&"chain", false):
+		# A chain hangs down on the approach, trails the wind-up, then
+		# swings out in front. Pivot at the ring, keeping the fist neutral.
+		var local := _skeleton.global_transform.affine_inverse() * _bones[&"near_hand"].global_transform
+		var swing := clampf(90.0 - rad_to_deg(local.x.angle()) * 1.4 + 27.0, -26.0, 148.0)
+		_hand_sockets[side].rotation = deg_to_rad(swing) - local.x.angle()
 	var item := _side_id(side, "item")
 	if _active_grip_specs.has(item) and two_handed_item().is_empty():
 		_attachments[item].position = Vector2.ZERO
@@ -2120,7 +2186,7 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 
 
 func _contact_outline(id: StringName) -> Array:
-	if id == &"head" and not _smith_helm():
+	if id == &"head" and not _smith_helm() and not undead:
 		var fit := SMITH.helmet_fit(_helmet_id) if _smith else Transform2D.IDENTITY
 		var points := HELMET_EQUIPMENT.contact_outline(_helmet_id, _head_id, _hairstyle_id, fit)
 		if not HELMET_EQUIPMENT.closed(_helmet_id):
@@ -2147,7 +2213,7 @@ func _paint_id(id: StringName) -> StringName:
 
 
 func _part_spec(id: StringName) -> Dictionary:
-	if id == &"far_pauldron" and not _smith:
+	if id == &"far_pauldron" and not _smith and not undead:
 		return _parts[&"far_upper_arm"]
 	if _active_grip_specs.has(id):
 		return _active_grip_specs[id]
@@ -2158,7 +2224,7 @@ func _place_link(id: StringName, at: Vector2, end: Vector2, length: float) -> vo
 	var axis := _axis(id)
 	_place_bone_link(id, at, end, length)
 	var scale_factor := length / axis.length()
-	if _smith and _parts.has(id) and _parts[id].has(&"width_scale"):
+	if (_smith or undead) and _parts.has(id) and _parts[id].has(&"width_scale"):
 		var mount := _attachments[id]
 		mount.transform = Transform2D(-axis.angle(), Vector2.ZERO).scaled(Vector2(1, _parts[id].width_scale) * scale_factor)
 		_sprites[id].global_transform = mount.global_transform
@@ -2191,7 +2257,7 @@ func _fit_art(id: StringName, rotation: float, amount: float) -> void:
 	# Change the outline without stretching bones, hand sockets or the step length.
 	if not _costume_scales.is_empty():
 		size *= _costume_scales.get(id, Vector2.ONE)
-	if id == &"torso":
+	if id == &"torso" or (undead and id == &"pelvis"):
 		size.x *= _parts[id].get(&"width_scale", 1.0)
 	if mount.rotation != rotation:
 		mount.rotation = rotation

@@ -72,6 +72,11 @@ func drive(delta: float) -> Vector2:
 		_decide()
 		_getting_up = false
 	# Follow the next corner at physics rate so a run cannot overshoot it.
+	if _motion.is_jumping():
+		# Preserve the takeoff velocity. Steering toward the last waypoint
+		# would brake in midair and bring the guard down inside the gap.
+		_next = 0.0
+		return Vector2.ZERO
 	var travel := (_waypoint - _hero.position) / PROJECTION
 	return travel.normalized() if travel.length() > Route.ARRIVAL else Vector2.ZERO
 
@@ -121,6 +126,13 @@ func _decide() -> void:
 			best = cost
 			nearest = index
 	var engaged := best <= ENGAGE_RANGE * ENGAGE_RANGE
+	var body := _arena.grapple.finish_target(_hero)
+	if body.is_finite() and (nearest < 0 or ((body - _hero.position) / PROJECTION).length() <= CROWD_RANGE):
+		_release()
+		_follow_up = Vector2.ZERO
+		if not _arena.grapple.command({}, &"kick", false, Vector2.ZERO):
+			_go(body)
+		return
 	if not engaged and can_drink:
 		_yard.request_consumable()
 	if nearest >= 0:
@@ -230,7 +242,7 @@ func _scavenge() -> bool:
 	var reach := 150.0 if ranged else (116.0 if _yard._heavy_only() else 80.0)
 	var offset := target - _hero.position
 	var facing := 1.0 if offset.x >= 0 else -1.0
-	_motion.aim_at(_yard.to_global(target - Vector2(0, 83)))
+	_motion.aim_at(_yard.to_global(target - Vector2(0, 63)))
 	if absf(absf(offset.x) - reach) > 12.0 or absf(offset.y) > 9.0:
 		_go(target - Vector2(facing * reach, 0))
 	elif _hero.held_item(hand) == Motion.GUNS.RAILGUN:
@@ -280,7 +292,11 @@ func _terrain() -> Array[Rect2]:
 
 
 func _go(point: Vector2) -> void:
-	_waypoint = _route.next_waypoint(_hero.position, point, _yard._floor.world_rect(), _terrain())
+	var plan = _yard._stage.plan
+	if _yard._in_crypt and not plan.pits.is_empty():
+		_waypoint = _route.next_waypoint(_hero.position, point, plan.bounds, _terrain(), plan.pits, _motion)
+	else:
+		_waypoint = _route.next_waypoint(_hero.position, point, _yard._floor.world_rect(), _terrain())
 
 
 func _escape_crowd(foes: Dictionary[int, Vector2]) -> bool:

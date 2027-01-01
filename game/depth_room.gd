@@ -73,6 +73,8 @@ var cemetery := false
 var painting_id := 0
 var finale: bool:
 	get: return number == (LAST_VAULT if cemetery else SECOND_PORTAL)
+var through_passage: bool:
+	get: return not indoors and not finale
 var pits: Array[Rect2] = []
 var spikes: Array[Rect2] = []
 var props := PackedVector2Array()

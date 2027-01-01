@@ -331,8 +331,8 @@ func _late_patrols() -> void:
 			_step(1)
 			var wave: Dictionary = arena.progress()
 			_check(wave.killed == 1 and not wave.portal_broken and not arena.cleared()
-				and not yard._boss_reward_launched and not yard.snapshot().exit_open,
-				"A street boss counts as one kill without opening the gate or breaking a portal")
+				and not yard._boss_reward_launched and yard.snapshot().exit_open,
+				"A street boss counts as one kill without breaking a portal")
 			if expected.x > 1:
 				var next: int = wave.boss_index
 				_check(next >= 0 and next != first and arena._enemies[next].kind == Encounter.BOSS
@@ -468,8 +468,8 @@ func _run() -> void:
 	var stage = yard._stage
 	yard.guard.position = stage.plan.exit
 	_step(24)
-	_check(not yard.request_passage() and not yard.snapshot().exit_open and yard._camera.position.x > 1300,
-		"The camera tracks right, but a live wave locks the exit")
+	_check(yard._near_passage() and yard.snapshot().exit_open and yard._camera.position.x > 1300,
+		"The camera tracks right and the exit is ready during a live patrol")
 	_check(stage.gate.visible and not stage._entry.visible, "Only the nearby door is drawn at the east wall")
 	_check(yard._floor.move(yard.guard.position, Vector2(1000, 0)).x < stage.plan.bounds.end.x,
 		"The new east wall stops the player past the door")
@@ -478,15 +478,15 @@ func _run() -> void:
 		arena.spell_hit(i, FINISH, Vector2.RIGHT)
 	_step(12)
 	yard.guard.position = stage.plan.exit
-	_check(not stage.gate.visible and stage._upcoming != null, "The off-screen gate rises while the next street is prepared")
-	_check(stage.gate.lift > 0 and not yard.request_passage(), "The player cannot pass through moving bars")
+	_check(not stage.gate.visible and stage._upcoming != null, "The next street is prepared off-screen")
+	_check(stage.gate.lift == 1.0 and yard._near_passage(), "An early victory leaves the door open")
 	var original: Plan = stage.plan
 	var prepared: Plan = stage._upcoming
 	_step(16)
 	_check(stage._background._plan == original and prepared != null and prepared.number == 2,
-		"Preparing the next patrol leaves the square visible while its gate rises")
+		"Preparing the next patrol leaves the square visible while its gate is open")
 	_step(104)
-	_check(yard.snapshot().exit_open and yard.request_passage(), "The gate opens after the patrol")
+	_check(yard.snapshot().exit_open and yard.request_passage(), "The gate remains usable after the patrol")
 	_check(yard.snapshot().depth == 2 and not arena.progress().portal_room and not arena._portal.visible
 		and arena.living_count() == stage.plan.enemies.size() and not yard.boss_chest.visible
 		and yard._camera.position.x == 640 and yard.guard.position == Plan.ENTRY,
@@ -503,18 +503,18 @@ func _run() -> void:
 			arena.spell_hit(id, FINISH, Vector2.RIGHT)
 	yard.guard.position = stage.plan.exit
 	_step(42)
-	_check(not yard.request_passage() and arena.living_count() == 1, "A single surviving sentry locks the next room")
+	_check(yard._near_passage() and arena.living_count() == 1, "A surviving sentry leaves the next room open")
 	arena.spell_hit(0, FINISH, Vector2.RIGHT)
 	_step(49)
-	_check(yard.snapshot().exit_open and not yard.boss_chest.visible, "The final sentry unlocks the door without a boss")
+	_check(yard.snapshot().exit_open and not yard.boss_chest.visible, "No boss reward after the last sentry falls")
 	_cross_street()
 	_check_depth_chest()
 	yard.guard.position = stage.plan.exit
 	_step(2)
 	var hp: int = yard.snapshot().player_health
-	_check(yard.request_passage() and yard.snapshot().depth == 3 and not yard.snapshot().exit_open
+	_check(yard.request_passage() and yard.snapshot().depth == 3 and yard.snapshot().exit_open
 		and yard.snapshot().player_health == hp and not arena._portal.visible,
-		"The next plan preserves health, closes the gate and spawns no portal")
+		"The next plan preserves health, keeps the exit open and spawns no portal")
 	var next_chest: Chest = stage.room_chest
 	_check(next_chest != null and next_chest.has_loot() and next_chest.position == stage.plan.chest_position
 		and next_chest.reward() == stage.plan.chest_reward, "The next chest follows its own room plan")
@@ -533,8 +533,9 @@ func _run() -> void:
 		yard.guard.position = stage.plan.exit
 		_check(yard.request_passage(), "Advance from street %d" % depth)
 	_check(stage.plan.number == 5 and arena._portal.visible and arena.progress().portal_room
-		and not yard.snapshot().exit_open, "The fifth street starts the portal encounter")
-	yard._next_room()
+		and yard.snapshot().exit_open, "The fifth street starts the portal encounter with an open exit")
+	yard.guard.position = stage.plan.exit
+	_check(yard.request_passage() and not yard._boss_reward_launched, "Bypassing the portal grants no boss chest")
 	_check(stage.plan.number == 6 and not arena._portal.visible and arena.living_count() > 0,
 		"Street patrols resume beyond the portal")
 	_late_patrols()

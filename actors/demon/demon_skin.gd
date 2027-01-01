@@ -274,66 +274,31 @@ const EXPOSED := [
 
 static var _materials: Dictionary[StringName, ShaderMaterial] = {}
 
-# Head registration is at the nape in each portrait, not the centre of a hat,
-# veil or beard. The last outfit belongs to the king in the final mausoleum.
-const UNDEAD := [
-	{nape = Vector2(197, 309), armor = &"leather", skin = Color("b19869"), dye = Color("d49f82"), size = 0.97},
-	{nape = Vector2(153, 304), armor = &"ember_guard", skin = Color("b69797"), dye = Color("f9dfbb"), size = 0.94},
-	{nape = Vector2(163, 310), armor = &"hauberk", skin = Color("b39963"), dye = Color("fcb870"), size = 1.01},
-	{nape = Vector2(185, 297), armor = &"leather", skin = Color("91ada1"), dye = Color("ff838e"), size = 0.92},
-	{nape = Vector2(153, 301), armor = &"butcher", skin = Color("b7ab71"), dye = Color("d9b28e"), size = 1.09},
-	{nape = Vector2(151, 295), armor = &"smith", skin = Color("b1a28b"), dye = Color("cfaf92"), size = 1.04},
-	{nape = Vector2(168, 304), armor = &"imp", skin = Color("b5a26b"), dye = Color("90b9b6"), size = 0.93},
-	{nape = Vector2(125, 293), armor = &"leather", skin = Color("b9a095"), dye = Color("918598"), size = 0.97},
-	{nape = Vector2(157, 295), armor = &"butcher", skin = Color("bc9b88"), dye = Color("c49178"), size = 1.04},
-	{nape = Vector2(147, 322), armor = &"chainmail", skin = Color("8e9db0"), dye = Color("9eacd8"), size = 1.03},
-	{nape = Vector2(181, 338), armor = &"blacksteel", skin = Color("a2a2ad"), dye = Color("b4a6bc"), size = 1.00},
-	{nape = Vector2(166, 317), armor = &"smith", skin = Color("c5af68"), dye = Color("adc59b"), size = 0.95},
-	{nape = Vector2(153, 318), armor = &"imp", skin = Color("bc8e73"), dye = Color("e3bf9d"), size = 0.96},
-	{nape = Vector2(175, 310), armor = &"leather", skin = Color("aca76b"), dye = Color("b2cd77"), size = 0.98},
-	{nape = Vector2(175, 321), armor = &"ember_guard", skin = Color("d0a4ab"), dye = Color("ffd5e2"), size = 0.92},
-	{nape = Vector2(146, 302), armor = &"butcher", skin = Color("baa363"), dye = Color("e89971"), size = 1.10},
-	{nape = Vector2(174, 314), armor = &"leather", skin = Color("b07998"), dye = Color("ff638c"), size = 0.98},
-	{nape = Vector2(146, 300), armor = &"fiend", skin = Color("729299"), dye = Color("95b5ae"), size = 1.03},
-	{nape = Vector2(169, 305), armor = &"scale", skin = Color("aeaa7c"), dye = Color("ffd08d"), size = 1.04},
-	{nape = Vector2(185, 325), armor = &"plate", skin = Color("d2ae97"), dye = Color("e092ed"), size = 1.21},
-]
-const KING := &"zombie_20"
-static var _zombies: Dictionary[StringName, Dictionary] = {}
+const UNDEAD := EmberGuard.UNDEAD.IDS
 
 
-static func zombie_name(number: int) -> StringName:
-	return StringName("zombie_%02d" % number)
-
-
-static func _zombie_skin(kind: StringName) -> Dictionary:
-	if _zombies.has(kind):
-		return _zombies[kind]
-	var number := kind.trim_prefix("zombie_").to_int()
-	if number < 1 or number > UNDEAD.size() or zombie_name(number) != kind:
-		return {}
-	var outfit: Dictionary = UNDEAD[number - 1]
-	# Keep the registered canvas and swap only its visible area, without
-	# resampling, copying pixels or loading the cemetery art in the village.
-	var face := AtlasTexture.new()
-	face.atlas = load("res://content/contracts/head%d.png" % number)
-	if face.atlas == null:
-		return {}
-	var spec: Dictionary = EmberGuard.ART.PARTS.head
-	face.region = Rect2(Vector2.ZERO, face.atlas.get_size())
-	face.margin = Rect2(Vector2.ZERO, spec.texture.get_size() - face.region.size)
-	var skin: Dictionary = SKINS.get(outfit.armor, {armor = outfit.armor}).duplicate()
-	skin.head = face
-	skin.offsets = {&"head": spec.pivot_px - outfit.nape}
-	skin.scales = {&"head": Vector2.ONE * (355.0 / face.region.size.y)}
-	skin.tone = outfit.skin
-	skin.size = outfit.size
-	skin.cloth_tint = outfit.dye
-	skin.arm_tint = Color.WHITE
-	if kind == KING:
-		skin.cape = SKINS.velzar.cape
-	_zombies[kind] = skin
-	return skin
+static func _bind_undead(rig: EmberGuard, kind: StringName) -> bool:
+	# Strip overlays and shading left by a reused demon before mounting a
+	# complete kit. Both hand sockets travel with the new skeleton.
+	if not rig.equip_hairstyle(&"bald") or not rig.equip_hand(&"far", &"") or not rig.equip_hand(&"near", &""):
+		return false
+	rig.set_costume({})
+	rig.mount_equipment(&"back_gear", null, Vector2.ZERO)
+	for part: StringName in EXPOSED:
+		var sprite := rig.get_part(part)
+		sprite.use_parent_material = true
+		sprite.material = null
+		sprite.self_modulate = Color.WHITE
+	for part: StringName in [&"pelvis", &"near_thigh", &"far_thigh"]:
+		rig.get_part(part).self_modulate = Color.WHITE
+	rig.transform = Transform2D(0, Vector2(signf(rig.transform.x.x), 1), 0.0, rig.position)
+	rig.set_undead(kind)
+	var item := rig.undead.weapon
+	if rig.held_item_info(kind).is_empty() and not rig.register_held_item(
+			kind, item.texture, item.pivot_px, item.end_px, item.units_per_px):
+		return false
+	rig.set_meta(&"demon_skin", kind)
+	return rig.equip_hand(&"near", kind)
 
 
 static func breathe(rig: EmberGuard, opened: bool) -> void:
@@ -355,10 +320,12 @@ static func mouth(rig: EmberGuard) -> Vector2:
 static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	if not is_instance_valid(rig) or not rig.is_node_ready():
 		return false
-	var zombie := kind.begins_with("zombie_")
-	var skin: Dictionary = _zombie_skin(kind) if zombie else SKINS.get(kind, {})
-	if skin.is_empty():
+	if kind in UNDEAD:
+		return _bind_undead(rig, kind)
+	if not SKINS.has(kind):
 		return false
+	rig.set_undead(&"")
+	var skin: Dictionary = SKINS[kind]
 	var summoner := kind == &"summoner"
 	var lord := skin.has(&"sword")
 	var weapon: StringName = skin.get(&"weapon", &"falchion")
@@ -374,7 +341,7 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		if kind == &"boss" or lord:
 			paint.merge(BOSS_HANDS, true)
 		profile = skin.profile
-	var scales: Dictionary = skin.get(&"scales", {})
+	var scales := {}
 	var layers := {}
 	var offsets: Dictionary = skin.get(&"offsets", {} if summoner else WARRIOR_OFFSETS)
 	if lord:
@@ -412,21 +379,13 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	rig.get_part(&"neck").self_modulate = Color.WHITE if lord else cloth
 	for part: StringName in [&"pelvis", &"near_thigh", &"far_thigh"]:
 		rig.get_part(part).self_modulate = cloth
-	for part: StringName in [&"torso", &"belt", &"near_pauldron", &"far_pauldron"]:
-		rig.get_part(part).self_modulate = cloth if zombie else Color.WHITE
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = FLESH
 		material.set_shader_parameter(&"tone", skin.tone)
-		material.set_shader_parameter(&"undead", zombie)
 		_materials[kind] = material
-	if zombie and paint.has(&"torso"):
-		var torso := rig.get_part(&"torso")
-		torso.use_parent_material = false
-		torso.material = _materials[kind]
-		torso.self_modulate = Color.WHITE
 	for part: StringName in EXPOSED:
-		var painted := paint.has(part) and (not zombie or part == &"neck")
+		var painted := paint.has(part)
 		var sprite := rig.get_part(part)
 		if part != &"neck":
 			sprite.self_modulate = skin.get(&"arm_tint", Color.WHITE) if painted else Color.WHITE

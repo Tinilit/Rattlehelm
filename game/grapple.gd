@@ -65,9 +65,10 @@ func detach(hero) -> void:
 func _closest(actor: EmberGuard, lift: bool) -> int:
 	var result := -1
 	var best := INF
+	var finishing := false
 	for index in _room._enemies.size():
 		var enemy = _room._enemies[index]
-		if enemy.health <= 0 or _room._reserved.has(index) or enemy.motion.combat_state() == &"carried":
+		if not enemy.alive() or _room._reserved.has(index) or enemy.motion.combat_state() == &"carried":
 			continue
 		if lift:
 			if enemy.kind == _room.BRUTE or _room.is_boss(index) or enemy.motion.visual_height() > 0.0:
@@ -78,10 +79,29 @@ func _closest(actor: EmberGuard, lift: bool) -> int:
 		if absf(offset.x) > (76.0 if lift else 82.0) or absf(offset.y) > 40.0:
 			continue
 		var distance := (offset / Floor.GROUND_PROJECTION).length_squared()
-		if distance < best:
+		var priority: bool = not lift and enemy.downed_time > 0.0
+		if (priority and not finishing) or (priority == finishing and distance < best):
+			finishing = priority
 			result = index
 			best = distance
 	return result
+
+
+# Bots should close to boot range even if their current weapon is a gun.
+# A teammate carrying the body or a zombie still airborne isn't a target.
+func finish_target(actor: EmberGuard) -> Vector2:
+	var goal := Vector2.INF
+	if not _room.cemetery:
+		return goal
+	var nearest := INF
+	for enemy in _room._enemies:
+		if enemy.downed_time <= 0.0 or not enemy.motion.is_prone():
+			continue
+		var offset: Vector2 = (actor.position - enemy.rig.position) / Floor.GROUND_PROJECTION
+		if offset.length_squared() < nearest:
+			goal = enemy.rig.position
+			nearest = offset.length_squared()
+	return goal
 
 
 func hint() -> String:
@@ -89,7 +109,10 @@ func hint() -> String:
 		return ""
 	if _room._host.motion.combat_state() == &"lift":
 		return "G / LMB   Throw"
-	if _closest(_room._player, false) >= 0:
+	var prone := _closest(_room._player, false)
+	if prone >= 0:
+		if _room._enemies[prone].downed_time > 0.0:
+			return "Z / LMB   Finish zombie"
 		return "Hold Z   Ground kick"
 	return "G   Lift" if _closest(_room._player, true) >= 0 else ""
 
@@ -185,19 +208,25 @@ func advance(delta: float) -> void:
 			detach(hero)
 			continue
 		var time: float = hero.motion.brawl_time()
-		if move.kind == &"throw" and move.struck:
-			if time >= Poses.RECOVER:
+		var lost_target: bool = not enemy.alive() or enemy.approach != move.approach or _room._reserved.has(move.victim)
+		# The boot still follows through after a killing contact, even
+		# though the room has already awarded the kill and released the slot.
+		if move.struck and (move.kind == &"throw" or lost_target):
+			var recovery := Poses.RECOVER if move.kind == &"throw" else Poses.KICK_TIME
+			if time >= recovery:
 				hero.motion.end_brawl()
 				_moves.erase(hero)
 			continue
-		if enemy.health <= 0 or enemy.approach != move.approach or _room._reserved.has(move.victim):
+		if lost_target:
 			hero.motion.end_brawl()
 			_moves.erase(hero)
 			continue
 		if move.kind in Poses.KICKS:
 			_ground_attack(hero, move, enemy, time)
-		else:
+		elif enemy.motion.combat_state() == &"carried":
 			_carry(hero, move, enemy, time, delta)
+		else:
+			detach(hero)
 
 
 func _ground_attack(hero, move: Move, enemy, time: float) -> void:
@@ -210,7 +239,7 @@ func _ground_attack(hero, move: Move, enemy, time: float) -> void:
 		move.struck = true
 		var direction := Vector2(hero.motion.facing(), 0)
 		var point: Vector2 = enemy.rig.global_position - Vector2(0, 19)
-		if _room._hit(move.victim, &"hit_reaction", direction, KICK_DAMAGE, 0, point):
+		if _room._finishing_hit(move.victim, &"hit_reaction", direction, KICK_DAMAGE, 0, point):
 			hero.motion.hitstop(0.035)
 			_room.impact.emit(point)
 	if time < Poses.KICK_TIME:
@@ -246,7 +275,7 @@ func _carry(hero, move: Move, enemy, time: float, delta: float) -> void:
 
 func _drop(move: Move) -> void:
 	var enemy = _room._enemies[move.victim]
-	if enemy.health > 0 and enemy.approach == move.approach and enemy.motion.combat_state() == &"carried":
+	if enemy.alive() and enemy.approach == move.approach and enemy.motion.combat_state() == &"carried":
 		_launch(move.victim, enemy.rig.position, true)
 
 
@@ -264,7 +293,7 @@ func _launch(index: int, destination: Vector2, dropped: bool) -> void:
 
 func _fly(index: int, flight: Flight, delta: float) -> void:
 	var enemy = _room._enemies[index]
-	if enemy.health <= 0 or enemy.motion.combat_state() != &"carried":
+	if not enemy.alive() or enemy.motion.combat_state() != &"carried":
 		_flights.erase(index)
 		return
 	flight.elapsed += delta
@@ -280,7 +309,7 @@ func _fly(index: int, flight: Flight, delta: float) -> void:
 	var direction := flight.start.direction_to(flight.destination)
 	if direction.is_zero_approx():
 		direction = Vector2.DOWN
-	enemy.motion.land_throw(direction)
+	enemy.motion.land_throw(direction, enemy.downed_time)
 	# The room handles pit deaths, including portals, souls and wave credit.
 	if _room._inside_any(enemy.rig.position, _room._pits):
 		return

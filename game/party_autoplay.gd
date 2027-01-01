@@ -48,6 +48,9 @@ func drive(delta: float) -> Vector2:
 		_decide()
 		if _motion.rail_charge() > 0.0 and not _motion.has_aim():
 			_motion.cancel_triggers()
+	if _motion.is_jumping():
+		_next = 0.0
+		return Vector2.ZERO
 	var travel := (_waypoint - _rig.position) / Route.PROJECTION
 	return travel.normalized() if travel.length() > Route.ARRIVAL else Vector2.ZERO
 
@@ -64,7 +67,11 @@ func _terrain() -> Array[Rect2]:
 
 
 func _go(goal: Vector2) -> void:
-	_waypoint = _route.next_waypoint(_rig.position, goal, _yard._floor.world_rect(), _terrain())
+	var plan = _yard._stage.plan
+	if _yard._in_crypt and not plan.pits.is_empty():
+		_waypoint = _route.next_waypoint(_rig.position, goal, plan.bounds, _terrain(), plan.pits, _motion)
+	else:
+		_waypoint = _route.next_waypoint(_rig.position, goal, _yard._floor.world_rect(), _terrain())
 
 
 func _decide() -> void:
@@ -73,8 +80,11 @@ func _decide() -> void:
 		return
 	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dead"]:
 		return
-	var leader: Vector2 = _yard.guard.position
-	var door: StringName = _party.doors.ready.get(1, &"")
+	var leader_slot: int = _party.doors.leader_slot()
+	var leader: Vector2 = _yard.guard.position if leader_slot == 1 else _rig.position
+	if leader_slot > 1:
+		leader = _party.guests[leader_slot].rig.position
+	var door: StringName = _party.doors.ready.get(leader_slot, &"")
 	var foes: Dictionary[int, Vector2] = {}
 	if _yard._in_crypt and door.is_empty():
 		foes = _yard._encounter.combat_targets(_hero.slot)
@@ -82,7 +92,7 @@ func _decide() -> void:
 	var best := INF
 	for id in foes:
 		var distance := ((foes[id] - _rig.position) / Route.PROJECTION).length()
-		if distance < best and (absf(foes[id].x - leader.x) < Solo.ENGAGE_RANGE or distance < Solo.CROWD_RANGE):
+		if distance < best and (leader_slot == 0 or absf(foes[id].x - leader.x) < Solo.ENGAGE_RANGE or distance < Solo.CROWD_RANGE):
 			_target = id
 			best = distance
 	if _target < 0:
@@ -96,6 +106,16 @@ func _decide() -> void:
 		if _yard._door_at(_rig) != door:
 			_go(_yard._door_point(door))
 		return
+	if _yard._in_crypt:
+		var body: Vector2 = _yard._encounter.grapple.finish_target(_rig)
+		if body.is_finite() and (leader_slot == 0 or absf(body.x - leader.x) <= Solo.ENGAGE_RANGE or body.distance_to(_rig.position) <= Solo.CROWD_RANGE):
+			_target = -1
+			_motion.cancel_triggers()
+			_motion.clear_aim()
+			_party.end_palm(_hero)
+			if not _yard._encounter.grapple.command(_hero, &"kick", false, Vector2.ZERO):
+				_go(body)
+			return
 	if _rig.staff_spell() == &"renewal" and _hero.mana >= Book.RENEWAL_COST and _needs_heal():
 		if _motion.request_cast(&"renewal"):
 			return
@@ -105,6 +125,8 @@ func _decide() -> void:
 	if _motion.drink_item().is_empty():
 		_party.use_potion(_hero, true)
 	if _yard._in_crypt and _yard._encounter.cleared() and _loot(leader):
+		return
+	if leader_slot == 0:
 		return
 	var follow: Vector2 = leader + FORMATION[_hero.slot - 2]
 	if follow.distance_to(_rig.position) > 20:

@@ -95,7 +95,7 @@ func configure(enabled: bool) -> void:
 	else:
 		_entry.setup(Plan.BAY * 0.5, true)
 	gate.setup(plan.exit.x, false, plan.indoors)
-	if plan.merchant or display.visible:
+	if plan.through_passage or plan.merchant or display.visible:
 		gate.advance(1.0, true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = plan.room_seed
@@ -183,10 +183,10 @@ func advance(delta: float, player: EmberGuard, _height: float, encounter: Encoun
 	gate.visible = absf(gate.position.x - center) < 840
 	if not plan.indoors:
 		_entry.advance(delta, true)
-	gate.advance(delta, encounter.cleared())
+	gate.advance(delta, plan.through_passage or encounter.cleared())
 	marker.unlocked = encounter.cleared()
 	display.advance(delta)
-	if encounter.cleared() and not plan.indoors and not plan.finale:
+	if encounter.cleared() and plan.through_passage:
 		if _upcoming == null:
 			_upcoming = _following()
 		encounter.prepare_slots(Encounter.BURST_SIZE if _upcoming.number == Plan.SECOND_PORTAL else _upcoming.enemies.size())

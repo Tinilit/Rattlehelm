@@ -13,6 +13,7 @@ var _blocks: Array[Rect2] = []
 var _boxes: Array[AABB] = []
 var _nodes := PackedVector2Array()
 var _graph := AStar2D.new()
+var _jumps: Dictionary[int, int] = {}
 
 
 func _init(boots: Vector2) -> void:
@@ -46,13 +47,14 @@ func escape_axis(origin: Vector2, reach: float, bounds: Rect2, obstacles: Array[
 	return best
 
 
-func next_waypoint(origin: Vector2, goal: Vector2, bounds: Rect2, obstacles: Array[Rect2]) -> Vector2:
+func next_waypoint(origin: Vector2, goal: Vector2, bounds: Rect2, obstacles: Array[Rect2],
+		pits: Array[Rect2] = [], motion = null) -> Vector2:
 	_configure(bounds, obstacles)
 	var waypoint := _outside(origin)
 	if waypoint.is_equal_approx(origin):
 		waypoint = _outside(goal)
 		if not _clear(origin, waypoint):
-			waypoint = _detour(origin, waypoint)
+			waypoint = _detour(origin, waypoint, pits, motion)
 	return waypoint
 
 
@@ -66,6 +68,7 @@ func _configure(bounds: Rect2, obstacles: Array[Rect2]) -> void:
 	_boxes.clear()
 	_nodes.clear()
 	_graph.clear()
+	_jumps.clear()
 	for rect in obstacles:
 		if rect.has_area():
 			var box := Rect2(rect.position - _boots, rect.size + _boots * 2.0)
@@ -113,7 +116,7 @@ func _clear(a: Vector2, b: Vector2) -> bool:
 	return true
 
 
-func _detour(origin: Vector2, goal: Vector2) -> Vector2:
+func _detour(origin: Vector2, goal: Vector2, pits: Array[Rect2], motion) -> Vector2:
 	# Connect room corners once, then splice in just the two changing endpoints.
 	if _nodes.is_empty():
 		for block in _blocks:
@@ -123,19 +126,37 @@ func _detour(origin: Vector2, goal: Vector2) -> Vector2:
 				if _open(corner):
 					_connect_point(_nodes.size(), corner)
 					_nodes.append(corner)
+		# These are the only links permitted to cross a hole. An actual
+		# jump is required before walking can resume on the opposite bank.
+		for gap in pits:
+			var west := Vector2(gap.position.x - 23, gap.get_center().y)
+			var east := Vector2(gap.end.x + 23, west.y)
+			if east.x - west.x > 160 or not _open(west) or not _open(east):
+				continue
+			var i := _nodes.size()
+			for bank: Vector2 in [west, east]:
+				_connect_point(_nodes.size(), bank)
+				_nodes.append(bank)
+			_graph.connect_points(i, i + 1)
+			_jumps[i] = i + 1
+			_jumps[i + 1] = i
 	var start := _nodes.size()
 	_connect_point(start, origin, true)
 	_connect_point(start + 1, goal)
 	var path := _graph.get_id_path(start, start + 1)
 	_graph.remove_point(start)
 	_graph.remove_point(start + 1)
+	if path.size() > 3 and _jumps.get(path[1], -1) == path[2] and origin.distance_to(_nodes[path[1]]) < 10:
+		if motion != null:
+			motion.request_gap_jump(_nodes[path[2]])
+		return origin
 	return _nodes[path[1]] if path.size() > 2 else origin
 
 
 func _connect_point(id: int, point: Vector2, start := false) -> void:
 	_graph.add_point(id, point / PROJECTION)
 	for i in _nodes.size():
-		if start and ((point - _nodes[i]) / PROJECTION).length() <= ARRIVAL:
+		if start and not _jumps.has(i) and ((point - _nodes[i]) / PROJECTION).length() <= ARRIVAL:
 			continue
 		if _clear(point, _nodes[i]):
 			_graph.connect_points(id, i)

@@ -195,7 +195,7 @@ func _buy(item: Dictionary, destination: Vector2i) -> void:
 	for copy in _pack.items:
 		if copy.available and copy.id == item.id and copy.slot == item.slot:
 			previous[copy.index] = true
-	_pack.collect(item.id, item.slot, item.available)
+	_pack.collect(item.id, item.slot, item.available, item.has("buyback"))
 	for copy in _pack.items:
 		if copy.available and copy.id == item.id and copy.slot == item.slot and not previous.has(copy.index):
 			_pack.move(copy.index, destination)

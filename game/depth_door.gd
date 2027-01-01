@@ -1,5 +1,5 @@
 extends Node2D
-## The portcullis slides into its hood once the room's last enemy is gone.
+## A through passage starts open. Combat houses and finales lift the grille on victory.
 const FRAME := preload("res://content/rooms/town/archway.png")
 const INK := Color("110e15")
 const DURATION := 0.62

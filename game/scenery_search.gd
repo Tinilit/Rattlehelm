@@ -76,7 +76,11 @@ func configure(plan: Plan) -> void:
 	if plan == null:
 		_sites = PackedVector2Array(GuildHall.SITES)
 	elif plan.cemetery:
-		_sites = PackedVector2Array([Vector2(394, 434), Vector2(808, 427)])
+		if plan.indoors:
+			# Leave the door and the shopkeeper free for their own F interactions.
+			_sites = PackedVector2Array([Vector2(103, 391), Vector2(311, 398)])
+		else:
+			_sites = PackedVector2Array([Vector2(394, 434), Vector2(808, 427)])
 	else:
 		var painting := Backdrop.painting(plan)
 		var wall := Backdrop.wall(plan)

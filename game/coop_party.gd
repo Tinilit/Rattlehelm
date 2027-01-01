@@ -168,8 +168,7 @@ func relocate(restart := false) -> void:
 			hero.health = yard.MAX_HEALTH
 			hero.mana = hero.max_mana
 			hero.motion.reset_ammo()
-		if hero.health > 0:
-			_spawn(hero)
+		_spawn(hero)
 
 
 func _spawn(hero: Dictionary) -> void:
@@ -177,7 +176,7 @@ func _spawn(hero: Dictionary) -> void:
 	_previous_center = INF
 	var offset: Vector2 = [Vector2(88, 16), Vector2(-82, 16), Vector2(30, -52)][hero.slot - 2]
 	hero.rig.position = yard._floor.move(yard.guard.position + offset, Vector2.ZERO)
-	hero.motion.reset(yard.motion.facing())
+	hero.motion.reset(yard.motion.facing(), hero.health <= 0)
 	hero.rig.reset_physics_interpolation()
 	hero.effects.clear()
 	hero.sprint.clear()

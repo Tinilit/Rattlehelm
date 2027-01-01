@@ -373,11 +373,13 @@ func _check_props() -> void:
 	_yard.restart_encounter()
 	var initial: int = _yard.snapshot().breakables
 	var cask: Vector2 = _yard._props.PLACEMENT[0]
+	var scale: float = _yard._props.SIZE[_yard._props.CASK]
+	var stop: float = _yard.FOOTPRINT_HALF_EXTENT.x + _yard._props.HALF_SIZE.x * scale
 	_yard.guard.position = cask - Vector2(112, 0)
-	_yard.motion.aim_at(cask - Vector2(0, 100))
+	_yard.motion.aim_at(cask - Vector2(0, 100 * scale))
 	_key(KEY_SHIFT)
 	_step(15)
-	_expect(_yard.guard.position.x <= cask.x - 46.0 and _yard.snapshot().breakables == initial,
+	_expect(_yard.guard.position.x <= cask.x - stop + 0.001 and _yard.snapshot().breakables == initial,
 		"Dash cannot bypass or damage a barrel")
 	_yard.set_loadout(&"near")
 	_click()
@@ -387,7 +389,7 @@ func _check_props() -> void:
 	for mode: StringName in [&"pistol", &"rifle", &"lightning"]:
 		_yard.restart_encounter()
 		_yard.guard.position = cask - Vector2(55 if mode == &"rifle" else 137, 0)
-		_yard.motion.aim_at(cask - Vector2(0, 103))
+		_yard.motion.aim_at(cask - Vector2(0, 103 * scale))
 		if mode in [&"pistol", &"rifle"]:
 			_yard.set_loadout(mode)
 			_yard.request_pistol()
@@ -400,7 +402,7 @@ func _check_props() -> void:
 	_yard.restart_encounter()
 	var urn: Vector2 = _yard._props.PLACEMENT[1]
 	_yard.guard.position = urn - Vector2(142, 0)
-	_yard.motion.aim_at(urn - Vector2(0, 90))
+	_yard.motion.aim_at(urn - Vector2(0, 90 * _yard._props.SIZE[_yard._props.URN]))
 	_yard.request_spell()
 	_step(55)
 	var drop: Dictionary = _yard.snapshot()

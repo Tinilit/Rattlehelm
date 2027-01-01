@@ -16,6 +16,9 @@ const CASK := preload("res://content/rooms/watch_gate/cask.svg")
 const URN := preload("res://content/rooms/watch_gate/reliquary.png")
 const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
 const HALF_SIZE := Vector2(32, 13)
+# Model sizes are relative to the authored half-resolution hit silhouettes.
+# The same factor drives drawing, movement and projectile collision.
+const SIZE := {CASK: 0.86, URN: 0.74, CRATE: 0.78}
 const HEIGHT := 123.0
 const HITBOX := Rect2(-33, -HEIGHT, 66, HEIGHT)
 # Painted bodies relative to the floor anchor, excluding the ground shadows.
@@ -51,7 +54,7 @@ func _grow(count: int) -> void:
 	for index in range(_items.size(), count):
 		var sprite := Sprite2D.new()
 		sprite.texture = [CASK, URN, CRATE, URN][index % 4]
-		sprite.scale = Vector2.ONE * 0.5
+		sprite.scale = Vector2.ONE * 0.5 * SIZE[sprite.texture]
 		sprite.offset = Vector2(0, -116)
 		sprite.position = Vector2.ZERO
 		sprite.hide()
@@ -226,7 +229,7 @@ func update_visibility(player: Vector2) -> void:
 		if not item.visible:
 			continue
 		var offset := item.position - player
-		var overlap := (1.0 - smoothstep(18.0, 66.0, absf(offset.x))) * (1.0 - smoothstep(35.0, HEIGHT, offset.y))
+		var overlap := (1.0 - smoothstep(18.0, 66.0, absf(offset.x))) * (1.0 - smoothstep(35.0, HEIGHT * SIZE[item.texture], offset.y))
 		item.modulate.a = 1.0 - 0.65 * overlap if offset.y > 0 else 1.0
 
 
@@ -234,7 +237,8 @@ func footprints() -> Array[Rect2]:
 	var boxes: Array[Rect2] = []
 	for item in _items:
 		if item.visible:
-			boxes.append(Rect2(item.position - HALF_SIZE, HALF_SIZE * 2.0))
+			var half: Vector2 = HALF_SIZE * SIZE[item.texture]
+			boxes.append(Rect2(item.position - half, half * 2.0))
 	return boxes
 
 
@@ -245,8 +249,9 @@ func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2
 		var offset := item.global_position - origin
 		if not item.visible or absf(offset.y) > 31:
 			continue
+		var factor: float = SIZE[item.texture]
 		for h: float in [34.0, 66.0, 90.0]:
-			if Sweep.circle_intersects(item.global_position - Vector2(0, h), 34.0, previous, current):
+			if Sweep.circle_intersects(item.global_position - Vector2(0, h * factor), 34.0 * factor, previous, current):
 				hit = break_object(i, offset.normalized()) or hit
 				break
 	return hit
@@ -258,7 +263,7 @@ func lightning_target(cursor: Vector2) -> Dictionary:
 	for index in _items.size():
 		var item := _items[index]
 		var origin := item.global_position
-		if item.visible and HITBOX.has_point(cursor - origin):
+		if item.visible and HITBOX.has_point((cursor - origin) / SIZE[item.texture]):
 			return {&"target": -1 - index, &"point": cursor, &"feet": origin}
 	return {}
 
@@ -283,8 +288,10 @@ func contact(height: float, start: Vector2, end: Vector2, radius: float,
 		if span.x > span.y:
 			continue
 		var zones: Array = SHOT_ZONES[item.texture] if firearm else SPELL_ZONES
+		var factor: float = SIZE[item.texture]
 		for zone: Rect2 in zones:
-			var edge := Flight.ray_interval(start - origin, travel, zone.grow(radius))
+			var scaled := Rect2(zone.position * factor, zone.size * factor)
+			var edge := Flight.ray_interval(start - origin, travel, scaled.grow(radius))
 			var t := maxf(edge.x, span.x)
 			if t <= minf(edge.y, span.y) and t < best:
 				best = t
@@ -297,15 +304,16 @@ func scorch(origin: Vector2, axis: Vector2, reach: float) -> void:
 	for i in _items.size():
 		if not _items[i].visible:
 			continue
+		var factor: float = SIZE[_items[i].texture]
 		for height: float in [30.0, 91.0]:
-			if Flame.covers(_items[i].global_position - Vector2(0, height), 33.0, origin, axis, reach):
+			if Flame.covers(_items[i].global_position - Vector2(0, height * factor), 33.0 * factor, origin, axis, reach):
 				break_object(i, axis)
 				break
 
 
 func blast(origin: Vector2, radius: float, target: int) -> void:
 	for i in _items.size():
-		var offset := _items[i].global_position + HITBOX.get_center() - origin
+		var offset: Vector2 = _items[i].global_position + HITBOX.get_center() * SIZE[_items[i].texture] - origin
 		if target == -1 - i or offset.length_squared() <= radius * radius:
 			break_object(i, offset.normalized())
 
@@ -326,5 +334,5 @@ func break_object(index: int, direction: Vector2) -> bool:
 		_gold[index].drop()
 	if _barrel_rewards.has(index):
 		_drops[index].drop(_barrel_rewards[index], item.position)
-	broken.emit(&"ceramic" if item.texture == URN else &"wood", item.global_position - Vector2(0, 62), direction)
+	broken.emit(&"ceramic" if item.texture == URN else &"wood", item.global_position - Vector2(0, 62 * SIZE[item.texture]), direction)
 	return true

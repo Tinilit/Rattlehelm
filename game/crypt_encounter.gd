@@ -44,6 +44,8 @@ const BUTCHER := 2
 const BOSS := 3
 const SUMMONER := 4
 const BRUTE := 5
+const UNDEAD_RECOVERY := 10.0
+enum ImpactMode { NORMAL, KICK, FINISH }
 const GATE_LORDS := [&"kragmol", &"velzar", &"gornox"]
 const ESCORTS := [BRUTE, BRUTE, BOSS, BRUTE, BRUTE]
 const BURST_SIZE := 6 # Five swordsmen and their escort.
@@ -133,6 +135,9 @@ class Demon:
 	var painted_bounds := Rect2()
 	var health := 0
 	var health_max := 0
+	# Zero HP removes a zombie from ordinary attacks, but not from the room.
+	# While on the floor its motion controller owns the recovery clock.
+	var downed_time := 0.0
 	var mana := 0
 	var mana_max := 0
 	# Different players can have the same attack serial.
@@ -164,6 +169,9 @@ class Demon:
 	var dispersed := true
 	var prepared := false
 	var summoned := false
+
+	func alive() -> bool:
+		return health > 0 or downed_time > 0.0
 
 	func propel(transfers: int, harmful: bool) -> void:
 		propelled = true
@@ -204,6 +212,7 @@ var _vitals: Vitals
 var _mages: Array[Demon] = []
 var _pits: Array[Rect2] = []
 var _rims: Array[Rect2] = []
+var _crossing_floor: WalkableArea
 var _execution_banks: WalkableArea
 var _obstacles: Array[Rect2] = []
 var _prop_bounds: Array[Rect2] = []
@@ -345,6 +354,7 @@ func _set_floor(bounds: Rect2, pits: Array[Rect2]) -> void:
 	_avoid.assign(_obstacles)
 	_avoid.append_array(_pits)
 	_execution_banks = null if pits.is_empty() else WalkableArea.new(bounds, pits, HALF_EXTENT)
+	_crossing_floor = null if pits.is_empty() else WalkableArea.new(bounds, _obstacles, HALF_EXTENT)
 	_rims.clear()
 	for pit in pits:
 		_rims.append(pit.grow(18.0))
@@ -352,6 +362,8 @@ func _set_floor(bounds: Rect2, pits: Array[Rect2]) -> void:
 
 func set_obstacles(boxes: Array[Rect2]) -> void:
 	_obstacles = boxes.duplicate()
+	if _crossing_floor != null:
+		_crossing_floor.set_solid_footprints(_obstacles)
 	_avoid.assign(_obstacles)
 	_avoid.append_array(_pits)
 	for enemy in _enemies:
@@ -434,7 +446,7 @@ func _acquire_slot() -> int:
 	# finisher owns its rig through the last second on the ground.
 	if _enemies.size() >= capacity or _killed == _total:
 		for i in pool_size:
-			if _enemies[i].health <= 0 and _enemies[i].execution == null:
+			if not _enemies[i].alive() and _enemies[i].execution == null:
 				return i
 		return -1
 	var index := _enemies.size()
@@ -660,13 +672,12 @@ func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 	# Pick by spawn order so recycling a pool slot never locks it to one costume.
 	var skin: StringName = &"smith" if kind == FIEND and ordinal % 2 == 1 else TYPES[kind]
 	if cemetery:
-		# The first four posts of successive streets cycle through the whole
-		# village. A stride of seven keeps adjacent costumes apart.
-		var index := posmod(((_vault - 1) * 4 + ordinal) * 7, DemonSkin.UNDEAD.size() - 1)
-		skin = DemonSkin.KING if _vault == Street.LAST_VAULT and ordinal == 0 else DemonSkin.zombie_name(index + 1)
+		# Rotate the first silhouette from vault to vault, filling every
+		# group of five with one of each selected kit.
+		skin = DemonSkin.UNDEAD[posmod(_vault - 1 + ordinal, DemonSkin.UNDEAD.size())]
 	elif _second_portal and kind == BOSS and ordinal == GATE_ARMY - 1:
 		skin = _gate_lord_skin
-	var carry_shield := kind < BOSS and ordinal % 4 == 2
+	var carry_shield := not cemetery and kind < BOSS and ordinal % 4 == 2
 	if enemy.prepared and enemy.skin == skin and enemy.kind == kind and enemy.motion.facing() == facing and enemy.rig.has_shield() == carry_shield:
 		return true
 	if enemy.skin != skin:
@@ -725,16 +736,15 @@ func _spawn(point: Vector2, kind: int, summoned := false, mirror := false) -> in
 	enemy.summoned = summoned
 	enemy.painted_bounds = Rect2()
 	enemy.arc_crit_delay = 0.0
-	enemy.motion.movement_multiplier = PACE[kind] * pursuit_multiplier
+	enemy.motion.movement_multiplier = (enemy.rig.undead.fit.pace if enemy.rig.is_undead() else PACE[kind]) * pursuit_multiplier
 	enemy.rig.reset_physics_interpolation()
 	var base_health: int = boss_health if boss else HEALTH[kind]
-	if enemy.skin == DemonSkin.KING:
-		base_health = 360 * _party.size()
-	elif enemy.gate_lord:
+	if enemy.gate_lord:
 		base_health = Lord.health(enemy.skin, _party.size())
 		_lord = Lord.new(self, enemy)
 	enemy.health_max = maxi(1, roundi(base_health * health_multiplier))
 	enemy.health = enemy.health_max
+	enemy.downed_time = 0.0
 	enemy.mana_max = SUMMONER_MANA if kind == SUMMONER else 0
 	enemy.mana = enemy.mana_max
 	if kind == SUMMONER:
@@ -927,7 +937,9 @@ func tick(delta: float) -> void:
 				_floor.update_footprint(-1 - slot)
 		var running := enemy.intent in [&"flank", &"flee", Brute.RUSH, Brute.SPIN] \
 			or distance > (64 if enemy.kind in [BOSS, BRUTE] else 115)
-		if enemy.gate_lord and not _lord.action.is_empty():
+		if enemy.rig.is_undead():
+			running = false
+		elif enemy.gate_lord and not _lord.action.is_empty():
 			running = _lord.action == &"rush"
 		var impulse := enemy.motion.plane_knockback_velocity() if enemy.propelled else Vector2.ZERO
 		var origin := enemy.rig.position
@@ -937,7 +949,17 @@ func tick(delta: float) -> void:
 			enemy.repel *= decay
 			if enemy.repel.length() < 18.0:
 				enemy.repel = Vector2.ZERO
-		enemy.motion.advance_2d(step, movement, running, _floor)
+		# Jumping bodies pass above a crowded bank, never through a prop.
+		# A throw, knockback or stun still uses the ordinary combat floor.
+		var crossing := cemetery and _crossing_floor != null and enemy.motion.is_jumping()
+		var walking := cemetery and not _pits.is_empty() and action in [&"idle", &"walk", &"run"] \
+			and enemy.health > 0 and enemy.repel.is_zero_approx() and not enemy.propelled
+		enemy.motion.advance_2d(step, movement, running, _crossing_floor if crossing else _floor)
+		if walking and not crossing and _inside_any(enemy.rig.position, _pits) and not _inside_any(origin, _pits):
+			# Local crowd separation cannot push the next walker into the
+			# gap while it waits to jump. Enemy impacts still can.
+			enemy.rig.position = origin
+			enemy.approach.route_until = 0
 		if enemy.execution != null and _execution_banks != null:
 			# A fatal impulse must not turn a finisher into an instant pit cleanup.
 			enemy.rig.position = _execution_banks.move(origin, enemy.rig.position - origin)
@@ -954,6 +976,14 @@ func tick(delta: float) -> void:
 			_centers[body] = center
 			_floor.update_footprint(body, Rect2(center - SOLID_HALF_EXTENT, SOLID_HALF_EXTENT * 2.0))
 		var state := enemy.motion.combat_state()
+		if enemy.downed_time > 0.0:
+			if enemy.motion.is_prone():
+				enemy.downed_time = enemy.motion.time_until_get_up()
+			elif state == &"get_up":
+				enemy.health = enemy.health_max
+				enemy.downed_time = 0.0
+				enemy.intent = &"rising"
+				_floor_dirty = true
 		if not _pits.is_empty() and enemy.motion.visual_height() <= 0.0 and _enemy_fell(index):
 			continue
 		if enemy.propelled:
@@ -1237,6 +1267,7 @@ func _advance_ritual(enemy: Demon) -> void:
 
 
 func _disperse(enemy: Demon) -> void:
+	enemy.downed_time = 0.0
 	enemy.motion.descent.restore(enemy.rig)
 	if enemy.special != null:
 		enemy.special.cancel(enemy.rig)
@@ -1272,8 +1303,14 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 			enemy.stun = 0.0
 		enemy.intent = &"stunned"
 		return Vector2.ZERO
+	if enemy.downed_time > 0.0:
+		enemy.intent = &"downed"
+		return Vector2.ZERO
 	if enemy.health <= 0 or target.health <= 0:
 		enemy.intent = &"death" if enemy.health <= 0 else &"idle"
+		return Vector2.ZERO
+	if cemetery and enemy.motion.is_jumping():
+		enemy.intent = &"jump"
 		return Vector2.ZERO
 	var target_height := target.motion.visual_height()
 	var boss := enemy.kind == BOSS
@@ -1400,11 +1437,16 @@ func _pursue(enemy: Demon, goal: Vector2) -> Vector2:
 		if _tick < path.route_until and path.routed_toward.distance_to(goal) < 36.0 and center.distance_to(path.waypoint) > 10.0:
 			waypoint = path.waypoint
 		else:
-			waypoint = _route.next_waypoint(center, goal, _bounds, _avoid)
+			if cemetery and not _pits.is_empty():
+				waypoint = _route.next_waypoint(center, goal, _bounds, _avoid, _pits, enemy.motion)
+			else:
+				waypoint = _route.next_waypoint(center, goal, _bounds, _avoid)
 			path.waypoint = waypoint
 			path.routed_toward = goal
 			path.route_until = _tick + 8 if waypoint != goal else _tick
 	var desired := (waypoint - center) / WalkableArea.GROUND_PROJECTION
+	if cemetery and (enemy.motion.is_jumping() or _inside_any(center, _rims)):
+		return desired.normalized()
 	# Local steering can spread a group, but must never cancel pursuit
 	# just because more enemies have entered the room. The floor enforces
 	# hard body and wall collisions independently of this soft spacing.
@@ -1426,6 +1468,8 @@ func _inside_any(center: Vector2, areas: Array[Rect2]) -> bool:
 func footprints(exclude: Demon = null) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for enemy in _enemies:
+		if cemetery and enemy.motion.is_jumping():
+			continue
 		if enemy.health > 0 and enemy.kind == BOSS and enemy.special.spin_charge():
 			continue
 		if enemy != exclude and enemy.health > 0 and enemy.motion.combat_state() != &"carried":
@@ -1456,10 +1500,10 @@ func _enemy_fell(index: int) -> bool:
 	for gap in _pits:
 		if not gap.has_point(enemy.rig.position):
 			continue
-		if enemy.health > 0:
-			_hit(index, &"knockdown", Vector2.DOWN, enemy.health, 0.0, enemy.rig.global_position)
+		if enemy.alive():
+			_finishing_hit(index, &"knockdown", Vector2.DOWN, maxi(1, enemy.health), 0.0, enemy.rig.global_position)
 			# An invulnerable move can still finish crossing the gap.
-			if enemy.health > 0:
+			if enemy.alive():
 				return false
 		enemy.intent = &"falling"
 		enemy.motion.descent.enter(enemy.rig, gap)
@@ -1531,7 +1575,7 @@ func trap_hit(index: int, amount: int, direction := Vector2.UP) -> bool:
 func living_count() -> int:
 	var count := 0
 	for enemy in _enemies:
-		if enemy.health > 0:
+		if enemy.alive():
 			count += 1
 	return count
 
@@ -1578,7 +1622,7 @@ func special_attack(index: int) -> Brute:
 
 
 func is_boss(index: int) -> bool:
-	return index >= 0 and index < _enemies.size() and (_enemies[index].kind == BOSS or _enemies[index].skin == DemonSkin.KING)
+	return index >= 0 and index < _enemies.size() and _enemies[index].kind == BOSS
 
 
 func _visible_boss() -> int:
@@ -1623,6 +1667,7 @@ func snapshot() -> Array[Dictionary]:
 		var enemy := _enemies[index]
 		var state := enemy.motion.snapshot()
 		state.merge({&"health": enemy.health, &"health_max": enemy.health_max,
+			&"downed_time": enemy.downed_time,
 			&"mana": enemy.mana, &"mana_max": enemy.mana_max,
 			&"intent": enemy.intent, &"position": enemy.rig.position,
 			&"outfit": enemy.skin if cemetery or enemy.gate_lord or enemy.mirror else TYPES[enemy.kind],
@@ -1676,7 +1721,8 @@ func _player_hit(hero: Hero, index: int, reaction: StringName, direction: Vector
 	var light_target := enemy.kind not in [BOSS, BRUTE]
 	var melee := not melee_hand.is_empty()
 	var kick := melee and light_target and not hero.motion.kick_direction().is_zero_approx()
-	var landed := _hit(index, reaction, direction, damage, pause, point, critical, blocked, kick)
+	var landed := _hit(index, reaction, direction, damage, pause, point, critical, blocked,
+		ImpactMode.KICK if kick else ImpactMode.NORMAL)
 	if landed and melee and light_target and not blocked and enemy.health > 0 and hero.motion.attack_name() != &"kick":
 		var speed: float = 260.0 * RESISTANCE[enemy.kind] * knockback_multiplier
 		if enemy.motion.relaunch(direction, speed, pause):
@@ -1727,7 +1773,7 @@ func _execute(index: int, direction: Vector2, slot := 1) -> bool:
 	var pause := execution_pause
 	var joint := enemy.rig.get_part(&"head" if _next_cut == &"head" else &"near_forearm")
 	enemy.motion.execution_cut = _next_cut
-	if not _hit(index, &"knockdown", direction, enemy.health, pause, joint.global_position, true):
+	if not _finishing_hit(index, &"knockdown", direction, enemy.health, pause, joint.global_position, true):
 		enemy.motion.execution_cut = &""
 		return false
 	enemy.execution = Execution.new()
@@ -2001,9 +2047,9 @@ func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
 		_lord.targets.detonate(hero, origin, direct_target)
 	for i in _enemies.size():
 		var enemy := _enemies[i]
-		if enemy.health <= 0 or _reserved.has(i):
+		if not enemy.alive() or _reserved.has(i):
 			continue
-		var point := aim_point(i)
+		var point := enemy.rig.get_part(&"torso").global_position if enemy.downed_time > 0 else aim_point(i)
 		var offset := point - origin
 		var amount := Grenade.damage(offset.length(), direct_target == i)
 		if amount <= 0 or (enemy.kind == SUMMONER and _ward_blocks(enemy, hero.rig)):
@@ -2015,7 +2061,7 @@ func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
 		# Keep the normal kill, portal, critical and soul bookkeeping. A
 		# lethal blast always scatters the rig instead of starting a finisher.
 		var reaction := &"stagger" if enemy.kind == BOSS else &"knockdown"
-		if _hit(i, reaction, direction, amount * (2 if critical else 1), 0.028, point, critical) and enemy.health == 0:
+		if _finishing_hit(i, reaction, direction, amount * (2 if critical else 1), 0.028, point, critical) and not enemy.alive():
 			if not enemy.gate_lord:
 				shattered.emit(enemy.rig, origin)
 				_disperse(enemy)
@@ -2078,40 +2124,52 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 		critical, &"", Guns.AMMUNITION.has(kind))
 
 
+# Only a ground finisher, dismemberment or chasm can permanently end an
+# undead life. Keep those paths on the same kill/loot/door accounting.
+func _finishing_hit(index: int, reaction: StringName, direction: Vector2, damage: int,
+		pause: float, point: Vector2, critical := false) -> bool:
+	return _hit(index, reaction, direction, damage, pause, point, critical, false, ImpactMode.FINISH)
+
+
 func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
-		pause: float, point: Vector2, critical := false, blocked := false, kick := false) -> bool:
+		pause: float, point: Vector2, critical := false, blocked := false, mode := ImpactMode.NORMAL) -> bool:
 	var enemy := _enemies[index]
+	var finishing := mode == ImpactMode.FINISH
 	if enemy.gate_lord and enemy.health > 0:
 		damage = _lord.incoming(damage)
-	if kick:
+	if mode == ImpactMode.KICK:
 		reaction = &"airborne_knockback"
 	var profile := Damage.preset(reaction)
-	if enemy.health <= 0 or damage <= 0 or profile == null or not direction.is_finite():
+	if enemy.health <= 0 and not (finishing and enemy.downed_time > 0.0):
+		return false
+	if damage <= 0 or profile == null or not direction.is_finite():
 		return false
 	match reaction:
 		&"stagger": profile.knockback_velocity = 124.0
 		&"ground_knockback": profile.knockback_velocity = 286.0
 		&"stumbling_back": profile.knockback_velocity = 430.0
 		&"airborne_knockback", &"knockdown": profile.knockback_velocity = 420.0
-	if kick:
+	if mode == ImpactMode.KICK:
 		profile.vertical_impulse = 230.0
 		profile.launch_delay = 0.0
 	profile.knockback_velocity *= RESISTANCE[enemy.kind] * knockback_multiplier
 	profile.hitstop_duration = pause
-	return _apply_impact(index, profile, direction, damage, point, critical, blocked, MAX_TRANSFERS)
+	return _apply_impact(index, profile, direction, damage, point, critical, blocked, MAX_TRANSFERS, finishing)
 
 
 # Secondary hits use the remaining momentum instead of a fresh weapon
 # preset. All lethal contacts share one path for waves, souls and exits.
 func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int, point: Vector2,
-		critical: bool, blocked: bool, transfers: int) -> bool:
+		critical: bool, blocked: bool, transfers: int, finishing := false) -> bool:
 	var enemy := _enemies[index]
 	var reaction := profile.reaction
 	if enemy.kind in [BOSS, BRUTE]:
 		# Committed axe swings absorb the reaction but still take damage.
 		profile.interrupts_attack = false
 	var amount := mini(enemy.health, damage)
-	var fatal := amount == enemy.health
+	var depleted := amount == enemy.health
+	var collapse := depleted and cemetery and not finishing
+	var fatal := depleted and not collapse
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
 	var casting := _committed(enemy) or (enemy.kind == BRUTE and reaction == &"hit_reaction"
@@ -2121,7 +2179,8 @@ func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int,
 		# authored grip break interrupts a cast. All weapons share the death.
 		if fatal:
 			_lord.die()
-	elif (not casting and not blocked or fatal) and enemy.motion.receive_hit(profile, direction, fatal):
+	elif (not casting and not blocked or depleted) and enemy.motion.receive_hit(
+			profile, direction, depleted, UNDEAD_RECOVERY if collapse else 0.0):
 		if enemy.kind == SUMMONER:
 			enemy.magic.cancel_ritual()
 		if enemy.special != null:
@@ -2130,14 +2189,20 @@ func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int,
 		enemy.pending_time = 0.0
 		enemy.propelled = false
 		if profile.knockback_velocity > 0:
-			enemy.propel(transfers, damage > 0 and not fatal)
+			enemy.propel(transfers, damage > 0 and not depleted)
 		enemy.intent = &"damage_reaction"
-	elif fatal:
+	elif depleted:
 		return false
-	if amount == 0:
+	if amount == 0 and not fatal:
 		return true
 	enemy.health -= amount
-	if not fatal and enemy.motion.is_prone():
+	if depleted:
+		enemy.downed_time = UNDEAD_RECOVERY if collapse else 0.0
+	if collapse:
+		enemy.stun = 0.0
+		enemy.block_time = 0.0
+		enemy.repel = Vector2.ZERO
+	if not depleted and enemy.motion.is_prone():
 		enemy.motion.hold_down(0.85)
 	if enemy.gate_lord and not fatal:
 		_lord.check_rage()
@@ -2165,7 +2230,8 @@ func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int,
 		point = enemy.rig.get_grip_point(&"near").global_position
 	else:
 		enemy.flash = 0.095
-	damage_number.emit(enemy.rig, amount, critical)
+	if amount > 0:
+		damage_number.emit(enemy.rig, amount, critical)
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
 	var effect := &"armour" if blocked or enemy.kind in [BUTCHER, BOSS] else &"demon"
 	feedback.emit(&"execution" if critical and fatal else effect, point, direction)

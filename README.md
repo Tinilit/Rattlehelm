@@ -4,14 +4,18 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 ## Guild contracts
 
-Press **F** beside the roofed notice board to the left of the Workshop or click the board. Pick a location on the map and press **Start quest**. In co-op, one selection sends the whole party. The host browser stores the completion marks.
+Press **F** or **RT** at the starting point or beside the roofed notice board to the left of the Workshop. On a touchscreen, tap **Guild contracts**. Pick either of the first two locations and choose **Start quest**. In co-op, one selection sends the whole party. The host browser saves a separate green check for each completed quest, in either order.
 
 1. **Demon village** starts on Lantern Row. You can also walk through the guild's east arch. Clear the second portal on street 10 to finish the contract. The party runs past the right edge and regroups at the board with its gear. A green check marks the village. Choose **Replay** to fight the demons again.
-2. **The restless dead** opens after the village. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Look for a safe merchant door in areas 2, 6, 10 and 14. The three remaining destinations are locked.
+2. **The restless dead** can be your first quest. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Look for a safe merchant door in areas 2, 6, 10 and 14. Each equipment chest here has a 20% chance of containing a Bone helmet, body armor or legwear. The three remaining destinations are locked.
+
+**Zombies** walk with outstretched arms and jump over gaps to pursue you. At zero HP they fall for ten seconds, then get up at full health. Finish a fallen zombie up close with **Z** or **left-click**. A lethal explosion, a dismembering critical hit or a fall into a chasm kills it outright. Carrying or throwing a fallen zombie pauses its recovery.
+
+**Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last zombies in the mausoleum to complete that contract.
 
 **Ground fighting.** Press **G** next to a standing or downed regular enemy. Aim with the mouse and press **G** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold **Z** or left-click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
 
-**Chasms.** The second contract has openings made of two to four connected tiles. Throw a zombie into one or jump across. A guard who falls takes 24 base damage and returns to their own last safe footing.
+**Chasms.** In the second contract, connected tiles form winding chasms. Some span the full depth of the road. Take a running jump across a narrow section or throw a zombie in. A guard who falls takes 24 base damage and returns to their own last safe footing.
 
 ## Choose a body
 
@@ -28,7 +32,7 @@ Choose **Co-op** to host a room and use **Copy invite** to send a private link t
 If a friend sees **Room not found** or the host sees **Reconnecting…**, use **Direct**. The host sends a one-use link and keeps the dialog open. The friend clicks **Join party**, then **Copy reply** and sends the code back. The host pastes it and clicks **Connect** within three minutes. Create a separate link for each friend. Both codes can contain IP addresses, so share them privately with trusted friends only.
 
 - **Recognize your party.** P1 has swept-back hair and a handlebar moustache, P2 tousled auburn hair with a pointed beard and trimmed moustache, P3 long silver hair and a full beard, and P4 a blond crop with a boxed beard and imperial moustache. The Workshop can change these starting looks.
-- **Move together.** The camera follows the group. P1 and every manually controlled guest press **F**, use **RT** or tap the prompt at the **same entrance** in any order. Guests on **Auto** walk to P1’s chosen door and confirm on arrival. The party travels once everyone is ready. Walking away cancels your confirmation. If P1 walks away, Auto guests resume following P1.
+- **Move together.** The camera follows the group. P1 and every manually controlled guest press **F**, use **RT** or tap the prompt at the **same entrance** in any order. Guests on **Auto** walk to P1’s chosen door and confirm on arrival. At a forward passage only living players need to confirm. A fallen player travels with the group and revives after the next clear. If P1 falls, Auto guests follow the living player who confirms the passage. Walking away cancels your confirmation. If P1 walks away, Auto guests resume following P1.
 - **F** also lets each guard search, open chests, take gear from racks and altars, use wells and visit Havel. Walk over coins and loose rounds to collect them.
 - **Share the loot.** Everyone uses the [same backpack](#shared-bag) and gold balance. A new arrival gets a dagger and immediate access to the party’s supplies. Changing rooms or reviving keeps acquired gear. The lightning book teaches the whole party and a well restores full HP and mana to every living player.
 - **Check your player number at the top left.** Your HUD shows your HP, mana and loaded magazines alongside the party’s loose ammunition for your guns.
@@ -195,7 +199,7 @@ The [combat floor](docs/combat-space/01-floor.md) spans 368 units between the fu
 
 Get close and press **G** to lift a standing or downed enemy overhead. You can still walk. Point at the ground and press **G** or left click to throw. Guests on touchscreens can tap **Lift / throw**. Brutes and bosses are too heavy. A surviving enemy stays down for three seconds. Hold left click or **Z** nearby to keep them down with a series of soccer kicks or stomps. Each new series picks one move and repeats it until you stop. You can also press **G** to lift them again.
 
-In the cemetery, aim a throw into an open chasm to defeat the enemy. Jump across the short side or take a clear path around the edge. A fall costs up to 24 HP before armor. Survivors reappear on their own last safe patch of ground while the rest of the party keeps moving.
+In the cemetery, aim a throw into an open chasm to defeat the enemy. Jump across the short side. Smaller pits also leave a path around the edge. A fall costs up to 24 HP before armor. Survivors reappear on their own last safe patch of ground while the rest of the party keeps moving.
 
 Walk east from the guild and press **F** or **RT** at the passage to reach **Lantern Row**. In co-op guests on **Auto** follow P1 through that door in either direction. Other guests confirm at the same door. The first four streets have patrols. All enemies in a street or house engage as soon as you enter, including those off screen. Summoners close to casting range and melee fighters strike as soon as they can reach you. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
@@ -215,7 +219,7 @@ Just after the 25th swordsman, one of three **Gate Lords** arrives. Restarting t
 
 The final phase starts at 15% HP. Gornox keeps his normal furnace cycle throughout the fight. Each additional player present at spawn adds 80% of the solo HP. Each lord has his own death animation.
 
-On patrol streets beyond the first portal, ordinary fighters travel with increasingly large groups of elites. The boss bar follows the closest living Sovereign. Defeat the whole patrol, including reinforcements and summoned fiends, to open the east gate.
+On patrol streets beyond the first portal, ordinary fighters travel with increasingly large groups of elites. The boss bar follows the closest living Sovereign. Clear the whole patrol, including reinforcements and summoned fiends, to open side houses. You can take the east gate earlier.
 
 | Street | Sovereigns | Brutes | Summoners |
 | --- | ---: | ---: | ---: |
@@ -379,6 +383,8 @@ godot --headless --path . --script tests/verify_courtyards.gd
 godot --headless --path . --script tests/verify_grapple.gd
 godot --headless --path . --script tests/verify_chasm.gd
 godot --headless --path . --script tests/verify_contracts.gd
+godot --headless --path . --script tests/verify_zombie_recovery.gd
+godot --headless --path . --script tests/verify_survivor_doors.gd
 godot --headless --path . --script tests/verify_flanks.gd
 godot --headless --path . --script tests/verify_impacts.gd
 godot --headless --path . --script tests/verify_kragmol.gd

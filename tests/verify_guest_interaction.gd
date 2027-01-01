@@ -150,8 +150,9 @@ func _search_and_travel() -> void:
 	_check(yard.guest_interact(hero) and yard.request_interaction() and yard._in_crypt,
 		"Host can confirm after guest at the same door")
 	hero.rig.position = plan.exit
-	_check(not yard.guest_interact(hero) and yard._stage.plan == plan,
-		"P2 cannot pass through a gate that is still rising")
+	_check(yard.guest_interact(hero) and yard._stage.plan == plan
+		and yard.party.doors.ready.get(2) == &"next" and yard.party.doors.label(2) == "Ready 1/2",
+		"P2 can vote at the open east gate immediately, but P1 must agree")
 	hero.rig.position = Plan.ENTRY
 	yard.guard.position = hero.rig.position
 	_check(yard.request_interaction(), "P1 confirms the same door")

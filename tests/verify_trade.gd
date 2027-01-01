@@ -522,6 +522,15 @@ func _run() -> void:
 	_check(plate.stock == 1 and plate.available == 0 and pack.worn.armor == plate.index
 		and yard.guard.armor_id() == &"blacksteel", "Selling the available armor stack leaves the worn copy equipped")
 	_check_shop_pages()
+	pack.collect(&"bone", &"armor", 1, true)
+	for item in pack.items:
+		if item.slot == &"armor" and item.id == &"bone":
+			var before_bone_sale := shop.gold
+			shop._select_bag(item.index)
+			_check(shop.transact() and item.stock == 0, "A found Bone piece can be sold")
+			shop._select(shop._goods.items.size() - 1)
+			_check(shop.transact() and item.stock == 1 and shop.gold == before_bone_sale,
+				"Buying back Bone restores the original without changing stock generation")
 	shop.close()
 	pack.advanced_gear = false
 	_check_amulet_trade(amulet_seeds)

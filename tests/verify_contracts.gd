@@ -32,22 +32,43 @@ func _run() -> void:
 	var board = yard.contracts
 	board.save_progress = false
 	board.completed = 0
-	yard.guard.position = board.BOARD
-	_check(yard.request_interaction() and board.visible and board.choice == 1, "F opens the guild board")
-	_check(not board.available(2) and not board.available(3), "Only the village is initially unlocked")
+	_check(yard.request_interaction() and board.visible and board.choice == 1, "F opens the board at spawn")
+	_check(board.available(1) and board.available(2) and not board.available(3)
+		and not board.finished(1) and not board.finished(2), "Both contracts start open without victory marks")
 	board.close()
-	board.finish(1)
+	var legacy := ConfigFile.new()
+	legacy.set_value("progress", "completed", 2)
+	_check(board._read_progress(legacy) == 3, "Old sequential saves retain both completions")
+	legacy.set_value("progress", "finished_mask", 2)
+	_check(board._read_progress(legacy) == 2, "The new format can remember just the cemetery")
 	yard.start_coop()
 	yard.party.join(2)
 	var guest = yard.party.guests[2]
-	guest.rig.position = board.BOARD
-	_check(yard.guest_interact(guest) and board.operator_slot == 2 and board.choice == 2, "Guest can open the unlocked map")
+	for slot in [3, 4]:
+		yard.party.join(slot)
+		_check(yard.interaction_hint(yard.party.guests[slot]) == "Guild contracts",
+			"Player %d has the board action at their starting position" % slot)
+		yard.party.leave(slot)
+	_check(yard.guest_interact(guest) and board.operator_slot == 2 and board.available(2), "Guest can start either quest")
+	yard.party.command([2, "action", "key", "ArrowRight"])
+	_check(board.choice == 2, "Guest can select the cemetery before the first victory")
 	yard.party.command([2, "action", "close"])
-	_check(not board.visible and yard.request_interaction() and board.available(1) and board.available(2)
-		and not board.available(3), "The host can replay the village or select the graveyard")
-	board._accept()
+	yard.guard.position = board.BOARD
+	_check(not board.visible and yard.request_interaction() and board.visible, "The host can use the physical board")
+	for key in [KEY_RIGHT, KEY_ENTER]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = true
+		root.push_input(event, true)
+		event.pressed = false
+		root.push_input(event, true)
+	_check_bone(guest.pack)
 	var appearances := {}
 	var passages := {}
+	var crit: float = yard._encounter.critical_chance
+	# Use the dismembering finisher to clear each vault permanently.
+	yard._encounter.critical_chance = 1.0
 	for n in range(1, Plan.LAST_VAULT + 1):
 		var stage = yard._stage
 		var arena = yard._encounter
@@ -59,7 +80,13 @@ func _run() -> void:
 			break
 		for id in arena.live_positions():
 			appearances[arena._enemies[id].skin] = true
-			arena.spell_hit(id, FINISH, Vector2.RIGHT)
+			if n != 1:
+				arena.spell_hit(id, FINISH, Vector2.RIGHT, &"pistol")
+		if n == 1:
+			_check(stage.gate.lift == 1.0 and not arena.cleared() and not board.finished(2),
+				"An open exit does not award a victory")
+		if plan.finale:
+			_check(stage.gate.lift == 0.0, "The Last Mausoleum cannot be bypassed")
 		_step(65)
 		if plan.merchant_house:
 			yard._enter_house()
@@ -72,19 +99,44 @@ func _run() -> void:
 			yard.guard.position = plan.exit
 			guest.rig.position = plan.exit
 			_check(yard.request_passage() and yard.request_passage(guest), "Both players enter the next area")
-	_check(appearances.size() == 20 and passages.size() == 4, "All twenty undead and four shop interiors appear")
+	var roster := [&"zombie_19", &"zombie_17", &"zombie_10", &"zombie_01", &"zombie_03"]
+	_check(appearances.size() == roster.size() and appearances.has_all(roster) and passages.size() == 4,
+		"Only the five selected undead appear across the sixteen vaults and four shops")
+	yard._encounter.critical_chance = crit
 	var last_x: float = yard.guard.position.x
 	_step(205)
 	_check(yard._victory > 0.0 and yard.guard.position.x > last_x and guest.rig.position.x > last_x,
 		"Both heroes run to the east after the final kill")
 	_step(450)
-	_check(not yard._in_crypt and board.completed == 2 and yard._near_board(yard.guard),
-		"Party returns to the notice board with progress")
+	_check(not yard._in_crypt and board.finished(2) and not board.finished(1) and yard._near_board(yard.guard),
+		"Finishing the cemetery first leaves the village unchecked")
 	yard.request_interaction()
 	board.choice = 1
 	board._accept()
 	_check(yard._in_crypt and not yard._stage.plan.cemetery and yard._stage.plan.number == 1
-		and not yard._encounter.cemetery and yard._encounter.living_count() > 0, "Village replay restores the demon roster")
+		and not yard._encounter.cemetery and yard._encounter.living_count() > 0, "Choosing the village restores the demon roster")
+	board.finish(1)
+	_check(board.finished(2) and board.finished(1) and not board.finished(3), "Both orders preserve both marks")
 	yard.queue_free()
 	await process_frame
 	quit(int(failures > 0))
+
+
+func _check_bone(pack) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7309
+	var found := {}
+	var bone := 0
+	var outside := 0
+	for i in 500:
+		var item: Dictionary = pack.roll_armor(rng, true)
+		if item.get(&"armor_id", item.id) == &"bone":
+			bone += 1
+			if not found.has(item.slot):
+				pack.collect(item.id, item.slot, 1, true)
+				found[item.slot] = item.stock == 1 and pack.worn[item.slot] == item.index
+		var other: Dictionary = pack.roll_armor(rng)
+		if other.get(&"armor_id", other.id) == &"bone":
+			outside += 1
+	_check(found.size() == 3 and not found.values().has(false) and bone in range(70, 130)
+		and outside == 0, "Bone drops sometimes, only in the cemetery, and all three pieces equip")

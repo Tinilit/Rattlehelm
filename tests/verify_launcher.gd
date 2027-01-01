@@ -268,17 +268,17 @@ func _cross_lane_cask() -> void:
 		targets.clear()
 		_check(yard.request_pistol(), "Shoot across lanes facing %d" % facing)
 		_step(45)
-		_check(targets == [-1] and blasts.size() == 1 and (blasts[0].x - cask.x) * facing < -39
+		_check(targets == [-1] and blasts.size() == 1 and (blasts[0].x - cask.x) * facing < -37
 			and yard.snapshot().breakables == 0 and yard._magic._shots.is_empty(),
 			"One direct detonation on the incoming side of the cask: %s at %s" % [targets, blasts])
 	yard.restart_encounter()
 	var start := cask + Vector2(110, -60)
 	var end := cask + Vector2(-110, -60)
 	var hit: Dictionary = yard._world_contact(130.0, start, end, 2.0, true)
-	_check(hit.target == -1 and is_equal_approx(start.lerp(end, hit.fraction).x, cask.x + 46),
+	_check(hit.target == -1 and is_equal_approx(start.lerp(end, hit.fraction).x, cask.x + 44 * yard._props.SIZE[yard._props.CASK] + 2),
 		"A fast round crossing the entire cask stops at the outer staves")
 	_check(is_inf(yard._world_contact(130.0, start, end, 2.0).fraction), "Magic retains its floor lane")
-	var above := Vector2(0, 70)
+	var above := Vector2(0, 53)
 	_check(is_inf(yard._world_contact(130.0, start - above, end - above, 2.0, true).fraction),
 		"Shots above the lid pass freely")
 

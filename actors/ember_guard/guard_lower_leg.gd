@@ -68,11 +68,24 @@ var _last_knee := Vector2.INF
 var _last_ankle := Vector2.INF
 var _last_pitch := INF
 var _boot_bind := Transform2D.IDENTITY
+var _boot: Sprite2D
 
 
 func register_art(spec: Dictionary, image: Texture2D, kit_silhouette := true) -> void:
 	if texture != image:
 		texture = image
+	# Undead have a separate boot on the existing ankle joint. The upper
+	# cuff follows the mesh, while this shoe stays rigid through a drag.
+	if spec.has(&"boot"):
+		if not _boot:
+			_boot = Sprite2D.new()
+			_boot.use_parent_material = true
+			add_child(_boot)
+		_boot.texture = spec.boot
+		_boot.offset = Vector2(0.17, 0) * _boot.texture.get_size()
+		_boot.show()
+	elif _boot:
+		_boot.hide()
 	# A custom boot may paint outside the equipment kits' baked spans.
 	# It still binds to exactly the same grid of knee, ankle and sole points.
 	var grids := _grids if kit_silhouette else _uncropped_grids
@@ -109,6 +122,8 @@ func fit(knee: Vector2, ankle: Vector2, pitch: float) -> void:
 	var shin_bind := Transform2D(turn, Vector2.ONE * shin_scale, 0.0, ankle)
 	var boot_bind := Transform2D(pitch, Vector2.ONE * _units_per_px, 0.0, ankle)
 	_boot_bind = boot_bind
+	if _boot and _boot.visible:
+		_boot.transform = Transform2D(pitch, _art.boot_size / _boot.texture.get_size(), 0.0, ankle)
 	var arc := angle_difference(turn, pitch)
 	# Wide bends need more cloth above the cuff, while the rigid boot edge stays put.
 	var bend := smoothstep(BEND_RANGE_RADIANS.x, BEND_RANGE_RADIANS.y, absf(arc))
@@ -194,6 +209,8 @@ func painted_bounds() -> Rect2:
 	var bounds := Rect2(transform * vertices[0], Vector2.ZERO)
 	for point in vertices:
 		bounds = bounds.expand(transform * point)
+	if _boot and _boot.visible:
+		bounds = bounds.merge(transform * (_boot.transform * _boot.get_rect()))
 	return bounds
 
 
@@ -203,8 +220,8 @@ func _build_grid(spec: Dictionary, kit_silhouette: bool) -> Grid:
 	var columns: Array[float] = []
 	var rows: Array[float] = []
 	for point: Vector2 in [spec.pivot_px, spec.end_px, spec.heel_px, spec.toe_px, spec.sole_px]:
-		columns.append(point.x)
-		rows.append(point.y)
+		columns.append(clampf(point.x, 0, size.x))
+		rows.append(clampf(point.y, 0, size.y))
 	for span: float in [MIN_CLOTH_BEND, MAX_CLOTH_BEND]:
 		rows.append(clampf(_ankle_px.y - span * _rest_length * _rest_axis.y, 0.0, size.y))
 	if spec.has(&"shaft_right_px"):
