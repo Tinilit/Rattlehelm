@@ -464,7 +464,7 @@
     async function start() {
         $("options").hidden = true;
         $("loading").hidden = false;
-        $("notice").textContent = "Entering Market Square…";
+        $("notice").textContent = "Entering the Adventurers’ Guild…";
         try {
             const config = { ...window.gameConfig };
             if (party.hosting) {

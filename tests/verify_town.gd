@@ -94,7 +94,7 @@ func _scenery_cycle() -> void:
 	_check(streets.size() == 10 and homes.size() == 10 and doors.size() == 11
 		and paths.size() == 20 and names.size() == 20, "Ten streets and ten accessible interiors beyond the original town")
 	background.setup(null)
-	_check(background._art == null, "Switching back to Market Square clears the selected painting")
+	_check(background._art == null, "Resetting a street clears the selected painting")
 	background.free()
 
 
@@ -150,11 +150,35 @@ func _check_patrol(summoners: int, brutes: int) -> void:
 		and roster.count(&"brute") == brutes, "Unexpected patrol in %s: %s" % [yard._stage.plan.location_name(), roster])
 
 
+func _guild_halls() -> void:
+	var hall: Node2D = yard._guild
+	var seen := {}
+	_check(hall.index == posmod(yard._stage.run_seed, 10), "The run seed selects the initial guild")
+	for i in 10:
+		var art: Texture2D = hall._art
+		_check(art != null and art.get_width() >= 1200, "The guild loads a full-size painting")
+		if art != null:
+			seen[art.resource_path] = true
+		# A zero offset advances to the next available hall.
+		hall.start_run(0)
+	_check(seen.size() == 10, "All ten guild halls use distinct artwork")
+	var previous: int = hall.index
+	yard.reset_training()
+	_check(hall.index == previous, "Training reset preserves the hall")
+	yard._new_run()
+	_check(hall.index != previous, "A new run changes the guild hall")
+	for site: Vector2 in hall.SITES:
+		yard.guard.position = Vector2(site.x, 491)
+		_step(1)
+		_check(yard._passage.visible and yard._passage.text.contains("Search"), "Both guild supplies show the search action")
+
+
 func _square_hut() -> void:
 	var parked: Plan = yard._stage.plan
+	var guild_view: Texture2D = yard._guild._art
 	yard.guard.position = Plan.YARD_HOUSE
 	_step(1)
-	_check(yard._room_status.text.contains("Market Square") and yard._yard_marker.is_visible_in_tree()
+	_check(yard._room_status.text.contains("Adventurers' Guild") and yard._yard_marker.is_visible_in_tree()
 		and yard._yard_marker._watchman and yard._near_house(), "Shield marks the open watchman's hut")
 	_interact()
 	_step(1)
@@ -167,7 +191,8 @@ func _square_hut() -> void:
 	_check(yard._active_chest() == null and yard._room_obstacles().is_empty(),
 		"A chest from a previous patrol house cannot block the watchman's floor")
 	_return_through_door(yard.guard.position)
-	_check(not yard._in_crypt and yard._stage.plan == parked and yard._yard_marker.visible and yard._near_house(),
+	_check(not yard._in_crypt and yard._stage.plan == parked and yard._yard_marker.visible and yard._near_house()
+		and yard._guild._art == guild_view and yard._guild.is_visible_in_tree(),
 		"The watchman's door stays open and preserves the parked street")
 
 
@@ -222,6 +247,7 @@ func _run() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
+	_guild_halls()
 	yard._stage.run_seed = 29
 	yard.mana = 17
 	_square_hut()

@@ -79,7 +79,7 @@ var patrol_size: int:
 var merchant_house: bool:
 	get: return number % 4 == 2
 var watchman_house: bool:
-	# The opening rack belongs to Market Square. Keep later visits on 9, 17, ...
+	# The opening rack belongs to the guild. Keep later visits on 9, 17, ...
 	get: return number > 1 and number % 8 == 1
 var smithy_house: bool:
 	get: return number % 8 == 3

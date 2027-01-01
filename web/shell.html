@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#191114">
+<meta name="theme-color" content="#15141d">
 <title>$GODOT_PROJECT_NAME</title>
 <script>
 // Select the smaller lobby image before the browser requests the full one.
@@ -19,22 +19,22 @@ $GODOT_HEAD_INCLUDE
 <canvas id="canvas" tabindex="0" aria-label="Rattlehelm game"></canvas>
 <video id="game" playsinline muted autoplay hidden></video>
 <main id="status">
+  <svg class="sprig" viewBox="0 0 148 109" aria-hidden="true">
+    <path d="M0 91Q45 80 132 109M0 73Q2 63 19 32M3 86Q14 70 25 67" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12 47Q3 38 17 19Q26 28 12 47M7 58Q-6 56 0 34Q10 45 7 58M15 48Q15 32 34 32Q30 44 15 48M22 71Q21 57 34 54Q35 68 22 71M10 83Q5 67 16 59Q23 71 10 83M11 89Q21 71 42 76Q32 89 11 89M13 90Q30 105 48 93Q30 84 13 90M50 88Q35 72 56 65Q61 82 50 88M58 88Q58 67 84 69Q78 84 58 88M71 93Q67 101 44 104Q54 89 71 93M78 93Q84 73 104 75Q103 88 78 93M76 95Q89 94 101 100Q90 109 63 106Q65 99 76 95M106 99Q111 81 134 83Q123 98 106 99M125 105Q136 94 148 100Q143 108 125 105"/>
+  </svg>
   <section>
     <div class="ornament" aria-hidden="true"><i></i></div>
     <h1>Rattlehelm</h1>
     <div id="options">
-      <button id="solo" class="choice" disabled>
-        <span>Solo</span><small>Play on your own</small>
-      </button>
-      <button id="host" class="choice" disabled>
-        <span>Co-op</span><small>Create room · 2–4 players</small>
-      </button>
-      <button id="join" class="choice" hidden><span>Join party</span><small>Enter your friend's room</small></button>
+      <button id="solo" class="choice" aria-description="Play on your own" disabled>Solo</button>
+      <button id="host" class="choice" aria-description="Create a room for 2–4 players" disabled>Co-op</button>
+      <button id="join" class="choice" aria-description="Enter your friend's room" hidden>Join party</button>
       <button id="back" hidden>Start my own game</button>
     </div>
     <div id="loading" hidden>
       <progress id="progress"></progress>
-      <button id="play" class="choice" hidden><span>Play game</span><small>Start muted</small></button>
+      <button id="play" class="choice" aria-description="Start muted" hidden>Play game</button>
       <div id="reply" hidden>
         <label for="reply-code">Send this reply to your host</label>
         <div class="private-code">

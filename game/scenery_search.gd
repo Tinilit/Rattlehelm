@@ -3,6 +3,7 @@ extends Node2D
 ## below a glint. The player's feet never need to leave the walkable floor.
 
 const Backdrop := preload("res://game/depth_backdrop.gd")
+const GuildHall := preload("res://game/guild_hall.gd")
 const Plan := preload("res://game/depth_room.gd")
 const REACH := Vector2(82, 60)
 const RESOURCES := [&"ingot", &"powder", &"casings", &"sage", &"mint", &"yarrow"]
@@ -47,7 +48,7 @@ func configure(plan: Plan) -> void:
 	_plan = plan
 	_highlight = -1
 	if plan == null:
-		_sites = PackedVector2Array([Vector2(550, 439), Vector2(742, 364)])
+		_sites = PackedVector2Array(GuildHall.SITES)
 	elif plan.smithy:
 		# Tool pail and anvil in the smithy's alternate crop, clear of the armor stand.
 		_sites = PackedVector2Array([Vector2(94, 408), Vector2(663, 351)])

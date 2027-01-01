@@ -23,7 +23,7 @@ Key and button transitions, changes of direction, menus and trades travel on an 
 
 When supported, the two endpoints negotiate an unordered channel on the existing control connection. It carries only replaceable aim and analog samples, with retransmissions disabled. Each sample refers to a reliable input snapshot. Only newer samples for that snapshot can change aim or analog position. Buttons always come from the reliable snapshot. The host discards late samples across actions and menu changes, then combines redundant samples before each simulation tick. If the extra channel is unavailable the entire input stays on the reliable channel.
 
-The host assigns each connection a player slot. Keyboard, mouse, touch and standard gamepad controls drive that guard. **Auto** delegates movement and combat to the [guest follower](../game/party_autoplay.gd). **V** requests training controls in Market Square.
+The host assigns each connection a player slot. Keyboard, mouse, touch and standard gamepad controls drive that guard. **Auto** delegates movement and combat to the [guest follower](../game/party_autoplay.gd). **V** requests training controls in the Adventurers’ Guild.
 
 **Tab**, **J**, **I** and **F** at the merchant open the same Godot menus used in Solo. The screen pauses for everyone. The [menu owner](../game/party_menus.gd) alone can interact with the open panel. Guest pointer coordinates travel relative to the visible playfield, including on letterboxed screens. The host maps them to the 1280 × 720 logical viewport and applies actions to the owner’s backpack. Closing the panel or losing its owner releases the pause.
 

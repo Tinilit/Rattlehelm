@@ -105,8 +105,8 @@ try {
     const video = document.querySelector('#game').srcObject.getVideoTracks()[0];
     return pc.sctp?.state === 'connected' && pc.getReceivers().some(r => r.track === video);
   }), 'Guest video should reuse the connection that carries player controls');
-  assert.ok(guestAssets.has('company-join.webp'), 'An invite uses the smaller lobby image');
-  for (const file of ['index.js', 'index.wasm', 'index.pck', 'company.webp']) {
+  assert.ok(guestAssets.has('cliff-join.webp'), 'An invite uses the smaller lobby image');
+  for (const file of ['index.js', 'index.wasm', 'index.pck', 'cliff.webp']) {
     assert.ok(!guestAssets.has(file), 'Joining should skip ' + file);
   }
   await guest.click('#sound');

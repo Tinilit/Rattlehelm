@@ -46,6 +46,7 @@ const Feedback := preload("res://game/combat_feedback.gd")
 const SprintTrail := preload("res://game/sprint_trail.gd")
 const LootPopups := preload("res://game/loot_popups.gd")
 const Stage := preload("res://game/depth_stage.gd")
+const GuildHall := preload("res://game/guild_hall.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
 const BlastRemains := preload("res://game/blast_remains.gd")
 const Grenade := preload("res://game/grenade.gd")
@@ -242,6 +243,7 @@ var party: Party
 var _home_encounter: CryptEncounter
 var _from_yard := false
 var _yard_hut: Stage.Plan
+var _guild := GuildHall.new()
 var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
 var _loadout: StringName = STARTING_LOADOUT
@@ -448,10 +450,9 @@ func _connect_arena(arena: CryptEncounter) -> void:
 func _setup_square() -> void:
 	var square := $TrainingYard
 	square.get_node(^"Fortress").hide()
-	var street := Stage.Backdrop.new()
-	square.add_child(street)
-	square.move_child(street, 0)
-	street.setup(null)
+	square.add_child(_guild)
+	square.move_child(_guild, 0)
+	_guild.start_run(_street_stage.run_seed)
 	var passage := Stage.Door.new()
 	square.add_child(passage)
 	passage.setup(YARD_DOOR.x, false)
@@ -1922,7 +1923,7 @@ func _enter_house() -> void:
 	else:
 		_stage.plan = Stage.Plan.new(0, street.room_seed, street.scenery, false, &"", inventory.pack.advanced_gear)
 	_encounter = _home_encounter
-	# Market Square can still have a later street parked behind it.
+	# The guild can still have a later street parked behind it.
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], not _from_yard and street.allows_elite_patrol)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_set_room(true)
@@ -2024,6 +2025,7 @@ func _new_run() -> void:
 	_stage = _street_stage
 	_encounter = $CryptEncounter
 	_stage.start_run()
+	_guild.start_run(_street_stage.run_seed)
 	_props.search.start_run()
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
 	_street_started = false
@@ -2184,7 +2186,7 @@ func _interaction_label(actor: EmberGuard) -> String:
 			return "Return outside"
 		if _near_exit(actor):
 			return "Enter street %d" % (_stage.plan.number + 1)
-		return "Return to Market Square" if _in_crypt else "Enter Lantern Row"
+		return "Return to the Guild" if _in_crypt else "Enter Lantern Row"
 	if manual and _props.search.nearby(actor.position):
 		return "Search"
 	return "Trade" if _can_trade(actor) else ""
@@ -2219,7 +2221,7 @@ func _refresh_passage() -> void:
 	if not _in_crypt:
 		_boss_health.hide()
 		_boss_ability.hide()
-		_room_status.text = "Market Square"
+		_room_status.text = "Adventurers' Guild"
 		if _autoplay == null and (_yard_hut == null or not _yard_hut.stand_items.is_empty()):
 			_room_status.text += "   ·   Tap shield" if _auto_button != null else "   ·   Watchman's Hut"
 		_set_room_detail()

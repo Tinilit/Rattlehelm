@@ -263,7 +263,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.91, 0.8, 0.65, 1)
 theme_override_font_sizes/font_size = 14
-text = "Training Yard · east passage"
+text = "Adventurers' Guild"
 horizontal_alignment = 2
 
 [node name="BossHealth" type="ProgressBar" parent="Overlay/Controls/RoomPanel/Progress"]
