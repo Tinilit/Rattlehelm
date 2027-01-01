@@ -91,7 +91,7 @@ func _run() -> void:
 	var appearances := {}
 	var passages := {}
 	var crit: float = yard._encounter.critical_chance
-	# Use the dismembering finisher to clear each vault permanently.
+	# Dismember the shamblers and drop intact plate into a chasm.
 	yard._encounter.critical_chance = 1.0
 	for n in range(1, Plan.LAST_VAULT + 1):
 		var stage = yard._stage
@@ -103,9 +103,15 @@ func _run() -> void:
 		if plan.number != n:
 			break
 		for id in arena.live_positions():
-			appearances[arena._enemies[id].skin] = true
-			if n != 1:
-				arena.spell_hit(id, FINISH, Vector2.RIGHT, &"pistol")
+			var enemy = arena._enemies[id]
+			appearances[enemy.skin] = true
+			if n == 1:
+				continue
+			arena.spell_hit(id, FINISH, Vector2.RIGHT, &"pistol")
+			if enemy.kind == arena.KNIGHT:
+				enemy.rig.position = plan.pits[0].get_center()
+				_check(enemy.downed_time > 0.0 and arena._enemy_fell(id) and not enemy.alive(),
+					"A lethal critical fells the armored knight and a pit prevents revival")
 		if n == 1:
 			_check(stage.gate.lift == 1.0 and not arena.cleared() and not board.finished(2),
 				"An open exit does not award a victory")
@@ -139,9 +145,10 @@ func _run() -> void:
 			yard.guard.position = plan.exit
 			guest.rig.position = plan.exit
 			_check(yard.request_passage() and yard.request_passage(guest), "Both players enter the next area")
-	var roster := [&"zombie_19", &"zombie_17", &"zombie_10", &"zombie_01", &"zombie_03"]
+	var roster := [&"zombie_19", &"zombie_17", &"zombie_10", &"zombie_01", &"zombie_03",
+		&"vampire_92", &"vampire_97"]
 	_check(appearances.size() == roster.size() and appearances.has_all(roster) and passages.size() == 4,
-		"Only the five selected undead appear across the sixteen vaults and four shops")
+		"The cemetery fields the five zombies and two black knights, with four safe shops")
 	yard._encounter.critical_chance = crit
 	var last_x: float = yard.guard.position.x
 	_step(205)

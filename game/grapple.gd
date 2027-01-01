@@ -17,6 +17,7 @@ class Move:
 	var held := &""
 	var queued := false
 	var struck := false
+	var hammer_hits := 0
 	var grace := 0.0
 	var approach
 
@@ -123,6 +124,8 @@ func hint() -> String:
 	var prone := _closest(_room._player, false)
 	if prone >= 0:
 		if _room._enemies[prone].downed_time > 0.0:
+			if _room._enemies[prone].kind == _room.KNIGHT:
+				return "LMB   Hammer stake through armour"
 			return "LMB   Stake zombie"
 		return "Hold LMB   Ground kick"
 	return "E   Lift" if _closest(_room._player, true) >= 0 else ""
@@ -213,15 +216,18 @@ func _stake(hero, enemy, index: int) -> bool:
 	var facing := _facing(hero, target)
 	var start: Vector2 = hero.rig.position
 	var ground := Floor.new(_room._bounds, _room._avoid, _room.HALF_EXTENT)
-	var step := ground.move(start, target - Vector2(55 * facing, -8) - start) - start
-	if not hero.motion.begin_stake(facing, heart, step):
+	var hammer: bool = enemy.kind == _room.KNIGHT
+	# Leave enough reach for the bracing elbow to clear the torso.
+	var reach := 60.0 if hammer else 55.0
+	var step := ground.move(start, target - Vector2(reach * facing, -8) - start) - start
+	if not hero.motion.begin_stake(facing, heart, step, hammer):
 		return false
 	var move := Move.new()
 	move.kind = &"stake"
 	move.victim = index
 	move.approach = enemy.approach
 	_moves[hero] = move
-	enemy.motion.hold_down(Poses.STAKE_CONTACT + 0.10)
+	enemy.motion.hold_down(0.1 if hammer else Poses.STAKE_CONTACT + 0.10)
 	return true
 
 
@@ -250,18 +256,7 @@ func advance(delta: float) -> void:
 		var lost_target: bool = not enemy.alive() or enemy.approach != move.approach or _room._reserved.has(move.victim)
 		# Let a committed strike recover even after its victim has retired.
 		if move.kind == &"stake":
-			if move.struck:
-				if time >= Poses.STAKE_TIME:
-					detach(hero)
-			elif lost_target or not enemy.motion.is_prone() or enemy.downed_time <= 0.0:
-				detach(hero)
-			elif time >= Poses.STAKE_CONTACT:
-				var heart := _heart(enemy)
-				move.struck = _room._finishing_hit(move.victim, &"hit_reaction", Vector2.DOWN, 1, 0.0, heart)
-				if move.struck:
-					_room.impact.emit(heart, &"stake")
-				else:
-					detach(hero)
+			_advance_stake(hero, move, enemy, time, lost_target)
 			continue
 		if move.struck and (move.kind == &"throw" or lost_target):
 			var recovery := Poses.RECOVER if move.kind == &"throw" else Poses.KICK_TIME
@@ -279,6 +274,37 @@ func advance(delta: float) -> void:
 			_carry(hero, move, enemy, time, delta)
 		else:
 			detach(hero)
+
+
+func _advance_stake(hero, move: Move, enemy, time: float, lost_target: bool) -> void:
+	if move.struck:
+		if time >= (Poses.Stake.HAMMER_TIME if move.hammer_hits else Poses.STAKE_TIME):
+			detach(hero)
+		return
+	if lost_target or not enemy.motion.is_prone() or enemy.downed_time <= 0.0:
+		detach(hero)
+		return
+	if enemy.kind == _room.KNIGHT:
+		# Pin only while the hero is actually bracing the stake. Interrupting
+		# the attempt must not start another ten-second recovery window.
+		enemy.motion.hold_down(0.1)
+		while move.hammer_hits < Poses.Stake.BLOWS.size() and time >= Poses.Stake.BLOWS[move.hammer_hits]:
+			move.hammer_hits += 1
+			var point: Vector2 = _heart(enemy) + hero.rig.global_transform.basis_xform(Poses.Stake.head_offset(move.hammer_hits))
+			_room.impact.emit(point, &"hammer")
+			if move.hammer_hits < Poses.Stake.BLOWS.size():
+				enemy.flash = 0.055
+				_room.feedback.emit(&"armour", point, Vector2.UP)
+		if move.hammer_hits < Poses.Stake.BLOWS.size():
+			return
+	elif time < Poses.STAKE_CONTACT:
+		return
+	var heart := _heart(enemy)
+	move.struck = _room._finishing_hit(move.victim, &"hit_reaction", Vector2.DOWN, 1, 0.0, heart)
+	if not move.struck:
+		detach(hero)
+	elif move.hammer_hits == 0:
+		_room.impact.emit(heart, &"stake")
 
 
 func _ground_attack(hero, move: Move, enemy, time: float) -> void:

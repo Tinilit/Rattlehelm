@@ -11,7 +11,11 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Zombies** walk with outstretched arms and jump over gaps to pursue you. At zero HP they fall for ten seconds, then get up at full health. Left-click beside a fallen zombie to kneel and drive a wooden stake into its heart. Auto also uses the stake. The kill counts at the moment of impact. If interrupted, try again before the zombie rises. A lethal explosion, a dismembering critical hit or a fall into a chasm kills it outright. Carrying or throwing a fallen zombie pauses its recovery.
 
-**Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last zombies in the mausoleum to complete that contract.
+**Vampire knights** sprint into melee with three times a common zombie’s health. One in four carries a necrosword that deals 20% more damage. While kneeling they deflect bullets, shotgun pellets and even railgun fire with a large necroshield. Watch for the violet glow. It protects them from magic for five seconds, followed by seven seconds of vulnerability.
+
+**Finishing a knight.** Left-click once beside a fallen knight to kneel and drive the stake through its armor. The fourth hammer blow finishes it. If interrupted, start again before it rises with full health after ten seconds. Critical strikes and explosions can knock a knight down. A chasm can finish it outright.
+
+**Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last undead in the mausoleum to complete that contract.
 
 **Ground fighting.** Press **E** next to a standing or downed regular enemy. Aim with the mouse and press **E** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold left click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
 
@@ -89,7 +93,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Lift a nearby regular enemy, standing or prone | E in combat | — |
 | Throw a captive at the ground under the cursor | E again or left click | A |
 | Keep kicking a prone enemy | Hold left click | Hold A |
-| Kneel to stake a zombie at zero HP | Left click | A |
+| Kneel to stake a fallen zombie or hammer a stake through a knight’s armor | Left click | A |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
 | Use the assigned consumable | Q or tap the flask | — |

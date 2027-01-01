@@ -153,7 +153,7 @@ func _run() -> void:
 		and imp.held_item(&"near") == &"falchion" and imp.held_item(&"far").is_empty()
 		and not imp.ritual_origin().is_finite() and not Vitals.shows_mana(_encounter._enemies[1])
 		and not Vitals.shows_health(_encounter._enemies[1]),
-		"Reusing the summoner slot clears staff and bars and restores the imp's outfit and weapons")
+		"Reusing the summoner and knight slot restores the imp's outfit, weapons and bars")
 	_encounter.set_active(false, 100)
 	_check(not portal.visible and _encounter.live_positions().is_empty() and not _encounter.trap_hit(-1, 1),
 		"Leaving the hall deactivates enemies and hazards")
@@ -684,14 +684,23 @@ func _check_late_reserves() -> void:
 
 func _check_cemetery() -> void:
 	var seen := {}
+	var knights := {}
 	for depth in range(1, Encounter.Street.LAST_VAULT + 1):
 		var patrol := true
 		var room := Encounter.Street.new(depth, 53, -1, false, &"", true, depth)
 		_encounter.start_room(room.bounds, room.enemies, room.pits, true, room)
 		var outfits := {}
+		var guards := 0
 		for slot: int in _encounter.live_positions():
 			var enemy := _encounter._enemies[slot]
 			var rig := enemy.rig
+			if enemy.kind == Encounter.KNIGHT:
+				guards += 1
+				knights[enemy.skin] = true
+				patrol = patrol and enemy.skin in Encounter.DemonSkin.KNIGHTS \
+					and rig.body_type() == &"smith" and rig.has_shield() and rig.held_item(&"far") == &"falchion" \
+					and rig.weapon_segment(&"near").is_empty() and rig.weapon_segment(&"far").size() == 2
+				continue
 			patrol = patrol and enemy.kind < Encounter.BOSS and enemy.skin in Encounter.DemonSkin.UNDEAD \
 				and rig.is_undead() and rig.body_type() == enemy.skin and rig.get_node(^"Skeleton") == rig.undead \
 				and rig.held_item(&"near") == enemy.skin and rig.held_item(&"far").is_empty() \
@@ -706,15 +715,141 @@ func _check_cemetery() -> void:
 					"Undead %s extends both arms and walks even on a run request" % enemy.skin)
 				seen[enemy.skin] = true
 			outfits[enemy.skin] = true
-		_check(patrol and outfits.size() == mini(5, _encounter.progress().total)
+		var total: int = _encounter.progress().total
+		_check(patrol and guards == (2 if depth >= 5 and total >= 6 else 1) and outfits.size() == mini(5, total - guards)
 			and not _encounter.progress().portal_room,
-			"Vault %d fields only the selected undead with no portal or demon reinforcements" % depth)
-	_check(seen.size() == 5, "All five undead bind poses appear in the cemetery")
+			"Vault %d mixes shamblers and Smith knights without portal reinforcements" % depth)
+	_check(seen.size() == 5 and knights.has_all([&"vampire_92", &"vampire_97"]),
+		"All five shambler rigs and both knight designs appear in the cemetery")
+	_check_knights()
 	_encounter.start_portal_room(FLOOR)
 	_check(not _encounter.cemetery and _encounter._enemies[0].skin == &"fiend"
 		and not _encounter._enemies[0].rig.is_undead()
 		and _encounter._enemies[0].rig.get_part(&"torso").self_modulate == Color.WHITE,
 		"Returning to the village restores a normal warrior in the pooled slot")
+
+
+func _check_knights() -> void:
+	var motion := _encounter._player_motion
+	var posts := PackedVector2Array([Vector2(2050, 516), Vector2(568, 516)])
+	var hits := {}
+	var blades := {}
+	var saved_crit := _encounter.critical_chance
+	var weapon := _player.held_item(&"near")
+	_encounter.update_player_health(10000)
+	_encounter.critical_chance = 0.0
+	_player.equip_hand(&"near", &"pistol")
+	_player.position = Vector2(500, 516)
+	# Cycle the same knight rig from steel to necro and back.
+	for run in [1, 2, 1]:
+		var room := Encounter.Street.new(1, run, -1, false, &"", false, 1)
+		motion.reset(1)
+		_encounter.start_room(FLOOR, posts, [], false, room)
+		var guard := _encounter._enemies[1]
+		_advance(2)
+		var blade := guard.rig.get_part(&"far_item").texture
+		if blades.has(guard.necro_sword):
+			_check(blades[guard.necro_sword] == blade, "The original sword returns on the recycled Smith rig")
+		blades[guard.necro_sword] = blade
+		var start := guard.health
+		_check(start == _encounter._enemies[0].health_max * 3, "A knight has three times a standard zombie's HP")
+		var landed := _encounter.spell_hit(1, Encounter.Book.BULLET, Vector2.RIGHT, &"pistol")
+		_check(_encounter.knight_blocking(1) and not landed and guard.health == start,
+			"The raised necro shield rejects the entire shot")
+		var shield := guard.rig.get_part(&"near_item")
+		var span := shield.get_rect().size * shield.scale.abs()
+		for item: Dictionary in EmberGuard.GRIP_ART.SHIELDS.values():
+			var other: Vector2 = item.texture.get_size() * item.units_per_px
+			_check(span.x > other.x and span.y > other.y, "Necroshield is larger than " + item.label)
+		var hp := _encounter._player_health
+		_advance(10)
+		_check(guard.rig.get_part(&"pelvis").position.y > -38.0 and _encounter.knight_blocking(1),
+			"The knight plants one knee while the shield is raised")
+		_advance(72)
+		var damage := hp - _encounter._player_health
+		_check(not _encounter.knight_blocking(1) and damage > 0 and guard.last_dealt.has(_player.get_instance_id()),
+			"The knight counterattacks with the sword after releasing its shield")
+		if hits.has(guard.necro_sword):
+			_check(hits[guard.necro_sword] == damage, "Returning to the same vault restores the same blade")
+		hits[guard.necro_sword] = damage
+		_encounter.trap_hit(1, 1000, Vector2.RIGHT)
+		_check(guard.alive() and guard.health == 0 and guard.downed_time == 10.0 and _encounter.progress().killed == 0
+			and guard.antimagic_time == 0.0 and not guard.ward.visible and not _encounter.knight_blocking(1),
+			"A fallen knight drops both guards and awaits a stake or revival")
+	_check(hits.has_all([false, true]) and hits[true] > hits[false], "The rare necro blade hits harder")
+	_check(blades.has_all([false, true]) and blades[true] != null and blades[false] != null and blades[true] != blades[false],
+		"The necro sword and the ordinary falchion have different artwork")
+	_player.equip_hand(&"near", weapon)
+	motion.reset(1)
+	_player.position = Vector2(160, 516)
+	_check_knight_cover(posts)
+	_check_knight_ward(posts)
+	_encounter.critical_chance = saved_crit
+	motion.reset(1)
+	var gap := Rect2(400, FLOOR.position.y, 100, FLOOR.size.y)
+	_encounter.start_room(FLOOR, posts, [gap], false, Encounter.Street.new(2, 5, -1, false, &"", false, 2))
+	var knight := _encounter._enemies[1]
+	var jumped := false
+	for i in 180:
+		_advance(1)
+		jumped = jumped or knight.motion.is_jumping()
+		if jumped and not knight.motion.is_jumping():
+			break
+	_check(jumped and knight.rig.position.x < gap.position.x and knight.health == knight.health_max,
+		"A shield knight vaults a full-depth rift and lands on the hero's bank")
+
+
+func _check_knight_cover(posts: PackedVector2Array) -> void:
+	var shooter := Guard.instantiate() as EmberGuard
+	_stage.add_child(shooter)
+	shooter.position = Vector2(1005, 516)
+	shooter.equip_hand(&"near", &"pistol")
+	var guest := {&"rig": shooter, &"motion": Motion.new(shooter), &"health": 100}
+	_encounter.set_allies([guest])
+	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(1, 1, -1, false, &"", false, 1))
+	var knight := _encounter._enemies[1]
+	_advance(30)
+	_check(knight.rig.position.is_equal_approx(posts[1]) and knight.motion.facing() == 1 and knight.intent == &"block"
+		and not _encounter.ally_spell_hit(guest, 1, 19, Vector2.LEFT, &"pistol") and knight.health == knight.health_max,
+		"A knight plants its shield toward a distant gunner even when the host is closer")
+	_advance(30)
+	_check(knight.rig.position.x < posts[1].x and _encounter.knight_antimagic(1)
+		and _encounter.ally_spell_hit(guest, 1, 19, Vector2.LEFT, &"pistol") and knight.health < knight.health_max,
+		"The charge resumes and a physical shot can penetrate the magic ward")
+	_encounter.set_allies([])
+	shooter.free()
+
+
+func _check_knight_ward(posts: PackedVector2Array) -> void:
+	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(1, 1, -1, false, &"", false, 1))
+	var knight := _encounter._enemies[1]
+	var serial := knight.motion.attack_id()
+	_advance(47)
+	_check(knight.motion.combat_state() == &"run" and knight.rig.position.x < posts[1].x - 100
+		and not _encounter.knight_antimagic(1), "A knight runs straight at the party before the first ward")
+	_advance(1)
+	var hp := knight.health
+	var lightning := _encounter.spell_hit(1, Encounter.Book.SPELLS.lightning, Vector2.RIGHT, &"lightning")
+	var fire := _encounter.spell_hit(1, Encounter.Book.BREATH_HIT, Vector2.RIGHT, &"fire_breath")
+	_encounter.repel_enemies(_player.position, Encounter.Book.RENEWAL_RADIUS)
+	_check(_encounter.knight_antimagic(1) and knight.ward.visible and not lightning and not fire and knight.health == hp
+		and knight.stun == 0.0 and knight.repel.is_zero_approx() and not knight.propelled,
+		"The ward stops lightning, fire breath and Renewal's push and stun")
+	_advance(299)
+	_check(_encounter.knight_antimagic(1) and knight.motion.attack_id() > serial + 1,
+		"The knight keeps pressing with sword attacks for the full five-second ward")
+	_advance(1)
+	_check(not _encounter.knight_antimagic(1) and not knight.ward.visible
+		and _encounter.spell_hit(1, Encounter.Book.SPELLS.lightning, Vector2.RIGHT, &"lightning") and knight.health < hp,
+		"Magic deals damage again precisely five seconds later")
+	_advance(419)
+	_check(not _encounter.knight_antimagic(1), "The ward leaves a seven-second opening")
+	_advance(1)
+	_check(_encounter.knight_antimagic(1), "The ward returns during sustained combat")
+	_encounter.update_player_health(0)
+	_check(not _encounter.knight_antimagic(1) and not knight.ward.visible and not _encounter.knight_blocking(1),
+		"A party wipe clears both guards and the glow")
+	_encounter.update_player_health(10000)
 
 
 func _check_spikes() -> void:

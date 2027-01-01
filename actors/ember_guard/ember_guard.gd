@@ -129,6 +129,8 @@ var _original_bones: Dictionary[StringName, Bone2D]
 var undead: UNDEAD
 var _smith_rig: SMITH
 var _smith := false
+var _smith_costume := {}
+var _costume_items := {}
 var _arm := Vector2(UPPER_ARM, FOREARM)
 var _sprites: Dictionary[StringName, Sprite2D] = {}
 var _lower_legs: Dictionary[StringName, LOWER_LEG_PAINT] = {}
@@ -292,6 +294,8 @@ func set_body_type(id: StringName) -> bool:
 		_smith_rig = SMITH.new(LINKS)
 		add_child(_smith_rig)
 	_smith = id == &"smith"
+	_smith_costume = {}
+	_costume_items = {}
 	# Resolve all three slots before repainting or notifying the backpack.
 	# A mixed outfit keeps each compatible piece and its protection.
 	if not can_wear(_armor):
@@ -381,8 +385,24 @@ func set_undead(id: StringName) -> void:
 	reset_physics_interpolation()
 
 
+# Closed NPC armor uses its own paint on the original Smith joints. Keep
+# costume weapons local to this actor so inventory items stay unchanged.
+func set_smith_costume(parts: Dictionary) -> void:
+	assert(_smith and not parts.is_empty())
+	_smith_costume = parts
+	_smith_rig.pauldrons.clear()
+	_refresh_outfit()
+
+
+func set_costume_items(items: Dictionary) -> void:
+	_costume_items = items
+	_painted_items.clear()
+	for side: StringName in SIDES:
+		_refresh_hand(side)
+
+
 func _smith_helm() -> bool:
-	return _smith and _helmet_id == &"forge_helmet"
+	return _smith and (_helmet_id == &"forge_helmet" or not _smith_costume.is_empty())
 
 
 func _smith_face_scale() -> float:
@@ -392,7 +412,7 @@ func _smith_face_scale() -> float:
 
 func _refresh_outfit() -> void:
 	if _smith:
-		_parts = SMITH.outfit(_armor, _leg_set, _helmet_id)
+		_parts = SMITH.outfit(_armor, _leg_set, _helmet_id) if _smith_costume.is_empty() else _smith_costume
 	# The smaller exposed head keeps the same scalp, beard and helmet anchors.
 	_helmet_mount.position = HELMET_EQUIPMENT.MOUNT * (_smith_face_scale() / HELMET_EQUIPMENT.HEAD_SCALE if _smith else 1.0)
 	_register_helmet()
@@ -1342,7 +1362,7 @@ func _register_hand_paint(side: StringName) -> void:
 		not _open_cast_palm(side) and (not item.is_empty() or not two_handed_item().is_empty())
 	_register_grip_part(_side_id(side, "hand"), pose.palm)
 	var item_layer := _side_id(side, "item")
-	_register_grip_part(item_layer, _item_specs.get(item, {}))
+	_register_grip_part(item_layer, _costume_items[item] if _costume_items.has(item) else _item_specs.get(item, {}))
 	if side == &"near":
 		var mount := _attachments[item_layer]
 		var driver: Node2D = _skeleton if not two_handed_item().is_empty() else _grip_points[side]
@@ -1586,7 +1606,11 @@ func _thumb_order(side: StringName) -> StringName:
 func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_pose = pose
 	if _smith:
-		pose = SMITH.retarget(pose, _armor == ARMOR_EQUIPMENT.DEFAULT_ID)
+		pose = SMITH.retarget(pose, _smith_costume.is_empty() and _armor == ARMOR_EQUIPMENT.DEFAULT_ID)
+		if not _costume_items.is_empty() and _costume_items.has(held_item(&"near")):
+			var shield: Dictionary = _costume_items[held_item(&"near")]
+			if shield.has(&"brace"):
+				shield.brace.call(pose)
 		_leg = SMITH.LEG
 	elif undead:
 		pose = pose.duplicate()
@@ -1676,7 +1700,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		for layer: StringName in HELMET_EQUIPMENT.LAYERS:
 			_sprites[layer].global_transform = _attachments[layer].global_transform
 	if _parts.has(&"belt"):
-		_fit_art(&"belt", 0.0, _scale(&"belt"))
+		var folds: float = pose.get(&"tabard_fold", 0.0)
+		_fit_art(&"belt", 0.0, _scale(&"belt"), 1.0 - 0.35 * folds)
 	if _parts.has(&"scarf_tail"):
 		var knot := collar + _socket_offset(&"neck", &"scarf_tail").rotated(neck_turn)
 		_set_module(&"scarf_tail", knot, neck_turn + deg_to_rad(pose.get(&"scarf_tail_deg", 0.0)))
@@ -1733,15 +1758,21 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_update_far_grip_occlusion()
 	_sort_paint()
 	_workpiece.fit(self, pose)
-	if pose.has(&"stake_time") and _stake == null:
-		_stake = STAKE.new()
-		_sprites[&"near_hand"].add_child(_stake)
-	if _stake != null:
+	if pose.has(&"stake_time"):
+		var hand := _sprites[&"far_hand" if pose.has(&"hammer_angle") else &"near_hand"]
+		if _stake == null:
+			_stake = STAKE.new()
+			hand.add_child(_stake)
+		elif _stake.get_parent() != hand:
+			_stake.reparent(hand, false)
+	if _stake != null and (_stake.visible or pose.has(&"stake_time")):
 		_stake.fit(self, pose)
-		# The guard kneels behind the body. Only the stabbing arm passes in front.
-		if _sprites[&"near_hand"].z_index != int(_stake.visible):
-			for part in [&"near_forearm", &"near_bracer", &"near_hand", &"near_thumb", &"near_fingers"]:
-				_sprites[part].z_index = int(_stake.visible)
+		# The hero kneels behind the body. Only the working hands pass in front.
+		for side in SIDES:
+			var active := _stake.visible and (side == &"near" or pose.has(&"hammer_angle"))
+			if _sprites[_side_id(side, "hand")].z_index != int(active):
+				for part in ["forearm", "bracer", "hand", "thumb", "fingers"]:
+					_sprites[_side_id(side, part)].z_index = int(active)
 	if pose.has(&"drink_time") and _potion == null:
 		_potion = DRINK.new()
 		_sprites[&"near_hand"].add_child(_potion)
@@ -2041,7 +2072,8 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var shield := side == &"near" and has_shield() and not pose.has(&"hands_free")
 	if shield:
 		var lift: float = pose.get(&"shield_lift", 0.0)
-		grip = shoulder + Vector2(35, 21).lerp(Vector2(49, 5), lift).rotated(turn)
+		var hold: Vector2 = pose.get(&"shield_grip", Vector2(35, 21).lerp(Vector2(49, 5), lift))
+		grip = shoulder + hold.rotated(turn)
 		alignment = 1.0
 	if held_item(side) in STAFFS and not pose.has(&"hands_free"):
 		# Lift the staff on the summoner's arc, clear of the face.
@@ -2195,6 +2227,18 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 	_skeleton.transform = frame
 	for id: StringName in _sprites:
 		_sprites[id].global_transform = _attachments[id].global_transform
+	if ground_fit > 0.0 and not _costume_items.is_empty() and has_shield():
+		# A fallen knight's shield tips flat onto the street, behind the
+		# chest. Keep the live hand socket intact for the return to guard.
+		var shield := _sprites[&"near_item"]
+		var lowered := global_transform.affine_inverse() * shield.global_transform
+		var tilt := lerpf(1.0, 0.28, ground_fit)
+		lowered.x.y *= tilt
+		lowered.y.y *= tilt
+		lowered.origin.y = lerpf(lowered.origin.y, -9.0, ground_fit)
+		shield.global_transform = global_transform * lowered
+		if ground_fit > 0.4:
+			_depths[&"near_item"] = 1
 	for leg: LOWER_LEG_PAINT in _lower_legs.values():
 		leg.transform = frame
 	for contact: Dictionary in _contacts:
@@ -2271,11 +2315,11 @@ func _set_bone(id: StringName, at: Vector2, rotation: float) -> void:
 	_bones[id].global_transform = global_transform * Transform2D(rotation, at)
 
 
-func _fit_art(id: StringName, rotation: float, amount: float) -> void:
+func _fit_art(id: StringName, rotation: float, amount: float, height_scale := 1.0) -> void:
 	var mount := _attachments[id]
 	# The shared transform changes with the bone, but the art's local
 	# registration usually stays fixed for the entire animation.
-	var size := Vector2.ONE * amount
+	var size := Vector2(1.0, height_scale) * amount
 	# Change the outline without stretching bones, hand sockets or the step length.
 	if not _costume_scales.is_empty():
 		size *= _costume_scales.get(id, Vector2.ONE)

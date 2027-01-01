@@ -264,7 +264,10 @@ var _visual_height := 0.0
 # trajectory owns absolute height until the boots cross a raised surface.
 var _platform_height := 0.0
 var _painted_platform := 0.0
+var _above_deck := false
 var _drop_speed := 0.0
+var _edge_clearance := Vector2.ZERO
+var _plant_at := Vector2.ZERO
 var _takeoff_time := 0.0
 var _flight_time := 0.0
 var _launch_height := 0.0
@@ -427,10 +430,19 @@ func advance_2d(delta: float, move_axis: Vector2, running: bool, area: WALKABLE_
 		_aim_world = guided_aim
 	_advance(delta, move_axis, running, Vector2(-INF, INF), area, false)
 	if _player and area != null:
-		var support := area.support_at(_rig.position, visual_height())
+		# The platform's front lip occludes ground-level boots at its sides.
+		# Only draw over it while the boots actually clear the lid.
+		var support := area.landing_at(_rig.position, visual_height()).z
+		_set_above_deck(support > 0.0 or _edge_clearance.y > 0.0 or _edge_clearance.x != 0.0)
 		_rig.set_shadow_height(support, visual_height() > support + 1.0)
 	if guided_aim.is_finite():
 		_aim_world = cursor
+
+
+func _set_above_deck(above: bool) -> void:
+	if above != _above_deck:
+		_rig.z_index += 1 if above else -1
+		_above_deck = above
 
 
 func advance_in_place(delta: float, running: bool = true) -> void:
@@ -783,11 +795,12 @@ func begin_brawl(kind: StringName, direction: int) -> bool:
 	return true
 
 
-func begin_stake(direction: int, heart: Vector2, stride: Vector2) -> bool:
+func begin_stake(direction: int, heart: Vector2, stride: Vector2, hammer := false) -> bool:
 	if not begin_brawl(&"stake", direction):
 		return false
 	_prop_pose.stake_aim = heart
 	_prop_pose.stake_stride = stride
+	_prop_pose.stake_hammer = hammer
 	return true
 
 
@@ -1583,6 +1596,8 @@ func reset(facing: int = 0, fallen := false) -> void:
 	if _state in GRAPPLE.KICKS:
 		_rig.z_index -= 1
 	_platform_height = 0.0
+	_set_above_deck(false)
+	_edge_clearance = Vector2.ZERO
 	_drop_speed = 0.0
 	_rig.set_shadow_height(0.0)
 	rooted = false
@@ -1829,7 +1844,7 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			var raised := _rig.has_firearm() and _stance == COMBAT_STANCE and not is_blocking()
 			_gun_lift = move_toward(_gun_lift, float(raised), step / PISTOL.RAISE)
 			_advance_triggers(step)
-		if _platform_height > 0.0 and area != null:
+		if _platform_height > 0.0 and _jump_index != JumpStage.LANDING and area != null:
 			_step_off_deck(step, area)
 		if is_dashing():
 			_step_dash(step, bounds, area)
@@ -1891,6 +1906,15 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 
 
 func _finish_motion_step(previous_position: Vector2, step: float) -> void:
+	if not _edge_clearance.is_zero_approx():
+		# Normal movement covers the step first. Supply only the missing
+		# distance if input slows or stops before the soles clear the lip.
+		var direction := _edge_clearance.normalized()
+		var travel := (_rig.position - previous_position).dot(direction)
+		var stride := minf(185.0 * step, _edge_clearance.length())
+		if travel < stride:
+			_rig.position += direction * (stride - travel)
+		_edge_clearance = _edge_clearance.move_toward(Vector2.ZERO, maxf(stride, travel))
 	_rig.advance_pauldrons(step)
 	_plane_velocity = (_rig.position - previous_position) / step if step > EPSILON else Vector2.ZERO
 	_tick_remaining -= step
@@ -2028,8 +2052,7 @@ func _step_off_deck(step: float, area: WALKABLE_AREA) -> void:
 		_drop_speed = 0.0
 		return
 	if _drop_speed == 0.0:
-		# Clear the solid side even if input stops just past the rim.
-		_rig.position = area.move(_rig.position, Vector2.ZERO, support)
+		_edge_clearance = area.deck_exit(_rig.position, _platform_height)
 	_platform_height -= step * (_drop_speed + 0.5 * JUMP_GRAVITY * step)
 	_drop_speed += step * JUMP_GRAVITY
 	if _platform_height <= support:
@@ -2053,12 +2076,16 @@ func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 			var apex_height := _launch_height + _launch_speed * _launch_speed / (2.0 * _launch_gravity)
 			_descent_span = minf(_descent_span, sqrt(2.0 * maxf(0, apex_height - deck) / _launch_gravity))
 		if deck > 0.0 and _height_at(_jump_time) <= deck:
-			_rig.position = Vector2(landing.x, landing.y)
+			_plant_at = Vector2(landing.x, landing.y)
 			_platform_height = deck
 			_flight_time = _jump_time - _takeoff_time
 			_jump_index = JumpStage.FALL
 			_jump_edges[JumpStage.FALL] = _jump_time
 			_jump_edges[JumpStage.LANDING] = _jump_time + JUMP_LANDING
+	if _jump_index == JumpStage.LANDING and _platform_height > 0.0:
+		# Draw the trailing foot onto the deck over the landing animation.
+		var left := _jump_edges[JumpStage.LANDING] - _jump_time
+		_rig.position = _rig.position.lerp(_plant_at, step / (step + maxf(0.0, left)))
 	var entered := _jump_time >= _jump_edges[_jump_index] - EPSILON
 	if entered and _jump_index == JumpStage.LANDING:
 		_finish_jump(pose_step)
@@ -2885,7 +2912,9 @@ func _plane_destination(displacement: Vector2, bounds: Vector2, area: WALKABLE_A
 		return _rig.position
 	if area == null:
 		return Vector2(clampf(_rig.position.x + displacement.x, bounds.x, bounds.y), _rig.position.y)
-	return area.move(_rig.position, displacement, visual_height())
+	# Resolve controls from the clear landing point while stepping off.
+	# Otherwise the solid wall would eject the actor in a single frame.
+	return area.move(_rig.position + _edge_clearance, displacement, visual_height()) - _edge_clearance
 
 
 func _body_scale() -> float:

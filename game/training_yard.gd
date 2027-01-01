@@ -1423,14 +1423,14 @@ func _rail_contact(height: float, start: Vector2, end: Vector2, radius: float, h
 	if party:
 		stop = party.trace_shot(shooter, stop, height, start, end, radius)
 	if _in_crypt:
-		_encounter.rail_contacts(height, start, end, radius, stop.fraction, hits, shooter)
+		stop = _encounter.rail_contacts(height, start, end, radius, stop, hits, shooter)
 	return stop
 
 
 func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false,
-		shooter := 1) -> Dictionary:
+		shooter := 1, ignore_index := -1) -> Dictionary:
 	if _in_crypt:
-		var enemy := _encounter.spell_contact(height, start, end, radius, firearm, shooter)
+		var enemy := _encounter.spell_contact(height, start, end, radius, firearm, shooter, ignore_index)
 		var prop := _props.contact(height, start, end, radius, INF, firearm)
 		return prop if prop.fraction < enemy.fraction else enemy
 	var fraction := INF
@@ -1449,10 +1449,37 @@ func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, 
 	return {&"fraction": fraction, &"target": 0}
 
 
+func _ricochet(target: int, kind: StringName, point: Vector2, direction: Vector2, rolls: Dictionary,
+		guest: Dictionary, bounces: int) -> void:
+	var effects: SpellEffects = guest.get(&"effects", _magic)
+	var slot: int = guest.get(&"slot", 1)
+	var radius: float = SpellBook.projectile(kind).radius
+	var room: Rect2 = global_transform * _floor.world_rect()
+	room = room.grow_side(SIDE_TOP, 400)
+	# A raised shield can turn a shot into another enemy or a breakable.
+	# Ignore the owner for the outgoing sweep, even at point-blank range.
+	var axis := -direction.normalized().rotated(randf_range(-1.16, 1.16))
+	var reach := minf(SpellBook.SHOTGUN_RANGE if SpellBook.is_shotgun(kind) else 540.0,
+		Flight.ray_exit(point, axis, room, []))
+	var tip := point + axis * reach
+	var hit := _world_contact(0.0, point, tip, radius, true, slot, target)
+	if hit.fraction < INF:
+		tip = point.lerp(tip, hit.fraction)
+	_feedback_event(&"armour", point, axis)
+	effects.ricochet(kind, point, tip)
+	if hit.fraction < INF:
+		_on_spell_struck(hit.target, kind, tip, axis, rolls, false, false, guest, bounces + 1)
+
+
 func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: Vector2,
-		shell_rolls: Dictionary, sustained := false, chained := false, guest := {}) -> bool:
+		shell_rolls: Dictionary, sustained := false, chained := false, guest := {}, bounces := 0) -> bool:
 	if party and target < Party.PLAYER_TARGET:
 		return party.shot_friend(target, kind, point, direction)
+	if _in_crypt and SpellBook.is_bullet(kind) and _encounter.knight_blocking(target):
+		# Bound the return path between two overlapping shields.
+		if bounces < 2:
+			_ricochet(target, kind, point, direction, shell_rolls, guest, bounces)
+		return false
 	var spec := SpellBook.projectile(kind).duplicate()
 	var firearm := Guns.ITEMS.has(kind)
 	spec.pause = spec.get(&"pause", firearm_pause if firearm else spell_pause)
@@ -3009,6 +3036,7 @@ func _show_impact(point: Vector2, attack: StringName = &"", sound: AudioStream =
 		match attack:
 			&"kick": sound = KICK_SOUND
 			&"stake": sound = STAKE_SOUND
+			&"hammer": sound = preload("res://content/audio/iron_contact.wav")
 		_impact_sound.global_position = point
 		_impact_sound.stream = sound
 		_impact_sound.pitch_scale = randf_range(0.9, 1.1)

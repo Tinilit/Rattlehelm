@@ -36,6 +36,7 @@ func _run() -> void:
 	_sawed_off()
 	_railgun()
 	_boss_supply()
+	_necroshield()
 	yard.free()
 	print("Railgun and Sawed-Off failures: %d" % failed)
 	quit(int(failed > 0))
@@ -198,3 +199,64 @@ func _boss_supply() -> void:
 	for i in 24:
 		yard.tick(STEP, Vector2.ZERO, false)
 	_check(_relief().is_empty(), "Defeating the last boss ends emergency resupplies")
+
+
+func _necroshield() -> void:
+	var guest: Dictionary = yard.party.guests[2]
+	yard.party.friendly_fire = false
+	yard.guard.position = Vector2(340, 535)
+	guest.rig.position = Vector2(250, 535)
+	guest.motion.reset(1)
+	guest.motion.reset_ammo()
+	guest.effects.clear()
+	yard._magic.clear()
+	var plan := Plan.new(1, 42, -1, false, &"", false, 1)
+	plan.pits.clear()
+	# List the enemy behind the knight first. The ray must stop by distance,
+	# even if the covered target was registered before the shield.
+	var posts := PackedVector2Array([Vector2(900, 535), Vector2(650, 535), Vector2(475, 535)])
+	arena.start_room(yard._floor.world_rect(), posts, plan.pits, false, plan)
+	arena.tick(STEP)
+	var rear = arena._enemies[0]
+	var knight = arena._enemies[1]
+	_check(arena.knight_blocking(1), "A knight raises its shield against the firing line")
+	# Advance only the shooter, keeping the knight in the blocking pose.
+	_fire(guest.motion, guest.rig, 1)
+	var rail = guest.effects._rail
+	_check(arena._enemies[2].health == 0 and rail != null and rail._impacts.size() == 2
+		and knight.health == knight.health_max and rear.health == rear.health_max,
+		"The guest railgun pierces the first enemy and stops at the shield")
+	var returns: Array = guest.effects._tracers
+	_check(returns.size() == 1 and returns[0].get(&"reflected", false) and returns[0].kind == Guns.RAILGUN
+		and returns[0].position.x < returns[0].origin.x and rail != null
+		and returns[0].origin.is_equal_approx(rail._origin + Vector2.from_angle(rail._angle) * rail._length)
+		and yard._magic._tracers.is_empty(), "Only P2 draws the returning bolt from the beam endpoint")
+
+	for gun: StringName in [&"pistol", Guns.SAWED_OFF]:
+		var close := gun == Guns.SAWED_OFF
+		yard.guard.position.x = 585 if close else 250
+		yard.motion.reset(1)
+		yard.motion.reset_ammo()
+		yard._magic.clear()
+		_check(yard.set_loadout(gun), "Equip %s for a shield shot" % gun)
+		arena.start_room(yard._floor.world_rect(), posts.slice(0, 2), plan.pits, false, plan)
+		arena.tick(STEP)
+		yard.motion.aim_at(Vector2(1150, 440))
+		_check(arena.knight_blocking(1) and yard.motion.request_shot(), "Fire %s at a raised shield" % gun)
+		for frame in 15:
+			yard.motion.advance_2d(STEP, Vector2.ZERO, false, yard._floor)
+		if close:
+			_check(yard._magic._shots.is_empty(), "The shield already crosses the sawed-off barrel")
+		else:
+			_check(yard._magic._shots.size() == 1, "The pistol round flies before reaching the shield")
+			for frame in 20:
+				yard._magic.advance(STEP)
+				if yard._magic._shots.is_empty():
+					break
+		var reflected := 0
+		for trace: Dictionary in yard._magic._tracers:
+			if trace.get(&"reflected", false) and trace.kind == gun and trace.position.x < trace.origin.x:
+				reflected += 1
+		_check(reflected == (Book.spread(gun).size() if close else 1)
+			and knight.health == knight.health_max and rear.health == rear.health_max,
+			"The shield returns each %s projectile exactly once and protects both enemies" % gun)

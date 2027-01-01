@@ -21,6 +21,7 @@ const Route := preload("res://game/autoplay_route.gd")
 const Approach := preload("res://game/patrol_approach.gd")
 const Grapple := preload("res://game/grapple.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
+const NightWard := preload("res://actors/undead/knights/night_ward.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Brute := preload("res://game/brute_ability.gd")
 const Lord := preload("res://game/gate_lord.gd")
@@ -38,12 +39,16 @@ const GUARD := preload("res://actors/ember_guard/EmberGuard.tscn")
 const HALF_EXTENT := Vector2(14, 7)
 const SOLID_HALF_EXTENT := Vector2(11, 6)
 const CROWD_SPACING := Vector2(69, 32)
-const TYPES := [&"fiend", &"imp", &"butcher", &"boss", &"summoner", &"brute"]
+const TYPES := [&"fiend", &"imp", &"butcher", &"boss", &"summoner", &"brute", &"knight"]
 const FIEND := 0
 const BUTCHER := 2
 const BOSS := 3
 const SUMMONER := 4
 const BRUTE := 5
+const KNIGHT := 6
+const NECRO_IMPACT := 1.2
+const KNIGHT_WARD_DURATION := 5.0
+const KNIGHT_WARD_RECOVERY := 7.0
 const UNDEAD_RECOVERY := 10.0
 enum ImpactMode { NORMAL, KICK, FINISH }
 const GATE_LORDS := [&"kragmol", &"velzar", &"gornox"]
@@ -71,12 +76,13 @@ const PREPARE_INTERVAL := 4
 const ARC_CRIT_INTERVAL := 0.6
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 # A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
-const HEALTH := [54, 40, 88, 0, 68, 280] # The Sovereign uses boss_health.
-const PACE := [1.0, 1.23, 0.83, 1.08, 1.08, 1.06]
-const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0, 0.32]
+const BASE_HEALTH := 54
+const HEALTH := [BASE_HEALTH, 40, 88, 0, 68, 280, BASE_HEALTH * 3] # The Sovereign uses boss_health.
+const PACE := [1.0, 1.23, 0.83, 1.08, 1.08, 1.06, 1.23]
+const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0, 0.32, 0.85]
 const MAX_TRANSFERS := 2
 const HARD_IMPACT_SPEED := 168.0
-const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.95, 0.0, 0.72]
+const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.95, 0.0, 0.72, 0.80]
 const SPAWN_OFFSETS := [
 	Vector2(-38, 30), Vector2(58, 10), Vector2(-84, 55), Vector2(38, 66),
 	Vector2(-72, -10), Vector2(95, 42), Vector2(-4, 0), Vector2(-24, 63),
@@ -127,6 +133,7 @@ class Demon:
 	var rig: EmberGuard
 	var special: Brute
 	var magic: Magic
+	var ward: NightWard
 	var shaft := PackedVector2Array()
 	var arc_crit_delay := 0.0
 	var execution: Execution
@@ -148,6 +155,7 @@ class Demon:
 	var intent: StringName = &"idle"
 	var kind := -1
 	var skin: StringName
+	var necro_sword := false
 	var mirror := false
 	var gate_lord: bool:
 		get: return not mirror and skin in GATE_LORDS
@@ -156,6 +164,8 @@ class Demon:
 	var cooldown := 0.0
 	var block_time := 0.0
 	var block_cooldown := 0.0
+	var antimagic_time := 0.0
+	var antimagic_cooldown := 0.0
 	var flash := 0.0
 	var emerging := 0.0
 	var pending_time := 0.0
@@ -206,6 +216,8 @@ var _room_positions := PackedVector2Array()
 var _room_slots := 0
 var cemetery := false
 var _vault := 0
+var _vault_seed := 0
+var _knight_posts := PackedInt32Array()
 var _with_elites := false
 var _roster: Array[int] = []
 var _vitals: Vitals
@@ -325,6 +337,12 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 	if street != null:
 		cemetery = street.cemetery
 	_vault = street.number if cemetery and street != null else 0
+	_knight_posts.clear()
+	if _vault > 0:
+		_vault_seed = street.room_seed
+		_knight_posts.append(1)
+		if _vault >= 5:
+			_knight_posts.append(5)
 	_with_elites = with_elites and not cemetery
 	_roster.clear()
 	if not cemetery and street != null and street.number > Street.PORTAL_STREET:
@@ -338,6 +356,7 @@ func start_portal_room(bounds: Rect2, pits: Array[Rect2] = [], second := false, 
 	_portal_room = true
 	cemetery = false
 	_vault = 0
+	_knight_posts.clear()
 	# The same run always meets the same lord, including after a restart.
 	_gate_lord_skin = GATE_LORDS[posmod(room_seed, GATE_LORDS.size())] if second else &""
 	_with_elites = false
@@ -542,7 +561,9 @@ func _place_patrol() -> void:
 		if kinds.is_empty() or not area.contains(point) or _inside_any(point, _pits):
 			continue
 		var kind := kinds[_spawned % kinds.size()]
-		if not _roster.is_empty():
+		if _spawned in _knight_posts:
+			kind = KNIGHT
+		elif not _roster.is_empty():
 			kind = _roster[_spawned]
 		elif _with_elites:
 			if _spawned == 1:
@@ -671,14 +692,24 @@ func _try_spawn() -> void:
 func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 	# Pick by spawn order so recycling a pool slot never locks it to one costume.
 	var skin: StringName = &"smith" if kind == FIEND and ordinal % 2 == 1 else TYPES[kind]
-	if cemetery:
-		# Rotate the first silhouette from vault to vault, filling every
-		# group of five with one of each selected kit.
-		skin = DemonSkin.UNDEAD[posmod(_vault - 1 + ordinal, DemonSkin.UNDEAD.size())]
+	var necro := false
+	if kind == KNIGHT:
+		var post := _knight_posts.find(ordinal)
+		skin = DemonSkin.KNIGHTS[posmod(_vault - 1 + post, DemonSkin.KNIGHTS.size())]
+		# A room retains the same weapons when the party comes back from the guild.
+		necro = hash(Vector2i(_vault_seed, ordinal)) % 4 == 0
+	elif cemetery:
+		# Keep the five shamblers in rotation even where a knight takes a post.
+		var rank := ordinal
+		for post in _knight_posts:
+			if post < ordinal:
+				rank -= 1
+		skin = DemonSkin.UNDEAD[posmod(_vault - 1 + rank, DemonSkin.UNDEAD.size())]
 	elif _second_portal and kind == BOSS and ordinal == GATE_ARMY - 1:
 		skin = _gate_lord_skin
-	var carry_shield := not cemetery and kind < BOSS and ordinal % 4 == 2
-	if enemy.prepared and enemy.skin == skin and enemy.kind == kind and enemy.motion.facing() == facing and enemy.rig.has_shield() == carry_shield:
+	var carry_shield := kind == KNIGHT or (not cemetery and kind < BOSS and ordinal % 4 == 2)
+	if enemy.prepared and enemy.skin == skin and enemy.kind == kind and enemy.necro_sword == necro \
+			and enemy.motion.facing() == facing and enemy.rig.has_shield() == carry_shield:
 		return true
 	if enemy.skin != skin:
 		if not DemonSkin.apply(enemy.rig, skin):
@@ -686,11 +717,19 @@ func _prepare_pose(enemy: Demon, kind: int, facing: int, ordinal: int) -> bool:
 			return false
 		enemy.skin = skin
 	enemy.kind = kind
+	enemy.necro_sword = necro
 	# A pooled swordsman can rotate between patrol and shield duty.
 	if carry_shield != enemy.rig.has_shield():
 		if not enemy.rig.equip_hand(&"near", &"oak_buckler" if carry_shield else &"falchion") \
 				or not enemy.rig.equip_hand(&"far", &"falchion" if carry_shield else &""):
 			return false
+	if kind == KNIGHT:
+		DemonSkin.knight_weapon(enemy.rig, necro)
+		if enemy.ward == null:
+			enemy.ward = NightWard.new()
+			enemy.rig.add_child(enemy.ward)
+	elif enemy.ward != null:
+		enemy.ward.hide()
 	enemy.motion.reset(facing)
 	enemy.prepared = true
 	return true
@@ -762,6 +801,8 @@ func _spawn(point: Vector2, kind: int, summoned := false, mirror := false) -> in
 	enemy.cooldown = 0.0
 	enemy.block_time = 0.0
 	enemy.block_cooldown = 0.0
+	if kind == KNIGHT:
+		_end_knight_stance(enemy)
 	enemy.flash = 0.0
 	enemy.propelled = false
 	enemy.transfers_left = 0
@@ -829,7 +870,7 @@ func repel_enemies(origin: Vector2, radius: float) -> void:
 		var offset := enemy.rig.position - origin
 		if enemy.health <= 0 or _reserved.has(index) or offset.length_squared() > radius * radius:
 			continue
-		if enemy.gate_lord and not _lord.action.is_empty():
+		if knight_antimagic(index) or (enemy.gate_lord and not _lord.action.is_empty()):
 			continue
 		var direction := offset.normalized() if not offset.is_zero_approx() else Vector2(-enemy.motion.facing(), 0)
 		enemy.stun = Book.RENEWAL_STUN
@@ -893,6 +934,13 @@ func tick(delta: float) -> void:
 			continue
 		enemy.arc_crit_delay = maxf(0.0, enemy.arc_crit_delay - delta)
 		var action := enemy.motion.combat_state()
+		var target := _nearest_hero(enemy.rig.position)
+		var distance := enemy.rig.position.distance_to(target.rig.position)
+		if enemy.kind == KNIGHT and enemy.health > 0:
+			# Kiting past the cast range cannot shorten a ward already in effect.
+			var engaged := target.health > 0 and (distance <= CAST_RANGE or enemy.antimagic_time > 0.0)
+			_advance_knight_stance(enemy, delta, action, engaged)
+			enemy.ward.present(enemy.rig, enemy.antimagic_time)
 		if action == &"carried":
 			continue
 		if action == &"dead" and enemy.execution != null:
@@ -903,8 +951,6 @@ func tick(delta: float) -> void:
 		# Spread IK over ticks and avoid rebuilding an unseen intermediate
 		# skeleton when the browser runs multiple ticks for one video frame.
 		enemy.pending_time += delta
-		var target := _nearest_hero(enemy.rig.position)
-		var distance := enemy.rig.position.distance_to(target.rig.position)
 		var stride := 1 if count < 8 else (3 if count >= 14 and distance > 115.0 else 2)
 		var paint := (_tick + index) % stride == stride - 1 and frame != enemy.last_paint_frame
 		if enemy.kind not in [BRUTE, BOSS] and count >= 8 and (_tick + index) % 2 == 0 and enemy.pending_time < 1.0 / 30.0 \
@@ -935,7 +981,7 @@ func tick(delta: float) -> void:
 		if enemy.kind == BOSS and enemy.special.spin_charge():
 			for slot in _solid_heroes:
 				_floor.update_footprint(-1 - slot)
-		var running := enemy.intent in [&"flank", &"flee", Brute.RUSH, Brute.SPIN] \
+		var running := enemy.kind == KNIGHT or enemy.intent in [&"flank", &"flee", Brute.RUSH, Brute.SPIN] \
 			or distance > (64 if enemy.kind in [BOSS, BRUTE] else 115)
 		if enemy.rig.is_undead():
 			running = false
@@ -996,6 +1042,8 @@ func tick(delta: float) -> void:
 		enemy.flash = maxf(enemy.flash - step, 0.0)
 		enemy.emerging = maxf(enemy.emerging - step, 0.0)
 		var tint := Color.WHITE.lerp(Color(1.8, 0.65, 0.45, 0.55), enemy.emerging / 0.18)
+		if enemy.kind == KNIGHT and enemy.antimagic_time > 0.0:
+			tint *= Color(1.18, 1.06, 1.49)
 		if enemy.gate_lord or (enemy.mirror and _lord != null and _lord.rage):
 			tint *= _lord.tint()
 		if enemy.stun > 0.0 and enemy.health > 0:
@@ -1017,6 +1065,9 @@ func _clear_magic() -> void:
 	for mage in _mages:
 		mage.magic.cancel()
 	_mages.clear()
+	for enemy in _enemies:
+		if enemy.kind == KNIGHT:
+			_end_knight_stance(enemy)
 
 
 func _retire_mage(enemy: Demon) -> void:
@@ -1268,6 +1319,8 @@ func _advance_ritual(enemy: Demon) -> void:
 
 func _disperse(enemy: Demon) -> void:
 	enemy.downed_time = 0.0
+	if enemy.kind == KNIGHT:
+		_end_knight_stance(enemy)
 	enemy.motion.descent.restore(enemy.rig)
 	if enemy.special != null:
 		enemy.special.cancel(enemy.rig)
@@ -1278,6 +1331,87 @@ func _disperse(enemy: Demon) -> void:
 		enemy.execution.retire()
 		enemy.execution = null
 		enemy.motion.execution_cut = &""
+
+
+func _standing_knight(index: int) -> bool:
+	return _active and index >= 0 and index < _enemies.size() and _enemies[index].kind == KNIGHT \
+		and _enemies[index].health > 0 and not _reserved.has(index) and not _enemies[index].dispersed
+
+
+func knight_blocking(index: int) -> bool:
+	return _standing_knight(index) and _enemies[index].motion.is_blocking()
+
+
+func knight_antimagic(index: int) -> bool:
+	return _standing_knight(index) and _enemies[index].antimagic_time > 0.0
+
+
+func _end_knight_stance(enemy: Demon) -> void:
+	if enemy.kind != KNIGHT:
+		return
+	enemy.motion.set_blocking(false)
+	enemy.block_time = 0.0
+	enemy.block_cooldown = 0.0
+	enemy.antimagic_time = 0.0
+	if enemy.ward != null:
+		enemy.ward.hide()
+	# Two knights entering together should leave different openings.
+	enemy.antimagic_cooldown = 0.8 if enemy.formation == 1 else 3.3
+
+
+func _advance_knight_stance(enemy: Demon, delta: float, action: StringName, engaged: bool) -> void:
+	if not engaged:
+		_end_knight_stance(enemy)
+		return
+	# Both clocks use real combat time, even when AI and paint frames are skipped.
+	enemy.block_cooldown = maxf(0.0, enemy.block_cooldown - delta)
+	if enemy.block_time > 0.0:
+		enemy.block_time -= delta
+		if enemy.block_time <= Motion.EPSILON or enemy.stun > 0.0 or not enemy.motion.is_blocking():
+			enemy.block_time = 0.0
+			enemy.motion.set_blocking(false)
+	if enemy.antimagic_time > 0.0:
+		enemy.antimagic_time -= delta
+		if enemy.antimagic_time <= Motion.EPSILON:
+			enemy.antimagic_time = 0.0
+			enemy.antimagic_cooldown = KNIGHT_WARD_RECOVERY
+	else:
+		enemy.antimagic_cooldown = maxf(0.0, enemy.antimagic_cooldown - delta)
+		if enemy.antimagic_cooldown <= Motion.EPSILON and action != &"carried" and not enemy.motion.is_prone():
+			enemy.antimagic_time = KNIGHT_WARD_DURATION
+
+
+func _guard_knight(enemy: Demon) -> bool:
+	if enemy.block_time > 0.0:
+		return true
+	if enemy.block_cooldown > Motion.EPSILON:
+		return false
+	# A ranged ally can cover the player the knight is currently chasing.
+	# Face the threat and plant both feet until this short guard ends.
+	var threat: Hero
+	var nearest := INF
+	for hero in _party:
+		if hero.health <= 0 or hero.motion.descent.active:
+			continue
+		var offset := hero.rig.position - enemy.rig.position
+		var distance := offset.length_squared()
+		if distance >= nearest:
+			continue
+		var gun := hero.rig.has_firearm() and absf(offset.x) <= 510 and absf(offset.y) <= 90
+		var swing := absf(offset.x) <= 135 and absf(offset.y) <= 36 and not hero.motion.attack_name().is_empty()
+		if gun or swing:
+			threat = hero
+			nearest = distance
+	if threat == null:
+		return false
+	enemy.motion.aim_at(threat.rig.global_position)
+	enemy.motion.set_blocking(true)
+	if not enemy.motion.is_blocking():
+		enemy.motion.set_blocking(false)
+		return false
+	enemy.block_time = 0.82 if threat.rig.has_firearm() else 0.48
+	enemy.block_cooldown = 2.8
+	return true
 
 
 func _guard_sword(enemy: Demon, offset: Vector2, delta: float, target: Hero) -> void:
@@ -1349,10 +1483,14 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 	var center := enemy.rig.position
 	var offset := target.rig.position - center
 	var facing := signf(offset.x)
+	var knight := enemy.kind == KNIGHT
+	if knight and _guard_knight(enemy):
+		enemy.intent = &"block"
+		return Vector2.ZERO
 	# At point blank the player's feet are inside the rig's aim dead zone.
 	# Keep giants facing the incoming side until the wind-up starts.
 	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if giant else target.rig.global_position)
-	if enemy.rig.has_shield():
+	if not knight and enemy.rig.has_shield():
 		_guard_sword(enemy, offset, delta, target)
 	var in_reach := absf(offset.x) <= 74 and absf(offset.x) > 24
 	if giant:
@@ -1402,7 +1540,9 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 		goal.x -= facing * minf(58.0, absf(offset.x))
 	else:
 		var room := _bounds.grow(-16)
-		goal = enemy.approach.destination(enemy.formation, center, goal, target.velocity, room, _prop_bounds)
+		# Knights close directly and cut off a retreat instead of circling behind.
+		var order := 2 if knight else enemy.formation
+		goal = enemy.approach.destination(order, center, goal, target.velocity, room, _prop_bounds)
 		goal = goal.clamp(room.position, room.end)
 		if enemy.approach.flanking:
 			enemy.intent = &"flank"
@@ -1714,7 +1854,7 @@ func _player_hit(hero: Hero, index: int, reaction: StringName, direction: Vector
 		damage *= 2
 	if blocked and damage > 0:
 		damage = Combat.mitigated(enemy.motion, damage, true)
-	if critical and damage >= enemy.health and not enemy.gate_lord and not enemy.mirror:
+	if critical and damage >= enemy.health and enemy.kind != KNIGHT and not enemy.gate_lord and not enemy.mirror:
 		if not melee_hand.is_empty():
 			return _critical_melee(hero, index, melee_hand, direction)
 		return _execute(index, direction, hero.stats.get(&"slot", 1))
@@ -1849,21 +1989,32 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 	return first
 
 
-func rail_contacts(height: float, start: Vector2, end: Vector2, radius: float, stop: float, hits: Dictionary,
-		shooter := 1) -> void:
+func rail_contacts(height: float, start: Vector2, end: Vector2, radius: float, stop: Dictionary, hits: Dictionary,
+		shooter := 1) -> Dictionary:
+	# An active necroshield terminates the piercing segment. Find the nearest
+	# one first so enemy roster order can never expose targets behind it.
+	for index in _enemies.size():
+		if not knight_blocking(index):
+			continue
+		var rig := _enemies[index].rig
+		var touch := minf(Sweep.shield_fraction(rig, start, end, radius),
+			Sweep.spell_fraction(rig, start, end, radius, height, Combat.LANE_REACH, true))
+		if touch < stop.fraction:
+			stop = {fraction = touch, target = index}
 	if _lord != null:
-		_lord.targets.trace(start, end, radius, shooter, stop, hits)
+		_lord.targets.trace(start, end, radius, shooter, stop.fraction, hits)
 	for index in _enemies.size():
 		var enemy := _enemies[index]
 		if enemy.health <= 0 or _reserved.has(index) or hits.has(index):
 			continue
 		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH, true)
-		if fraction < stop:
+		if fraction < stop.fraction:
 			hits[index] = start.lerp(end, fraction)
+	return stop
 
 
 func spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false,
-		shooter := 1) -> Dictionary:
+		shooter := 1, ignore_index := -1) -> Dictionary:
 	# The narrow phase expands each rotated local axis by the projectile
 	# radius. Two radii conservatively cover both projections together.
 	var sweep_bounds := Rect2(start, end - start).abs().grow(radius * 2.0 + 0.001)
@@ -1873,7 +2024,7 @@ func spell_contact(height: float, start: Vector2, end: Vector2, radius: float, f
 	var victim := -1
 	for index in _enemies.size():
 		var enemy := _enemies[index]
-		if enemy.health <= 0 or _reserved.has(index):
+		if index == ignore_index or enemy.health <= 0 or _reserved.has(index):
 			continue
 		var lane := enemy.rig.global_position.y
 		if not firearm and (lane < min_lane or lane > max_lane):
@@ -1885,6 +2036,8 @@ func spell_contact(height: float, start: Vector2, end: Vector2, radius: float, f
 		if not sweep_bounds.intersects(bounds, true):
 			continue
 		var fraction := Sweep.spell_fraction(enemy.rig, start, end, radius, height, Combat.LANE_REACH, firearm)
+		if firearm and knight_blocking(index):
+			fraction = minf(fraction, Sweep.shield_fraction(enemy.rig, start, end, radius))
 		if fraction < first:
 			first = fraction
 			victim = index
@@ -2058,9 +2211,12 @@ func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
 		var direction := Vector2(offset.x, offset.y * 0.35).normalized()
 		if direction.is_zero_approx():
 			direction = Vector2(hero.motion.facing(), 0)
-		# Keep the normal kill, portal, critical and soul bookkeeping. A
-		# lethal blast always scatters the rig instead of starting a finisher.
+		# A knight's plate keeps the body intact even at the blast centre.
+		# The downed knight still needs a stake or a fall into a chasm.
 		var reaction := &"stagger" if enemy.kind == BOSS else &"knockdown"
+		if enemy.kind == KNIGHT:
+			_hit(i, reaction, direction, amount * (2 if critical else 1), 0.028, point, critical)
+			continue
 		if _finishing_hit(i, reaction, direction, amount * (2 if critical else 1), 0.028, point, critical) and not enemy.alive():
 			if not enemy.gate_lord:
 				shattered.emit(enemy.rig, origin)
@@ -2096,6 +2252,11 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 	var point := target_position(index) - Vector2(0, 95)
 	var reaction: StringName = spell.reaction
 	var enemy := _enemies[index]
+	if enemy.kind == KNIGHT:
+		if Book.is_bullet(kind) and knight_blocking(index):
+			return false
+		if knight_antimagic(index) and (kind.is_empty() or kind in [&"lightning", &"fire_breath", Guns.TESLA]):
+			return false
 	if kind == Guns.RAILGUN:
 		var amount: int = spell.damage
 		if is_boss(index):
@@ -2168,7 +2329,7 @@ func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int,
 		profile.interrupts_attack = false
 	var amount := mini(enemy.health, damage)
 	var depleted := amount == enemy.health
-	var collapse := depleted and cemetery and not finishing
+	var collapse := depleted and not finishing and (enemy.kind == KNIGHT or enemy.rig.is_undead())
 	var fatal := depleted and not collapse
 	# Allow follow-up damage during a stronger reaction, without restarting
 	# hitstun on every bullet or disrupting the landing/get-up animation.
@@ -2198,6 +2359,8 @@ func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int,
 	enemy.health -= amount
 	if depleted:
 		enemy.downed_time = UNDEAD_RECOVERY if collapse else 0.0
+		if enemy.kind == KNIGHT:
+			_end_knight_stance(enemy)
 	if collapse:
 		enemy.stun = 0.0
 		enemy.block_time = 0.0
@@ -2233,7 +2396,7 @@ func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int,
 	if amount > 0:
 		damage_number.emit(enemy.rig, amount, critical)
 	enemy_hit.emit(_enemy_id(index), reaction, direction, amount, fatal)
-	var effect := &"armour" if blocked or enemy.kind in [BUTCHER, BOSS] else &"demon"
+	var effect := &"armour" if blocked or enemy.kind in [BUTCHER, BOSS, KNIGHT] else &"demon"
 	feedback.emit(&"execution" if critical and fatal else effect, point, direction)
 	return true
 
@@ -2345,6 +2508,8 @@ func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,
 		var impact: float = enemy.rig.held_impact_scale(side) * DAMAGE_SCALE[enemy.kind] * damage_multiplier
 		if enemy.mirror:
 			impact *= 0.5
+		elif enemy.necro_sword:
+			impact *= NECRO_IMPACT
 		var hit := Combat.apply_hit(hero.motion, hero.health, kind, direction, impact, enemy.rig.held_strike_pause(side))
 		if hit.is_empty():
 			continue

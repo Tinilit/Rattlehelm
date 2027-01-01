@@ -6,6 +6,9 @@ const EPSILON := 0.000001
 const GROUND_PROJECTION := Vector2(1.0, 0.58)
 const NO_COLLISION := Vector3(1.0, 0.0, 0.0)
 const LANDING_INSET := 4.0
+# A stationary Smith spans 68px from heel to toe. A deck projects 12px
+# past the solid box on each side. Keep both boots inside that overhang.
+const SIDE_INSET := 24.0
 
 var _centers: Rect2
 var _half_extent: Vector2
@@ -38,23 +41,42 @@ func set_platforms(boxes: Array[Rect2], heights: PackedFloat32Array) -> void:
 		_decks[Rect2(box.position - _half_extent, box.size + 2.0 * _half_extent)] = heights[i]
 
 
-# A boot can catch the rim in flight. Plant the centre of the stance on
-# the lid, never on the extra clearance used for collisions at street level.
+# A boot can catch the rim in flight. A planted stance has to fit both
+# boots above the lid, including the narrower rear edge of its trapezoid.
 func landing_at(feet: Vector2, height: float, inset := LANDING_INSET) -> Vector3:
 	for deck in _decks:
-		if _decks[deck] <= height and _inside(feet, deck):
-			# The painted tops narrow at the back. Leave a little extra
-			# room on touchdown for the first stride out of the landing.
-			var rear := 1.0 - smoothstep(deck.position.y + _half_extent.y, deck.get_center().y, feet.y)
-			var margin := _half_extent + Vector2(6.0 + 10.0 * rear, 2.0) + Vector2.ONE * inset
-			var point := feet.clamp(deck.position + margin, deck.end - margin)
-			return Vector3(point.x, point.y, _decks[deck])
+		if _decks[deck] > height or not _inside(feet, deck):
+			continue
+		var center := deck.get_center()
+		var half := deck.size * 0.5 - _half_extent
+		var y := clampf(feet.y, center.y - half.y + 9 + inset, center.y + half.y - 6 - inset)
+		var taper := 1.0 - smoothstep(center.y - half.y + 9, center.y + half.y, y)
+		# Small stools still have a stable patch in the middle.
+		var dx := maxf(5, half.x - SIDE_INSET - taper * half.x * 0.2) - inset
+		return Vector3(clampf(feet.x, center.x - dx, center.x + dx), y, _decks[deck])
 	return Vector3(feet.x, feet.y, 0.0)
 
 
 func support_at(feet: Vector2, height: float) -> float:
 	var landing := landing_at(feet, height, 0.0)
 	return landing.z if feet == Vector2(landing.x, landing.y) else 0.0
+
+
+# Choose the side the stance left, even when the front or back edge is
+# closer to the hero's centre. That keeps a sideways step in its own lane.
+func deck_exit(feet: Vector2, height: float) -> Vector2:
+	var support := landing_at(feet, height, 0.0)
+	if support.z == 0.0:
+		return Vector2.ZERO
+	var outside := feet - Vector2(support.x, support.y)
+	for deck in _decks:
+		if not _inside(feet, deck):
+			continue
+		var axis := outside.abs().max_axis_index()
+		var exit := Vector2.ZERO
+		exit[axis] = (deck.end[axis] if outside[axis] > 0 else deck.position[axis]) - feet[axis]
+		return exit
+	return Vector2.ZERO
 
 
 # Update one slot in a shared movement pass. An empty footprint temporarily

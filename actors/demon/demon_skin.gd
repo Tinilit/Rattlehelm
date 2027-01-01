@@ -275,9 +275,32 @@ const EXPOSED := [
 static var _materials: Dictionary[StringName, ShaderMaterial] = {}
 
 const UNDEAD := EmberGuard.UNDEAD.IDS
+const Knight := preload("res://actors/undead/knights/vampire_armor.gd")
+const KNIGHTS := Knight.IDS
 
 
-static func _bind_undead(rig: EmberGuard, kind: StringName) -> bool:
+static func knight_weapon(rig: EmberGuard, necro: bool) -> void:
+	rig.set_costume_items(Knight.weapons(necro))
+
+
+static func _bind_knight(rig: EmberGuard, kind: StringName) -> bool:
+	rig.set_undead(&"")
+	if not _clear_skin(rig) or not rig.set_body_type(&"smith"):
+		return false
+	rig.set_smith_costume(Knight.suit(kind))
+	for side in ["near", "far"]:
+		for part in ["_hand", "_thumb", "_fingers"]:
+			var layer := rig.get_part(side + part)
+			layer.use_parent_material = false
+			layer.material = Knight.glove
+	if not rig.equip_hand(&"near", &"oak_buckler") or not rig.equip_hand(&"far", &"falchion"):
+		return false
+	knight_weapon(rig, false)
+	rig.set_meta(&"demon_skin", kind)
+	return true
+
+
+static func _clear_skin(rig: EmberGuard) -> bool:
 	# Strip overlays and shading left by a reused demon before mounting a
 	# complete kit. Both hand sockets travel with the new skeleton.
 	if not rig.equip_hairstyle(&"bald") or not rig.equip_hand(&"far", &"") or not rig.equip_hand(&"near", &""):
@@ -292,6 +315,12 @@ static func _bind_undead(rig: EmberGuard, kind: StringName) -> bool:
 	for part: StringName in [&"pelvis", &"near_thigh", &"far_thigh"]:
 		rig.get_part(part).self_modulate = Color.WHITE
 	rig.transform = Transform2D(0, Vector2(signf(rig.transform.x.x), 1), 0.0, rig.position)
+	return true
+
+
+static func _bind_undead(rig: EmberGuard, kind: StringName) -> bool:
+	if not _clear_skin(rig):
+		return false
 	rig.set_undead(kind)
 	var item := rig.undead.weapon
 	if rig.held_item_info(kind).is_empty() and not rig.register_held_item(
@@ -320,10 +349,14 @@ static func mouth(rig: EmberGuard) -> Vector2:
 static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 	if not is_instance_valid(rig) or not rig.is_node_ready():
 		return false
+	if kind in KNIGHTS:
+		return _bind_knight(rig, kind)
+	if kind not in UNDEAD and not SKINS.has(kind):
+		return false
+	if rig.body_type() == &"smith":
+		rig.set_body_type(&"ember_guard")
 	if kind in UNDEAD:
 		return _bind_undead(rig, kind)
-	if not SKINS.has(kind):
-		return false
 	rig.set_undead(&"")
 	var skin: Dictionary = SKINS[kind]
 	var summoner := kind == &"summoner"

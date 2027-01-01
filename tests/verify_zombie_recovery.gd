@@ -31,6 +31,7 @@ func _run() -> void:
 	_stake_window()
 	_throw()
 	_permanent()
+	_knights()
 	_auto()
 	_coop()
 	yard.free()
@@ -162,6 +163,74 @@ func _permanent() -> void:
 	_check(arena.cleared() and arena._enemies[0].downed_time == 0, "A pooled village demon dies normally")
 
 
+func _down_knight(depth: int) -> void:
+	yard.guard.position = FEET - Vector2(58, 0)
+	yard.motion.reset(1)
+	yard._inputs.clear()
+	arena.set_obstacles([])
+	var vault := Plan.new(depth, 1, -1, false, &"", false, 1)
+	arena.start_room(yard._stage.plan.bounds, [FEET + Vector2(280, 0), FEET], [], false, vault)
+	arena._finishing_hit(0, &"hit_reaction", Vector2.DOWN, 9999, 0.0, FEET)
+	foe = arena._enemies[1]
+	arena.critical_chance = 1.0
+	if depth == 1:
+		arena.spell_hit(1, SPELL, Vector2.RIGHT, &"pistol")
+	else:
+		foe.health = 1
+		arena.detonate(foe.rig.global_position, 1)
+	for i in 75:
+		if foe.motion.is_prone():
+			break
+		_step(1)
+	_check(foe.kind == Encounter.KNIGHT and foe.health == 0 and foe.motion.is_prone()
+		and absf(foe.downed_time - 10.0) <= STEP and foe.execution == null and arena._killed == 1,
+		"Knight %d keeps its armour intact after a lethal critical or explosion" % depth)
+	yard.guard.position = foe.rig.position - Vector2(50, 0)
+
+
+func _knights() -> void:
+	_down_knight(1)
+	arena.detonate(foe.rig.global_position, 1)
+	_step(594)
+	_check(foe.health == 0 and foe.motion.is_prone() and not arena.cleared(), "A blast cannot finish a fallen knight")
+	_step(12)
+	_check(foe.health == foe.health_max and foe.motion.combat_state() == &"get_up"
+		and arena._killed == 1, "An unstaked knight rises at ten seconds with all its health")
+	_down_knight(2)
+	var blows: Array[float] = []
+	var listen := func(_at: Vector2, kind: StringName) -> void:
+		if kind == &"hammer":
+			blows.append(yard.motion.brawl_time())
+	arena.impact.connect(listen)
+	yard._submit(&"yard_attack")
+	_step(ceili(Poses.Stake.BLOWS[2] / STEP) + 2)
+	_check(blows.size() == 3 and not arena.cleared() and foe.motion.is_prone() and yard.guard._stake._hammer.visible,
+		"Three hammer blows do not break through the armour")
+	yard.motion.cancel_for_equipment()
+	_step(25)
+	_check(blows.size() == 3 and foe.motion.is_prone() and not yard.guard._stake.visible
+		and not yard.guard._stake._hammer.visible, "An interrupted hammer sequence releases both props without kill credit")
+	blows.clear()
+	_step(maxi(0, floori((foe.downed_time - 0.18) / STEP)))
+	yard._submit(&"yard_attack")
+	var kneeling := true
+	var touchdown: Vector2 = foe.rig.get_part(&"head").global_position
+	for i in ceili((Poses.Stake.HAMMER_TIME + 0.20) / STEP):
+		_step(1)
+		if blows.size() == 4 and not foe.dispersed:
+			kneeling = kneeling and yard.motion.combat_state() == &"stake" \
+				and foe.rig.get_part(&"head").global_position.distance_to(touchdown) < 9.0 \
+				and yard.guard.get_part(&"pelvis").position.y > -48.0
+	var synchronized := blows.size() == 4
+	for i in blows.size():
+		synchronized = synchronized and absf(blows[i] - Poses.Stake.BLOWS[i]) < STEP * 1.5
+	_check(synchronized and arena._killed == 2 and foe.dispersed and arena.cleared(),
+		"A new attempt begun just before revival earns one kill on its fourth hammer blow")
+	_check(kneeling and yard.guard.get_part(&"far_hand").z_index == 0 and yard.guard.get_part(&"near_hand").z_index == 0,
+		"The knight stays flat and the hero kneels through impact, then both hands restore their depth")
+	arena.impact.disconnect(listen)
+
+
 func _auto() -> void:
 	_setup()
 	_down()
@@ -204,6 +273,22 @@ func _coop() -> void:
 	_step(ceili(Poses.STAKE_TIME / STEP))
 	_check(arena.cleared() and arena._killed == 1, "Simultaneous attacks award one kill")
 	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 0])
+	_down_knight(1)
+	# Test simultaneous claims without the host's fallback swing
+	# interrupting the guest via deliberate friendly fire.
+	yard.party.command([1, "friendly_fire", false])
+	guest.rig.position = foe.rig.position + Vector2(42, 0)
+	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 1])
+	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 0])
+	_step(3)
+	yard._submit(&"yard_attack")
+	_step(ceili(Poses.Stake.BLOWS[2] / STEP))
+	_check(guest.motion.combat_state() == &"stake" and yard.motion.combat_state() != &"stake"
+		and foe.motion.is_prone(), "The guest alone holds the knight through the third blow")
+	_step(ceili((Poses.Stake.HAMMER_TIME - Poses.Stake.BLOWS[2]) / STEP) + 2)
+	_check(arena.cleared() and arena._killed == 2 and guest.motion.combat_state() != &"stake",
+		"A guest's single tap drives all four blows and releases the knight")
+	yard.party.command([1, "friendly_fire", true])
 	_setup()
 	_down()
 	guest.rig.position = foe.rig.position + Vector2(164, 0)

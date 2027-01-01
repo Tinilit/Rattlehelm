@@ -112,6 +112,25 @@ static func spell_fraction(guard: EmberGuard, start: Vector2, end: Vector2,
 	return lerpf(span.x, span.y, first) if is_finite(first) else INF
 
 
+static func shield_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radius: float) -> float:
+	# Trace the raised heater shield itself, including its pointed lower half.
+	# Use the actual painted transform even during the transition to one knee.
+	var shield := guard.get_part(&"near_item")
+	var rect := shield.get_rect().grow(radius / shield.global_transform.x.length())
+	var a := (shield.to_local(start) - rect.position) / rect.size
+	var b := (shield.to_local(end) - rect.position) / rect.size
+	var rim := PackedVector2Array([Vector2(0.50, 0.01), Vector2(0.98, 0.12), Vector2(0.93, 0.52),
+		Vector2(0.76, 0.79), Vector2(0.5, 0.99), Vector2(0.24, 0.79), Vector2(0.07, 0.52), Vector2(0.02, 0.12)])
+	if Geometry2D.is_point_in_polygon(a, rim):
+		return 0.0
+	var first := INF
+	for i in rim.size():
+		var point = Geometry2D.segment_intersects_segment(a, b, rim[i-1], rim[i])
+		if point != null:
+			first = minf(first, a.distance_squared_to(point))
+	return sqrt(first / a.distance_squared_to(b)) if first < INF and a != b else INF
+
+
 static func _legs_fraction(guard: EmberGuard, start: Vector2, end: Vector2, radius: float) -> float:
 	# Follow each thigh, shin and boot independently, including a lifted
 	# foot or a knocked-down rig. Leave the gap between the legs open.

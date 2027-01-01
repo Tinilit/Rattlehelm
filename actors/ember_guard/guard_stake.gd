@@ -1,12 +1,25 @@
 extends Node2D
-## An execution prop attached between the near palm and its fingers.
+## Stake the fallen with the near hand, or brace with the far hand
+## so the near hand can drive the point through a knight's armour.
 const Kneel := preload("res://actors/ember_guard/guard_loot.gd")
 const CONTACT := 0.48
 const DURATION := 0.85
 const LENGTH := 39.0
+const BLOWS := [0.62, 0.98, 1.34, 1.79]
+const HAMMER_TIME := 2.24
+const HAMMER := preload("res://actors/ember_guard/art/props/stake-hammer.png")
+const STAKE := preload("res://actors/ember_guard/art/props/oak-stake.png")
+var _hammer: Sprite2D
+var _tip := LENGTH
+
+
+static func head_offset(hits: float) -> Vector2:
+	return Vector2(0, -56.0 + 5.0 * hits)
 
 
 static func sample(base: Dictionary, time: float, heart: Vector2) -> Dictionary:
+	if base.get(&"stake_hammer", false):
+		return _hammer_pose(base, time, heart)
 	# Use the chest-opening footwork. Plant the forward boot before the
 	# back knee comes down and keep that knee planted through the thrust.
 	var pose := Kneel.sample(base, time * Kneel.DURATION / DURATION, &"")
@@ -40,6 +53,15 @@ static func sample(base: Dictionary, time: float, heart: Vector2) -> Dictionary:
 
 func fit(rig: Node2D, pose: Dictionary) -> void:
 	var time: float = pose.get(&"stake_time", -1.0)
+	var exposed := roundf(pose.get(&"stake_tip", LENGTH))
+	if exposed != _tip:
+		_tip = exposed
+		queue_redraw()
+	if pose.has(&"hammer_angle"):
+		_fit_hammer(rig, pose, time)
+		return
+	if _hammer != null:
+		_hammer.hide()
 	visible = time > 0.045 and time < 0.78
 	if not visible:
 		return
@@ -53,17 +75,71 @@ func fit(rig: Node2D, pose: Dictionary) -> void:
 	modulate.a = smoothstep(0.045, 0.11, time) * (1.0 - smoothstep(0.70, 0.78, time))
 
 
+static func _hammer_pose(base: Dictionary, time: float, heart: Vector2) -> Dictionary:
+	# Freeze the chest-opening animation on one knee until the fourth hit.
+	var kneel_time := minf(time, 0.60) + maxf(0.0, time - (HAMMER_TIME - 0.64))
+	var pose := Kneel.sample(base, kneel_time, &"")
+	var ready := smoothstep(0.04, 0.40, time) * (1.0 - smoothstep(1.92, HAMMER_TIME, time))
+	var pressure := 0.0
+	var depth := 0.0
+	for hit: float in BLOWS:
+		pressure += smoothstep(hit - 0.14, hit, time) * (1.0 - smoothstep(hit + 0.04, hit + 0.20, time))
+		depth += smoothstep(hit - 0.02, hit + 0.045, time)
+	var cap := heart + head_offset(depth)
+	var windup := Vector2(-3, -109) - Vector2(5, 12) * smoothstep(1.43, 1.63, time)
+	# Recoil on the last blow only lifts the tool a handspan before stowing.
+	pressure = maxf(pressure, 0.78 * smoothstep(BLOWS[-1] - 0.08, BLOWS[-1], time))
+	pose.hands_free = true
+	pose.stake_time = time
+	pose.stake_tip = heart.y - cap.y - 19.0
+	pose.near_empty_style = &"weapon_grip"
+	pose.far_empty_style = &"weapon_grip"
+	pose.near_arm_bend = 1.0
+	# Brace the far elbow outside the stake so the upper sleeve stays
+	# visible above the breastplate throughout the downward stroke.
+	pose.far_arm_bend = -1.0
+	pose.near_wrist_alignment = 0.0
+	pose.far_wrist_alignment = 0.0
+	pose.torso_deg = lerpf(base.torso_deg, 14.0 + 15.0 * pressure, ready)
+	pose.head_deg = lerpf(base.head_deg, 23.0 + 12.0 * pressure, ready)
+	pose.neck_deg = lerpf(base.neck_deg, 10.0 + 7.0 * pressure, ready)
+	pose.pelvis += Vector2(2, 1.5) * pressure
+	pose.expression = &"effort" if ready > 0.5 else &"neutral"
+	pose.hammer_angle = lerpf(-0.13, PI / 2.0, pressure)
+	pose.near_grip = base.near_grip.lerp(windup.lerp(cap - Vector2(31, 12), pressure), ready)
+	pose.near_hand_deg = lerpf(base.near_hand_deg, -34.0 + 65.0 * pressure, ready)
+	pose.far_grip = base.far_grip.lerp(cap + Vector2(0, 19), ready)
+	pose.far_hand_deg = lerpf(base.far_hand_deg, 54.0, ready)
+	return pose
+
+
+func _fit_hammer(rig: Node2D, pose: Dictionary, time: float) -> void:
+	visible = time > 0.045 and time < 2.08
+	if not visible:
+		if _hammer != null:
+			_hammer.hide()
+		return
+	if _hammer == null:
+		_hammer = Sprite2D.new()
+		_hammer.texture = HAMMER
+		_hammer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_hammer.offset = Vector2(0, -0.25 * HAMMER.get_height())
+		rig.get_part(&"near_hand").add_child(_hammer)
+	_hammer.show()
+	var palm := rig.to_local(rig.get_grip_point(&"near").global_position)
+	var offhand := rig.to_local(rig.get_grip_point(&"far").global_position)
+	global_transform = rig.global_transform * Transform2D(0.0, offhand)
+	var scale_factor := 56.0 / HAMMER.get_height()
+	_hammer.global_transform = rig.global_transform * Transform2D(pose.hammer_angle, palm).scaled_local(Vector2.ONE * scale_factor)
+	modulate.a = smoothstep(0.045, 0.15, time) * (1.0 - smoothstep(1.90, 2.08, time))
+	_hammer.modulate.a = modulate.a
+
+
 func _draw() -> void:
-	var outline := PackedVector2Array([Vector2(-5,-17), Vector2(-3,-19), Vector2(4,-18),
-		Vector2(5,-15), Vector2(4,21), Vector2(0,LENGTH), Vector2(-4,24), Vector2(-5,-17)])
-	draw_colored_polygon(outline, Color("945029"))
-	draw_colored_polygon(PackedVector2Array([Vector2(-4,-16), Vector2(1,-17), Vector2(0,23), Vector2(-4,25)]), Color("df9849"))
-	draw_colored_polygon(PackedVector2Array([Vector2(-4,23), Vector2(0,19), Vector2(4,22), Vector2(0,LENGTH)]), Color("ffdd8b"))
-	draw_colored_polygon(PackedVector2Array([Vector2(0,19), Vector2(4,22), Vector2(0,LENGTH)]), Color("b06831"))
-	draw_line(Vector2(-2,11), Vector2(-2,18), Color("fff191"), 1, true)
-	draw_line(Vector2(2,6), Vector2(2,20), Color("572311"), 1, true)
-	draw_polyline(outline, Color("26120e"), 2.0, true)
-	for y in [-14, 10]:
-		draw_rect(Rect2(-6,y,12,5), Color("251314"))
-		draw_rect(Rect2(-5,y+1,10,3), Color("b76828"))
-		draw_rect(Rect2(-4,y+1,5,2), Color("ffcf65"))
+	# Clip the buried tip without scaling the wood grain or moving the grip.
+	var above := 19.0
+	var exposed := above + _tip
+	var full := STAKE.get_size()
+	var width := (above + LENGTH) * full.aspect() * 1.12
+	var source := Rect2(0, 0, full.x, full.y * exposed / (above + LENGTH))
+	draw_texture_rect_region(STAKE, Rect2(-0.5 * width, -above, width, exposed), source)

@@ -57,6 +57,11 @@ func rail_fire(start: Vector2, end: Vector2, impacts: PackedVector2Array) -> voi
 	_rail_effects().fire(start, end, impacts)
 
 
+func ricochet(kind: StringName, start: Vector2, tip: Vector2) -> void:
+	_tracers.append({kind = kind, origin = start, position = tip, age = 0.0, reflected = true})
+	queue_redraw()
+
+
 func show_charge(kind: StringName, palm: Vector2, direction: Vector2, time: float) -> void:
 	var visible_charge := kind if time < CAST.RELEASE else &""
 	if visible_charge.is_empty() and _charging.is_empty():
@@ -324,7 +329,10 @@ func _draw() -> void:
 		else:
 			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
 	for trace: Dictionary in _tracers:
-		_tracer(trace.kind, local * trace.origin, local * trace.position, 1.0 - trace.age / TRACER_LIFE)
+		var tip: Vector2 = trace.position
+		if trace.has(&"reflected"):
+			tip = trace.origin.lerp(tip, minf(1.0, 0.22 + trace.age * 22.0))
+		_tracer(trace.kind, local * trace.origin, local * tip, 1.0 - trace.age / TRACER_LIFE)
 	for live: Dictionary in _channels.values():
 		_draw_beam(live, local)
 		var previous: Vector2 = local * live.end

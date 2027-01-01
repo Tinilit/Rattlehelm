@@ -122,15 +122,21 @@ func _test_decks(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalka
 		for tick in 15:
 			motion.advance_2d(STEP, Vector2.ZERO, false, area)
 		_check(motion.visual_height() == h and actor.diagnostics().visual_lift == h
-			and actor.get_node(^"GroundShadow").position.y == -h and area.contains(actor.position, h)
+			and actor.z_index == 1 and actor.get_node(^"GroundShadow").position.y == -h and area.contains(actor.position, h)
 			and not area.contains(actor.position), "Standing on deck at %d, real rig and shadow agree" % h)
 	var stepped := false
+	var lane := actor.position.y
+	var continuous := true
 	for tick in 90:
+		var previous := actor.position
 		motion.advance_2d(STEP, Vector2.RIGHT, true, area)
+		continuous = continuous and actor.position.distance_to(previous) < 340.0 * STEP \
+			and is_equal_approx(actor.position.y, lane)
 		if motion.visual_height() > 0 and motion.visual_height() < plan.platform_heights[-1]:
 			stepped = true
-	_check(stepped and motion.visual_height() == 0 and actor.diagnostics().visual_lift == 0
-		and actor.position.x > plan.barriers[-1].end.x, "Walking off the edge falls back to ground")
+	_check(continuous and stepped and motion.visual_height() == 0 and actor.diagnostics().visual_lift == 0
+		and actor.z_index == 0 and actor.position.x > plan.barriers[-1].end.x,
+		"Walking off the edge keeps the same lane without snapping and restores normal depth")
 
 
 func _jump_in_depth(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalkableArea) -> void:
@@ -183,6 +189,23 @@ func _upper_deck(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalka
 		and actor.get_node(^"GroundShadow").position.y == 0, "Stopping behind the lid drops to clear ground")
 
 
+func _check_boot_support() -> void:
+	# Try the low gravedigger's chest, narrow props and the widest tables.
+	for width in [84, 62, 118, 158]:
+		var box := Rect2(480, 700, width, Plan.DECK_DEPTH)
+		var area := GuardWalkableArea.new(Rect2(0, 0, 1200, 900), [box], BOOTS)
+		area.set_platforms([box], PackedFloat32Array([Plan.LOW_STEP]))
+		for side in [-1, 1]:
+			for row in [-20, 0, 18]:
+				var edge := box.get_center() + Vector2(side * (width * 0.5 - 7), row)
+				var planted := area.landing_at(edge, Plan.LOW_STEP)
+				var at := Vector2(planted.x, planted.y)
+				_check(area.support_at(edge, Plan.LOW_STEP) == 0 and planted.z == Plan.LOW_STEP
+					and area.support_at(at, Plan.LOW_STEP) == Plan.LOW_STEP
+					and at.x - 34 > box.position.x - 12 and at.x + 34 < box.end.x + 12,
+					"Both boots fit after landing on either edge of a %d-wide platform" % width)
+
+
 func _check_jump_routes() -> void:
 	var actor := Hero.instantiate() as EmberGuard
 	root.add_child(actor)
@@ -204,6 +227,7 @@ func _check_jump_routes() -> void:
 
 func _run() -> void:
 	_check_plans()
+	_check_boot_support()
 	_check_jump_routes()
 	root.size = Vector2i(1280, 720)
 	var yard = Main.instantiate()
@@ -221,8 +245,9 @@ func _run() -> void:
 	var stand: Rect2 = stage.plan.barriers[0]
 	var terrace = stage._terraces[0]
 	_check(terrace._surface.size == Vector2(stand.size.x + 24, 60)
-		and terrace.position.y == stand.position.y - BOOTS.y,
-		"The top matches landing depth and preserves the original horizontal length")
+		and is_equal_approx(terrace.position.y, stand.end.y + BOOTS.y - 0.01)
+		and is_equal_approx(terrace.position.y + terrace._surface.end.y + terrace._rise, stand.end.y + BOOTS.y),
+		"The front lip sorts behind a hero standing in front, but covers boots at the sides")
 	var start := stand.get_center()
 	start.x = stand.position.x - 66
 	var stop := floor_area.move(start, Vector2.RIGHT * 500)

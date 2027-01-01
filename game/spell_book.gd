@@ -49,6 +49,10 @@ static func is_shotgun(kind: StringName) -> bool:
 	return kind == GUNS.SHOTGUN or kind == GUNS.SAWED_OFF
 
 
+static func is_bullet(kind: StringName) -> bool:
+	return kind in [GUNS.PISTOL.ID, GUNS.SMG, GUNS.RIFLE, GUNS.RAILGUN] or is_shotgun(kind)
+
+
 static func spread(kind: StringName) -> Array[float]:
 	return SAWED_OFF_SPREAD if kind == GUNS.SAWED_OFF else SHOTGUN_SPREAD
 
