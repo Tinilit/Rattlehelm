@@ -69,6 +69,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Block with an equipped shield | Hold right click (left click with staff) | Hold X (A with staff) |
 | Thrust with a compatible weapon | Middle click | Y |
+| Kick toward your aim and steer the launch up or down the street | Z with optional W or S | — |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
 | Use the assigned consumable | Q or tap the flask | — |
@@ -171,6 +172,10 @@ Choose a falchion, dagger, pistol, SMG, Tesla Gun, Sawed-Off, Hand Launcher or e
 The guild has no supply chest. Look for the guaranteed chest on Lantern Row or clear the house on that street for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
 
 ## Town streets and houses
+
+The [combat floor](docs/combat-space/01-floor.md) spans 368 units between the furthest and nearest foot positions. Markets have raised stands, bends and side passages. In a fight inside a home, circle the workbench. The [camera](docs/combat-space/02-layout.md) tracks feet on the street and keeps the living party in frame. Safe interiors stay on a single screen.
+
+[Patrols](docs/combat-space/03-enemies.md) attack immediately. Some fighters come straight in while others move around the group or cut off your run. Aim at the leading fighter and press **Z** to [kick](docs/combat-space/04-impacts.md). Hold **W** or **S** as you press it to send the target diagonally into a wall or another fighter. Catch a launched regular demon with your blade for one extra lift. Guests can also tap **Kick** while using the movement pad.
 
 Walk east from the guild and press **F** or **RT** at the passage to reach **Lantern Row**. In co-op guests on **Auto** follow P1 through that door in either direction. Other guests confirm at the same door. The first four streets have patrols. All enemies in a street or house engage as soon as you enter, including those off screen. Summoners close to casting range and melee fighters strike as soon as they can reach you. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
@@ -351,6 +356,11 @@ godot --headless --path . --script tests/verify_party_autoplay.gd
 godot --headless --path . --script tests/verify_party_bag.gd
 godot --headless --path . --script tests/verify_party_menus.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
+godot --headless --path . --script tests/verify_courtyards.gd
+godot --headless --path . --script tests/verify_flanks.gd
+godot --headless --path . --script tests/verify_impacts.gd
+godot --headless --path . --script tests/verify_kragmol.gd
+godot --headless --path . --script tests/verify_gate_spells.gd
 godot --headless --path . --script tests/verify_town.gd
 godot --headless --path . --script tests/verify_smithy.gd
 godot --headless --path . --script tests/verify_brute.gd

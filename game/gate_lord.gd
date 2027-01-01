@@ -365,7 +365,7 @@ func _cyclops(t: float) -> void:
 				_finish()
 			else:
 				boss.motion.movement_multiplier = 1.85 * arena.pursuit_multiplier
-				movement = arena._pursue(rig.position, _focus.rig.position)
+				movement = arena._pursue(boss, _focus.rig.position)
 		&"lift":
 			if t >= 1.0:
 				_throw_target = null

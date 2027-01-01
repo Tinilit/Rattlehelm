@@ -132,6 +132,18 @@ test('E and the Swap button send one preset change each, with no wheel, number o
   ]);
 });
 
+test('kick sends depth and latest aim on the ordered channel before the action', () => {
+  const g = guest();
+  assert.ok(g.valid(['kick']));
+  g.key('KeyW');
+  g.video.onpointermove({ clientX: 320, clientY: 90 });
+  g.key('KeyZ');
+  g.key('KeyZ', 'keyup');
+  assert.deepEqual(g.packets.slice(-2), [
+    {input: [0, -1, .25, .125, 0], force: true}, {action: ['kick']},
+  ]);
+});
+
 test('immediate aim, one trailing sample and immediate thrust at its own position', () => {
   const g = guest();
   const aim = clientX => g.video.onpointermove({ clientX, clientY: 360 });

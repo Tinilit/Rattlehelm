@@ -248,6 +248,7 @@ var _state_time := 0.0
 var _reaction_time := 0.0
 var _impulse_direction := Vector2.ZERO
 var _knockback := Vector2.ZERO
+var _relaunched := false
 var _visual_height := 0.0
 var _takeoff_time := 0.0
 var _flight_time := 0.0
@@ -719,6 +720,18 @@ func _launch_jump(height: float, delay: float, impulse := JUMP_IMPULSE) -> void:
 	_jump_index = JumpStage.PREPARATION if _jump_count == 1 else JumpStage.TAKEOFF
 	_state = JUMP_STATES[_jump_index]
 	_jump_time = 0.0
+
+
+func request_kick(axis: Vector2) -> bool:
+	if not _player or is_jumping() or not axis.is_finite() or not request_attack(&"kick"):
+		return false
+	# The planted foot fixes both the facing and depth before the swing.
+	_front_kick.launch = Vector2(_facing, clampf(axis.y, -1.0, 1.0) * GROUND_PROJECTION.y).normalized()
+	return true
+
+
+func kick_direction() -> Vector2:
+	return _front_kick.launch if _front_kick != null else Vector2.ZERO
 
 
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
@@ -2349,6 +2362,28 @@ func _knockback_travel(time: float, drag: float) -> Vector2:
 	return _knockback * (1.0 - exp(-drag * time)) / drag if drag > EPSILON else _knockback * time
 
 
+func redirect_flight(velocity: Vector2) -> void:
+	if not _player and _state == &"airborne_knockback" and not _impact_sent:
+		_air_impulse = Vector2.ZERO
+		_knockback = velocity
+
+
+func relaunch(direction: Vector2, speed: float, pause: float) -> bool:
+	if _player or _state != &"airborne_knockback" or _visual_height <= EPSILON or _impact_sent or _relaunched:
+		return false
+	# Keep both pose and height continuous at the interception. One new
+	# arc per fall, even if several allies land their swings together.
+	_relaunched = true
+	var phase := _airborne_phase()
+	_set_launch(_visual_height, 150.0, 0.0, _damage.gravity)
+	_flight_pose_start = phase
+	_state_time = 0.0
+	_impulse_direction = direction.normalized()
+	redirect_flight(_impulse_direction * speed * _body_scale())
+	hitstop(pause)
+	return true
+
+
 func _set_launch(height: float, speed: float, delay: float, gravity: float) -> void:
 	_launch_height = height
 	_launch_speed = speed
@@ -2436,6 +2471,7 @@ func _finish_reaction() -> void:
 
 
 func _clear_reaction() -> void:
+	_relaunched = false
 	_damage = null
 	_stumble = null
 	_state_time = 0.0

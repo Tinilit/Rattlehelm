@@ -6,9 +6,17 @@ const Plan := preload("res://game/depth_room.gd")
 const STREET := preload("res://content/rooms/town/lantern-row.png")
 const FORGE := preload("res://content/rooms/town/smithy.png")
 const HOME := preload("res://content/rooms/town/hearth.png")
+const PAVING := preload("res://content/rooms/guild/paving.png")
 const BANNER := preload("res://content/witch/moon-banner.svg")
 const GRADES := [Color("c6c3d5"), Color("c4b7b5"), Color("98b4ca"), Color("e2c2a7")]
 const CURB := 461.0
+# Horizontal seams follow the mortar in the 2172 x 724 painting. Turn each
+# strip near the middle of a stone so the mirrored ends form whole stones.
+const COURSES := [
+	Rect2(276, 25, 1520, 113), Rect2(309, 138, 1693, 80),
+	Rect2(302, 218, 1641, 101), Rect2(165, 319, 1985, 133),
+	Rect2(76, 452, 2020, 163), Rect2(206, 615, 1867, 109),
+]
 # In the hall painting, the table is 55 px tall and seats are 30–34 px.
 # Match the guard's belt (~67 px above the floor) and knees (~38 px).
 const HALL_SCALE := 1.22
@@ -45,6 +53,16 @@ const SHED_BASE := {"laundry": 637, "wood": 686, "cart": 676, "barn": 675}
 var _plan: Plan
 var _art: Texture2D
 var _shed: Texture2D
+var _light := GradientTexture2D.new()
+
+
+func _init() -> void:
+	_light.fill = GradientTexture2D.FILL_RADIAL
+	_light.fill_from = Vector2(0.5, 0.5)
+	_light.fill_to = Vector2(1, 0.5)
+	_light.gradient = Gradient.new()
+	_light.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	_light.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
 
 
 func setup(plan: Plan) -> void:
@@ -63,6 +81,8 @@ func setup(plan: Plan) -> void:
 
 
 func _draw() -> void:
+	if _plan != null and not _plan.indoors:
+		_pave_street()
 	if _art != null:
 		var painting: Dictionary = PAINTINGS[Plan.DISTRICTS[_plan.scenery].id]
 		if _plan.indoors:
@@ -76,6 +96,8 @@ func _draw() -> void:
 		# Keep the dining areas on either side of the central threshold.
 		var corner := Vector2(0, CURB) - HALL_ORIGIN * HALL_SCALE
 		draw_texture_rect(HOME, Rect2(corner, HOME.get_size() * HALL_SCALE), false, Color("c8bdbd"))
+		if _plan.combat_floor:
+			_boards(HOME, Color("c8bdbd"))
 		_frame_room()
 	elif _plan.theme % 2 != 0:
 		_smithy(_plan.house.x, _plan.width, GRADES[_plan.theme])
@@ -101,6 +123,8 @@ func _cottage(floor_y: int) -> void:
 	# Keep a continuous run of floorboards across the entire room.
 	draw_texture_rect_region(_art, Rect2(-140, CURB, _plan.width + 280, 274),
 		Rect2(430, floor_y, _plan.width + 280, _art.get_height() - floor_y), tint)
+	if _plan.combat_floor:
+		_boards(_art, tint)
 	if _plan.herbalist:
 		draw_texture_rect(BANNER, Rect2(705, 138, 180, 206), false, Color("160d1799"))
 		draw_texture_rect(BANNER, Rect2(702, 134, 180, 206), false)
@@ -111,18 +135,19 @@ func _cottage(floor_y: int) -> void:
 
 func _frame_room() -> void:
 	# A pair of dark return walls closes off the ends of the timber frame.
+	var end := _plan.bounds.end.y + 120 if _plan.combat_floor else 735.0
 	for side: int in [1, -1]:
 		draw_set_transform(Vector2(0 if side == 1 else _plan.width, 0), 0, Vector2(side, 1))
 		draw_rect(Rect2(-155, -16, 158, CURB + 16), Color("140e14"))
-		var panel := PackedVector2Array([Vector2(-145, -208), Vector2(6, -12), Vector2(6, CURB + 5), Vector2(-145, 776)])
+		var panel := PackedVector2Array([Vector2(-145, -208), Vector2(6, -12), Vector2(6, CURB + 5), Vector2(-145, end + 41)])
 		var uv := PackedVector2Array([Vector2(0.817, 0.34), Vector2(0.968, 0.34),
 			Vector2(0.968, 0.673), Vector2(0.817, 0.673)])
 		draw_polygon(panel, PackedColorArray([Color("433042"), Color("876061"), Color("674453"), Color("241929")]), uv, HOME)
 		for i in 18:
-			draw_rect(Rect2(-150, -12, 266 - i * 11, 760), Color(0.08, 0.03, 0.07, 0.072))
+			draw_rect(Rect2(-150, -12, 266 - i * 11, end + 25), Color(0.08, 0.03, 0.07, 0.072))
 		draw_texture_rect_region(HOME, Rect2(-13, -10, 40, 487),
 			Rect2(514, 110, 30, 381), Color("907678"))
-		var skirting := PackedVector2Array([Vector2(-144, 728), Vector2(-12, 446), Vector2(27, 468), Vector2(-83, 735)])
+		var skirting := PackedVector2Array([Vector2(-144, end - 7), Vector2(-12, 446), Vector2(27, 468), Vector2(-83, end)])
 		var grain := PackedVector2Array([Vector2(0.08,0.68), Vector2(0.23,0.68),
 			Vector2(0.23,0.714), Vector2(0.08,0.714)])
 		draw_polygon(skirting, PackedColorArray([Color("493343")]), grain, HOME)
@@ -170,4 +195,76 @@ func _front(art: Texture2D, x: float, width: float, crop: int, floor_y: float, t
 		top = roundf(CURB - (floor_y - beam) * wall_scale)
 		draw_texture_rect_region(art, Rect2(x, -8, width, top + 9), Rect2(0, 0, crop, beam + 1), tint)
 	draw_texture_rect_region(art, Rect2(x, top, width, CURB - top + 1), Rect2(0, beam, crop, floor_y - beam + 1), tint)
-	draw_texture_rect_region(art, Rect2(x, CURB, width, 274), Rect2(0, floor_y, crop, art.get_height() - floor_y), tint)
+	if _plan == null:
+		draw_texture_rect_region(art, Rect2(x, CURB, width, 274), Rect2(0, floor_y, crop, art.get_height() - floor_y), tint)
+		return
+	# Preserve the lantern reflections. Fade out before they interrupt the paving.
+	var a := x if width > 0 else x - width
+	var b := a + width
+	var uv := Vector2(crop, floor_y) / art.get_size()
+	var v := (floor_y + 44) / art.get_height()
+	var dim := Color(tint, 0.0)
+	draw_polygon(PackedVector2Array([Vector2(a, CURB), Vector2(b, CURB),
+		Vector2(b, CURB + 54), Vector2(a, CURB + 54)]), PackedColorArray([tint, tint, dim, dim]),
+		PackedVector2Array([Vector2(0, uv.y), uv, Vector2(uv.x, v), Vector2(0, v)]), art)
+	var lamps := [458, 937, 1670, 1862] if art == STREET else [325, 820, 1574, 1790]
+	for source_x: int in lamps:
+		var cx := a + width * source_x / crop
+		draw_texture_rect(_light, Rect2(cx - 114, CURB - 24, 228, 185), false, Color("ff9a393b"))
+
+
+func _pave_street() -> void:
+	var edge := _plan.bounds.end.y
+	var tint: Color = GRADES[_plan.theme]
+	var top := CURB
+	for stones: Rect2 in COURSES:
+		var bottom := roundf(remap(stones.end.y, 25, 724, CURB, edge))
+		_course(stones, top, bottom - top, tint)
+		top = bottom
+	# The last course turns down at the lip to show the height of the kerb.
+	var lip := Rect2(52, 452, 1992, 77)
+	_course(lip, edge, 22, Color("ffe2c9"))
+	_course(lip, edge + 22, 54, tint * Color("b599a8"))
+	_course(Rect2(100, 529, 1794, 86), edge + 76, 55, tint * Color("866c85"))
+	_shade(CURB, CURB + 18, Color("170e1772"), Color("170e1700"))
+	# Pools of reflected light break up the paving without changing combat RNG.
+	for x in range(270, _plan.width + 250, 635):
+		var y := CURB + 120 + posmod(x + _plan.room_seed, 120)
+		draw_texture_rect(_light, Rect2(x - 297, y - 143, 594, 286), false, Color("ffb26721"))
+	_shade(edge - 155, edge, Color("120c1c00"), Color("120c1c70"))
+	_shade(edge - 21, edge, Color("120c1c00"), Color("110a16aa"))
+	_shade(edge + 22, edge + 126, Color("170e1735"), Color("0f0913ef"))
+
+
+func _course(stones: Rect2, top: float, depth: float, tint: Color) -> void:
+	var span := roundi(stones.size.x * 0.58)
+	var start := -75 - posmod(int(stones.position.y) * 9 + _plan.room_seed, span - 150)
+	var width := span + 1
+	for x in range(start, _plan.width, span):
+		draw_texture_rect_region(PAVING, Rect2(x, top, width, depth + 1), stones, tint)
+		width *= -1
+
+
+func _boards(art: Texture2D, tint: Color) -> void:
+	# Keep the boards under the furniture. Continue with wider planks from
+	# the same painting, shifting the end joints to avoid a repeating seam.
+	var edge := _plan.bounds.end.y
+	var span := _plan.width + 280
+	var join := CURB + 222
+	var source_x := 130 if art == HOME else 525
+	draw_texture_rect_region(art, Rect2(-140, join, -span, edge - join + 1),
+		Rect2(source_x, 585, 1190, 139), tint * Color("e5dbe6"))
+	draw_texture_rect_region(art, Rect2(-140, edge, span, 124),
+		Rect2(650, 595, 1202, 127), Color("59434f"))
+	for i in 2:
+		draw_texture_rect_region(HOME, Rect2(-140 + span * 0.5 * i, edge, span * 0.5, 32),
+			Rect2(242, 74, 455, 35), Color("ceabb5"))
+	_shade(join - 3, join + 3, Color("170d1500"), Color("170d1566"))
+	_shade(edge - 170, edge, Color("190d1b00"), Color("190d1b83"))
+	_shade(edge, edge + 122, Color("10091533"), Color("100915eb"))
+
+
+func _shade(top: float, bottom: float, a: Color, b: Color) -> void:
+	var right := _plan.width + 140.0
+	draw_polygon(PackedVector2Array([Vector2(-140, top), Vector2(right, top),
+		Vector2(right, bottom), Vector2(-140, bottom)]), PackedColorArray([a, a, b, b]))

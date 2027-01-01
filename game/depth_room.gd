@@ -90,6 +90,10 @@ var special_house: bool:
 	get: return watchman_house or smithy_house or herbalist_house
 var indoors: bool:
 	get: return number == 0
+var combat_floor: bool:
+	get: return not indoors or not (merchant or herbalist or watchman or smithy)
+var barriers: Array[Rect2] = []
+const COMBAT_DEPTH := 382.0
 
 
 func special_plan() -> RefCounted:
@@ -156,7 +160,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 				theme |= 1
 	width = BAY * bays
 	var margin := 47 if indoors else 94
-	bounds = Rect2(margin, 472, width - 2 * margin, 178)
+	bounds = Rect2(margin, 472, width - 2 * margin, COMBAT_DEPTH if combat_floor else 178.0)
 	exit = Vector2(width * 0.5 if indoors else width - BAY / 2.0, 530)
 	if indoors:
 		if merchant:
@@ -178,12 +182,14 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 			enemies.append(Vector2(x, rng.randf_range(500, 617)))
 		chest_position = Vector2(805, 558)
 		chest_reward = Loot.reward(rng, advanced_gear)
+		_layout_floor()
 		return
 	# One well every three streets.
 	if (number - 1) % 3 == 0:
 		# Keep the well out of the trader's doorway in the second portal square.
 		well = Vector2(480 if number == SECOND_PORTAL else width - 594, 478)
 	if has_portal:
+		_layout_floor()
 		return
 
 	# Keep both gates and the house approach clear. Breakables alternate
@@ -212,6 +218,100 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 			enemies.append(Vector2(patrol + 26, 612 if lane < 553 else 498))
 	if number == 1 or rng.randf() < CHEST_CHANCE:
 		_place_chest(rng)
+	_layout_floor()
+
+
+# Lay out the ground after rolling loot. Returning through a doorway must
+# restore the same cover, independently of kills, drops and broken crates.
+func _layout_floor() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(room_seed, 847))
+	if indoors:
+		barriers.append(Rect2(rng.randi_range(363, 485), 667, 186, 62))
+	elif has_portal:
+		# Keep the portal, both waves' landing area and the reward clear.
+		_forecourt(350, 218, 143)
+		_forecourt(width - 557, 260, 164)
+		return
+	else:
+		var layout := rng.randi_range(0, 2)
+		var bend := rng.randi_range(614, 639)
+		var east := width - rng.randi_range(713, 766)
+		match layout:
+			0: # A free-standing island with a route on either side.
+				_island(bend, 217)
+				_forecourt(east, 272, 161)
+			1: # Cross the street at a bend between opposite projections.
+				_back_wall(bend, 125)
+				_forecourt(east, 288, 205)
+			2: # Enter the wide court between two narrower approaches.
+				_forecourt(bend - 32, 234, 186)
+				_island(east, 182)
+		if width > 2700:
+			# Beyond the painted shopfronts there are no more search sites.
+			if layout == 2 and width >= 3096:
+				_back_wall(1840, 166)
+			else:
+				_island(1260 + rng.randi_range(0, 100), 226)
+	_spread_patrol(rng)
+
+
+func _island(x: float, span: float) -> void:
+	barriers.append(Rect2(x, 672, span, 68))
+
+
+func _forecourt(x: float, span: float, depth: float) -> void:
+	# Leave room to open a chest and to circle a barrel at its far edge.
+	var face := bounds.end.y - depth
+	for prop in props:
+		if prop.x > x - 80 and prop.x < x + span + 80:
+			face = maxf(face, prop.y + 62)
+	if absf(chest_position.x - (x + span * 0.5)) < span * 0.5 + CHEST_CLEARANCE.x:
+		face = maxf(face, chest_position.y + 82)
+	barriers.append(Rect2(x, face, span, bounds.end.y - face))
+
+
+func _back_wall(x: float, span: float) -> void:
+	var block := Rect2(x, bounds.position.y, span, 175)
+	for point in [chest_position, house, well]:
+		if block.grow(116).has_point(point):
+			_island(x, span + 46)
+			return
+	for prop in props:
+		if block.grow(78).has_point(prop):
+			_island(x, span + 46)
+			return
+	barriers.append(block)
+
+
+func _spread_patrol(rng: RandomNumberGenerator) -> void:
+	# Preserve the patrol's order, roles and X positions. Split pairs and
+	# move anyone displaced by a wall into an open lane in the same bay.
+	for i in enemies.size():
+		var pos := enemies[i]
+		if i % 2 == 0 and _post_clear(pos, i):
+			continue
+		for y in [rng.randi_range(745, 819), 821, 758, 686, 628, 562, 500]:
+			var target := Vector2(pos.x, y)
+			if _post_clear(target, i):
+				enemies[i] = target
+				break
+
+
+func _post_clear(site: Vector2, index: int) -> bool:
+	for block in barriers:
+		if block.grow(18).has_point(site):
+			return false
+	var approach := Rect2(chest_position - CHEST_CLEARANCE, CHEST_CLEARANCE * 2)
+	if approach.grow(24).has_point(site):
+		return false
+	for prop in props:
+		if absf(site.x - prop.x) < 52 and absf(site.y - prop.y) < 27:
+			return false
+	for i in index:
+		if absf(site.x - enemies[i].x) < 38 and absf(site.y - enemies[i].y) < 29:
+			return false
+	return true
 
 
 func _clear_of_landmarks(site: Vector2) -> bool:

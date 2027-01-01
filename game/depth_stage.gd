@@ -2,6 +2,7 @@ extends Node2D
 ## A reusable scrolling street or house with its own exits and loot.
 const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
+const Terrace := preload("res://game/market_terrace.gd")
 const Door := preload("res://game/depth_door.gd")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const Display := preload("res://game/house_display.gd")
@@ -28,6 +29,7 @@ var falling := false
 var safe := Plan.ENTRY
 
 var _background := Backdrop.new()
+var _terraces: Array[Terrace] = []
 var _upcoming: Plan
 var _chest_plan: Plan
 var _entry := Door.new()
@@ -58,24 +60,29 @@ func configure(enabled: bool) -> void:
 	for trap in traps:
 		trap.hide()
 	_configure_room_chest(enabled)
+	_configure_terraces(enabled)
 	if not enabled:
 		return
 	var crypt := get_parent()
 	var walls := crypt.get_node(^"Walls")
-	for id in [^"BackWall", ^"FrontEdge"]:
+	for id in [^"BackWall", ^"FrontEdge", ^"WestWall", ^"EastWall"]:
 		var wall := walls.get_node(id) as CollisionShape2D
 		if not wall.shape.resource_local_to_scene:
 			wall.shape = wall.shape.duplicate()
 			wall.shape.resource_local_to_scene = true
-		wall.shape.size.x = plan.width
-		wall.position.x = plan.width * 0.5
-	walls.get_node(^"WestWall").position.x = plan.bounds.position.x - 36
-	walls.get_node(^"EastWall").position.x = plan.bounds.end.x + 36
+		var area := plan.bounds
+		if id == ^"BackWall" or id == ^"FrontEdge":
+			wall.shape.size.x = plan.width
+			wall.position = Vector2(plan.width * 0.5, area.position.y - 25 if id == ^"BackWall" else area.end.y + 25)
+		else:
+			wall.shape.size.y = area.size.y + 50
+			wall.position = Vector2(area.position.x - 36 if id == ^"WestWall" else area.end.x + 36, area.get_center().y)
 	# Exactly one screen indoors. Restore the full side-scrolling range outside.
 	var margin := (1280 - plan.width) / 2 if plan.indoors else 0
 	_camera.limit_left = -margin
 	_camera.limit_right = plan.width + margin
-	_camera.position.x = plan.entry.x if plan.indoors else 640
+	_camera.limit_bottom = 940 if plan.combat_floor else 720
+	_camera.position = Vector2(plan.entry.x if plan.indoors else 640, _camera_y(plan.entry.y))
 	_camera.reset_smoothing()
 	_camera.force_update_scroll()
 	_background.setup(plan)
@@ -108,6 +115,21 @@ func configure(enabled: bool) -> void:
 		_struck[i].clear()
 
 
+func _configure_terraces(enabled: bool) -> void:
+	# The yard sorts actors and scenery by their feet. Keep the two
+	# parked stages' furniture separate, just like their treasure chests.
+	for terrace in _terraces:
+		terrace.hide()
+	if not enabled:
+		return
+	for i in plan.barriers.size():
+		if i == _terraces.size():
+			var terrace := Terrace.new()
+			get_parent().get_parent().add_child(terrace)
+			_terraces.append(terrace)
+		_terraces[i].place(plan.barriers[i], plan.indoors, plan.room_seed + i)
+
+
 func _configure_room_chest(enabled: bool) -> void:
 	if not enabled or plan.chest_reward.is_empty():
 		if room_chest != null:
@@ -138,11 +160,20 @@ func next() -> void:
 	configure(true)
 
 
-func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool, focus_x := INF) -> void:
+func _camera_y(feet: float) -> float:
+	if plan.indoors:
+		return 510.0 if plan.combat_floor else 360.0
+	return clampf(476.0 + (feet - Plan.ENTRY.y) * 0.34, 476.0, 578.0)
+
+
+func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool,
+		focus_x := INF, focus_y := INF) -> void:
 	var target := plan.exit.x if plan.indoors else clampf(focus_x if is_finite(focus_x) else player.position.x + 90.0, 640.0, plan.width - 640.0)
-	if _camera.position.x != target:
-		var next_x := lerpf(_camera.position.x, target, 1.0 - exp(-10.0 * delta))
-		_camera.position.x = target if absf(next_x - target) < 0.01 else next_x
+	var center_y := _camera_y(focus_y if is_finite(focus_y) else player.position.y)
+	var goal := Vector2(target, center_y)
+	if _camera.position != goal:
+		var step := _camera.position.lerp(goal, 1.0 - exp(-10.0 * delta))
+		_camera.position = goal if step.distance_squared_to(goal) < 0.0001 else step
 	# Allow for camera shake and interpolation. Simulation and damage
 	# clocks keep advancing even for scenery outside this view.
 	var center := _camera.position.x

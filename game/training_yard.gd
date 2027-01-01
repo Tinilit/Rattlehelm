@@ -678,6 +678,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_submit(&"yard_far_attack", &"far", direction)
 	elif event.is_action_pressed(&"yard_thrust"):
 		_submit(&"thrust", &"", direction)
+	elif event.is_action_pressed(&"yard_kick"):
+		if not _menu_navigation and not trade.visible:
+			_update_pointer()
+			_submit(&"kick", &"", direction)
 	elif event.is_action_pressed(&"yard_preset"):
 		if not _menu_navigation and not trade.visible and _health.player > 0 and inventory.pack.switch_preset():
 			_manual_equipment_changed(&"near", guard.held_item(&"near"))
@@ -741,6 +745,8 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 			return true
 		&"thrust":
 			return not controller.attack_available(&"thrust") or controller.request_attack(action, &"", axis.x)
+		&"kick":
+			return controller.request_kick(axis)
 		&"yard_far_attack":
 			if not actor.staff_hand().is_empty():
 				var spell := actor.staff_spell()
@@ -827,8 +833,9 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_magic.rail_charge(guard, motion)
 	var state := motion.snapshot()
 	if _in_crypt:
+		var focus_x := party.frame_party() if party else INF
 		_stage.advance(delta, guard, state.visual_height, _encounter, _health[&"player"] > 0,
-			party.frame_party() if party else INF)
+			focus_x, party.focus_y if party else INF)
 		if _stage.falling:
 			_release_inputs(false)
 		_props.update_visibility(guard.position)
@@ -1614,6 +1621,8 @@ func _active_chest() -> LootChest:
 
 func _room_obstacles() -> Array[Rect2]:
 	var solids := _props.footprints()
+	if _in_crypt:
+		solids.append_array(_stage.plan.barriers)
 	if _stage.room_chest != null and _stage.room_chest.landed():
 		solids.append(global_transform.affine_inverse() * _stage.room_chest.footprint())
 	return solids
@@ -1978,7 +1987,10 @@ func _reset_room_props(enabled: bool) -> void:
 		for hero in party.guests.values():
 			equipped.append_array([hero.rig.held_item(&"near"), hero.rig.held_item(&"far")])
 	_props.reset(enabled, _stage.plan, equipped)
-	_encounter.set_obstacles(_room_obstacles())
+	var solids := _room_obstacles()
+	_encounter.set_obstacles(solids)
+	if enabled:
+		_floor.set_solid_footprints(solids)
 
 
 func _player_down() -> bool:
@@ -2752,7 +2764,10 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		if not point.is_finite():
 			return
 		var away := (opponent.global_position - guard.global_position).normalized()
-		if away.is_zero_approx():
+		if not motion.kick_direction().is_zero_approx():
+			away = motion.kick_direction()
+			effect = {kind = &"airborne_knockback", scale = 5.0 / Combat.DAMAGE_BY_REACTION.airborne_knockback}
+		elif away.is_zero_approx():
 			away = Vector2.RIGHT if current[1].x >= current[0].x else Vector2.LEFT
 		pause = _receive_training_damage(&"opponent", effect.kind, away, effect.scale, pause)
 		if pause < 0.0:
@@ -2954,7 +2969,7 @@ func _firearm_hint(side: StringName) -> String:
 
 func _refresh_action_hint() -> void:
 	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD Move   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
+		if _last_input_was_gamepad else "WASD   Shift Dash   Space ×2 Jump   Z Kick   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")

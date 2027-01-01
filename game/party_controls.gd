@@ -142,6 +142,10 @@ func action(slot: int, event: Array) -> void:
 			motion.request_get_up()
 		"thrust":
 			party.queue_action(hero, &"thrust")
+		"kick":
+			if hero.auto != null:
+				party.toggle_auto(hero)
+			party.queue_action(hero, &"kick")
 		"main":
 			party.queue_action(hero, &"yard_main_attack", &"near")
 		"cheat":

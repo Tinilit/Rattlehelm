@@ -86,7 +86,8 @@ func _interiors() -> void:
 			Plan.new(0, run_seed, Plan.WATCHMAN_DISTRICT, false, &"watchman"),
 			Plan.new(9, run_seed).special_plan(), Plan.new(Plan.PORTAL_STREET, run_seed).special_plan()]
 		for inside in plans:
-			safe = safe and inside.width == 1032 and inside.bounds == Rect2(47, 472, 938, 178) \
+			var depth := Plan.COMBAT_DEPTH if inside == room else 178.0
+			safe = safe and inside.width == 1032 and inside.bounds == Rect2(47, 472, 938, depth) \
 				and inside.entry == Vector2(516, 530) and inside.entry == inside.exit
 		var approach := Rect2(room.chest_position - Plan.CHEST_CLEARANCE, Plan.CHEST_CLEARANCE * 2)
 		safe = safe and room.bounds.encloses(approach) and room.chest_reward in Chest.LOOT.BASIC_REWARDS \
@@ -613,10 +614,14 @@ func _solo_defeat() -> void:
 func _cross_street() -> void:
 	var stage = yard._stage
 	var before: int = yard.snapshot().player_health
-	# The central lane in this fixture clears the shopfronts, crates and chest.
+	# Follow the new bends on foot, including any stands across the old lane.
+	var route := preload("res://game/autoplay_route.gd").new(yard.FOOTPRINT_HALF_EXTENT)
+	var goal := Vector2(stage.plan.exit.x + 24, stage.plan.exit.y)
 	yard.guard.position = Vector2(Plan.ENTRY.x, 562)
 	for frame in 1100:
-		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
+		var to := route.next_waypoint(yard.guard.position, goal, stage.plan.bounds, yard._room_obstacles())
+		var axis: Vector2 = (to - yard.guard.position) / GuardWalkableArea.GROUND_PROJECTION
+		yard.tick(1.0 / 60.0, axis.normalized(), true)
 		if stage.falling or yard.guard.position.x >= stage.plan.exit.x:
 			break
 	_check(yard.guard.position.x >= stage.plan.exit.x and not stage.falling

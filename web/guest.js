@@ -9,7 +9,7 @@
     const touch = matchMedia("(any-pointer:coarse)").matches;
     const actions = {
         Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "potion", KeyE: "preset",
-        CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools"
+        CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools", KeyZ: "kick"
     };
     const aliases = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
     const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel", "cancel_drag"]);
@@ -58,8 +58,8 @@
         }
         clearTimeout(pending);
         pending = undefined;
-        // Thrust is a separate action. Put its aim on the same ordered
-        // channel first, even if an earlier motion sample had that aim.
+        // Put aim and movement on the same ordered channel as kicks and
+        // thrusts, even if a previous motion sample had the same values.
         if (!net.send(force ? { input, force } : { input })) return;
         if (!edge && changed) sampledAt = now;
         lastInput = input;
@@ -109,6 +109,10 @@
         $("interaction").textContent = hint + (touch ? "" : " · F");
         $("interaction").hidden = !hint || blocked;
     }
+    function command(op) {
+        if (op === "kick") send(true);
+        action(op);
+    }
     function keyboard(e) {
         if (panel.open) {
             if (e.code === "KeyV" && e.type === "keydown") panel.close();
@@ -126,7 +130,7 @@
         const code = aliases[e.code] || e.code;
         if (actions[code]) {
             e.preventDefault();
-            if (!e.repeat && e.type === "keydown") action(actions[code]);
+            if (!e.repeat && e.type === "keydown") command(actions[code]);
             return;
         }
         if (!["KeyW","KeyA","KeyS","KeyD","KeyR","Space","ShiftLeft","ShiftRight"].includes(code)) return;
@@ -261,7 +265,7 @@
         };
         bind(video);
         document.querySelectorAll("[data-key]").forEach(el => bind(el, el.dataset.key));
-        document.querySelectorAll("[data-op]").forEach(el => el.onclick = () => action(el.dataset.op));
+        document.querySelectorAll("[data-op]").forEach(el => el.onclick = () => command(el.dataset.op));
         addEventListener("keydown", keyboard);
         addEventListener("keyup", keyboard);
         const pad = $("pad");

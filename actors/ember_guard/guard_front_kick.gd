@@ -18,6 +18,8 @@ const EXTENDED_ANKLE := Vector2(.936, -.255)
 
 var side: StringName
 var direction: int
+# Only a deliberate kick locks a launch vector. The combo finisher trips.
+var launch := Vector2.ZERO
 var origin_x: float
 var travel := 0.0
 var wall := INF

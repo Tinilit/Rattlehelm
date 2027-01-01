@@ -17,6 +17,8 @@ signal obstacle_hit(point: Vector2, direction: Vector2)
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Damage := preload("res://actors/ember_guard/guard_damage_profile.gd")
 const WalkableArea := preload("res://actors/ember_guard/guard_walkable_area.gd")
+const Route := preload("res://game/autoplay_route.gd")
+const Approach := preload("res://game/patrol_approach.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Brute := preload("res://game/brute_ability.gd")
@@ -69,6 +71,8 @@ const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 const HEALTH := [54, 40, 88, 0, 68, 280] # The Sovereign uses boss_health.
 const PACE := [1.0, 1.23, 0.83, 1.08, 1.08, 1.06]
 const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0, 0.32]
+const MAX_TRANSFERS := 2
+const HARD_IMPACT_SPEED := 168.0
 const DAMAGE_SCALE := [0.80, 0.65, 1.0, 0.95, 0.0, 0.72]
 const SPAWN_OFFSETS := [
 	Vector2(-38, 30), Vector2(58, 10), Vector2(-84, 55), Vector2(38, 66),
@@ -142,6 +146,7 @@ class Demon:
 	var gate_lord: bool:
 		get: return not mirror and skin in GATE_LORDS
 	var formation := 0
+	var approach: Approach
 	var cooldown := 0.0
 	var block_time := 0.0
 	var block_cooldown := 0.0
@@ -150,12 +155,19 @@ class Demon:
 	var pending_time := 0.0
 	var last_paint_frame := -1
 	var propelled := false
+	var transfers_left := 0
+	var damaging_push := false
 	var repel := Vector2.ZERO
 	var stun := 0.0
 	var shocked := false
 	var dispersed := true
 	var prepared := false
 	var summoned := false
+
+	func propel(transfers: int, harmful: bool) -> void:
+		propelled = true
+		transfers_left = transfers
+		damaging_push = harmful
 
 
 var _enemies: Array[Demon] = []
@@ -192,6 +204,8 @@ var _rims: Array[Rect2] = []
 var _execution_banks: WalkableArea
 var _obstacles: Array[Rect2] = []
 var _prop_bounds: Array[Rect2] = []
+var _route := Route.new(HALF_EXTENT)
+var _avoid: Array[Rect2] = []
 var _floor: WalkableArea
 var _floor_dirty := true
 var _centers := PackedVector2Array()
@@ -318,6 +332,8 @@ func _set_floor(bounds: Rect2, pits: Array[Rect2]) -> void:
 	_bounds = bounds
 	_floor = WalkableArea.new(bounds, [], HALF_EXTENT)
 	_pits = pits.duplicate()
+	_avoid.assign(_obstacles)
+	_avoid.append_array(_pits)
 	_execution_banks = null if pits.is_empty() else WalkableArea.new(bounds, pits, HALF_EXTENT)
 	_rims.clear()
 	for pit in pits:
@@ -326,6 +342,10 @@ func _set_floor(bounds: Rect2, pits: Array[Rect2]) -> void:
 
 func set_obstacles(boxes: Array[Rect2]) -> void:
 	_obstacles = boxes.duplicate()
+	_avoid.assign(_obstacles)
+	_avoid.append_array(_pits)
+	for enemy in _enemies:
+		enemy.approach.route_until = 0
 	_prop_bounds.clear()
 	for box in boxes:
 		_prop_bounds.append(Rect2(box.position - HALF_EXTENT, box.size + HALF_EXTENT * 2.0))
@@ -704,6 +724,7 @@ func _spawn(point: Vector2, kind: int, summoned := false, mirror := false) -> in
 			get_parent().add_child(enemy.magic)
 			get_parent().get_node(^"WatchCrypt").add_child(enemy.magic.circle)
 	enemy.formation = _spawned
+	enemy.approach = Approach.new()
 	enemy.last_received.clear()
 	enemy.last_dealt.clear()
 	enemy.special_hits.clear()
@@ -713,6 +734,8 @@ func _spawn(point: Vector2, kind: int, summoned := false, mirror := false) -> in
 	enemy.block_cooldown = 0.0
 	enemy.flash = 0.0
 	enemy.propelled = false
+	enemy.transfers_left = 0
+	enemy.damaging_push = false
 	enemy.repel = Vector2.ZERO
 	enemy.stun = 0.0
 	enemy.shocked = false
@@ -788,7 +811,7 @@ func repel_enemies(origin: Vector2, radius: float) -> void:
 		if enemy.special != null:
 			enemy.special.cancel(enemy.rig)
 		if enemy.motion.receive_hit(profile, direction):
-			enemy.propelled = true
+			enemy.propel(MAX_TRANSFERS, false)
 			enemy.repel = Vector2.ZERO
 		else:
 			enemy.repel = direction * profile.knockback_velocity
@@ -816,7 +839,7 @@ func tick(delta: float) -> void:
 		_next_spawn -= delta
 		if _next_spawn <= 0:
 			_refill_patrol()
-	if (_boss_index >= 0 or _second_portal or not _portal_room) and not _cleared:
+	if not _cleared:
 		for hero in _party:
 			var last := _last_player_position if hero == _host else hero.previous
 			hero.velocity = ((hero.rig.position - last) / delta).limit_length(240.0)
@@ -911,7 +934,7 @@ func tick(delta: float) -> void:
 			_floor_dirty = true
 			continue
 		if enemy.propelled:
-			_check_collision(enemy, impulse)
+			_check_collision(index, impulse)
 		if enemy.execution != null:
 			enemy.execution.advance(step, false)
 		elif enemy.health == 0 and state == &"dead":
@@ -1014,7 +1037,7 @@ func _summoner_intent(enemy: Demon, delta: float, action: StringName, target: He
 	# Range limits the spell, never awareness of the player.
 	if absf(offset.x) > CAST_RANGE:
 		enemy.intent = &"approach"
-		return _pursue(enemy.rig.position, target.rig.position)
+		return _pursue(enemy, target.rig.position)
 	enemy.intent = &"recover"
 	if enemy.cooldown <= 0.0:
 		_begin_ritual(enemy, target)
@@ -1270,35 +1293,6 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 	enemy.motion.aim_at(enemy.rig.global_position + Vector2(facing * 180, 0) if giant else target.rig.global_position)
 	if enemy.rig.has_shield():
 		_guard_sword(enemy, offset, delta, target)
-	var side := 1.0 if enemy.formation % 2 == 0 else -1.0
-	var lane: float = [0, -16, 16][(enemy.formation >> 1) % 3]
-	# Alternate shoulders. Route around the player through a free depth lane
-	# instead of queueing behind whoever reached the portal-facing side first.
-	var goal := target.rig.position + Vector2(side * 60.0, lane)
-	var room := _bounds.grow(-16)
-	if giant:
-		# Move into the lane even at touching distance. Never back off
-		# through the player just to bring the outside blade into range.
-		goal = target.rig.position - Vector2(facing * minf(58.0, absf(offset.x)), 0)
-	else:
-		# Near a gate there may be just enough room to attack from behind.
-		goal = goal.clamp(room.position, room.end)
-		if absf(goal.x - target.rig.position.x) < 25.0:
-			side = -side
-			goal = (target.rig.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
-	# A player can stand right on the lip of a pit. In that case the
-	# assigned attacking shoulder may have no floor underneath it.
-	if not giant and _inside_any(goal, _rims):
-		side = -side
-		goal = (target.rig.position + Vector2(side * 58.0, lane)).clamp(room.position, room.end)
-	var flank := not giant and side == facing and absf(offset.x) < 190.0
-	if flank:
-		var turn := -1.0 if enemy.formation % 4 == 1 else 1.0
-		if not room.has_point(target.rig.position + Vector2(0, turn * 52.0)):
-			turn *= -1.0
-		goal.y = target.rig.position.y + turn * 52.0
-		if absf(offset.x) < 115 and absf(offset.y) < 35:
-			goal.x = center.x
 	var in_reach := absf(offset.x) <= 74 and absf(offset.x) > 24
 	if giant:
 		# Close the gap before committing if a retreating player would
@@ -1339,22 +1333,54 @@ func _intent(enemy: Demon, delta: float, action: StringName, target: Hero) -> Ve
 		if not giant and enemy.cooldown > 0.0 and absf(offset.x) > 40:
 			return Vector2(facing, 0)
 		return Vector2.ZERO
-	enemy.intent = &"flank" if flank else &"approach"
-	return _pursue(center, goal)
+	enemy.intent = &"approach"
+	var goal := target.rig.position
+	if giant:
+		# Move into the lane even at touching distance. Never back off
+		# through the player just to bring the outside blade into range.
+		goal.x -= facing * minf(58.0, absf(offset.x))
+	else:
+		var room := _bounds.grow(-16)
+		goal = enemy.approach.destination(enemy.formation, center, goal, target.velocity, room, _prop_bounds)
+		goal = goal.clamp(room.position, room.end)
+		if enemy.approach.flanking:
+			enemy.intent = &"flank"
+	# A player may be standing on the lip of a pit or right beside a wall.
+	# If the chosen approach has no footing, attack from the open side.
+	if _blocked(goal):
+		goal = target.rig.position
+		if not giant:
+			enemy.intent = &"flank"
+			var shoulder := Vector2(Approach.SHOULDER, 0)
+			if goal.x < center.x:
+				shoulder.x *= -1.0
+			if not _blocked(goal - shoulder):
+				goal -= shoulder
+			elif not _blocked(goal + shoulder):
+				goal += shoulder
+	return _pursue(enemy, goal)
 
 
-func _pursue(center: Vector2, goal: Vector2) -> Vector2:
-	var room := _bounds.grow(-16)
-	var desired := _route_around_pits(center, goal, room) - center
-	# Steer around the sides of solid props.
-	var probe := center + desired.limit_length(36)
-	for solid in _prop_bounds:
-		if solid.has_point(probe):
-			var above := solid.position.y - 8.0
-			var below := solid.end.y + 8.0
-			desired.y = (above if above >= room.position.y and (goal.y < solid.get_center().y or below > room.end.y) else below) - center.y
-			desired.x *= 0.15
-			probe = center + desired.limit_length(36)
+func _blocked(point: Vector2) -> bool:
+	return point != point.clamp(_bounds.position + HALF_EXTENT, _bounds.end - HALF_EXTENT) \
+		or _inside_any(point, _prop_bounds) or _inside_any(point, _rims)
+
+
+func _pursue(enemy: Demon, goal: Vector2) -> Vector2:
+	var center := enemy.rig.position
+	var waypoint := goal
+	if not _avoid.is_empty():
+		# One visibility graph for the whole room. Reuse only the short
+		# detour to a corner, never a stale final attack position.
+		var path := enemy.approach
+		if _tick < path.route_until and path.routed_toward.distance_to(goal) < 36.0 and center.distance_to(path.waypoint) > 10.0:
+			waypoint = path.waypoint
+		else:
+			waypoint = _route.next_waypoint(center, goal, _bounds, _avoid)
+			path.waypoint = waypoint
+			path.routed_toward = goal
+			path.route_until = _tick + 8 if waypoint != goal else _tick
+	var desired := (waypoint - center) / WalkableArea.GROUND_PROJECTION
 	# Local steering can spread a group, but must never cancel pursuit
 	# just because more enemies have entered the room. The floor enforces
 	# hard body and wall collisions independently of this soft spacing.
@@ -1371,28 +1397,6 @@ func _inside_any(center: Vector2, areas: Array[Rect2]) -> bool:
 		if area.has_point(center):
 			return true
 	return false
-
-
-# Move around a gap under normal pursuit. The hole is not a solid obstacle:
-# crowd pressure and a blow to the chest can still send someone over the edge.
-func _route_around_pits(center: Vector2, goal: Vector2, room: Rect2) -> Vector2:
-	if _rims.is_empty():
-		return goal
-	var corridor := Rect2(center, goal - center).abs().grow(1.0)
-	for rim in _rims:
-		if not rim.intersects(corridor):
-			continue
-		var direction := signf(goal.x - center.x)
-		var edge := rim.position.x if direction > 0 else rim.end.x
-		if absf(edge - center.x) > 96.0 and (edge - center.x) * direction > 0:
-			continue
-		var above := rim.position.y
-		var below := rim.end.y
-		var lane := above if above >= room.position.y and (center.y < rim.get_center().y or below > room.end.y) else below
-		if (edge - center.x) * direction > 0 and absf(lane - center.y) > 6:
-			return Vector2(edge, lane)
-		return Vector2(goal.x, lane)
-	return goal
 
 
 func footprints(exclude: Demon = null) -> Array[Rect2]:
@@ -1580,7 +1584,14 @@ func _player_hit(hero: Hero, index: int, reaction: StringName, direction: Vector
 		if not melee_hand.is_empty():
 			return _critical_melee(hero, index, melee_hand, direction)
 		return _execute(index, direction, hero.stats.get(&"slot", 1))
-	var landed := _hit(index, reaction, direction, damage, pause, point, critical, blocked)
+	var light_target := enemy.kind not in [BOSS, BRUTE]
+	var melee := not melee_hand.is_empty()
+	var kick := melee and light_target and not hero.motion.kick_direction().is_zero_approx()
+	var landed := _hit(index, reaction, direction, damage, pause, point, critical, blocked, kick)
+	if landed and melee and light_target and not blocked and enemy.health > 0 and hero.motion.attack_name() != &"kick":
+		var speed: float = 260.0 * RESISTANCE[enemy.kind] * knockback_multiplier
+		if enemy.motion.relaunch(direction, speed, pause):
+			enemy.propel(MAX_TRANSFERS, true)
 	if landed and enemy.gate_lord and not melee_hand.is_empty():
 		_lord.melee_contact()
 	if landed and critical and enemy.health == 0 and enemy.gate_lord:
@@ -1691,7 +1702,9 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 			point = Combat.player_contact(hero.rig, enemy.rig, previous, current)
 		if not point.is_finite():
 			continue
-		var direction := _away(hero.rig, enemy.rig, current)
+		var direction := hero.motion.kick_direction()
+		if direction.is_zero_approx():
+			direction = _away(hero.rig, enemy.rig, current)
 		if not _player_hit(hero, index, effect.kind, direction, damage, stop, point,
 				_critical(enemy, damage, hero), side):
 			continue
@@ -1975,10 +1988,12 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 
 
 func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
-		pause: float, point: Vector2, critical := false, blocked := false) -> bool:
+		pause: float, point: Vector2, critical := false, blocked := false, kick := false) -> bool:
 	var enemy := _enemies[index]
 	if enemy.gate_lord and enemy.health > 0:
 		damage = _lord.incoming(damage)
+	if kick:
+		reaction = &"airborne_knockback"
 	var profile := Damage.preset(reaction)
 	if enemy.health <= 0 or damage <= 0 or profile == null or not direction.is_finite():
 		return false
@@ -1987,11 +2002,23 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		&"ground_knockback": profile.knockback_velocity = 286.0
 		&"stumbling_back": profile.knockback_velocity = 430.0
 		&"airborne_knockback", &"knockdown": profile.knockback_velocity = 420.0
+	if kick:
+		profile.vertical_impulse = 230.0
+		profile.launch_delay = 0.0
+	profile.knockback_velocity *= RESISTANCE[enemy.kind] * knockback_multiplier
+	profile.hitstop_duration = pause
+	return _apply_impact(index, profile, direction, damage, point, critical, blocked, MAX_TRANSFERS)
+
+
+# Secondary hits use the remaining momentum instead of a fresh weapon
+# preset. All lethal contacts share one path for waves, souls and exits.
+func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int, point: Vector2,
+		critical: bool, blocked: bool, transfers: int) -> bool:
+	var enemy := _enemies[index]
+	var reaction := profile.reaction
 	if enemy.kind in [BOSS, BRUTE]:
 		# Committed axe swings absorb the reaction but still take damage.
 		profile.interrupts_attack = false
-	profile.knockback_velocity *= RESISTANCE[enemy.kind] * knockback_multiplier
-	profile.hitstop_duration = pause
 	var amount := mini(enemy.health, damage)
 	var fatal := amount == enemy.health
 	# Allow follow-up damage during a stronger reaction, without restarting
@@ -2010,9 +2037,14 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 			enemy.special.cancel(enemy.rig)
 		enemy.painted_bounds = Rect2()
 		enemy.pending_time = 0.0
-		enemy.propelled = profile.knockback_velocity > 0
+		enemy.propelled = false
+		if profile.knockback_velocity > 0:
+			enemy.propel(transfers, damage > 0 and not fatal)
+		enemy.intent = &"damage_reaction"
 	elif fatal:
 		return false
+	if amount == 0:
+		return true
 	enemy.health -= amount
 	if enemy.gate_lord and not fatal:
 		_lord.check_rage()
@@ -2055,9 +2087,16 @@ func _committed(enemy: Demon) -> bool:
 	return not enemy.special.spin_recovering()
 
 
-func _check_collision(enemy: Demon, velocity: Vector2) -> void:
+func _impact_damage(source: Demon, target: Demon, speed: float) -> int:
+	if not source.damaging_push or source.health <= 0 or speed < HARD_IMPACT_SPEED or target.kind == BOSS:
+		return 0
+	return clampi(roundi((speed - 110.0) * 0.065), 4, 24)
+
+
+func _check_collision(source: int, velocity: Vector2) -> void:
+	var enemy := _enemies[source]
 	var speed := velocity.length()
-	if speed < 55.0:
+	if speed < 55.0 or _reserved.has(source):
 		enemy.propelled = false
 		return
 	# Probe just beyond the resolved footprint in the direction of momentum.
@@ -2067,26 +2106,22 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 	var body := Rect2(center - HALF_EXTENT, 2.0 * HALF_EXTENT)
 	for index in _enemies.size():
 		var other := _enemies[index]
-		if other == enemy or other.health <= 0:
+		if other == enemy or other.health <= 0 or (other.rig.position - center).dot(direction) <= 0:
 			continue
 		if not body.intersects(Rect2(other.rig.position - SOLID_HALF_EXTENT, 2.0 * SOLID_HALF_EXTENT)):
 			continue
 		enemy.propelled = false
-		if _reserved.has(index):
+		if _reserved.has(index) or enemy.transfers_left <= 0:
 			return
 		var impulse: float = speed * 0.73 * RESISTANCE[other.kind]
 		var hit := Damage.preset(&"knockdown" if impulse >= 172.0 else &"stagger")
 		hit.knockback_velocity = impulse
 		hit.hitstop_duration = 0.035
-		if not _committed(other) and other.motion.receive_hit(hit, direction):
-			if other.special != null:
-				other.special.cancel(other.rig)
-			other.intent = &"damage_reaction"
-			other.pending_time = 0.0
-			other.propelled = true
-			other.flash = 0.095
+		var point := other.rig.global_position - Vector2(0, 83)
+		var damage := _impact_damage(enemy, other, speed)
+		_apply_impact(index, hit, direction, damage, point, false, false, enemy.transfers_left - 1)
 		enemy.motion.hitstop(0.035)
-		feedback.emit(&"collision", other.rig.global_position - Vector2(0, 83), direction)
+		feedback.emit(&"collision", point, direction)
 		return
 	var struck := not _bounds.encloses(body)
 	for box in _obstacles:
@@ -2095,15 +2130,20 @@ func _check_collision(enemy: Demon, velocity: Vector2) -> void:
 			struck = true
 			break
 	if struck:
-		enemy.propelled = false
 		enemy.flash = 0.095
+		var point := enemy.rig.global_position - Vector2(0, 92)
 		var rebound := Damage.preset(&"stagger")
 		rebound.interrupt_priority = 5
 		rebound.knockback_velocity = minf(speed * 0.24, 95)
+		rebound.hitstop_duration = 0.055
 		if enemy.health > 0 and not _committed(enemy):
-			enemy.motion.receive_hit(rebound, -direction)
+			var damage := _impact_damage(enemy, enemy, speed)
+			_apply_impact(source, rebound, -direction, damage, point, false, false, 0)
+			# An airborne target keeps the arc instead of a standing stagger.
+			enemy.motion.redirect_flight(-direction * rebound.knockback_velocity)
+		enemy.propelled = false
 		enemy.motion.hitstop(0.055)
-		feedback.emit(&"wall", enemy.rig.global_position - Vector2(0, 92), direction)
+		feedback.emit(&"wall", point, direction)
 
 
 func _enemy_strike(side: StringName, serial: int, previous: PackedVector2Array,

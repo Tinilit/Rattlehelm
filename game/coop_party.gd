@@ -45,6 +45,7 @@ var _host := {}
 var _arena
 var _status_left := 0.0
 var _previous_center := INF
+var focus_y := INF
 
 
 static func _style_player(actor: EmberGuard, slot: int) -> void:
@@ -489,6 +490,7 @@ func _living() -> Array[EmberGuard]:
 
 
 func frame_party() -> float:
+	focus_y = INF
 	if guests.is_empty():
 		_previous_center = INF
 		return INF
@@ -497,9 +499,14 @@ func frame_party() -> float:
 		return INF
 	var left := INF
 	var right := -INF
+	var far := INF
+	var near := -INF
 	for rig in heroes:
 		left = minf(left, rig.position.x)
 		right = maxf(right, rig.position.x)
+		far = minf(far, rig.position.y)
+		near = maxf(near, rig.position.y)
+	focus_y = (far + near) * 0.5
 	var center := (left + right) * 0.5
 	# At the edge stop the outward mover, without dragging a stationary
 	# teammate away from a door. Apply after both movement steps.
