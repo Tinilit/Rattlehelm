@@ -118,10 +118,12 @@ func _check_magazines() -> void:
 		and _motion.consume_round(&"near") and not _motion.consume_round(&"near") and _motion.request_reload(),
 		"Railgun has a single shot and shares the Tesla stack without a second starter reserve")
 	_motion.advance(1.2, 0, false)
-	_expect(_motion.ammo(&"near").loaded == 1 and _motion.ammo(&"near").reserve == 59,
-		"A manual Railgun reload consumes exactly one cell")
+	_expect(_motion.ammo(&"near").loaded == 1 and _motion.ammo(&"near").reserve == 10,
+		"A manual Railgun reload consumes exactly 50 cells")
+	_expect(_motion.consume_round(&"near") and not _motion.request_reload()
+		and not store.can_reload(&"near", GUNS.RAILGUN), "A partial stack cannot load a Railgun")
 	_rig.equip_hand(&"near", GUNS.TESLA)
-	_expect(_motion.ammo(&"near").loaded == 9 and _motion.ammo(&"near").reserve == 59,
+	_expect(_motion.ammo(&"near").loaded == 9 and _motion.ammo(&"near").reserve == 10,
 		"Tesla keeps its own magazine while spending cells from the same stack")
 	_equip(GUNS.SHOTGUN)
 	var shells: int = _motion.ammo(&"near").reserve
@@ -383,7 +385,8 @@ func _check_pose(near: StringName, far: StringName, facing: int) -> void:
 		var ammo := _motion.ammo(side)
 		var used := 0
 		for active in handled:
-			used += int(_motion.ammo(active).type == ammo.type)
+			if _motion.ammo(active).type == ammo.type:
+				used += GUNS.shot_cost(_motion.ammo(active).weapon)
 		transferred = transferred and ammo.loaded == ammo.capacity and ammo.reserve == GUNS.AMMUNITION[ammo.weapon].y - used
 	_expect(started and position_ok and lowest > -11.0 and grip_error < 0.05 and hand_step < 9.0
 		and (not GUNS.is_long_gun(near) or support_travel > 20.0) and transferred and handled.size() == count

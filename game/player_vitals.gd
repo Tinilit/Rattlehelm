@@ -22,16 +22,21 @@ func _draw() -> void:
 	if not yard.show_controls:
 		return
 	var taken: Array[Rect2] = []
-	_display(yard.guard, 1 if yard.party else 0, yard._health.player, yard.mana, yard.max_mana(), taken)
+	_display(yard.guard, yard.motion, 1 if yard.party else 0, yard._health.player, yard.mana, yard.max_mana(), taken)
 	if yard.party:
 		for hero in yard.party.guests.values():
-			_display(hero.rig, hero.slot, hero.health, hero.mana, hero.max_mana, taken)
+			_display(hero.rig, hero.motion, hero.slot, hero.health, hero.mana, hero.max_mana, taken)
 
 
-func _display(rig: EmberGuard, slot: int, health: int, mana: int, capacity: int, taken: Array[Rect2]) -> void:
+func _display(rig: EmberGuard, motion, slot: int, health: int, mana: int, capacity: int, taken: Array[Rect2]) -> void:
 	if health <= 0 or not rig.is_visible_in_tree():
 		return
 	var pos := to_local(Vitals.head_top(rig)).round() - Vector2(35, 24)
+	# Keep the strips above the captive during the overhead hold.
+	if motion.combat_state() == &"lift":
+		pos.y -= 78.0 * smoothstep(0.15, 0.43, motion.brawl_time())
+	elif motion.combat_state() == &"throw":
+		pos.y -= 78.0 * (1.0 - smoothstep(0.12, 0.35, motion.brawl_time()))
 	# Keep two players on the same lane legible when they cross.
 	var ready: bool = slot != 0 and yard.party.doors.ready.has(slot)
 	var bounds := Rect2(pos - Vector2(25, 2), Vector2(99, 18))

@@ -57,7 +57,7 @@ func _start() -> void:
 		"Kragmol arrives after the waves with solo vitality")
 	_check(ARENA.Lord.health(&"kragmol", 2) == 7938, "A second player adds 80 percent of solo vitality")
 	_check(arena.spell_hit(index, ARENA.Book.RAIL, Vector2.RIGHT, &"railgun")
-		and boss.health == boss.health_max - 120, "Rail shots respect Gate Lord armor")
+		and boss.health == boss.health_max - 900, "Rail shots deal triple damage against a Gate Lord")
 
 
 func _cast(move: int, distance: float) -> void:

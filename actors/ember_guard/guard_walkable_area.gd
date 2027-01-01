@@ -9,6 +9,7 @@ const NO_COLLISION := Vector3(1.0, 0.0, 0.0)
 var _centers: Rect2
 var _half_extent: Vector2
 var _obstacles: Array[Rect2] = []
+var _decks: Dictionary[Rect2, float] = {}
 
 
 func _init(world_rect: Rect2, solid_footprints: Array[Rect2] = [],
@@ -27,6 +28,22 @@ func set_solid_footprints(rectangles: Array[Rect2]) -> void:
 			_obstacles.append(Rect2(solid.position - _half_extent, solid.size + 2.0 * _half_extent))
 
 
+# Only these landmarks have accessible tops. Their footprints also stay
+# in the normal obstacle list for ground movement, pathfinding and NPCs.
+func set_platforms(boxes: Array[Rect2], heights: PackedFloat32Array) -> void:
+	_decks.clear()
+	for i in boxes.size():
+		var box := boxes[i]
+		_decks[Rect2(box.position - _half_extent, box.size + 2.0 * _half_extent)] = heights[i]
+
+
+func support_at(feet: Vector2, height: float) -> float:
+	for deck in _decks:
+		if _decks[deck] <= height and _inside(feet, deck):
+			return _decks[deck]
+	return 0.0
+
+
 # Update one slot in a shared movement pass. An empty footprint temporarily
 # excludes its owner while leaving every other obstacle in the same order.
 func update_footprint(index: int, solid: Rect2 = Rect2()) -> void:
@@ -34,20 +51,28 @@ func update_footprint(index: int, solid: Rect2 = Rect2()) -> void:
 		if solid.has_area() else Rect2()
 
 
-func contains(center: Vector2) -> bool:
+func _clears(obstacle: Rect2, height: float) -> bool:
+	return height > 0 and _decks.has(obstacle) and height >= _decks[obstacle]
+
+
+func contains(center: Vector2, height := 0.0) -> bool:
 	if center != _bounded(center):
 		return false
 	for obstacle: Rect2 in _obstacles:
 		if obstacle.has_point(center) and _inside(center, obstacle):
+			if _clears(obstacle, height):
+				continue
 			return false
 	return true
 
 
-func move(start: Vector2, displacement: Vector2) -> Vector2:
+func move(start: Vector2, displacement: Vector2, height := 0.0) -> Vector2:
 	var center := _bounded(start)
 	for obstacle: Rect2 in _obstacles:
 		if obstacle.has_point(center) and _inside(center, obstacle):
-			center = _clear_overlap(center, obstacle)
+			if _clears(obstacle, height):
+				continue
+			center = _clear_overlap(center, obstacle, height)
 	var remaining := _bounded(center + displacement) - center
 	# Each contact can remove a remaining axis. The next sweep preserves wall sliding.
 	for sweep in 2:
@@ -59,6 +84,8 @@ func move(start: Vector2, displacement: Vector2) -> Vector2:
 		var swept := Rect2(center, remaining).abs().grow(0.001 + remaining.length() * EPSILON)
 		for obstacle: Rect2 in _obstacles:
 			if not swept.intersects(obstacle):
+				continue
+			if _clears(obstacle, height):
 				continue
 			var candidate := _contact(center, remaining, obstacle)
 			if candidate.x < hit.x:
@@ -85,14 +112,14 @@ func _inside(point: Vector2, rectangle: Rect2) -> bool:
 		and point.y > rectangle.position.y + EPSILON and point.y < rectangle.end.y - EPSILON
 
 
-func _clear_overlap(center: Vector2, obstacle: Rect2) -> Vector2:
+func _clear_overlap(center: Vector2, obstacle: Rect2, height: float) -> Vector2:
 	var closest := center
 	var best := INF
 	for point: Vector2 in [Vector2(obstacle.position.x, center.y), Vector2(obstacle.end.x, center.y),
 			Vector2(center.x, obstacle.position.y), Vector2(center.x, obstacle.end.y)]:
 		var candidate := _bounded(point)
 		var distance := center.distance_squared_to(candidate)
-		if distance < best and contains(candidate):
+		if distance < best and contains(candidate, height):
 			closest = candidate
 			best = distance
 	return closest

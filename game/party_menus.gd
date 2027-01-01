@@ -51,7 +51,7 @@ func refresh_bag() -> void:
 func _available(hero: Dictionary) -> bool:
 	var yard = party.yard
 	return owner == 0 and not party.get_tree().paused \
-		and not yard._stage.falling and not yard._menu_navigation and not yard.equipment_stand.is_open() \
+		and not hero.motion.descent.active and not yard._menu_navigation and not yard.equipment_stand.is_open() \
 		and not yard.inventory.visible and not yard.trade.visible and hero.health > 0
 
 
@@ -60,6 +60,7 @@ func _begin(hero: Dictionary) -> void:
 	party.yard.get_node("Overlay/Controls").hide()
 	# A button released while the world is paused must not keep firing.
 	party.yard._inputs.clear()
+	party.yard._encounter.grapple.release(party.yard.guard)
 	party.yard.motion.set_blocking(false)
 	party.yard.motion.cancel_triggers()
 	party.yard._end_lightning()

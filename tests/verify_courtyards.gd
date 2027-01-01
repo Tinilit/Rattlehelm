@@ -2,6 +2,8 @@ extends SceneTree
 ## Exercise seeded walkable space, linked rooms and co-op input in world units.
 const Main := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
+const Hero := preload("res://actors/ember_guard/EmberGuard.tscn")
+const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Props := preload("res://game/arena_props.gd")
 const Chest := preload("res://game/loot_chest.gd")
 const Route := preload("res://game/autoplay_route.gd")
@@ -75,16 +77,88 @@ func _check_plans() -> void:
 			_check(plan.barriers == same.barriers and plan.enemies == same.enemies
 				and _layout(plan), "Routes and spawns on street %d, seed %d" % [index, run_seed])
 			if index == 1:
-				var box := plan.barriers[0]
-				shapes[[box.position.y == plan.bounds.position.y, box.end.y == plan.bounds.end.y]] = true
-	_check(shapes.size() == 3, "The first street can have an island or a projection from either side")
+				shapes[Array(plan.platform_heights)] = true
+	_check(shapes.has_all([[], [Plan.LOW_STEP], [Plan.SINGLE_DECK], [Plan.LOW_STEP, Plan.UPPER_DECK]]),
+		"Open floor, each single and both pieces together are all reachable layouts")
+	var designs := {}
+	for run_seed in 300:
+		for depth in range(2, 11):
+			var street := Plan.new(depth, run_seed)
+			var district: String = Plan.DISTRICTS[street.scenery].id
+			var design: int = Plan.WORKSHOPS[district]
+			if not street.barriers.is_empty():
+				_check(street.platform_id == design or (street.barriers.size() == 1
+					and street.platform_id in Plan.SINGLES[design]), "Matching outdoor trade for " + district)
+				designs[street.platform_id] = true
+			if not street.house.is_zero_approx() and not street.special_house and not street.merchant_house:
+				var house := Plan.new(0, street.room_seed, street.scenery)
+				if not house.barriers.is_empty():
+					_check(house.platform_id == design + 1 or (house.barriers.size() == 1
+						and house.platform_id in Plan.SINGLES[design + 1]), "Matching workshop for " + district)
+					designs[house.platform_id] = true
+	_check(designs.size() == 40, "Every design appears before the tenth street ends")
 	for safe in [Plan.new(0, 2, 0, true), Plan.new(3, 2).special_plan(),
 			Plan.new(5, 2).special_plan(), Plan.new(9, 2).special_plan()]:
 		_check(safe.bounds.size.y == 178 and safe.barriers.is_empty(), "Peaceful interiors stay compact")
 
 
+func _jump(motion: Motion, area: GuardWalkableArea, direction: Vector2, twice: bool, running := true) -> void:
+	_check(motion.request_jump(direction, running), "Jump launches from planted boots")
+	for frame in 110:
+		if twice and frame == 23:
+			_check(motion.request_jump(direction, running), "Second impulse near the apex")
+		motion.advance_2d(STEP, direction, running, area)
+		if not motion.is_jumping():
+			break
+	_check(not motion.is_jumping(), "Landing resets the jump budget")
+
+
+func _test_decks(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalkableArea) -> void:
+	var first := plan.barriers[0]
+	actor.position = Vector2(first.position.x - BOOTS.x, first.get_center().y)
+	for i in plan.barriers.size():
+		var h := plan.platform_heights[i]
+		_jump(motion, area, Vector2.RIGHT, h > 45.0)
+		for tick in 15:
+			motion.advance_2d(STEP, Vector2.ZERO, false, area)
+		_check(motion.visual_height() == h and actor.diagnostics().visual_lift == h
+			and actor.get_node(^"GroundShadow").position.y == -h and area.contains(actor.position, h)
+			and not area.contains(actor.position), "Standing on deck at %d, real rig and shadow agree" % h)
+	var stepped := false
+	for tick in 90:
+		motion.advance_2d(STEP, Vector2.RIGHT, true, area)
+		if motion.visual_height() > 0 and motion.visual_height() < plan.platform_heights[-1]:
+			stepped = true
+	_check(stepped and motion.visual_height() == 0 and actor.diagnostics().visual_lift == 0
+		and actor.position.x > plan.barriers[-1].end.x, "Walking off the edge falls back to ground")
+
+
+func _check_jump_routes() -> void:
+	var actor := Hero.instantiate() as EmberGuard
+	root.add_child(actor)
+	var motion := Motion.new(actor)
+	motion.configure_player(1.35, 0.12, 0.45, 770)
+	for body in [&"smith", &"ember_guard"]:
+		actor.set_body_type(body)
+		for run_seed in [302, 303, 304]:
+			var plan := Plan.new(1, run_seed)
+			var area := GuardWalkableArea.new(plan.bounds, plan.barriers, BOOTS)
+			area.set_platforms(plan.barriers, plan.platform_heights)
+			motion.reset(1)
+			_test_decks(actor, motion, plan, area)
+			if plan.barriers.size() == 2:
+				var tall := plan.barriers[-1]
+				motion.reset(-1)
+				actor.position = Vector2(tall.end.x + BOOTS.x, tall.get_center().y)
+				_jump(motion, area, Vector2.LEFT, true)
+				_check(motion.visual_height() == 0 and actor.position.x >= tall.end.x,
+					"The upper tier cannot be reached from the street in a double jump")
+	actor.free()
+
+
 func _run() -> void:
 	_check_plans()
+	_check_jump_routes()
 	root.size = Vector2i(1280, 720)
 	var yard = Main.instantiate()
 	root.add_child(yard)
@@ -135,6 +209,8 @@ func _run() -> void:
 	party.toggle_auto(guest)
 	party.command([2, "action", "kick"])
 	_check(guest.auto == null and guest.inputs.size() == 1, "A manual kick returns control to the guest")
+	guest.motion.reset(1)
+	_test_decks(guest.rig, guest.motion, stage.plan, floor_area)
 	yard._enter_house()
 	_check(yard._camera.position.y == 510 and not stage._terraces[0].visible,
 		"Entering a combat house parks the market and frames the whole room")

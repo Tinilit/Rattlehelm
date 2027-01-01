@@ -115,8 +115,12 @@ func _run() -> void:
 	_encounter.start_room(FLOOR, PackedVector2Array([brink]), [PIT])
 	_encounter.spell_hit(0, {&"damage": 1, &"reaction": &"ground_knockback"}, Vector2.RIGHT)
 	_advance(18)
-	_check(_encounter.cleared() and _encounter.progress().killed == 1 and not _encounter.snapshot()[0].visible
-		and _encounter.footprints().is_empty(), "Knockback over the brink immediately removes the victim and its collider")
+	_check(_encounter.cleared() and _encounter.progress().killed == 1 and _encounter.snapshot()[0].visible
+		and _encounter.snapshot()[0].intent == &"falling" and _encounter.footprints().is_empty(),
+		"Knockback over the brink immediately removes the collider but keeps the falling pose")
+	_advance(ceili(Motion.Chasm.FALL_TIME / STEP))
+	_check(not _encounter.snapshot()[0].visible and _encounter.progress().killed == 1,
+		"Descent completes after the last kill without double-counting it")
 	_encounter.reset()
 	_check(_encounter.living_count() == 1 and _encounter.live_positions()[0] == brink and not portal.visible,
 		"Restart recreates the same layout and releases previously killed slots")
@@ -143,6 +147,7 @@ func _run() -> void:
 	_check_flee_cycle()
 	_check_multiple_mages()
 	_check_late_reserves()
+	_check_cemetery()
 	_encounter.start_room(FLOOR, sentries, [PIT])
 	_check(_encounter._enemies[1].rig == imp and _outfit(imp) == imp_paint
 		and imp.held_item(&"near") == &"falchion" and imp.held_item(&"far").is_empty()
@@ -675,6 +680,37 @@ func _check_late_reserves() -> void:
 		_advance(22)
 	_check(killed == Vector3i(6, 7, 7) and _encounter.cleared() and _encounter.progress().killed == total,
 		"Street 35 delivers every reserve and waits for the last kill")
+
+
+func _check_cemetery() -> void:
+	var seen := {}
+	var heads := {}
+	for depth in range(1, Encounter.Street.LAST_VAULT + 1):
+		var room := Encounter.Street.new(depth, 53, -1, false, &"", true, depth)
+		_encounter.start_room(room.bounds, room.enemies, room.pits, true, room)
+		var outfits := {}
+		var kings := 0
+		var patrol := true
+		for slot: int in _encounter.live_positions():
+			var enemy := _encounter._enemies[slot]
+			var face := enemy.rig.get_part(&"head").texture as AtlasTexture
+			patrol = patrol and enemy.kind < Encounter.BOSS and enemy.skin.begins_with("zombie_") \
+				and face != null and face.get_size() == EmberGuard.ART.PARTS.head.texture.get_size()
+			if face != null:
+				heads[face.atlas.resource_path] = true
+			outfits[enemy.skin] = true
+			if enemy.skin == Encounter.DemonSkin.KING:
+				kings += 1
+				patrol = patrol and enemy.health > Encounter.HEALTH[Encounter.BRUTE]
+		seen.merge(outfits)
+		_check(patrol and not outfits.is_empty() and outfits.size() == _encounter.progress().total
+			and kings == int(room.finale) and not _encounter.progress().portal_room,
+			"Vault %d fields distinct undead with no portal or demon reinforcements" % depth)
+	_check(seen.size() == 20 and heads.size() == 20, "The cemetery uses all twenty painted heads")
+	_encounter.start_portal_room(FLOOR)
+	_check(not _encounter.cemetery and _encounter._enemies[0].skin == &"fiend"
+		and _encounter._enemies[0].rig.get_part(&"torso").self_modulate == Color.WHITE,
+		"Returning to the village restores a normal warrior in the king's slot")
 
 
 func _check_spikes() -> void:

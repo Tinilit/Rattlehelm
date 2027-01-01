@@ -1,6 +1,15 @@
 extends RefCounted
 ## One seeded street. Depth zero is a side trip into a house, never a new street.
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
+const Chasm := preload("res://game/chasm.gd")
+const NECROPOLIS := [
+	"Iron Gates", "Gravekeeper's Walk", "Willow Mere", "Angel's Rest",
+	"Autumn Graves", "Chapel Close", "Ossuary Yard", "Harvest Hill",
+	"Forgotten Vault", "Flooded Crypt", "Catacombs", "Knight's Tomb",
+	"Royal Tomb", "Hollow Roots", "Sunken Cloister", "The Last Mausoleum",
+	"Keeper's Lodge", "Watch Post", "Sanctuary", "Infirmary",
+]
+const LAST_VAULT := 16
 const PORTAL_STREET := 5
 const SECOND_PORTAL := 10
 # Keep the live patrol within the original portal's rig budget. Late streets
@@ -22,6 +31,26 @@ const DISTRICTS := [
 	{"id": "fiddle", "street": "Fiddle Row", "home": "Fiddler's Home"},
 	{"id": "thicket", "street": "Pine Path", "home": "Hunter's Hut"},
 ]
+# Outdoor sprite numbers in the two-tier concept sheets. Each corresponding
+# indoor piece is the very next sprite in the same row.
+const WORKSHOPS := {
+	"linen": 21, "roots": 23, "thicket": 25, "hops": 27, "nets": 29,
+	"staves": 31, "coal": 33, "herbs": 35, "ink": 37, "fiddle": 39,
+}
+# Each trade has a few extra freestanding props, such as the overturned
+# boat by the fish market or the loom's carpets on Linen Lane.
+const SINGLES := {
+	21: [6, 11], 22: [2, 6], 23: [1, 4, 14, 17], 24: [1, 14],
+	25: [3, 4, 9], 26: [2, 3], 27: [11, 13, 14], 28: [2, 13, 14],
+	29: [8, 10, 16, 19], 30: [10, 19], 31: [3, 10, 12], 32: [3, 12],
+	33: [7, 15, 18], 34: [12, 15], 35: [5, 9, 17], 36: [2, 14],
+	37: [2, 11], 38: [2, 12], 39: [2, 20], 40: [2, 20],
+	41: [5, 18], 42: [5, 9], 43: [9, 16], 44: [5, 16],
+	45: [7, 18], 46: [7, 16], 47: [5, 18], 48: [16, 18],
+}
+const LOW_STEP := 40.0
+const SINGLE_DECK := 74.0
+const UPPER_DECK := 105.0
 const CHEST_CHANCE := 0.36
 const CHEST_CLEARANCE := Vector2(106, 38)
 const HOUSE_X := 1095
@@ -39,8 +68,11 @@ var exit: Vector2
 var entry: Vector2:
 	get: return exit if indoors else ENTRY
 var enemies := PackedVector2Array()
-# Hazard simulation stays available for isolated fixtures. Streets and homes
-# deliberately have continuous floors.
+# The second contract uses the same depth and collision coordinates.
+var cemetery := false
+var painting_id := 0
+var finale: bool:
+	get: return number == (LAST_VAULT if cemetery else SECOND_PORTAL)
 var pits: Array[Rect2] = []
 var spikes: Array[Rect2] = []
 var props := PackedVector2Array()
@@ -59,7 +91,7 @@ var smithy := false
 var stand_items: Array[StringName] = []
 var _special_plan: RefCounted
 var has_portal: bool:
-	get: return number == PORTAL_STREET or number == SECOND_PORTAL
+	get: return not cemetery and number in [PORTAL_STREET, SECOND_PORTAL]
 var allows_elite_patrol: bool:
 	get: return number >= 3
 var boss_count: int:
@@ -80,11 +112,11 @@ var merchant_house: bool:
 	get: return number % 4 == 2
 var watchman_house: bool:
 	# The opening rack belongs to the guild. Keep later visits on 9, 17, ...
-	get: return number > 1 and number % 8 == 1
+	get: return not cemetery and number > 1 and number % 8 == 1
 var smithy_house: bool:
-	get: return number % 8 == 3
+	get: return not cemetery and number % 8 == 3
 var herbalist_house: bool:
-	get: return number == PORTAL_STREET
+	get: return not cemetery and number == PORTAL_STREET
 var special_house: bool:
 	# Extra doors on odd streets preserve the trader and patrol visits.
 	get: return watchman_house or smithy_house or herbalist_house
@@ -92,6 +124,8 @@ var indoors: bool:
 	get: return number == 0
 var combat_floor: bool:
 	get: return not indoors or not (merchant or herbalist or watchman or smithy)
+var platform_id := 0
+var platform_heights := PackedFloat32Array()
 var barriers: Array[Rect2] = []
 const COMBAT_DEPTH := 382.0
 
@@ -113,6 +147,8 @@ func special_plan() -> RefCounted:
 
 
 func location_name() -> String:
+	if cemetery:
+		return NECROPOLIS[painting_id - 1]
 	if merchant:
 		return "Trader's House"
 	if herbalist:
@@ -128,15 +164,19 @@ func location_name() -> String:
 
 
 func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: StringName = &"",
-		advanced_gear := false) -> void:
+		advanced_gear := false, burial_site := 0) -> void:
 	number = index
+	cemetery = burial_site > 0
+	painting_id = burial_site
 	merchant = indoors and shop
 	herbalist = indoors and not shop and kind == &"herbalist"
 	watchman = indoors and not shop and kind == &"watchman"
 	smithy = indoors and not shop and kind == &"smithy"
-	# The original street plus ten lanes is an odd cycle. Every second
-	# visit to the same lane lands on a depth with an accessible house.
+	# Keep Lantern Row first. Rotate the trades between adventures so even
+	# the last district and its workshop can appear before the final portal.
 	scenery = home_scenery if indoors else (number - 1) % (DISTRICTS.size() + 1) - 1
+	if not indoors and scenery >= 0:
+		scenery = posmod(scenery + run_seed, DISTRICTS.size())
 	room_seed = hash(Vector2i(run_seed, index))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = room_seed
@@ -147,13 +187,14 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		house = Vector2(1410, 530)
 	elif number == 1:
 		# Keep the Lantern Row entrance clear of the first well.
-		house = Vector2(1008, 530)
+		if not cemetery:
+			house = Vector2(1008, 530)
 	elif number > 1 and not has_portal:
 		bays = rng.randi_range(7, 9) + mini(2, (index - 2) / 3)
 		if number > PORTAL_STREET:
 			bays = maxi(bays, 2 + ceili(mini(PATROL_LIMIT, patrol_size) * 0.5))
 		theme = ((number - 1) % 2) + 2 * rng.randi_range(0, 1)
-		if number % 2 == 0 or special_house:
+		if merchant_house or (not cemetery and (number % 2 == 0 or special_house)):
 			house = Vector2(HOUSE_X, 530)
 			if scenery < 0:
 				# Alternate the original bakery with the forge on later visits.
@@ -219,6 +260,8 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	if number == 1 or rng.randf() < CHEST_CHANCE:
 		_place_chest(rng)
 	_layout_floor()
+	if cemetery:
+		Chasm.place(self)
 
 
 # Lay out the ground after rolling loot. Returning through a doorway must
@@ -226,62 +269,48 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 func _layout_floor() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(room_seed, 847))
-	if indoors:
-		barriers.append(Rect2(rng.randi_range(363, 485), 667, 186, 62))
-	elif has_portal:
-		# Keep the portal, both waves' landing area and the reward clear.
-		_forecourt(350, 218, 143)
-		_forecourt(width - 557, 260, 164)
-		return
+	if cemetery:
+		platform_id = [41, 44, 43, 41, 42, 47, 46, 42, 45, 46, 46, 45, 48, 43, 47, 48][number - 1]
+	elif scenery >= 0:
+		platform_id = WORKSHOPS[DISTRICTS[scenery].id] + int(indoors)
+	elif indoors:
+		platform_id = 26 # Hearth Hall has a woodpile.
 	else:
-		var layout := rng.randi_range(0, 2)
-		var bend := rng.randi_range(614, 639)
-		var east := width - rng.randi_range(713, 766)
-		match layout:
-			0: # A free-standing island with a route on either side.
-				_island(bend, 217)
-				_forecourt(east, 272, 161)
-			1: # Cross the street at a bend between opposite projections.
-				_back_wall(bend, 125)
-				_forecourt(east, 288, 205)
-			2: # Enter the wide court between two narrower approaches.
-				_forecourt(bend - 32, 234, 186)
-				_island(east, 182)
-		if width > 2700:
-			# Beyond the painted shopfronts there are no more search sites.
-			if layout == 2 and width >= 3096:
-				_back_wall(1840, 166)
+		platform_id = 33 if theme % 2 else rng.randi_range(0, 1) * 2 + 25
+	# The free lane behind the furniture leaves all doorways, breakables,
+	# portal spawns and chest approaches accessible without jumping.
+	var roll := rng.randi_range(0, 99)
+	if roll >= 20:
+		var center := rng.randi_range(630, width - 535) if not indoors else rng.randi_range(345, 554)
+		if has_portal:
+			center = 470 if rng.randi() % 2 else width - 475
+		var y := rng.randi_range(701, 753)
+		# Spools, drums and upright barrels are narrower than the carts
+		# and tables. Their visible rim overhangs the footing on both sides.
+		var low := 62 if platform_id in [22, 28, 32, 35, 37, 38, 39, 40, 46, 47, 48] else 84
+		var high := 118 if platform_id in [23, 24, 28, 31, 33, 35, 36, 41, 43, 45, 46, 47, 48] else 140
+		if roll < 60 and rng.randf() < 0.5:
+			var pool: Array = SINGLES[platform_id]
+			platform_id = pool[rng.randi_range(0, pool.size() - 1)]
+			if platform_id <= 8:
+				_step_at(center, y, 138 if platform_id in [7, 8] else 111, LOW_STEP)
 			else:
-				_island(1260 + rng.randi_range(0, 100), 226)
+				_step_at(center, y, 120 if platform_id in [9, 10, 13, 14, 15, 19] else 158, SINGLE_DECK)
+		elif roll < 40:
+			_step_at(center, y, low, LOW_STEP)
+		elif roll < 60:
+			_step_at(center, y, high - 26, SINGLE_DECK)
+		else:
+			# The low support resets both jumps. Leave one boot width
+			# between the two sprites after allowing for the rim.
+			_step_at(center - high * 0.5 - 19, y, low, LOW_STEP)
+			_step_at(center + low * 0.5 + 19, y, high, UPPER_DECK)
 	_spread_patrol(rng)
 
 
-func _island(x: float, span: float) -> void:
-	barriers.append(Rect2(x, 672, span, 68))
-
-
-func _forecourt(x: float, span: float, depth: float) -> void:
-	# Leave room to open a chest and to circle a barrel at its far edge.
-	var face := bounds.end.y - depth
-	for prop in props:
-		if prop.x > x - 80 and prop.x < x + span + 80:
-			face = maxf(face, prop.y + 62)
-	if absf(chest_position.x - (x + span * 0.5)) < span * 0.5 + CHEST_CLEARANCE.x:
-		face = maxf(face, chest_position.y + 82)
-	barriers.append(Rect2(x, face, span, bounds.end.y - face))
-
-
-func _back_wall(x: float, span: float) -> void:
-	var block := Rect2(x, bounds.position.y, span, 175)
-	for point in [chest_position, house, well]:
-		if block.grow(116).has_point(point):
-			_island(x, span + 46)
-			return
-	for prop in props:
-		if block.grow(78).has_point(prop):
-			_island(x, span + 46)
-			return
-	barriers.append(block)
+func _step_at(x: float, y: float, span: float, height: float) -> void:
+	barriers.append(Rect2(x - span * 0.5, y - 9, span, 18))
+	platform_heights.append(height)
 
 
 func _spread_patrol(rng: RandomNumberGenerator) -> void:

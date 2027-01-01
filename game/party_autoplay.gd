@@ -130,7 +130,7 @@ func _weapon() -> StringName:
 			var rounds := _motion.ammo(side)
 			if rounds.loaded > 0:
 				return side
-			if rounds.reserve > 0 and _motion.request_reload():
+			if rounds.reserve >= Book.GUNS.shot_cost(rounds.weapon) and _motion.request_reload():
 				return &""
 		elif _rig.held_profile(side) != &"none":
 			melee = side
@@ -151,7 +151,7 @@ func _weapon() -> StringName:
 			if _hero.pack.owned_count(id) < 1:
 				continue
 			var spare := _motion.ammunition().snapshot(&"near", id)
-			if (spare.loaded or spare.reserve) and _party.equip(_hero, id):
+			if (spare.loaded or spare.reserve >= Book.GUNS.shot_cost(id)) and _party.equip(_hero, id):
 				break
 	return melee
 
@@ -201,12 +201,15 @@ func _fight(foes: Dictionary[int, Vector2]) -> void:
 	if hand.is_empty():
 		return
 	var id := _rig.held_item(hand)
-	if _ally_in_line(point, Book.GUNS.is_launcher(id)):
+	if id == Book.GUNS.TESLA:
+		if not _motion.trigger_held(hand):
+			_motion.set_trigger(hand, true)
+	elif _ally_in_line(point, Book.GUNS.is_launcher(id)):
 		_motion.cancel_triggers()
 		# Attack from the other flank instead of shooting through a teammate.
 		_go(point + Vector2(facing * range_x, 0))
 	elif gun:
-		var short_range := id in [Book.GUNS.SHOTGUN, Book.GUNS.SAWED_OFF, Book.GUNS.FLAMETHROWER, Book.GUNS.TESLA]
+		var short_range := id in [Book.GUNS.SHOTGUN, Book.GUNS.SAWED_OFF, Book.GUNS.FLAMETHROWER]
 		if absf(offset.y) > 22 or absf(offset.x) > (245 if short_range else Solo.ENGAGE_RANGE):
 			_motion.cancel_triggers()
 		elif id == Book.GUNS.RAILGUN:

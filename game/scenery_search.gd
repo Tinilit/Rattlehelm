@@ -75,6 +75,8 @@ func configure(plan: Plan) -> void:
 	_highlight = -1
 	if plan == null:
 		_sites = PackedVector2Array(GuildHall.SITES)
+	elif plan.cemetery:
+		_sites = PackedVector2Array([Vector2(394, 434), Vector2(808, 427)])
 	else:
 		var painting := Backdrop.painting(plan)
 		var wall := Backdrop.wall(plan)

@@ -2,7 +2,7 @@ extends RefCounted
 
 const MAX_MANA := 90
 const ARC_DAMAGE := 8
-const TESLA_RANGE := 220.0
+const TESLA_IDLE_REACH := 220.0
 const TESLA_JUMP := 135.0
 const TESLA_BOUNCES := 5
 const TESLA_RETURN_DAMAGE := 2
@@ -31,6 +31,7 @@ const SHOTGUN_SPREAD: Array[float] = [-.12, -.08, -.04, 0.0, .04, .08, .12]
 const SHOTGUN_RANGE := 275.0
 const SAWED_OFF_SPREAD: Array[float] = [-.21, -.15, -.09, -.03, .03, .09, .15, .21]
 const SAWED_OFF_RANGE := 210.0
+const RAIL_BOSS_MULTIPLIER := 3
 const RAIL := {&"radius": 6.0, &"damage": 300, &"reaction": &"knockdown", &"pause": 0.018,
 	&"color": Color("58ceff"), &"light": Color.WHITE}
 const FLAME_RANGE := 295.0

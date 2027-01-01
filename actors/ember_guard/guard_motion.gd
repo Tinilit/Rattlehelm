@@ -24,6 +24,8 @@ const JUMP_POSES := preload("res://actors/ember_guard/guard_jump_poses.gd")
 const WALKABLE_AREA := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const FRONT_KICK := preload("res://actors/ember_guard/guard_front_kick.gd")
+const GRAPPLE := preload("res://actors/ember_guard/guard_grapple.gd")
+const Chasm := preload("res://game/chasm.gd")
 const DRINK := preload("res://actors/ember_guard/guard_drink.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
@@ -112,6 +114,7 @@ var preserve_two_handed_patterns := false
 
 # Player-only action rules. Reviews and AI keep the original animation clock.
 var _player := false
+var descent := Chasm.new()
 var cheats_enabled := false:
 	set(enabled):
 		if not _player or cheats_enabled == enabled:
@@ -180,6 +183,7 @@ var _jump_time := 0.0
 var _jump_velocity := Vector2.ZERO
 var _jump_speed := 0.0
 var _jump_effort := 0.0
+var _descent_span := 0.0
 var _jump_edges := PackedFloat64Array()
 var _jump_base: Dictionary = {}
 var _jump_source: Dictionary = {}
@@ -250,6 +254,11 @@ var _impulse_direction := Vector2.ZERO
 var _knockback := Vector2.ZERO
 var _relaunched := false
 var _visual_height := 0.0
+# Elevation of the floor the actor is standing on. During a jump the
+# trajectory owns absolute height until the boots cross a raised surface.
+var _platform_height := 0.0
+var _painted_platform := 0.0
+var _drop_speed := 0.0
 var _takeoff_time := 0.0
 var _flight_time := 0.0
 var _launch_height := 0.0
@@ -291,7 +300,7 @@ func combat_state() -> StringName:
 
 
 func visual_height() -> float:
-	return _visual_height
+	return _visual_height + _platform_height
 
 
 func plane_knockback_velocity() -> Vector2:
@@ -310,7 +319,7 @@ func combat_snapshot() -> Dictionary:
 	# Avoid copying each enemy's attack profile and presentation data every tick.
 	return {&"state": _state, &"attack": _attack, &"attack_id": _serial, &"facing": _facing,
 		&"knockback_velocity": _knockback.x, &"plane_knockback_velocity": _knockback,
-		&"visual_height": _visual_height}
+		&"visual_height": visual_height()}
 
 
 func get_stance() -> StringName:
@@ -404,8 +413,16 @@ func advance(delta: float, move_axis: float, running: bool, bounds: Vector2 = Ve
 	_advance(delta, Vector2(move_axis, 0.0), running, bounds, null, false)
 
 
-func advance_2d(delta: float, move_axis: Vector2, running: bool, area: WALKABLE_AREA) -> void:
+func advance_2d(delta: float, move_axis: Vector2, running: bool, area: WALKABLE_AREA,
+		guided_aim := Vector2.INF) -> void:
+	var cursor := _aim_world
+	if guided_aim.is_finite():
+		_aim_world = guided_aim
 	_advance(delta, move_axis, running, Vector2(-INF, INF), area, false)
+	if _player and area != null:
+		_rig.set_shadow_height(area.support_at(_rig.position, visual_height()))
+	if guided_aim.is_finite():
+		_aim_world = cursor
 
 
 func advance_in_place(delta: float, running: bool = true) -> void:
@@ -634,7 +651,7 @@ func _travel_speed(running: bool) -> float:
 
 
 func request_jump(move_axis: Vector2 = Vector2.ZERO, running: bool = false) -> bool:
-	if rooted or not move_axis.is_finite():
+	if rooted or _drop_speed > 0.0 or not move_axis.is_finite():
 		return false
 	if is_jumping():
 		if not _can_double_jump():
@@ -679,13 +696,13 @@ func request_backstep(heading: int, distance: float) -> bool:
 func _start_jump(impulse: float) -> void:
 	_jump_base = _standing_pose(_rig.motion_base_pose())
 	_jump_source = _pose.duplicate()
-	var rig_pose := _rig.diagnostics()
-	_jump_source[&"pelvis"] = rig_pose.joints.pelvis
+	var takeoff := _rig.kick_entry()
+	_jump_source[&"pelvis"] = takeoff.pelvis
 	if _rig.body_type() == &"smith":
 		# Return the solved hip to controller space before blending into takeoff.
 		_jump_source.pelvis -= SMITH_GAIT.RIG.RETARGET_PELVIS
-	for contact: Dictionary in rig_pose.contacts:
-		var side: StringName = contact.side
+	for side: StringName in SIDES:
+		var contact: Dictionary = takeoff[side]
 		_jump_source[_side_key(side, "sole")] = contact.point
 		_jump_source[_side_key(side, "floor_y")] = contact.floor_y
 		_jump_source[_side_key(side, "planted")] = contact.planted
@@ -714,6 +731,7 @@ func _launch_jump(height: float, delay: float, impulse := JUMP_IMPULSE) -> void:
 	_set_launch(height, impulse, delay, JUMP_GRAVITY)
 	var apex := _takeoff_time + _launch_speed / _launch_gravity
 	var touchdown := _takeoff_time + _flight_time
+	_descent_span = touchdown - apex
 	_jump_edges = PackedFloat64Array([_takeoff_time, _takeoff_time + JUMP_TAKEOFF,
 		apex - JUMP_APEX_HALF, apex + JUMP_APEX_HALF, touchdown, touchdown + JUMP_LANDING])
 	_jump_count += 1
@@ -730,6 +748,88 @@ func request_kick(axis: Vector2) -> bool:
 	return true
 
 
+func begin_brawl(kind: StringName, direction: int) -> bool:
+	if not _player or is_blocking() or kind not in GRAPPLE.MOVES:
+		return false
+	if _state not in GRAPPLE.MOVES and not cancel_recovery():
+		return false
+	_face(direction)
+	_stance = COMBAT_STANCE
+	_start_prop_action(kind, 0.055 if kind != &"throw" else 0.0)
+	return true
+
+
+func brawl_time() -> float:
+	return _state_time
+
+
+func end_brawl() -> void:
+	if _state in GRAPPLE.MOVES:
+		_resume_gait()
+
+
+func _step_brawl(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	_state_time += step
+	var pose := GRAPPLE.sample(_prop_pose, _state, _state_time)
+	if _state == &"lift" and _state_time >= GRAPPLE.OVERHEAD:
+		if has_aim():
+			_face_aim()
+		elif not is_zero_approx(axis.x):
+			_face(1 if axis.x > 0 else -1)
+		_step_ground_action(pose, step, axis, false, bounds, area)
+	else:
+		_apply_pose(pose, step)
+
+
+func is_prone() -> bool:
+	return _state in [&"knockdown", &"grounded"]
+
+
+func hold_down(seconds: float) -> void:
+	if is_prone():
+		var elapsed := _state_time if _state == &"grounded" else 0.0
+		_damage.grounded_duration = maxf(_damage.grounded_duration, elapsed + seconds)
+
+
+# The carrier owns the captive's position. Stop the old swing, spell and
+# reaction clocks, including their pending impacts, until the landing.
+func begin_carry() -> void:
+	_clear_cast()
+	_clear_attack()
+	_clear_reaction()
+	_clear_foot_locks()
+	_lower_firearms()
+	_hitstop = 0.0
+	_speed = 0.0
+	_block_held = false
+	_shield_lift = 0.0
+	_settle_from = {}
+	_change_state(&"carried", 0.19)
+	_prop_pose = REACTIONS.sample(&"grounded", 1.0, _rig.motion_base_pose(true), -1, 1)
+	_prop_pose.hands_free = true
+	_prop_pose.expression = &"pain"
+
+
+func place_carried(height: float, roll: float, step: float) -> void:
+	var pose := _mixed_pose(_prop_pose, step)
+	_visual_height = maxf(0, height)
+	pose.visual_lift = _visual_height
+	pose.body_roll_deg = roll
+	_set_pose(pose)
+	flush_paint()
+
+
+func land_throw(direction: Vector2) -> void:
+	_visual_height = 0.0
+	_damage = GuardDamageProfile.preset(&"knockdown")
+	_damage.grounded_duration = GRAPPLE.DOWN_TIME - _damage.landing_duration
+	_impulse_direction = direction
+	_impact_sent = true
+	_enter_reaction(&"knockdown", 0.0)
+	flush_paint()
+	ground_impact.emit(_rig.ground_impact_position(), false)
+
+
 func kick_direction() -> Vector2:
 	return _front_kick.launch if _front_kick != null else Vector2.ZERO
 
@@ -737,7 +837,7 @@ func kick_direction() -> Vector2:
 func request_attack(attack: StringName = &"", side: StringName = &"", move_axis: float = 0.0) -> bool:
 	if is_blocking():
 		return false
-	if is_dashing() or _state in [&"finisher", &"reload", &"summon"]:
+	if is_dashing() or _state in [&"finisher", &"reload", &"summon", &"carried"] or _state in GRAPPLE.MOVES:
 		return false
 	var paired := attack != &"kick" and _can_pair_cast(side)
 	if not _spell.is_empty() and side == _cast_side and attack != &"kick":
@@ -881,6 +981,20 @@ func _begin_loot(spot: Vector2, facing_direction: int, reward: StringName, displ
 
 func _occupied_trigger(side: StringName) -> bool:
 	return _held_triggers.has(side) or side in _pending_shots or _recoil[side] > EPSILON
+
+
+func needs_tesla_aim() -> bool:
+	# The arc can bend independently. Preserve the player's manual aim
+	# whenever another attack or spell also needs the shared facing.
+	if not _spell.is_empty() or _state == &"attack":
+		return false
+	var active := false
+	for side: StringName in SIDES:
+		if _occupied_trigger(side):
+			if _rig.held_item(side) != GUNS.TESLA:
+				return false
+			active = true
+	return active
 
 
 func _choose_cast_hand() -> StringName:
@@ -1080,9 +1194,10 @@ func request_reload() -> bool:
 		# A second light weapon may share the first one's last rounds.
 		# Plan the handoff without spending anything before completion.
 		var left: int = available.get(mag.type, mag.reserve)
-		if left > 0:
+		var cost := GUNS.shot_cost(mag.weapon)
+		if left >= cost:
 			targets.append(side)
-			available[mag.type] = maxi(0, left - (mag.capacity - mag.loaded))
+			available[mag.type] = maxi(0, left - (mag.capacity - mag.loaded) * cost)
 	if targets.is_empty():
 		return false
 	_reload = RELOAD.new(targets)
@@ -1412,6 +1527,12 @@ func request_get_up() -> bool:
 
 
 func reset(facing: int = 0) -> void:
+	descent.restore(_rig)
+	if _state in GRAPPLE.KICKS:
+		_rig.z_index -= 1
+	_platform_height = 0.0
+	_drop_speed = 0.0
+	_rig.set_shadow_height(0.0)
 	rooted = false
 	_preview_lower.clear()
 	_lightning_sprint_left = 0.0
@@ -1534,7 +1655,7 @@ func snapshot() -> Dictionary:
 		&"execution_invulnerable": execution_invulnerable,
 		&"reaction": _damage.reaction if reacting else &"", &"reaction_time": _reaction_time,
 		&"state_time": state_time,
-		&"state_duration": float(_profile.duration) if attacking and not jumping else duration, &"visual_height": _visual_height,
+		&"state_duration": float(_profile.duration) if attacking and not jumping else duration, &"visual_height": visual_height(),
 		&"jump_phase": JUMP_PHASES[_jump_index] if jumping else &"", &"vertical_speed": _vertical_speed(),
 		&"jump_count": _jump_count, &"can_double_jump": _can_double_jump(),
 		&"air_plane_velocity": _air_plane_velocity(),
@@ -1649,6 +1770,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			var raised := _rig.has_firearm() and _stance == COMBAT_STANCE and not is_blocking()
 			_gun_lift = move_toward(_gun_lift, float(raised), step / PISTOL.RAISE)
 			_advance_triggers(step)
+		if _platform_height > 0.0 and area != null:
+			_step_off_deck(step, area)
 		if is_dashing():
 			_step_dash(step, bounds, area)
 		elif _state == &"finisher":
@@ -1663,6 +1786,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_step_jump_with_action(step, axis, bounds, area, paused)
 		elif _loot_spot.is_finite():
 			_approach_loot(step, bounds, area)
+		elif _state in GRAPPLE.MOVES:
+			_step_brawl(step, axis, bounds, area)
 		elif _state in [&"craft", &"drink"]:
 			_step_prop_action(step, axis, running, bounds, area)
 		elif _state == &"summon":
@@ -1836,10 +1961,40 @@ func _step_jump_with_action(step: float, axis: Vector2, bounds: Vector2, area: W
 		_sample_attack_blade(previous)
 
 
+# Walking, dashing or taking knockback off an edge preserves the action.
+# Fall until the boots reach either the adjacent step or the street.
+func _step_off_deck(step: float, area: WALKABLE_AREA) -> void:
+	var support := area.support_at(_rig.position, _platform_height)
+	if support >= _platform_height:
+		_drop_speed = 0.0
+		return
+	_platform_height -= step * (_drop_speed + 0.5 * JUMP_GRAVITY * step)
+	_drop_speed += step * JUMP_GRAVITY
+	if _platform_height <= support:
+		_platform_height = support
+		_drop_speed = 0.0
+		jump_landed.emit(_rig.to_global(Vector2.UP * support))
+
+
 func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA, pose_step: float) -> void:
 	if _jump_in_flight() and not is_dashing():
 		_move_jump(step, axis, bounds, area)
 	_jump_time += step
+	if area != null and _jump_in_flight() and _vertical_speed() <= 0.0:
+		# Test the segment from the last sample. Sampling only the end of
+		# the step lets a fast descent skip through the top of a table.
+		var deck := area.support_at(_rig.position, _visual_height)
+		if deck > 0.0:
+			# Unfold the knees before an early touchdown instead of snapping
+			# out of the tuck when the soles cross a raised surface.
+			var apex_height := _launch_height + _launch_speed * _launch_speed / (2.0 * _launch_gravity)
+			_descent_span = minf(_descent_span, sqrt(2.0 * maxf(0, apex_height - deck) / _launch_gravity))
+		if deck > 0.0 and _height_at(_jump_time) <= deck:
+			_platform_height = deck
+			_flight_time = _jump_time - _takeoff_time
+			_jump_index = JumpStage.FALL
+			_jump_edges[JumpStage.FALL] = _jump_time
+			_jump_edges[JumpStage.LANDING] = _jump_time + JUMP_LANDING
 	var entered := _jump_time >= _jump_edges[_jump_index] - EPSILON
 	if entered and _jump_index == JumpStage.LANDING:
 		_finish_jump(pose_step)
@@ -1847,14 +2002,14 @@ func _step_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 	if entered:
 		_jump_index += 1
 		_state = JUMP_STATES[_jump_index]
-	_visual_height = _height_at(_jump_time) if _jump_in_flight() else 0.0
+	_visual_height = 0.0 if _jump_index == JumpStage.LANDING else _height_at(_jump_time)
 	if _can_fire():
 		if has_aim():
 			_face_aim()
 		_track_aim(pose_step)
 	_apply_jump(pose_step)
 	if entered and _jump_index == JumpStage.LANDING:
-		jump_landed.emit(_rig.global_position)
+		jump_landed.emit(_rig.to_global(Vector2.UP * _platform_height))
 
 
 func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
@@ -1869,6 +2024,10 @@ func _move_jump(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA
 		return
 	var destination := _rig.position + travel * GROUND_PROJECTION * _body_scale()
 	_move_on_plane(destination - _rig.position, bounds, area)
+	# Pushing against a step during takeoff must not kill horizontal
+	# momentum before the boots have cleared its side.
+	if area != null and _vertical_speed() > 0 and area.support_at(destination, INF) > 0:
+		return
 	if not is_equal_approx(_rig.position.x, destination.x):
 		_jump_velocity.x = 0.0
 	if not is_equal_approx(_rig.position.y, destination.y):
@@ -1879,7 +2038,7 @@ func _flight_pose() -> Dictionary:
 	# The second arc has a longer descent. Keep the tuck at the physical apex.
 	var age := _jump_time - _takeoff_time
 	var apex := _launch_speed / _launch_gravity
-	var phase := 0.5 * (age / apex if age <= apex else 1.0 + (age - apex) / (_flight_time - apex))
+	var phase := 0.5 * (age / apex if age <= apex else 1.0 + (age - apex) / maxf(EPSILON, _descent_span))
 	return JUMP_POSES.airborne(_jump_base, _jump_takeoff_pose, clampf(phase, 0.0, 1.0), _jump_effort, _jump_count == 2)
 
 
@@ -2230,7 +2389,7 @@ func hold_hit_reaction(seconds: float) -> void:
 
 
 func _can_take_hit(profile: GuardDamageProfile) -> bool:
-	if resists_stun():
+	if _state == &"carried" or resists_stun():
 		return false
 	if not _attack.is_empty() or _state in [&"cast", &"summon"]:
 		return profile.interrupts_attack
@@ -2326,6 +2485,13 @@ func _step_reaction(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
 		_stumble.travel = (_rig.position - _stumble.origin) * to_rig
 		_stumble.destination = (destination - _stumble.origin) * to_rig
 	var falling := _state in [&"airborne_knockback", &"dying"]
+	if falling and _player and area != null and _platform_height == 0.0 and _visual_height > 0.0:
+		# A hit in midair switches to the reaction clock. The deck is
+		# still solid on descent even though the jump was interrupted.
+		var deck := area.support_at(_rig.position, _visual_height)
+		if deck > 0.0 and _height_at(_state_time) <= deck and _vertical_speed() <= 0.0:
+			_platform_height = deck
+			_flight_time = _state_time - _takeoff_time
 	var landed := falling and _state_time >= _takeoff_time + _flight_time - EPSILON
 	_visual_height = _height_at(_state_time) if falling and not landed else 0.0
 	_apply_reaction(step)
@@ -2385,6 +2551,12 @@ func relaunch(direction: Vector2, speed: float, pause: float) -> bool:
 
 
 func _set_launch(height: float, speed: float, delay: float, gravity: float) -> void:
+	# Jumps and knockback use one ballistic arc. Once launched, moving
+	# beyond the deck edge must not apply gravity a second time.
+	if _platform_height > 0.0 and speed > 0.0:
+		height += _platform_height
+		_platform_height = 0.0
+		_drop_speed = 0.0
 	_launch_height = height
 	_launch_speed = speed
 	_launch_gravity = gravity
@@ -2639,7 +2811,7 @@ func _plane_destination(displacement: Vector2, bounds: Vector2, area: WALKABLE_A
 		return _rig.position
 	if area == null:
 		return Vector2(clampf(_rig.position.x + displacement.x, bounds.x, bounds.y), _rig.position.y)
-	return area.move(_rig.position, displacement)
+	return area.move(_rig.position, displacement, visual_height())
 
 
 func _body_scale() -> float:
@@ -2715,7 +2887,7 @@ func _face(direction: int) -> void:
 
 
 func _face_aim() -> void:
-	var local := _rig.to_local(_aim_world) + Vector2(0, _visual_height)
+	var local := _rig.to_local(_aim_world) + Vector2(0, visual_height())
 	if local.x < -TURN_MARGIN and not AIM_BODY.has_point(local):
 		_face(-_facing)
 
@@ -2725,7 +2897,7 @@ func _track_aim(step: float) -> void:
 		return
 	# Ignore the whole actor silhouette, including crossings of the turn axis.
 	# Store the heading in facing space, independent of arm motion and recoil.
-	var local := _rig.to_local(_aim_world) + Vector2(0, _visual_height)
+	var local := _rig.to_local(_aim_world) + Vector2(0, visual_height())
 	if AIM_BODY.has_point(local):
 		return
 	var offset := local - PISTOL.AIM_ORIGIN
@@ -2748,7 +2920,8 @@ func _stop_movement(base: Dictionary, step: float) -> void:
 	var idle := _standing_pose(base, true)
 	# Skip idle repaint only when both arms have actually settled.
 	if _stance == COMBAT_STANCE and _blend_time >= _blend_duration and _settle_from.is_empty() \
-			and not _rig.has_firearm() and is_equal_approx(_shield_lift, _painted_lift) and _pose == idle:
+			and not _rig.has_firearm() and is_equal_approx(_shield_lift, _painted_lift) and _pose == idle \
+			and _painted_platform == _platform_height:
 		return
 	_apply_pose(idle, step)
 
@@ -2786,6 +2959,9 @@ func _idle_pose(base: Dictionary) -> Dictionary:
 
 
 func _change_state(state: StringName, duration: float) -> void:
+	# Y-sort would hide the foot behind a prone foe in the same lane.
+	if _player:
+		_rig.z_index += int(state in GRAPPLE.KICKS) - int(_state in GRAPPLE.KICKS)
 	if _state == &"reload":
 		_reload = null
 		_reload_base = {}
@@ -2913,6 +3089,11 @@ func _set_pose(pose: Dictionary) -> void:
 	if _shield_lift > 0.0:
 		painted = painted.duplicate()
 		painted[&"shield_lift"] = smoothstep(0.0, 1.0, _shield_lift)
+	_painted_platform = _platform_height
+	if _platform_height > 0.0:
+		painted = painted.duplicate()
+		painted[&"platform_lift"] = _platform_height
+		painted[&"visual_lift"] = visual_height()
 	if defer_paint:
 		_pending_paint = painted
 	else:

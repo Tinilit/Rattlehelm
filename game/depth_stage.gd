@@ -14,7 +14,6 @@ const LootChest := preload("res://game/loot_chest.gd")
 const ROOM_CHEST := preload("res://game/LootChest.tscn")
 const SPIKE_DAMAGE := 16
 const FALL_DAMAGE := 24
-const FALL_TIME := 0.46
 
 var run_seed := randi()
 var plan := Plan.new(1, run_seed)
@@ -26,7 +25,6 @@ var marker := HouseMarker.new()
 var traps: Array[Spike] = []
 var room_chest: LootChest
 var falling := false
-var safe := Plan.ENTRY
 
 var _background := Backdrop.new()
 var _terraces: Array[Terrace] = []
@@ -35,9 +33,6 @@ var _chest_plan: Plan
 var _entry := Door.new()
 var _camera: Camera2D
 var _struck: Array[Dictionary] = []
-var _fall_time := 0.0
-var _start := Transform2D.IDENTITY
-var _sink := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -56,6 +51,7 @@ func _ready() -> void:
 
 
 func configure(enabled: bool) -> void:
+	falling = false
 	visible = enabled
 	for trap in traps:
 		trap.hide()
@@ -101,7 +97,6 @@ func configure(enabled: bool) -> void:
 	gate.setup(plan.exit.x, false, plan.indoors)
 	if plan.merchant or display.visible:
 		gate.advance(1.0, true)
-	safe = plan.entry
 	var rng := RandomNumberGenerator.new()
 	rng.seed = plan.room_seed
 	for i in plan.spikes.size():
@@ -127,7 +122,7 @@ func _configure_terraces(enabled: bool) -> void:
 			var terrace := Terrace.new()
 			get_parent().get_parent().add_child(terrace)
 			_terraces.append(terrace)
-		_terraces[i].place(plan.barriers[i], plan.indoors, plan.room_seed + i)
+		_terraces[i].place(plan.barriers[i], plan.platform_id, plan.platform_heights[i])
 
 
 func _configure_room_chest(enabled: bool) -> void:
@@ -147,15 +142,22 @@ func _configure_room_chest(enabled: bool) -> void:
 		room_chest.show()
 
 
-func start_run() -> void:
+func start_run(cemetery := false) -> void:
 	_upcoming = null
 	_chest_plan = null
 	run_seed = randi()
-	plan = Plan.new(1, run_seed)
+	plan = Plan.new(1, run_seed, -1, false, &"", false, int(cemetery))
+
+
+func _following() -> Plan:
+	var number := plan.number + 1
+	return Plan.new(number, run_seed, -1, false, &"", false, number if plan.cemetery else 0)
 
 
 func next() -> void:
-	plan = _upcoming if _upcoming != null else Plan.new(plan.number + 1, run_seed)
+	if plan.finale:
+		return
+	plan = _upcoming if _upcoming != null else _following()
 	_upcoming = null
 	configure(true)
 
@@ -166,7 +168,7 @@ func _camera_y(feet: float) -> float:
 	return clampf(476.0 + (feet - Plan.ENTRY.y) * 0.34, 476.0, 578.0)
 
 
-func advance(delta: float, player: EmberGuard, height: float, encounter: Encounter, alive: bool,
+func advance(delta: float, player: EmberGuard, _height: float, encounter: Encounter, alive: bool,
 		focus_x := INF, focus_y := INF) -> void:
 	var target := plan.exit.x if plan.indoors else clampf(focus_x if is_finite(focus_x) else player.position.x + 90.0, 640.0, plan.width - 640.0)
 	var center_y := _camera_y(focus_y if is_finite(focus_y) else player.position.y)
@@ -184,9 +186,9 @@ func advance(delta: float, player: EmberGuard, height: float, encounter: Encount
 	gate.advance(delta, encounter.cleared())
 	marker.unlocked = encounter.cleared()
 	display.advance(delta)
-	if encounter.cleared() and not plan.indoors:
+	if encounter.cleared() and not plan.indoors and not plan.finale:
 		if _upcoming == null:
-			_upcoming = Plan.new(plan.number + 1, run_seed)
+			_upcoming = _following()
 		encounter.prepare_slots(Encounter.BURST_SIZE if _upcoming.number == Plan.SECOND_PORTAL else _upcoming.enemies.size())
 	var victims: Dictionary[int, Vector2]
 	for i in plan.spikes.size():
@@ -205,38 +207,4 @@ func advance(delta: float, player: EmberGuard, height: float, encounter: Encount
 			var sign_x := signf(victims[id].x - plan.spikes[i].get_center().x)
 			if encounter.trap_hit(id,SPIKE_DAMAGE,Vector2(sign_x,-0.3).normalized()):
 				_struck[i][id] = trap.cycle
-	if not alive or height > 0.0:
-		return
-	# Only record stable ground. A jump across a pit never changes the
-	# rescue point until both boots are safely beyond its broken lip.
-	for pit in plan.pits:
-		if pit.has_point(player.position) and encounter.trap_hit(-1,FALL_DAMAGE):
-			falling = true
-			_fall_time = 0.0
-			_start = player.transform
-			_sink = pit.get_center() + Vector2(0,14)
-			return
-		if pit.grow(22).has_point(player.position):
-			return
-	for trap in plan.spikes:
-		if trap.grow(12).has_point(player.position):
-			return
-	safe = player.position
-
-
-func sink(delta: float, player: EmberGuard) -> void:
-	_fall_time += delta
-	var t := smoothstep(0.0,FALL_TIME,_fall_time)
-	# The actor faces left by reflecting its local X basis. Replacing
-	# scale alone would lose that reflection and turn the rig upside down.
-	player.transform = _start.scaled_local(Vector2.ONE * (1.0 - 0.87*t))
-	player.position = _start.origin.lerp(_sink, t)
-	player.modulate.a = 1.0 - t*t
-	if _fall_time >= FALL_TIME:
-		end_fall(player)
-
-
-func end_fall(player: EmberGuard) -> void:
-	if falling:
-		falling = false
-		player.transform = _start
+	falling = encounter.advance_chasms(delta, FALL_DAMAGE)

@@ -20,7 +20,7 @@ func _init(group) -> void:
 
 
 func sync_menu() -> void:
-	var owner: int = party.menus.owner
+	var owner: int = yard.contracts.operator_slot if yard.contracts.visible else party.menus.owner
 	if not owner and (yard.inventory.visible or yard.trade.visible or yard.equipment_stand.is_open()):
 		owner = 1
 	var shared: bool = party.menus.shared_inventory() != null
@@ -79,6 +79,15 @@ func action(slot: int, event: Array) -> void:
 	if event.size() < 3 or (slot != 1 and not party.guests.has(slot)):
 		return
 	var op: String = event[2]
+	if yard._victory > 0.0:
+		return
+	if yard.contracts.visible:
+		if slot == yard.contracts.operator_slot:
+			if op == "close":
+				yard.contracts.close()
+			else:
+				_menu_input(event)
+		return
 	var bag = party.menus.shared_inventory()
 	if bag and op == "cancel_drag":
 		bag.cancel_drag(slot)
@@ -116,7 +125,7 @@ func action(slot: int, event: Array) -> void:
 	if yard.get_tree().paused or yard.equipment_stand.is_open() or yard._menu_navigation:
 		return
 	var hero: Dictionary = party.guests[slot]
-	if hero.health <= 0:
+	if hero.health <= 0 or hero.motion.descent.active:
 		return
 	if op == "restart":
 		if yard._in_crypt:
@@ -142,10 +151,15 @@ func action(slot: int, event: Array) -> void:
 			motion.request_get_up()
 		"thrust":
 			party.queue_action(hero, &"thrust")
-		"kick":
+		"kick", "grab":
 			if hero.auto != null:
 				party.toggle_auto(hero)
-			party.queue_action(hero, &"kick")
+			if op == "kick":
+				hero.kick_held = true
+			party.queue_action(hero, StringName(op))
+		"kick_stop":
+			hero.kick_held = false
+			yard._encounter.grapple.release(hero.rig, &"kick")
 		"main":
 			party.queue_action(hero, &"yard_main_attack", &"near")
 		"cheat":
@@ -153,11 +167,10 @@ func action(slot: int, event: Array) -> void:
 			hero.health = yard.MAX_HEALTH
 			hero.mana = hero.max_mana
 		"preset":
-			if not yard._stage.falling:
-				if hero.auto != null:
-					party.toggle_auto(hero)
-				if hero.pack.switch_preset():
-					party.refresh_gear(hero)
+			if hero.auto != null:
+				party.toggle_auto(hero)
+			if hero.pack.switch_preset():
+				party.refresh_gear(hero)
 		"auto":
 			party.toggle_auto(hero)
 		"tools", "training":

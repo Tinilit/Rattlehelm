@@ -63,6 +63,8 @@ func _scenery_cycle() -> void:
 	for depth in range(1, 23):
 		var street := Plan.new(depth, 29)
 		var id := (depth - 1) % 11 - 1
+		if id >= 0:
+			id = posmod(id + 29, Plan.DISTRICTS.size())
 		_check(street.scenery == id, "Scenery sequence at street %d" % depth)
 		# Lantern Row has an extra patrol house before the regular even-street cycle.
 		if depth == 1:
@@ -333,7 +335,7 @@ func _run() -> void:
 		and not yard._stage.marker.visible, "Revisiting the watchman leaves Hearth Hall cleared")
 	yard._next_room()
 	var street: Plan = yard._stage.plan
-	_check(streets[0] == [_art_path(yard._stage._background), street.location_name()]
+	_check(streets[street.scenery] == [_art_path(yard._stage._background), street.location_name()]
 		and yard._room_status.text.contains(street.location_name()), "The first new street displays its own painting and name")
 	_check_patrol(0, 0)
 	yard.guard.position = yard._stage.plan.house
@@ -355,7 +357,7 @@ func _run() -> void:
 		and yard._props.footprints() == props and outside.has_loot(), "Street props, unclaimed loot and open exit preserved")
 	yard.guard.position = yard._stage.plan.exit
 	_check(yard.request_passage() and yard._stage.plan.number == 3 and not yard.snapshot().exit_open
-		and streets[1] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
+		and streets[yard._stage.plan.scenery] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
 		"The prepared next street changes the painting and relocks the gate")
 	_check_patrol(1, 1)
 	_check(yard._stage.plan.smithy_house and yard._stage.marker.visible and not yard._stage.plan.herbalist_house,
@@ -363,8 +365,9 @@ func _run() -> void:
 	_special_house()
 	# Reuse the home stage for a second themed house, including a restart.
 	yard._next_room()
-	_check(yard.restart_encounter() and yard._stage.plan.scenery == 2
-		and streets[2] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
+	var fourth: int = yard._stage.plan.scenery
+	_check(yard.restart_encounter() and yard._stage.plan.scenery == fourth
+		and streets[fourth] == [_art_path(yard._stage._background), yard._stage.plan.location_name()],
 		"Restart keeps the fourth street and its artwork")
 	_clear()
 	yard.guard.position = yard._stage.plan.house

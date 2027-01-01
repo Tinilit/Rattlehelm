@@ -46,6 +46,7 @@ const Feedback := preload("res://game/combat_feedback.gd")
 const SprintTrail := preload("res://game/sprint_trail.gd")
 const LootPopups := preload("res://game/loot_popups.gd")
 const Stage := preload("res://game/depth_stage.gd")
+const Contracts := preload("res://game/guild_contracts.gd")
 const GuildHall := preload("res://game/guild_hall.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
 const BlastRemains := preload("res://game/blast_remains.gd")
@@ -244,6 +245,9 @@ var _home_encounter: CryptEncounter
 var _from_yard := false
 var _yard_hut: Stage.Plan
 var _guild := GuildHall.new()
+var contracts := Contracts.new()
+var _victory := 0.0
+var _runout := false
 var _yard_marker := Stage.HouseMarker.new()
 var _boss_reward_launched := false
 var _loadout: StringName = STARTING_LOADOUT
@@ -277,6 +281,7 @@ var _shot_random := RandomNumberGenerator.new()
 var _recent_reports: Array[int] = []
 var _loot_popups := LootPopups.new()
 var _props := Props.new()
+var _supply_check := 0.0
 var _inputs: Array[Dictionary] = []
 var _shake_age := INF
 var _shake_weight := 0.0
@@ -385,6 +390,11 @@ func _ready() -> void:
 			_autoplay.resume()
 		_refresh_passage()
 		_update_pointer())
+	$Overlay.add_child(contracts)
+	contracts.selected.connect(_choose_contract)
+	contracts.closed.connect(func() -> void:
+		$Overlay/Controls.show()
+		_refresh_passage())
 	$Overlay.add_child(inventory)
 	inventory.bind(guard, motion.ammunition(), crafting_allowed)
 	inventory.pack.outfit_upgraded.connect(_refresh_controls)
@@ -492,7 +502,7 @@ func _enable_touch() -> void:
 
 
 func crafting_allowed(guest := {}) -> bool:
-	return guest.get(&"health", _health.player) > 0 and not _stage.falling
+	return guest.get(&"health", _health.player) > 0 and not guest.get(&"motion", motion).descent.active
 
 
 func _room_cleared() -> bool:
@@ -510,6 +520,7 @@ func _open_inventory(recipes := false) -> void:
 	# Release held buttons when the menu takes input. An action already in
 	# progress stays paused until a real equipment change or inventory close.
 	_inputs.clear()
+	_encounter.grapple.release(guard)
 	motion.set_blocking(false)
 	_cancel_triggers()
 	_end_lightning()
@@ -527,6 +538,8 @@ func set_autoplay(enabled: bool) -> void:
 	if enabled == (_autoplay != null):
 		return
 	_release_inputs()
+	if enabled and _in_crypt:
+		_encounter.grapple.detach(_encounter._host)
 	_autoplay = Autoplay.new(self) if enabled else null
 	motion.clear_aim()
 
@@ -570,6 +583,8 @@ func _block_action() -> StringName:
 
 
 func _input(event: InputEvent) -> void:
+	if contracts.visible or _victory > 0.0:
+		return
 	if event.is_action(&"yard_cheats", true):
 		if event.is_action_pressed(&"yard_cheats") and show_controls and _health.player > 0 \
 				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
@@ -592,6 +607,10 @@ func _input(event: InputEvent) -> void:
 	for command in _inputs:
 		if command.held and event.is_action_released(command.action):
 			command.held = false
+	if _in_crypt and not event.is_pressed() and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton):
+		for action in [&"yard_attack", &"yard_main_attack", &"yard_kick"]:
+			if event.is_action_released(action):
+				_encounter.grapple.release(guard, &"kick" if action == &"yard_kick" else action)
 	# Releases must reach the trigger even over UI that consumes mouse events.
 	if guard.has_shield() and event.is_action_released(_block_action()):
 		motion.set_blocking(false)
@@ -631,6 +650,14 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if contracts.visible or _victory > 0.0:
+		return
+	if not _in_crypt and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var world: Vector2 = get_canvas_transform().affine_inverse() * event.position
+		if Rect2(185, 270, 197, 210).has_point(world) and not equipment_stand.is_open() and not inventory.visible:
+			_open_contracts(1)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton and event.pressed:
 		if _autoplay != null:
 			set_autoplay(false)
@@ -665,6 +692,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		request_consumable()
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		request_jump(direction, _run_requested())
+	elif event.is_action_pressed(&"yard_grab") and not _menu_navigation and not trade.visible:
+		_update_pointer()
+		_submit(&"grab", &"", direction)
+	elif motion.combat_state() == &"lift" and event.is_action_pressed(&"yard_attack"):
+		_submit(&"yard_attack", &"", direction)
 	elif guard.has_shield() and event.is_action_pressed(_block_action()):
 		_inputs.clear()
 		_cancel_triggers()
@@ -681,7 +713,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"yard_kick"):
 		if not _menu_navigation and not trade.visible:
 			_update_pointer()
-			_submit(&"kick", &"", direction)
+			_submit(&"yard_kick", &"", direction)
 	elif event.is_action_pressed(&"yard_preset"):
 		if not _menu_navigation and not trade.visible and _health.player > 0 and inventory.pack.switch_preset():
 			_manual_equipment_changed(&"near", guard.held_item(&"near"))
@@ -706,7 +738,7 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 		_inputs.clear()
 	if _inputs.size() >= 3 or _health[&"player"] == 0:
 		return
-	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"]
+	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack", &"yard_kick"]
 	_inputs.append({&"action": action, &"item": item, &"axis": axis, &"left": input_buffer_time, &"held": held})
 	_drain_inputs(0.0)
 
@@ -728,8 +760,12 @@ func _drain_inputs(delta: float, guest := {}) -> void:
 func _try_command(action: StringName, item: StringName, axis: Vector2, held: bool, guest := {}) -> bool:
 	var controller: Motion = guest.get(&"motion", motion)
 	var actor: EmberGuard = guest.get(&"rig", guard)
+	if action == &"yard_kick":
+		action = &"kick"
 	# Discard attacks during guard instead of buffering one for button-up.
 	if controller.is_blocking() and action != &"dash":
+		return true
+	if _encounter.grapple.command(guest, action, held, axis):
 		return true
 	match action:
 		&"dash":
@@ -785,7 +821,10 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		party.poll()
 		if party.menus.owner:
 			return
-	if trade.visible or inventory.visible:
+	if trade.visible or inventory.visible or contracts.visible:
+		return
+	if _victory > 0.0:
+		_victory_lap(delta)
 		return
 	var axis: Vector2 = move_axis if move_axis is Vector2 else Vector2(float(move_axis), 0.0)
 	delta *= _training_speed
@@ -798,13 +837,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_notice_time = maxf(0.0, _notice_time - delta)
 		_loot_notice.modulate.a = minf(1.0, _notice_time * 3.0)
 		_loot_notice.visible = _notice_time > 0.0
-	if _stage.falling:
-		_stage.sink(delta, guard)
-		if not _stage.falling and _health[&"player"] > 0:
-			_place_player(_floor.move(_stage.safe, Vector2.ZERO), motion.facing())
-		_refresh_passage()
-		return
-	if _autoplay != null:
+	if _autoplay != null and not _stage.falling:
 		axis = Vector2.ZERO if party and party.doors.ready.has(1) else _autoplay.drive(delta)
 		running = true
 	_drain_inputs(delta)
@@ -812,7 +845,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		party.advance(delta)
 	if _in_crypt:
 		_encounter.tick(delta)
-		if _stage.plan.has_portal:
+		if _stage.plan.has_portal and not _stage.plan.finale:
 			_advance_boss_reward(delta)
 		elif _stage.room_chest != null:
 			_stage.room_chest.advance(delta)
@@ -829,7 +862,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		opponent_motion.advance_2d(delta, Vector2.ZERO, false, _floor)
 	_magic.advance(delta)
 	_stream.advance(delta, guard)
-	motion.advance_2d(delta, axis, running, _floor)
+	if not _stage.falling:
+		motion.advance_2d(delta, axis, running, _floor, _tesla_aim(guard, motion, 1))
 	_magic.rail_charge(guard, motion)
 	var state := motion.snapshot()
 	if _in_crypt:
@@ -841,6 +875,16 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_props.update_visibility(guard.position)
 		var can_collect: bool = _health.player > 0 and state.visual_height <= 0.0 and not _stage.falling
 		var coins := _props.advance_loot(delta, guard.position, can_collect, party.guests if party else {}, _guest_pickup)
+		_supply_check -= delta
+		if _supply_check <= 0.0:
+			_supply_check = 0.35
+			if _encounter.fighting_boss():
+				if _health.player > 0:
+					_boss_supplies(guard, motion, inventory.pack)
+				if party:
+					for hero in party.guests.values():
+						if hero.health > 0:
+							_boss_supplies(hero.rig, hero.motion, hero.pack)
 		if coins > 0:
 			_gold += coins
 			# The gold pile already plays its own coin jingle.
@@ -872,6 +916,9 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_update_tesla(delta)
 	if _player_down() and _resolve_defeat():
 		state = motion.snapshot()
+	if _in_crypt and _stage.plan.finale and _room_cleared() and _health.player > 0 and not _stage.falling:
+		_begin_victory()
+		return
 	_update_effects(delta, state)
 	_refresh_diagnostics(state)
 	_refresh_stand()
@@ -1130,11 +1177,11 @@ func _spell_blockers(kind: StringName, source: Vector2, shooter: EmberGuard = gu
 	return obstacles
 
 
-func _staff_target(caster: EmberGuard = guard, slot := 1) -> Dictionary:
+func _staff_target(caster: EmberGuard = guard, slot := 1, prefer_enemies := false) -> Dictionary:
 	# Acquire on release, after movement. A crate, the cursor or another body
 	# on the painted line must never divert a bolt from a living enemy.
 	if _in_crypt:
-		var first := _encounter.next_lightning_target(caster.global_position, [], slot)
+		var first := _encounter.next_lightning_target(caster.global_position, [], slot, prefer_enemies)
 		if first >= 0:
 			return {&"target": first, &"point": _encounter.aim_point(first)}
 	elif _training_target == &"straw":
@@ -1168,16 +1215,11 @@ func _arc_path(source: Vector2, axis: Vector2, staff := false, guest := {}, max_
 	var blockers := _spell_blockers(&"lightning", source, caster)
 	var obstructed := false
 	var slot: int = guest.get(&"slot", 1)
-	var selected := _lightning_target(controller.aim_target(), staff, slot)
+	# A free arc without a Tesla lock is only a short forward discharge.
+	var selected := {} if is_finite(max_reach) else _lightning_target(controller.aim_target(), staff, slot)
 	# A hovered body supplies the depth independently of the height of the
 	# body part under the pointer. Another demon cannot steal this selection.
 	var base := Vector2(source.x, feet.y)
-	# A distant hover cannot extend a Tesla shot. A nearer body on the
-	# same line can still be hit by the ordinary clipped ray.
-	if is_finite(max_reach) and not selected.is_empty():
-		var path: Vector2 = (selected.feet - base) / WalkableArea.GROUND_PROJECTION
-		if path.length() > max_reach or source.distance_to(selected.point) > max_reach:
-			selected = {}
 	var origin := source if staff else Vector2(feet.x, source.y)
 	var end: Vector2
 	var contact: Dictionary
@@ -1298,11 +1340,28 @@ func _update_lightning(delta: float, guest := {}) -> void:
 		guest.next_arc = next
 
 
+func _tesla_aim(actor: EmberGuard, controller: Motion, slot: int) -> Vector2:
+	if not controller.needs_tesla_aim() or (not _in_crypt and _training_target != &"opponent"):
+		return Vector2.INF
+	return _staff_target(actor, slot, true).get(&"point", Vector2.INF)
+
+
+func _tesla_path(source: Vector2, axis: Vector2, guest: Dictionary) -> Dictionary:
+	# Lock from the wearer's feet, so facing, a long muzzle, cover and other
+	# players cannot redirect a pulse. Keep the free arc for empty rooms.
+	var locked := _staff_target(guest.get(&"rig", guard), guest.get(&"slot", 1), true)
+	if locked.is_empty():
+		return _arc_path(source, axis, false, guest, SpellBook.TESLA_IDLE_REACH)
+	var impulse := source.direction_to(locked.point)
+	return {&"end": locked.point, &"hit": true, &"target": locked.target, &"obstructed": false,
+		&"direction": axis if impulse.is_zero_approx() else impulse}
+
+
 func _tesla_pulse(side: StringName, source: Vector2, axis: Vector2, guest := {}) -> void:
 	var controller: Motion = guest.get(&"motion", motion)
 	var effects: SpellEffects = guest.get(&"effects", _magic)
 	# Damage follows the firearm clock. The visible beam tracks the muzzle every tick.
-	var ray := _arc_path(source, axis, false, guest, SpellBook.TESLA_RANGE)
+	var ray := _tesla_path(source, axis, guest)
 	if not effects.channel_active(side):
 		_play_spell(&"lightning", 1, source)
 	var links := PackedVector2Array()
@@ -1343,7 +1402,7 @@ func _update_tesla(delta: float, guest := {}) -> void:
 			effects.stop_channel(side)
 			continue
 		var muzzle := caster.pistol_origin(side)
-		var ray := _arc_path(muzzle, caster.pistol_direction(side), false, guest, SpellBook.TESLA_RANGE)
+		var ray := _tesla_path(muzzle, caster.pistol_direction(side), guest)
 		if ray.obstructed:
 			effects.stop_channel(side)
 		else:
@@ -1570,6 +1629,8 @@ func _release_inputs(stop_auto := true) -> void:
 		motion.clear_aim()
 	_inputs.clear()
 	if motion != null:
+		if _in_crypt:
+			_encounter.grapple.release(guard)
 		motion.set_blocking(false)
 		_cancel_triggers()
 		motion.cancel_cast()
@@ -1713,7 +1774,7 @@ func _take_chest_loot(equip: bool, guest := {}) -> void:
 		_item_popup(armor, 1, LootPopups.PAPER, actor)
 	var kind := AmmoDrop.roll(rng, AmmoDrop.CHEST_CHANCE, [box.reward()])
 	if not kind.is_empty():
-		_collect_ammo(kind, true, guest)
+		_collect_ammo(kind, AmmoDrop.TYPES[kind].count, true, guest)
 
 
 func _near_display(actor: EmberGuard = guard) -> bool:
@@ -1766,20 +1827,28 @@ func _take_search_loot(guest := {}) -> void:
 	_play_pickup(actor)
 
 
+func _boss_supplies(actor: EmberGuard, controller: Motion, pack: Inventory.Backpack) -> void:
+	# Stowing an empty gun for a blade should not cancel its resupply.
+	var ammo := controller.ammunition()
+	for gun: StringName in Guns.AMMUNITION:
+		if ammo.depleted(gun) and pack.owned_count(gun) > 0:
+			_props.resupply(gun, actor.position, _floor)
+
+
 func _guest_pickup(hero: Dictionary, kind: StringName, count: int) -> void:
 	if kind == &"gold":
 		_gold += count
 		_loot_popups.show_item(hero.rig.global_position, Props.GoldPile.icon(), "Gold", count)
 	else:
-		_collect_ammo(kind, false, hero)
+		_collect_ammo(kind, count, false, hero)
 
 
-func _collect_ammo(kind: StringName, from_chest := false, guest := {}) -> void:
+func _collect_ammo(kind: StringName, count: int, from_chest := false, guest := {}) -> void:
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	var controller: Motion = guest.get(&"motion", motion)
 	var supply: Dictionary = AmmoDrop.TYPES[kind]
-	controller.ammunition().collect(kind, supply.count)
-	_item_popup(supply, supply.count, LootPopups.PAPER, actor)
+	controller.ammunition().collect(kind, count)
+	_item_popup(supply, count, LootPopups.PAPER, actor)
 	if not from_chest:
 		_play_pickup(actor)
 
@@ -1814,14 +1883,19 @@ func guest_interact(hero: Dictionary) -> bool:
 
 
 func request_interaction(guest := {}) -> bool:
+	if contracts.visible or _victory > 0.0:
+		return false
 	if trade.visible or inventory.visible or guest.get(&"health", _health.player) <= 0 or equipment_stand.is_open() or _menu_navigation:
 		return false
 	if request_chest(guest):
 		return true
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	var controller: Motion = guest.get(&"motion", motion)
-	if _stage.falling or not controller.can_switch_stance():
+	if controller.descent.active or not controller.can_switch_stance():
 		return false
+	if _near_board(actor):
+		_open_contracts(guest.get(&"slot", 1))
+		return true
 	if _near_display(actor):
 		var facing := 1 if actor.position.x < _stage.display.position.x else -1
 		return controller.request_display(_stage.display.approach(facing), facing)
@@ -1845,7 +1919,7 @@ func request_interaction(guest := {}) -> bool:
 func request_passage(guest := {}) -> bool:
 	var actor: EmberGuard = guest.get(&"rig", guard)
 	var controller: Motion = guest.get(&"motion", motion)
-	if _menu_navigation or equipment_stand.is_open() or _stage.falling or not controller.can_switch_stance() or not _near_passage(actor):
+	if _menu_navigation or equipment_stand.is_open() or controller.descent.active or not controller.can_switch_stance() or not _near_passage(actor):
 		return false
 	if _near_well(actor):
 		if needs_well():
@@ -1926,11 +2000,13 @@ func _enter_house() -> void:
 		_stage.plan = street.special_plan()
 	elif street.merchant_house:
 		if _shop_plan == null:
-			_shop_plan = Stage.Plan.new(0, street.room_seed, street.scenery, true)
+			var refuge := 17 + street.number / 4 if street.cemetery else 0
+			_shop_plan = Stage.Plan.new(0, street.room_seed, street.scenery, true, &"", true, refuge)
 		_stage.plan = _shop_plan
 	else:
 		_stage.plan = Stage.Plan.new(0, street.room_seed, street.scenery, false, &"", inventory.pack.advanced_gear)
 	_encounter = _home_encounter
+	_encounter.cemetery = _stage.plan.cemetery
 	# The guild can still have a later street parked behind it.
 	_encounter.start_room(_stage.plan.bounds, _stage.plan.enemies, [], not _from_yard and street.allows_elite_patrol)
 	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
@@ -1958,6 +2034,7 @@ func _leave_house() -> void:
 
 func _start_street() -> void:
 	var plan := _stage.plan
+	_encounter.cemetery = plan.cemetery
 	if plan.number > Stage.Plan.PORTAL_STREET:
 		_unlock_advanced_gear()
 	if plan.has_portal:
@@ -1968,6 +2045,8 @@ func _start_street() -> void:
 
 
 func _next_room() -> void:
+	if _stage.plan.finale:
+		return
 	_shop_plan = null
 	_boss_reward_launched = false
 	boss_chest.reset_boss()
@@ -1990,6 +2069,7 @@ func _reset_room_props(enabled: bool) -> void:
 	var solids := _room_obstacles()
 	_encounter.set_obstacles(solids)
 	if enabled:
+		_floor.set_platforms(_stage.plan.barriers, _stage.plan.platform_heights)
 		_floor.set_solid_footprints(solids)
 
 
@@ -2000,6 +2080,12 @@ func _player_down() -> bool:
 # Resolve the whole tick together. A simultaneous wipe takes precedence
 # over a final projectile killing the last enemy.
 func _resolve_defeat() -> bool:
+	if motion.descent.active:
+		return false
+	if party:
+		for hero in party.guests.values():
+			if hero.motion.descent.active:
+				return false
 	if _health.player <= 0 and (party == null or not party.has_living_guest()):
 		if motion.combat_state() == &"dying":
 			return false
@@ -2028,6 +2114,91 @@ func _reset_player(actor: EmberGuard, controller: Motion) -> void:
 
 # Keep the scene, browser transport, player slots and Workshop looks.
 # Rebuild the run, including any street parked behind a house visit.
+func _near_board(actor: EmberGuard) -> bool:
+	return not _in_crypt and ((actor.position - Contracts.BOARD) / Vector2(86, 93)).length_squared() < 1.0
+
+
+func _open_contracts(slot: int) -> void:
+	_release_inputs()
+	set_debug_panel_visible(false)
+	if party:
+		for hero in party.guests.values():
+			party.reset_input(hero)
+	$Overlay/Controls.hide()
+	contracts.open(slot)
+
+
+func _choose_contract(contract: int) -> void:
+	if _in_crypt or not contracts.available(contract):
+		return
+	_prepare_contract(contract)
+	_set_room(true)
+
+
+func _prepare_contract(contract: int) -> void:
+	_street_started = false
+	_stage.start_run(contract == 2)
+	_crypt_floor = WalkableArea.new(_stage.plan.bounds, [], FOOTPRINT_HALF_EXTENT)
+	_shop_plan = null
+	_boss_reward_launched = false
+	boss_chest.reset_boss()
+
+
+func _begin_victory() -> void:
+	_victory = 0.001
+	_release_inputs()
+	contracts.finish(2 if _stage.plan.cemetery else 1)
+	_room_status.text = "Contract complete"
+	_set_room_detail("Returning to the Adventurers' Guild")
+	_boss_health.hide()
+	_boss_ability.hide()
+	_passage.hide()
+	_magic.clear()
+	if party:
+		party.doors.ready.clear()
+		for hero in party.guests.values():
+			party.reset_input(hero)
+			hero.effects.clear()
+
+
+func _victory_lap(delta: float) -> void:
+	_victory += delta
+	# Let the final death pose and portal collapse finish before the party runs.
+	if _victory < 2.5:
+		_encounter.tick(delta)
+		_stage.gate.advance(delta, true)
+		motion.advance_2d(delta, Vector2.ZERO, false, _floor)
+		return
+	var runners := [motion]
+	if party:
+		for hero in party.guests.values():
+			runners.append(hero.motion)
+	if not _runout:
+		_runout = true
+		for runner in runners:
+			runner.reset(1)
+	var leftmost := INF
+	for runner in runners:
+		# The camera stays on the last arena. The normal running gait continues
+		# past its right wall, outside the combat collision plane.
+		runner.clear_aim()
+		runner.advance(delta, 1.0, true)
+		leftmost = minf(leftmost, runner._rig.position.x)
+	if leftmost < _camera.get_screen_center_position().x + 750 and _victory < 10:
+		return
+	_victory = 0.0
+	_runout = false
+	_set_room(false)
+	_prepare_contract(1)
+	_place_player(Contracts.BOARD + Vector2(39, 30), -1)
+	set_training_health(&"player", MAX_HEALTH)
+	refill_mana()
+	if party:
+		party.refill()
+	_refresh_passage()
+	_show_loot("Contract complete  ·  Choose a quest at the board")
+
+
 func _new_run() -> void:
 	set_autoplay(false)
 	_encounter.set_active(false, MAX_HEALTH)
@@ -2132,7 +2303,7 @@ func _place_player(point: Vector2, facing: int, restart := false) -> void:
 	_loot_popups.clear()
 	_shake_age = INF
 	_magic.clear()
-	_stage.end_fall(guard)
+	motion.descent.restore(guard)
 	guard.position = point
 	motion.reset(facing)
 	if party:
@@ -2165,14 +2336,14 @@ func _near_passage(actor: EmberGuard = guard) -> bool:
 	if _near_house(actor) or _near_well(actor):
 		return true
 	if _near_exit(actor):
-		return _encounter.cleared() and _stage.gate.lift >= 1.0
+		return not _stage.plan.finale and _encounter.cleared() and _stage.gate.lift >= 1.0
 	if _stage.plan.indoors:
 		return false
 	return ((actor.position - _door_point(&"street")) / PASSAGE_REACH).length_squared() <= 1.0
 
 
 func interaction_hint(hero: Dictionary) -> String:
-	if hero.health <= 0 or _stage.falling or not hero.motion.can_switch_stance() or equipment_stand.is_open():
+	if hero.health <= 0 or hero.motion.descent.active or not hero.motion.can_switch_stance() or equipment_stand.is_open():
 		return ""
 	var actor: EmberGuard = hero.rig
 	if _reachable_chest(actor) != null:
@@ -2181,6 +2352,8 @@ func interaction_hint(hero: Dictionary) -> String:
 
 
 func _interaction_label(actor: EmberGuard) -> String:
+	if _near_board(actor):
+		return "Guild contracts"
 	var manual := actor != guard or _autoplay == null or (party != null and not party.guests.is_empty())
 	if manual and _near_display(actor):
 		if _stage.plan.smithy:
@@ -2201,7 +2374,9 @@ func _interaction_label(actor: EmberGuard) -> String:
 			return "Return outside"
 		if _near_exit(actor):
 			return "Enter street %d" % (_stage.plan.number + 1)
-		return "Return to the Guild" if _in_crypt else "Enter Lantern Row"
+		if not _in_crypt:
+			return "Enter " + _stage.plan.location_name()
+		return "Return to the Guild"
 	if manual and _props.search.nearby(actor.position):
 		return "Search"
 	return "Trade" if _can_trade(actor) else ""
@@ -2306,7 +2481,8 @@ func _refresh_passage() -> void:
 		else:
 			_set_room_detail("Final wave · %d left" % (wave.total - wave.killed))
 	else:
-		_set_room_detail("" if _auto_button != null else "%s Restart" % restart)
+		var hint := _encounter.grapple.hint() if _auto_button == null and not _last_input_was_gamepad else ""
+		_set_room_detail(hint if not hint.is_empty() or _auto_button != null else "%s Restart" % restart)
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
@@ -2994,6 +3170,8 @@ func _refresh_action_hint() -> void:
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", buttons)
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
+		if _in_crypt:
+			actions = actions.replace("Z Kick", "Z Kick   G Lift / Throw")
 	_actions.text = actions
 
 
@@ -3038,9 +3216,12 @@ func ammo_label(state: Dictionary, unlimited: bool, reload_hint := "") -> String
 		var rounds: Dictionary = state.ammo[side]
 		if rounds.is_empty():
 			continue
-		can_reload = can_reload or (rounds.loaded < rounds.capacity and rounds.reserve > 0)
+		can_reload = can_reload or (rounds.loaded < rounds.capacity and rounds.reserve >= Guns.shot_cost(rounds.weapon))
 		var name := "Main" if side == &"near" else "Off"
-		var unit := " cells" if rounds.weapon in [Guns.TESLA, Guns.RAILGUN] else ""
+		if rounds.weapon == Guns.RAILGUN:
+			labels.append("Railgun  %d/1  ·  %d cells (%d/shot)" % [rounds.loaded, rounds.reserve, Guns.RAIL_CELLS])
+			continue
+		var unit := " cells" if rounds.weapon == Guns.TESLA else ""
 		if rounds.loaded + rounds.reserve == 0:
 			labels.append("%s  Empty" % name)
 		else:

@@ -19,6 +19,7 @@ const TYPES := {
 }
 const REACH := Vector2(41, 25)
 var kind: StringName
+var count: int
 var _age := 0.0
 
 
@@ -35,8 +36,9 @@ static func roll(rng: RandomNumberGenerator, chance: float, equipped: Array) -> 
 	return TYPES.keys()[rng.randi_range(0, TYPES.size() - 1)]
 
 
-func drop(id: StringName, point: Vector2) -> void:
+func drop(id: StringName, point: Vector2, minimum := 0) -> void:
 	kind = id
+	count = maxi(minimum, TYPES[kind].count)
 	position = point
 	_age = 0.0
 	reset_physics_interpolation()

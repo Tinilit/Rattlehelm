@@ -190,6 +190,10 @@ var _grip_depths: Dictionary[StringName, int] = {}
 var _far_grip_masks: Dictionary[StringName, ShaderMaterial] = {}
 
 
+func set_shadow_height(height: float) -> void:
+	_ground_shadow.position.y = -height
+
+
 func _draw_ground_shadow() -> void:
 	# The pool hides and shows the same footprint. A canvas polygon
 	# avoids rewriting an indexed mesh each time a slot becomes visible.
@@ -588,9 +592,17 @@ func weapon_segment(side: StringName, attack: StringName = &"") -> PackedVector2
 
 
 func kick_entry() -> Dictionary:
-	var entry := {&"pelvis": to_local(_bones[&"pelvis"].global_position)}
+	# The next kick or takeoff is solved on this surface. Undo its lift
+	# on the input contacts, keeping world-space diagnostics unchanged.
+	var offset := Vector2.DOWN * float(_pose.get(&"platform_lift", 0.0))
+	var entry := {&"pelvis": to_local(_bones[&"pelvis"].global_position) + offset}
 	for sole: Dictionary in _foot_contacts():
-		entry[sole.side] = sole
+		var foot := sole
+		if offset.y > 0.0:
+			foot = sole.duplicate()
+			for key: StringName in [&"point", &"heel", &"toe", &"support_point"]:
+				foot[key] += offset
+		entry[sole.side] = foot
 	return entry
 
 

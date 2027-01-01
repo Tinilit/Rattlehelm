@@ -35,6 +35,7 @@ func _run() -> void:
 	arena = yard._encounter
 	_sawed_off()
 	_railgun()
+	_boss_supply()
 	yard.free()
 	print("Railgun and Sawed-Off failures: %d" % failed)
 	quit(int(failed > 0))
@@ -80,7 +81,7 @@ func _fire(motion, rig: EmberGuard, dir: int) -> void:
 		and "Ready" in yard.ammo_label(motion.snapshot(), false), "Full charge waits for release")
 	motion.set_trigger(&"near", false)
 	motion.advance_2d(STEP, Vector2.ZERO, false, yard._floor)
-	_check(motion.ammo(&"near").loaded == 0, "A single cell is consumed")
+	_check(motion.ammo(&"near").loaded == 0, "A single 50-cell charge is consumed")
 
 
 func _reload(motion) -> void:
@@ -119,20 +120,24 @@ func _railgun() -> void:
 		"One discharge, each enemy in line hit once, including the one inside the barrel")
 	for index in 3:
 		_check(arena._enemies[index].health == 0, "Pierce enemy %d" % index)
-	_check(chief.health == 800 and guest.health == 100 and arena._enemies[3].health > 0,
-		"Half maximum boss health, no damage to friendly or off-axis bodies")
+	_check(chief.health == 700 and guest.health == 100 and arena._enemies[3].health > 0,
+		"Triple damage to the boss, no damage to friendly or off-axis bodies")
 	_reload(yard.motion)
+	_check(yard.motion.ammo(&"near").reserve == 20, "A loaded charge costs 50 shared cells")
 	arena.critical_chance = 1.0
-	chief.health = 1600
+	chief.health_max = 2500
+	chief.health = 2500
 	_fire(yard.motion, yard.guard, 1)
-	_check(chief.health == 800, "A guaranteed critical cannot one-shot a boss")
+	_check(chief.health == 700, "A critical doubles the tripled rail damage")
 	guest.rig.position = Vector2(1000, 535)
 	yard.guard.position = Vector2(724, 535)
 	yard.party.friendly_fire = true
 	_fire(guest.motion, guest.rig, -1)
-	_check(yard._health.player < 100 and chief.health == 800, "With friendly fire on a teammate stops the shot")
+	_check(yard._health.player < 100 and chief.health == 700, "With friendly fire on a teammate stops the shot")
+	guest.motion.ammunition().collect(&"battery", 80)
 	_reload(guest.motion)
 	yard.party.friendly_fire = false
+	arena.critical_chance = 0.0
 	_fire(guest.motion, guest.rig, -1)
 	_check(chief.health == 0, "With friendly fire off P2 can finish the boss through P1")
 	plan.props = PackedVector2Array([Vector2(630, 535)])
@@ -146,3 +151,52 @@ func _railgun() -> void:
 	_fire(yard.motion, yard.guard, 1)
 	_check(arena._enemies[0].health == 0 and yard.snapshot().breakables == 0 and arena._enemies[1].health > 0,
 		"Breakable cover stops the beam after it pierces the first enemy")
+
+
+func _relief() -> Array:
+	var supplies := []
+	for slot in yard._props._drops:
+		var drop = yard._props._drops[slot]
+		if slot < 0 and drop.visible:
+			supplies.append(drop)
+	return supplies
+
+
+func _boss_supply() -> void:
+	var guest: Dictionary = yard.party.guests[2]
+	var ammo = yard.motion.ammunition()
+	yard.motion.reset(1)
+	guest.motion.reset(1)
+	yard.guard.position = Vector2(180, 510)
+	guest.rig.position = Vector2(420, 575)
+	arena.start_room(yard._floor.world_rect(), PackedVector2Array([Vector2(1070, 700)]))
+	ammo.take_reserve(&"battery", ammo.reserve(&"battery"))
+	ammo.collect(&"battery", 49)
+	_check(not yard.motion.request_reload() and not guest.motion.request_reload(),
+		"Neither co-op player can start a partial 49-cell reload")
+	yard._supply_check = 0.0
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(_relief().is_empty(), "An ordinary fight gives no emergency rounds")
+	var index: int = arena._spawn(Vector2(1000, 450), arena.BOSS)
+	for i in 50:
+		yard.tick(STEP, Vector2.ZERO, false)
+	var drops := _relief()
+	_check(drops.size() == 1 and drops[0].kind == &"battery" and drops[0].count == 50,
+		"Two dry players get one sufficient battery drop during a boss fight")
+	if drops.is_empty():
+		return
+	guest.rig.position = drops[0].position
+	yard.tick(STEP, Vector2.ZERO, false)
+	_check(_relief().is_empty() and ammo.reserve(&"battery") == 99 and yard.motion.request_reload()
+		and guest.motion.request_reload(), "A guest pickup reaches the shared reserve once")
+	for i in 110:
+		yard.tick(STEP, Vector2.ZERO, false)
+	var loaded: int = yard.motion.ammo(&"near").loaded + guest.motion.ammo(&"near").loaded
+	_check(loaded == 1 and ammo.reserve(&"battery") == 49,
+		"Concurrent reloads take one complete charge and leave the remaining cells intact")
+	arena.spell_hit(index, Book.RAIL, Vector2.RIGHT, Guns.RAILGUN)
+	for drop in _relief():
+		drop.hide()
+	for i in 24:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(_relief().is_empty(), "Defeating the last boss ends emergency resupplies")

@@ -10,6 +10,7 @@ const LAUNCHER := &"grenade_launcher"
 const FLAMETHROWER := &"flamethrower"
 const RAILGUN := &"railgun"
 const RAIL_CHARGE := 1.0
+const RAIL_CELLS := 50
 const HAND_LAUNCHER := &"hand_launcher"
 const HAND_LAUNCHER_GRIP := Vector2(112, 192)
 const TESLA := &"tesla"
@@ -94,6 +95,11 @@ const AMMUNITION := {PISTOL.ID: Vector2i(6, 112), SMG: Vector2i(14, 112),
 const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round",
 	SHOTGUN: &"shell", TESLA: &"battery", LAUNCHER: &"grenade", HAND_LAUNCHER: &"grenade",
 	FLAMETHROWER: &"fuel", RAILGUN: &"battery", SAWED_OFF: &"shell"}
+
+
+# Magazines count shots. Loose ammunition is traded and picked up in units.
+static func shot_cost(id: StringName) -> int:
+	return RAIL_CELLS if id == RAILGUN else 1
 
 
 static func is_launcher(id: StringName) -> bool:

@@ -91,6 +91,10 @@ yard_kick={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":90)]
 }
+yard_grab={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
 yard_preset={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":69)]

@@ -132,16 +132,31 @@ test('E and the Swap button send one preset change each, with no wheel, number o
   ]);
 });
 
+test('G sends the guest aim before each grab or throw', () => {
+  const g = guest();
+  assert.ok(g.valid(['grab']));
+  g.key('KeyG');
+  g.key('KeyG', 'keyup');
+  g.video.onpointermove({ clientX: 480, clientY: 540 });
+  g.key('KeyG');
+  assert.equal(g.packets.filter(packet => packet.action?.[0] === 'grab').length, 2);
+  assert.deepEqual(g.packets.slice(-2), [
+    {input: [0, 0, .375, .75, 0], force: true}, {action: ['grab']},
+  ]);
+});
+
 test('kick sends depth and latest aim on the ordered channel before the action', () => {
   const g = guest();
   assert.ok(g.valid(['kick']));
   g.key('KeyW');
   g.video.onpointermove({ clientX: 320, clientY: 90 });
   g.key('KeyZ');
-  g.key('KeyZ', 'keyup');
   assert.deepEqual(g.packets.slice(-2), [
     {input: [0, -1, .25, .125, 0], force: true}, {action: ['kick']},
   ]);
+  assert.ok(g.valid(['kick_stop']));
+  g.key('KeyZ', 'keyup');
+  assert.deepEqual(g.packets.at(-1), {action: ['kick_stop']});
 });
 
 test('immediate aim, one trailing sample and immediate thrust at its own position', () => {

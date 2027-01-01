@@ -479,22 +479,24 @@ func _check_tesla_retarget(yard: Node) -> void:
 	yard.motion.set_trigger(&"near", true)
 	yard.tick(1.0 / 60.0, Vector2.ZERO, false)
 	var wave: Array = arena.snapshot()
-	_check(wave[0].health == wave[0].health_max and wave[1].health == wave[1].health_max - 8,
-		"Held Tesla can target a second lane outside bounce range of the first")
+	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max,
+		"Tesla hits the nearest enemy even when the cursor is on a farther one")
+	second.position = Vector2(474, 545)
+	first.position = Vector2(950, 547)
 	for i in 6:
 		yard.motion.aim_at(first.position - Vector2(0, 100))
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
 	wave = arena.snapshot()
 	var beam: Dictionary = yard._magic.arc(&"near")
-	_check(wave[0].health == wave[0].health_max and wave[1].health == wave[1].health_max - 8 and not beam.is_empty()
-		and beam.end.distance_to(first.position) < 120 and yard.guard.position.x > 565,
+	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max and not beam.is_empty()
+		and beam.end.distance_to(second.position) < 120 and yard.guard.position.x > 565,
 		"Tesla tracks a new target while running before the next damage tick")
 	for i in 7:
 		yard.motion.aim_at(first.position - Vector2(0, 100))
 		yard.tick(1.0 / 60.0, Vector2.RIGHT, true)
 	wave = arena.snapshot()
 	_check(wave[0].health == wave[0].health_max - 8 and wave[1].health == wave[1].health_max - 8,
-		"Only the newly aimed demon takes the next tick")
+		"Only the newly closest demon takes the next tick")
 	yard.motion.set_trigger(&"near", false)
 
 
@@ -552,9 +554,9 @@ func _check_tesla_crowd(yard: Node) -> void:
 			break
 	beam = yard._magic.arc(&"near")
 	var far = arena._enemies[0]
-	_check(not beam.is_empty() and is_equal_approx(beam.start.distance_to(beam.end), BOOK.TESLA_RANGE)
-		and beam.bounces.is_empty() and far.health == far.health_max and far.stun == 0.0,
-		"Hovering a distant enemy cannot extend the arc")
+	_check(not beam.is_empty() and beam.end.is_equal_approx(arena.aim_point(0))
+		and beam.bounces.is_empty() and far.health == far.health_max - 8 and far.stun > 0.0,
+		"Tesla reaches a distant lone enemy without extending the bounce radius")
 	arena.start_room(yard._floor.world_rect(), PackedVector2Array([points[0], points[1]]))
 	arena._enemies[0].health = 1
 	yard.motion.aim_at(arena.aim_point(0))

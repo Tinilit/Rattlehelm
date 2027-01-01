@@ -105,6 +105,15 @@ func loaded(side: StringName, gun: StringName) -> bool:
 	return GUNS.AMMUNITION.has(gun) and (unlimited or _magazines[_magazine(side, gun)] > 0)
 
 
+# A resupply check must not register an unused weapon or grant starter ammo.
+func depleted(gun: StringName) -> bool:
+	if unlimited or not _magazines.has(gun) or _magazines[gun] > 0:
+		return false
+	if _hands[gun] == &"both" and _magazines[StringName("second_" + str(gun))] > 0:
+		return false
+	return reserve(GUNS.AMMO_TYPE[gun]) < GUNS.shot_cost(gun)
+
+
 func consume(side: StringName, gun: StringName) -> bool:
 	if not GUNS.AMMUNITION.has(gun):
 		return false
@@ -121,7 +130,7 @@ func can_reload(side: StringName, gun: StringName) -> bool:
 	if unlimited or not GUNS.AMMUNITION.has(gun):
 		return false
 	var slot := _magazine(side, gun)
-	return _magazines[slot] < GUNS.AMMUNITION[gun].x and reserve(GUNS.AMMO_TYPE[gun]) > 0
+	return _magazines[slot] < GUNS.AMMUNITION[gun].x and reserve(GUNS.AMMO_TYPE[gun]) >= GUNS.shot_cost(gun)
 
 
 func refill(side: StringName, gun: StringName) -> void:
@@ -129,7 +138,10 @@ func refill(side: StringName, gun: StringName) -> void:
 		return
 	var slot := _magazine(side, gun)
 	var kind: StringName = GUNS.AMMO_TYPE[gun]
-	var rounds := mini(reserve(kind), GUNS.AMMUNITION[gun].x - _magazines[slot])
+	var cost := GUNS.shot_cost(gun)
+	# A competing reload can finish first. Only transfer complete shots.
+	@warning_ignore("integer_division")
+	var rounds := mini(reserve(kind) / cost, GUNS.AMMUNITION[gun].x - _magazines[slot])
 	_magazines[slot] += rounds
-	_reserves[kind] -= rounds
+	_reserves[kind] -= rounds * cost
 	reserves_changed.emit()

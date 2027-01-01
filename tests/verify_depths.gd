@@ -174,16 +174,32 @@ func _second_portal() -> void:
 		"Defeating both bosses early leaves the exit locked until the last demon dies")
 	for index in arena.live_positions():
 		arena.spell_hit(index, FINISH, Vector2.RIGHT)
-	_step(150)
-	_check(arena.progress().portal_destroyed and yard.snapshot().exit_open and yard.boss_chest.landed()
-		and yard.boss_chest.has_loot(), "Street 10 breaks its portal and delivers one reward after all 31 kills")
+	var original_room: Plan = yard._stage.plan
+	_finish_contract()
 	yard.motion.cheats_enabled = false
-	_gate_lords(original)
+	_gate_lords(original, original_room)
 
 
-func _gate_lords(original: StringName) -> void:
+func _finish_contract() -> void:
+	_step(145)
+	_check(arena.progress().portal_destroyed and yard._victory > 0.0
+		and not yard._boss_reward_launched and not yard.boss_chest.visible,
+		"All 31 kills collapse the final portal and start the victory lap")
+	yard.guard.position = yard._stage.plan.exit
+	_check(not yard.request_passage(), "The final portal cannot advance directly to street 11")
+	for frame in 510:
+		_step(1)
+		if not yard._in_crypt:
+			break
+	_check(not yard._in_crypt and yard._near_board(yard.guard)
+		and yard.contracts.available(1) and yard.contracts.available(2),
+		"The party runs back to the guild board and can replay or visit the cemetery")
+	yard._choose_contract(1)
+
+
+func _gate_lords(original: StringName, original_room: Plan) -> void:
 	# Replay the same seed, then use the same rig pool for both other outfits.
-	var rooms := {original: yard._stage.plan}
+	var rooms := {original: original_room}
 	for run_seed in 64:
 		var room := Plan.new(Plan.SECOND_PORTAL, run_seed)
 		var skin: StringName = Encounter.GATE_LORDS[posmod(room.room_seed, Encounter.GATE_LORDS.size())]
@@ -193,11 +209,9 @@ func _gate_lords(original: StringName) -> void:
 			break
 	var faces := {}
 	var swords := {}
-	yard.restart_encounter()
 	for skin: StringName in rooms:
-		if skin != original:
-			yard._stage._upcoming = rooms[skin]
-			yard._next_room()
+		yard._stage._upcoming = rooms[skin]
+		yard._next_room()
 		_gate_lord_melee(skin, faces, swords)
 	_check(rooms.has_all([&"kragmol", &"velzar", &"gornox"]) and faces.size() == 3 and swords.size() == 3
 		and not faces.has(null) and not swords.has(null),
@@ -291,11 +305,12 @@ func _gate_lord_melee(skin: StringName, faces: Dictionary, swords: Dictionary) -
 					"%s keeps its grip and hits with the offhand at distance %d facing %d" % [skin, distance, side])
 	lord.motion.strike_started.disconnect(record)
 	arena.spell_hit(state.boss_index, FINISH, Vector2.RIGHT)
-	_step(150)
-	_check(yard.snapshot().exit_open and yard.boss_chest.landed(), "Defeating the Gate Lord last opens the exit")
+	_finish_contract()
 
 
 func _late_patrols() -> void:
+	# Higher synthetic depths still exercise elite scaling independently of
+	# the campaign. Street 10 now returns to the guild before the next fixture.
 	for depth in [6, 10, 11, 15, 20]:
 		if depth != 6:
 			yard._stage._upcoming = Plan.new(depth, yard._stage.run_seed)

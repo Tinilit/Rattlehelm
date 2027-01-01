@@ -107,7 +107,7 @@ func join(slot: int) -> void:
 		running = true, attack = &"", auto = null, next_arc = 0.0,
 		max_mana = yard.MAX_MANA, stream = Flame.new(), breath = Breath.new(), voice = AudioStreamPlayer.new(),
 		health = yard.MAX_HEALTH, mana = yard.MAX_MANA, axis = Vector2.ZERO,
-		aim = Vector2(0.8, 0.55), held = 0, pressed = 0, idle = 0.0}
+		aim = Vector2(0.8, 0.55), held = 0, kick_held = false, pressed = 0, idle = 0.0}
 	effects.add_child(hero.feedback)
 	yard.add_child(hero.sprint)
 	effects.add_child(hero.stream)
@@ -139,6 +139,8 @@ func leave(slot: int) -> void:
 	var hero: Dictionary = guests[slot]
 	doors.ready.clear()
 	menus.leave(slot)
+	if yard.contracts.operator_slot == slot:
+		yard.contracts.close()
 	hero.pack.leave_party()
 	guests.erase(slot)
 	yard.inventory.pack.reconcile()
@@ -171,6 +173,7 @@ func relocate(restart := false) -> void:
 
 
 func _spawn(hero: Dictionary) -> void:
+	hero.motion.descent.restore(hero.rig)
 	_previous_center = INF
 	var offset: Vector2 = [Vector2(88, 16), Vector2(-82, 16), Vector2(30, -52)][hero.slot - 2]
 	hero.rig.position = yard._floor.move(yard.guard.position + offset, Vector2.ZERO)
@@ -189,8 +192,10 @@ func _spawn(hero: Dictionary) -> void:
 
 
 func reset_input(hero: Dictionary) -> void:
+	yard._encounter.grapple.release(hero.rig)
 	hero.axis = Vector2.ZERO
 	hero.held = 0
+	hero.kick_held = false
 	hero.pressed = 0
 	hero.inputs.clear()
 	end_palm(hero)
@@ -248,6 +253,8 @@ func equip(hero: Dictionary, id: StringName, training := false) -> bool:
 func toggle_auto(hero: Dictionary) -> void:
 	reset_input(hero)
 	doors.ready.erase(hero.slot)
+	if hero.auto == null and yard._in_crypt:
+		_arena.grapple.detach(_arena._guest(hero))
 	hero.auto = PartyAuto.new(self, hero) if hero.auto == null else null
 
 
@@ -326,7 +333,7 @@ func command(event: Array) -> void:
 			if menus.owner or yard.get_tree().paused or not guests.has(slot) or event.size() != 7:
 				return
 			var hero: Dictionary = guests[slot]
-			if hero.health <= 0:
+			if hero.health <= 0 or hero.motion.descent.active:
 				return
 			var buttons := int(event[6]) & (ATTACK | HEAL | JUMP | DASH | RELOAD)
 			if hero.auto != null and (buttons or event[2] or event[3]):
@@ -435,6 +442,9 @@ func advance(delta: float) -> void:
 		if hero.voice.playing and (not yard.effects_enabled or (not hero.stream.visible and not hero.breath.visible)):
 			hero.voice.stop()
 		hero.idle += delta
+		if hero.motion.descent.active:
+			reset_input(hero)
+			continue
 		if hero.idle > 0.45 and hero.auto == null:
 			reset_input(hero)
 		if hero.health <= 0:
@@ -461,7 +471,7 @@ func advance(delta: float) -> void:
 				motion.request_reload()
 			_actions(hero, pressed)
 			yard._drain_inputs(delta, hero)
-		motion.advance_2d(delta, hero.axis, hero.running, yard._floor)
+		motion.advance_2d(delta, hero.axis, hero.running, yard._floor, yard._tesla_aim(rig, motion, hero.slot))
 		hero.effects.rail_charge(rig, motion)
 		if motion.channel_active():
 			yard._update_lightning(delta, hero)
@@ -517,7 +527,12 @@ func frame_party() -> float:
 		for rig in heroes:
 			var x := clampf(rig.position.x, center - HALF_SPAN, center + HALF_SPAN)
 			if x != rig.position.x:
-				rig.position = yard._floor.move(rig.position, Vector2(x - rig.position.x, 0))
+				var controller: Motion = yard.motion
+				for hero in guests.values():
+					if hero.rig == rig:
+						controller = hero.motion
+						break
+				rig.position = yard._floor.move(rig.position, Vector2(x - rig.position.x, 0), controller.visual_height())
 	_previous_center = center
 	return center
 
@@ -536,8 +551,12 @@ func _actions(hero: Dictionary, pressed: int) -> void:
 	var rig: EmberGuard = hero.rig
 	var motion: Motion = hero.motion
 	var held: int = hero.held
+	if not (held & ATTACK):
+		yard._encounter.grapple.release(rig, &"yard_attack")
 	for command in hero.inputs:
-		if not (held & int(command.button)):
+		if command.action == &"kick":
+			command.held = hero.kick_held
+		elif not (held & int(command.button)):
 			command.held = false
 	var main := rig.primary_weapon_hand()
 	for side in EmberGuard.SIDES:
@@ -545,7 +564,7 @@ func _actions(hero: Dictionary, pressed: int) -> void:
 				and not (held & (ATTACK if side == main else HEAL)):
 			motion.set_trigger(side, false)
 	var block := HEAL if rig.staff_hand().is_empty() else ATTACK
-	var guarding := rig.has_shield() and ((pressed | held) & block) != 0
+	var guarding := rig.has_shield() and ((pressed | held) & block) != 0 and motion.combat_state() != &"lift"
 	if guarding and not motion.is_blocking():
 		hero.inputs.clear()
 		motion.cancel_triggers()

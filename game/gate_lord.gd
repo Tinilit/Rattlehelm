@@ -10,7 +10,6 @@ const Area := preload("res://actors/ember_guard/guard_walkable_area.gd")
 const VITALITY := {&"kragmol": 4410, &"velzar": 2800, &"gornox": 5390}
 const FINAL_PHASE_PERCENT := 15
 const EXTRA_PLAYER := 0.8
-const RAIL_DAMAGE := 120
 const ROTATION := {
 	&"kragmol": [&"twirl", &"rush", &"gaze", &"shackle"],
 	&"velzar": [&"drain", &"dance"],

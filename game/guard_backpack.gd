@@ -378,7 +378,8 @@ static func equipment_stats(item: Dictionary) -> String:
 		return "%s · %d dmg · %ss · %d fuel" % [grip, Spells.FLAME_HIT.damage, interval, capacity]
 	var damage := str(Spells.projectile(item.id).damage)
 	if item.id == Guns.RAILGUN:
-		return "%s · %s dmg · %ss hold · %d cell" % [grip, damage, String.num(Guns.RAIL_CHARGE, 2), capacity]
+		return "%s dmg · ×%d boss · %ss · %d cells" % [damage,
+			Spells.RAIL_BOSS_MULTIPLIER, String.num(Guns.RAIL_CHARGE).trim_suffix(".0"), Guns.RAIL_CELLS]
 	if Spells.is_shotgun(item.id):
 		damage = "%d×%s" % [Spells.spread(item.id).size(), damage]
 	return "%s · %s dmg · %ss · %d mag" % [grip, damage, interval, capacity]

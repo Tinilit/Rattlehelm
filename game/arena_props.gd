@@ -1,7 +1,7 @@
 extends RefCounted
 ## Static set dressing is sorted with the actors. A break immediately retires
 ## both the target and its floor footprint. Fragments are effects only.
-signal ammo_collected(kind: StringName)
+signal ammo_collected(kind: StringName, count: int)
 signal broken(material: StringName, at: Vector2, direction: Vector2)
 
 const Flame := preload("res://game/flame_stream.gd")
@@ -125,7 +125,7 @@ func _nearest_guest(point: Vector2, reach: Vector2, player: Vector2, can_collect
 	var best := ((player - point) / reach).length_squared() if can_collect else INF
 	for slot: int in guests:
 		var hero: Dictionary = guests[slot]
-		if hero.health <= 0 or hero.motion.visual_height() > 0.0:
+		if hero.health <= 0 or hero.motion.descent.active or hero.motion.visual_height() > 0.0:
 			continue
 		var offset: Vector2 = (hero.rig.position - point) / reach
 		var distance := offset.length_squared()
@@ -133,6 +133,46 @@ func _nearest_guest(point: Vector2, reach: Vector2, player: Vector2, can_collect
 			winner = slot
 			best = distance
 	return winner
+
+
+# Negative slots are reserved for one shared relief pickup per ammo type.
+# They use the same room lifetime and nearest-player collection as loot.
+func resupply(gun: StringName, origin: Vector2, floor_area: GuardWalkableArea) -> void:
+	var kind: StringName = AmmoDrop.GUNS.AMMO_TYPE[gun]
+	var slot := -1 - AmmoDrop.TYPES.keys().find(kind)
+	var minimum := AmmoDrop.GUNS.shot_cost(gun)
+	if not _drops.has(slot):
+		var drop := AmmoDrop.new()
+		drop.hide()
+		_room.add_child(drop)
+		_drops[slot] = drop
+	var supply := _drops[slot]
+	if supply.visible:
+		# The Railgun and Tesla share the same pickup, even if the Tesla
+		# owner ran out first. Never leave less than one complete shot.
+		supply.count = maxi(supply.count, minimum)
+		return
+	var fallback := Vector2.INF
+	for offset in [Vector2(64, 0), Vector2(-64, 0), Vector2(0, 42), Vector2(0, -42), Vector2(64, 42),
+			Vector2(-64, 42), Vector2(64, -42), Vector2(-64, -42), Vector2.ZERO]:
+		var point: Vector2 = origin + offset
+		if not floor_area.contains(point):
+			continue
+		if _plan.pits.any(func(pit: Rect2): return pit.grow(14).has_point(point)):
+			continue
+		if not fallback.is_finite():
+			fallback = point
+		# Keep distinct pickups legible when multiple ammo types run out.
+		var open := true
+		for index in _drops:
+			if _drops[index].visible and point.distance_squared_to(_drops[index].position) < 38 * 38:
+				open = false
+				break
+		if open:
+			supply.drop(kind, point, minimum)
+			return
+	if fallback.is_finite():
+		supply.drop(kind, fallback, minimum)
 
 
 # Step each pickup once, even when several heroes cross it together.
@@ -145,9 +185,9 @@ func advance_loot(delta: float, player: Vector2, can_collect := true, guests := 
 		if drop.advance(delta, guests[slot].rig.position if slot else player, slot != 0 or can_collect):
 			_barrel_rewards.erase(index)
 			if slot:
-				pickup.call(guests[slot], drop.kind, 0)
+				pickup.call(guests[slot], drop.kind, drop.count)
 			else:
-				ammo_collected.emit(drop.kind)
+				ammo_collected.emit(drop.kind, drop.count)
 	var collected := 0
 	for index in _gold:
 		var pile := _gold[index]

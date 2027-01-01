@@ -2,6 +2,17 @@
 
 Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser to start in the **Adventurers’ Guild**. Each run opens in one of ten halls. The whole party sees the same hall and can return to it. A party wipe starts the next run in a different hall. From source, open `project.godot` in Godot and press **F5**. Every player starts with one dagger in the main hand, an empty off hand and plain clothing with 0% armor. The backpack starts empty each run. Equip a staff in the off hand and right-click to cast lightning, breathe fire or heal your party. Cross the hall to line up with the practice target or approach the Workshop on the left. [Play in the browser](https://tinilit.github.io/Rattlehelm/)
 
+## Guild contracts
+
+Press **F** beside the roofed notice board to the left of the Workshop or click the board. Pick a location on the map and press **Start quest**. In co-op, one selection sends the whole party. The host browser stores the completion marks.
+
+1. **Demon village** starts on Lantern Row. You can also walk through the guild's east arch. Clear the second portal on street 10 to finish the contract. The party runs past the right edge and regroups at the board with its gear. A green check marks the village. Choose **Replay** to fight the demons again.
+2. **The restless dead** opens after the village. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Look for a safe merchant door in areas 2, 6, 10 and 14. The three remaining destinations are locked.
+
+**Ground fighting.** Press **G** next to a standing or downed regular enemy. Aim with the mouse and press **G** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold **Z** or left-click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
+
+**Chasms.** The second contract has openings made of two to four connected tiles. Throw a zombie into one or jump across. A guard who falls takes 24 base damage and returns to their own last safe footing.
+
 ## Choose a body
 
 Every new game starts with **Smith** for solo players, hosts and guests. Open the inventory with **Tab** (or the backpack on touch screens). Choose **Ember Guard** or **Smith** above the character. The nearby Workshop (**I**) has the same selector beside Close. Each party member can switch independently, even during an action.
@@ -70,6 +81,9 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Block with an equipped shield | Hold right click (left click with staff) | Hold X (A with staff) |
 | Thrust with a compatible weapon | Middle click | Y |
 | Kick toward your aim and steer the launch up or down the street | Z with optional W or S | — |
+| Lift a nearby regular enemy, standing or prone | G in combat | — |
+| Throw a captive at the ground under the cursor | G again or left click | A |
+| Keep kicking a prone enemy | Hold left click or Z | Hold A |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
 | Use the assigned consumable | Q or tap the flask | — |
@@ -104,13 +118,13 @@ When the **Crystal Staff** hits an enemy or the practice target with chain light
 
 Pressing **Shift** or **LT** immediately cancels a swing, gun burst or cast and dashes in the movement direction, or along the current facing when stationary. The 0.18 s dash passes through enemies and grants immunity. Walls and intact props stop it. Its 0.6 s cooldown starts on activation. Holding Shift neither repeats the dash nor activates sprint.
 
-Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. Each fires ten times per second, with the pistol sound triggered once per round. When firing stops, the main-hand gun lowers. The off hand keeps a one-handed weapon raised with the same elbow bend as a readied sword, even while idle or running. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms and Tesla arcs, including diagonally across the arena. The Crystal Staff chooses targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
+Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. Each fires ten times per second, with the pistol sound triggered once per round. When firing stops, the main-hand gun lowers. The off hand keeps a one-handed weapon raised with the same elbow bend as a readied sword, even while idle or running. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms, including diagonally across the arena. The Tesla Gun and Crystal Staff choose targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. These weapons and the shotgun use [CC0 field recordings by Ben Jaszczak](content/audio/GUNSHOTS.md). Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
 The **Sawed-Off** fits either hand. Each press fires one shell of eight pellets in a wider, shorter cone than the Ember Shotgun. It fires the upper barrel first, then the lower barrel. Press **R** to refill from the shared shell stack.
 
-Hold **LMB** (A) for one second with the two-handed **Railgun**. The gun keeps charging through hits and knockdowns while you hold the button. Release when the muzzle ring closes and the HUD says **Ready**. If you release at full charge while stunned, the gun fires once when you recover and raise it. Releasing early cancels the charge and saves the cell. The white bolt hits every enemy along its path once, including targets overlapping the barrel. It deals 300 base damage through shields and wards. The Ash Sovereign takes half his maximum HP, rounded up, even with a Critical Medallion. Against the three Gate Lords a bolt deals 120 base damage before critical hits and phase modifiers. Solid cover stops the bolt. With friendly fire off, the shot passes through teammates. Reload with **R** after each discharge.
+Hold **LMB** (A) for one second with the two-handed **Railgun**. The gun keeps charging through hits and knockdowns while you hold the button. Release when the muzzle ring closes and the HUD says **Ready**. If you release at full charge while stunned, the gun fires once when you recover and raise it. Releasing early preserves the loaded charge. Each discharge uses one charge of **50 Tesla cells**. The white bolt hits every enemy along its path once, including targets overlapping the barrel. It deals 300 base damage through shields and wards. The Ash Sovereign and all three Gate Lords take triple damage, **900** before critical hits and phase modifiers. Solid cover stops the bolt. With friendly fire off, the shot passes through teammates. Reload with **R** after each discharge.
 
 The two-handed **Ember Launcher** unlocks with the other advanced weapons. You can also find it in weapon chests. Tap **LMB** (A) for one grenade or hold it to fire every 0.75 seconds until the six-round magazine is empty. Each explosion deals 92 base damage on a direct hit and up to 92 damage to others within 165 units. It knocks down ordinary enemies, breaks nearby props and spares the shooter. The Sovereign resists knockdown. A lethal blast scatters the enemy’s equipment and body parts. They rest for 1.35 seconds before fading.
 
@@ -127,7 +141,7 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 | Ember Rifle | 30 | 120 | Rifle rounds | 45 |
 | Ember Shotgun | 3 | 30 | Shotgun shells | 16 |
 | Sawed-Off | 2 | 30 | Shotgun shells | 16 |
-| Railgun | 1 | 70 | Tesla cells | 32 |
+| Railgun | 1 × 50 cells | 70 | Tesla cells | 32 |
 | Tesla Gun | 10 | 70 | Tesla cells | 32 |
 | Ember Launcher | 6 | 16 | Grenades | 8 |
 | Hand Launcher | 1 | 16 | Grenades | 8 |
@@ -135,7 +149,9 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 
 The first gun of each ammo type grants its starting reserve once for the whole party. The pistol and SMG draw from the same stack. Reloading two guns fills the main hand first. Changing hands, weapons or rooms preserves your supply. A room or player reset restores starting supplies, excluding any starting rounds sold to Havel.
 
-Hold a **Tesla Gun** trigger to keep nearby enemies stunned. The arc reaches 220 units from the muzzle and jumps up to five times between enemies within 135 ground units of one another. It favors fresh targets and can return to earlier ones. Each pulse deals 8 base damage per enemy on first contact and 2 on each return. Hits refresh a half-second stun unless a ward or a protected boss action prevents it. One pulse uses one cell every 0.2 seconds, including all jumps. Aim at another enemy to redirect the arc as you move. With two guns you can release each trigger independently. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
+During a boss fight, running out of shots and usable reserves for a gun brings a matching ammo pickup near the player. Stowed guns count too. Each ammo type gets one outstanding pickup for the party. Walk over it to collect enough for at least one shot.
+
+Hold a **Tesla Gun** trigger to lock onto the nearest enemy anywhere in the room. The arc jumps up to five times between enemies within 135 ground units of one another. It favors fresh targets and can return to earlier ones. Each pulse deals 8 base damage per enemy on first contact and 2 on each return. Hits refresh a half-second stun unless a ward or a protected boss action prevents it. One pulse uses one cell every 0.2 seconds, including all jumps. The arc retargets as you move, even if your cursor points away. With two guns you can release each trigger independently. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
 ### Potions and recipes
 
@@ -177,6 +193,10 @@ The [combat floor](docs/combat-space/01-floor.md) spans 368 units between the fu
 
 [Patrols](docs/combat-space/03-enemies.md) attack immediately. Some fighters come straight in while others move around the group or cut off your run. Aim at the leading fighter and press **Z** to [kick](docs/combat-space/04-impacts.md). Hold **W** or **S** as you press it to send the target diagonally into a wall or another fighter. Catch a launched regular demon with your blade for one extra lift. Guests can also tap **Kick** while using the movement pad.
 
+Get close and press **G** to lift a standing or downed enemy overhead. You can still walk. Point at the ground and press **G** or left click to throw. Guests on touchscreens can tap **Lift / throw**. Brutes and bosses are too heavy. A surviving enemy stays down for three seconds. Hold left click or **Z** nearby to keep them down with a series of soccer kicks or stomps. Each new series picks one move and repeats it until you stop. You can also press **G** to lift them again.
+
+In the cemetery, aim a throw into an open chasm to defeat the enemy. Jump across the short side or take a clear path around the edge. A fall costs up to 24 HP before armor. Survivors reappear on their own last safe patch of ground while the rest of the party keeps moving.
+
 Walk east from the guild and press **F** or **RT** at the passage to reach **Lantern Row**. In co-op guests on **Auto** follow P1 through that door in either direction. Other guests confirm at the same door. The first four streets have patrols. All enemies in a street or house engage as soon as you enter, including those off screen. Summoners close to casting range and melee fighters strike as soon as they can reach you. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
 - **Phase 1**. The Sovereign lowers his shoulder and sprints along the arrows. Sidestep the charge to avoid 27 damage and knockback. In melee, a filling gold ring warns of **Whirlwind**. He winds up for **0.5 seconds** and spins in place. The blade throws you backward and knocks you down. A partial block reduces the damage, and a full block stops the knockdown as well. During the windup and spin ordinary hits still deal damage. Only the Emerald Staff’s Renewal can stun him then.
@@ -187,7 +207,7 @@ When the portal collapses, a reward chest lands in the middle of the street. Wal
 
 **Street 10** has a second portal. Five swordsmen emerge together at 0, 10, 20, 30 and 40 seconds, even if earlier enemies are still alive. A Brute accompanies each group except the third, which brings the Ash Sovereign. The HUD counts down to the next wave.
 
-Just after the 25th swordsman, one of three **Gate Lords** arrives. Restarting the street keeps the same boss. His health bar takes priority over the Sovereign's. Defeat all 31 enemies to break the portal, claim the chest and open the street exit.
+Just after the 25th swordsman, one of three **Gate Lords** arrives. Restarting the street keeps the same boss. His health bar takes priority over the Sovereign's. Defeat all 31 enemies to break the portal and finish the contract. The party automatically runs off screen and returns to the guild.
 
 - **Kragmol** has 4,410 HP. Dodge the hook or dash away during the cleaver windup. Land three melee hits to interrupt a grab before he throws his victim. Move as soon as the eye locks. Shackles hold for five seconds in solo. In co-op, a teammate must break the ring while another player is alive. At 15% HP he runs, attacks and casts twice as fast.
 - **Velzar** has 2,800 HP. Run out of range to break his drain. Two fragile doubles copy his health bar once per fight. His four teleport strikes always connect. Break the three crystals to stop his statue from healing. At 15% HP he blinks frequently, halves incoming damage and deals 30% more damage with his abilities.
@@ -202,13 +222,12 @@ On patrol streets beyond the first portal, ordinary fighters travel with increas
 | 6–7 | 0 | 1 | 1 |
 | 8 | 0 | 2 | 1 |
 | 9 | 0 | 2 | 2 |
-| 11–12 | 1 | 2 | 2 |
-| 15 | 2 | 3 | 3 |
-| 20 | 3 | 4 | 4 |
 
-Every five streets the patrol gains one additional boss, brute and summoner. The next brute arrives two streets before the milestone, the summoner one street before it and the boss on the milestone itself. Groups larger than 15 send reserves into open positions. The run seed determines street layouts, enemy positions and loot locations. Spikes and pits are disabled throughout town.
+The run seed determines street layouts, enemy positions and loot locations. Spikes and pits are disabled throughout town.
 
-Streets 2–11 take you past ten small workshops and cottages. Look for drying nets on Reed Bank, a spindle on Linen Lane and split firewood on Pine Path. Each street has a matching interior. The original street returns every eleventh room. All interiors now fit on a single screen at the same scale as the street. The guild's shield-marked door leads to the Watchman’s Hut. The open arch leads to Lantern Row.
+The guild’s shield-marked door leads to the Watchman’s Hut. The open arch leads to Lantern Row. Later streets rotate between ten districts from run to run. Each district has its own street and workshop, with interiors that fit on one screen.
+
+**Jump onto furniture.** On Linen Lane, jump on the cloth bundle, then double jump to the tall stack of rugs. On Pine Path, use the bale to reach the hay wagon. Line up with the object, move toward it and press **Space**. For a double jump, press **Space** again near the top of the arc. Landing on a surface restores both jumps. Some rooms have only one object or a clear floor. A tall object standing alone is low enough for a double jump from the street.
 
 Hearth Hall and streets 1 and 2 have only regular fighters. On streets **3 and 4**, the second sentry is a **summoner** and the fifth is a **Brute** with **280 HP**. The Brute fights with a two-handed axe. Its wooden haft can catch you at point-blank range. Watch for these two openings.
 
@@ -229,10 +248,10 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Wells** glow blue on streets 1, 4, 7 and every third street thereafter. Approach the water and press **F** or **RT** to restore full HP and mana to all living party members. Each well works once. It stays available if everyone alive is already at full HP and mana.
 - **Houses** have a brass house marker above the door. The shield in the guild marks the Watchman’s Hut. On a street, clear the patrol to enter any marked house. Press **F** or **RT** at the door. Inside, a single central door serves as both entrance and exit. In a combat house, defeat the four guards and any reinforcements to unlock the equipment chest and reopen the door. Loot the chest before returning outside. Each combat house opens only once.
 
-- **Watchman's Hut** is available in the guild immediately. It returns on streets **9, 17** and every eighth street thereafter. Look for a shield over the door. Walk left to the rack and press **F** or **RT** to take an Oak Buckler, a Falchion and an Ember Pistol.
-- **Smithy** appears on streets **3, 11, 19** and every eighth street thereafter. Clear the street and enter the door marked with an anvil. Press **F** or **RT** at the stand on the right to take a matching helmet, body armor and legwear. The stand offers the first available full set that beats the party's lowest equipped armor total, excluding shields. See the [armor table](#armor-protection) for the upgrade order. At the cap, the stand offers a spare Blacksteel set before the first portal or Forge after it. Upgrades go on the guard who collects the set. Spare pieces go in the backpack.
+- **Watchman's Hut** is available in the guild immediately. It returns on street **9**. Look for a shield over the door. Walk left to the rack and press **F** or **RT** to take an Oak Buckler, a Falchion and an Ember Pistol.
+- **Smithy** appears on street **3**. Clear the street and enter the door marked with an anvil. Press **F** or **RT** at the stand on the right to take a matching helmet, body armor and legwear. The stand offers the first available full set that beats the party's lowest equipped armor total, excluding shields. See the [armor table](#armor-protection) for the upgrade order. At the cap, the stand offers a spare Blacksteel set before the first portal or Forge after it. Upgrades go on the guard who collects the set. Spare pieces go in the backpack.
 - **Wise Woman's House** appears only on the portal street, **street 5**, and opens after the boss falls. A crescent marks the door. Press **F** or **RT** beside the altar on the right to take the staff it displays. Each house rolls a Ruby, Crystal or Emerald Staff once. You can revisit the hut, smithy and altar, and their stands stay empty after looting.
-- **Trading houses** replace combat houses on streets **2, 6, 10** and every fourth street thereafter. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. Two matching backpacks appear side by side. Havel’s is on the left and the party’s is on the right. Purchases and sales change the party’s gold balance. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (shields join the pool after the portal), one weapon, two distinct ammunition bundles, both potions and one amulet. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag sell one unit at a time. To undo a sale, drag the teal item back from Havel’s grid before closing the shop. You pay exactly what he gave you, including for a whole stack. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
+- **Trading houses** replace combat houses on village streets **2 and 6**. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. Two matching backpacks appear side by side. Havel’s is on the left and the party’s is on the right. Purchases and sales change the party’s gold balance. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (shields join the pool after the portal), one weapon, two distinct ammunition bundles, both potions and one amulet. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag sell one unit at a time. To undo a sale, drag the teal item back from Havel’s grid before closing the shop. You pay exactly what he gave you, including for a whole stack. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling travel pack and herb basket in the guild or the marked objects in houses and on streets. Stand by the curb beneath the sparkle and use **F** or **RT**. The guard kneels and picks up the item at the same moment as when looting a chest. If interrupted before the pickup, you can try again. Search both outdoor glints on every street from **1 to 4** to gather enough materials for all three staff recipes. Street 1 guarantees two ingots, street 2 sage, street 3 two ingots and a ruby, and street 4 two ingots and a crystal. These guaranteed supplies cover all three staff recipes before the portal. Other sites roll iron ingots, gunpowder, brass casings, sage, mint, yarrow, a ruby (2.5%) or a crystal (2.5%). Returning or restarting keeps the site searched. A pickup sound plays and the item icon, name and quantity float above the guard. Chest rewards appear in separate rows. Walk over loose ammunition and coins to collect them without stopping.
 
 After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Looted or purchased armor automatically replaces a weaker piece in that slot. The old item returns to the backpack unless it is part of the default outfit. Equal or weaker items stay in the backpack. These chests favor missing armor and stay looted when you return.
@@ -251,7 +270,7 @@ Changing equipment interrupts your current action immediately, including a buffe
 
 A dagger deals **3 damage** per hit in either hand, or **6** on a critical hit.
 
-**Critical hits** deal **double damage** and display **CRIT!**. Railgun hits on the Ash Sovereign always deal half his maximum HP and cannot crit. Each player has a **5%** base chance per enemy with a blade, gun or spell. Wearing the **Critical Medallion** raises your chance to **25%**. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
+**Critical hits** deal **double damage** and display **CRIT!**. Each player has a **5%** base chance per enemy with a blade, gun or spell. Wearing the **Critical Medallion** raises your chance to **25%**. Shotguns roll once per target per shell. Tesla and lightning share one roll per target every 0.6 seconds.
 
 Only a lethal critical triggers an automatic finisher and restores **10 HP and 30 mana** to the attacker. A grounded melee strike can flow into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling. Severing a limb or head and lethal grenade blasts leave blood spray and pools that fade with the remains.
 
@@ -357,6 +376,9 @@ godot --headless --path . --script tests/verify_party_bag.gd
 godot --headless --path . --script tests/verify_party_menus.gd
 godot --headless --path . --script tests/verify_room_enemies.gd
 godot --headless --path . --script tests/verify_courtyards.gd
+godot --headless --path . --script tests/verify_grapple.gd
+godot --headless --path . --script tests/verify_chasm.gd
+godot --headless --path . --script tests/verify_contracts.gd
 godot --headless --path . --script tests/verify_flanks.gd
 godot --headless --path . --script tests/verify_impacts.gd
 godot --headless --path . --script tests/verify_kragmol.gd

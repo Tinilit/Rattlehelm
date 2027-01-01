@@ -3,6 +3,7 @@ extends Node2D
 const Backdrop := preload("res://game/depth_backdrop.gd")
 const Plan := preload("res://game/depth_room.gd")
 const DOOR := preload("res://content/rooms/guild/watchman.png")
+const CONTRACTS := preload("res://content/contracts/board.png")
 const PACK := preload("res://content/rooms/guild/pack.png")
 const BASKET := preload("res://content/rooms/guild/basket.png")
 const ANNEX := preload("res://content/rooms/guild/annex.png")
@@ -68,6 +69,7 @@ func _draw() -> void:
 	_floor(hall)
 	var jamb := Rect2(Plan.YARD_HOUSE.x - 66, Backdrop.DOOR_CROWN - 8, 132, curb - Backdrop.DOOR_CROWN + 13)
 	_prop(DOOR, jamb, Color("c4afb0"))
+	_prop(CONTRACTS, Rect2(172, curb - 195, 218, 218), Color.WHITE)
 	_prop(PACK, Rect2(SITES[0] - Vector2(29, 35), Vector2(58, 65)), Color("eedbd3"))
 	_prop(BASKET, Rect2(SITES[1] - Vector2(28, 31), Vector2(56, 65)), Color("eedbd3"))
 

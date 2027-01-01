@@ -2,6 +2,8 @@ extends Node2D
 ## Paint each wall at a fixed scale above the curb. Larger combat floors
 ## add paving and adjacent buildings without stretching the shopfront.
 const Plan := preload("res://game/depth_room.gd")
+const Burial := preload("res://game/burial_scenery.gd")
+var _burial: Burial
 const Details := preload("res://game/town_details.gd")
 const BANNER := preload("res://content/witch/moon-banner.svg")
 const ANNEX := preload("res://content/rooms/guild/annex.png")
@@ -63,11 +65,15 @@ func setup(plan: Plan) -> void:
 	_plan = plan
 	_wings.clear()
 	_art = null
+	_burial = null
 	_ground = null
 	queue_redraw()
 	if plan == null:
 		return
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if plan.cemetery:
+		_burial = Burial.new(plan.painting_id)
+		return
 	var folder := "homes/" if plan.indoors else "streets/"
 	if plan.scenery < 0:
 		folder = ""
@@ -85,6 +91,9 @@ func setup(plan: Plan) -> void:
 
 
 func _draw() -> void:
+	if _burial:
+		_burial.paint(self, _plan)
+		return
 	if _art == null:
 		return
 	if _plan.indoors:

@@ -381,7 +381,7 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var heavy: bool = _yard._heavy_only()
 	var reach := 116.0 if heavy else 80.0
 	var gun := _hero.held_item(hand)
-	var short_range := gun in [Motion.GUNS.SHOTGUN, Motion.GUNS.SAWED_OFF, Motion.GUNS.FLAMETHROWER, Motion.GUNS.TESLA]
+	var short_range := gun in [Motion.GUNS.SHOTGUN, Motion.GUNS.SAWED_OFF, Motion.GUNS.FLAMETHROWER]
 	var space := reach
 	if short_range:
 		space = 165.0
@@ -394,7 +394,8 @@ func _fight(index: int, foes: Dictionary[int, Vector2]) -> void:
 	var move := goal - _hero.position
 	if _follow_up.is_zero_approx() and (absf(move.x) > 19.0 or absf(move.y) > 10.0):
 		_go(goal)
-	var fire := ranged and absf(offset.y) < 22.0 and distance > 53.0 and (not short_range or distance < 240.0)
+	var fire := gun == Motion.GUNS.TESLA or (ranged and absf(offset.y) < 22.0 and distance > 53.0 \
+		and (not short_range or distance < 240.0))
 	var windup := 128.0 if heavy and not boss else 49.0
 	var swing := not ranged and absf(offset.y) <= 24.0 and distance <= reach + windup
 	# Keep both hands free for a committed two-handed strike or a clear shot.
@@ -457,7 +458,7 @@ func _prepare_weapon() -> StringName:
 		var rounds := _motion.ammo(side)
 		if rounds.loaded > 0:
 			return side
-		reserve = reserve or rounds.reserve > 0
+		reserve = reserve or rounds.reserve >= Motion.GUNS.shot_cost(rounds.weapon)
 		_yard._release_trigger(side)
 	if reserve:
 		_motion.request_reload()
@@ -488,7 +489,7 @@ func _prepare_weapon() -> StringName:
 	for gun: StringName in EmberGuard.GUNS.ITEMS:
 		if _yard._owns_loadout(gun):
 			var spare := _motion.ammunition().snapshot(&"near", gun)
-			if spare.loaded > 0 or spare.reserve > 0:
+			if spare.loaded > 0 or spare.reserve >= Motion.GUNS.shot_cost(gun):
 				_yard.set_loadout(gun)
 				return &""
 	return &""

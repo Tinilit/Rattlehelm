@@ -61,6 +61,8 @@ func _run() -> void:
 	_check(_yard.motion.facing() == 1, "The aim turns the actor only when the cursor clears the margin")
 	_reset()
 	# A held Tesla trigger has no ballistic recoil to mask a shift in the arm.
+	# Use the inanimate target so automatic tracking cannot steer the wrist.
+	_yard.set_training_target(&"straw")
 	_yard.set_loadout(&"tesla")
 	var aim_origin := rig.to_global(PISTOL.AIM_ORIGIN)
 	var direction := Vector2(1.0, -0.2).normalized()
@@ -660,8 +662,9 @@ func _check_tesla(rig: EmberGuard) -> void:
 	_yard.tick(0.25, Vector2.ZERO, false)
 	_yard.request_selected_attack()
 	_yard.tick(STEP, Vector2.ZERO, false)
-	_check(_impacts.size() == 1 and _impacts[0].x <= east and _yard._magic._beams.is_empty() and not _yard._magic.channel_active(&"near"),
-		"The Tesla emitter cannot fire through the room boundary")
+	_check(_impacts.size() == 1 and _impacts[0].x < rig.position.x and _yard.motion.facing() == -1
+		and _yard.snapshot().opponent_health == 100 - _yard.ARC_DAMAGE and not _yard._magic.channel_active(&"near"),
+		"Aiming beyond the east wall still turns Tesla toward the nearest enemy inside the room")
 
 
 func _holds_reward(rig: EmberGuard, reward: StringName) -> bool:
