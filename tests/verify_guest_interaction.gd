@@ -115,8 +115,10 @@ func _search_and_travel() -> void:
 	yard._stage.plan = plan
 	yard.guard.position = yard.YARD_DOOR
 	hero.rig.position = Vector2(280, 494)
-	_check(yard.interaction_hint(hero).is_empty() and not yard.guest_interact(hero),
-		"P2 has no prompt or pickup where the Market Square chest used to be")
+	_check(yard._active_chest() == null and yard.interaction_hint(hero) == "Guild contracts"
+		and yard.guest_interact(hero) and yard.contracts.operator_slot == 2,
+		"P2 can open the board where the old guild chest stood")
+	yard.party.command([2, "action", "close"])
 	hero.rig.position = Vector2(585, 487)
 	_check(yard.interaction_hint(hero) == "Search" and yard.guest_interact(hero),
 		"P2 chooses the nearby search site even though P1 is at the door")

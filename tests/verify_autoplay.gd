@@ -75,6 +75,7 @@ func _run() -> void:
 	var leapt := false
 	var exhaled := false
 	var landed_breath := false
+	var avoided_breath := false
 	var reward := false
 	var fell := false
 	# Repeated bounds and pursuit lengthen the duel. Still require the
@@ -88,7 +89,16 @@ func _run() -> void:
 			leapt = leapt or progress.ability == &"breath_leap"
 			if progress.ability == &"fire_breath":
 				exhaled = leapt
-				landed_breath = landed_breath or yard._encounter.special_attack(progress.boss_index).dealt_damage
+				var jet = yard._encounter.special_attack(progress.boss_index)
+				landed_breath = landed_breath or jet.dealt_damage
+				# With the old stalls removed, Auto can escape the locked lane.
+				# Count a dodge only while the flame reaches the hero's X and
+				# the guard is outside the full damage cone on the ground.
+				var feet: Vector2 = yard.guard.position
+				var forward: float = (feet.x - jet._mouth.x) * jet.direction
+				if forward > 0 and jet._length >= forward and yard.motion.visual_height() == 0:
+					var half_width: float = 20.0 + 25.0 * forward / jet.RANGE
+					avoided_breath = avoided_breath or absf(feet.y - jet.lane_y(feet.x)) > half_width
 		if yard.boss_chest.is_open() and yard.boss_chest.has_loot():
 			saw_book = saw_book or (yard.boss_chest.has_grimoire and not yard.knows_lightning)
 		reward = reward or (yard.boss_chest.landed() and not yard.boss_chest.has_loot())
@@ -99,7 +109,8 @@ func _run() -> void:
 			break
 	_check(melee and yard.guard.held_item(&"near") == &"greatsword",
 		"Use the equipped greatsword and keep it after the boss chest")
-	_check(exhaled and landed_breath, "The boss breaks the melee loop and lands a breath after leaping")
+	_check(exhaled and (landed_breath or avoided_breath),
+		"The boss leaps and exhales far enough to hit or force the guard out of the flame lane")
 	_check(boss_melee and reward, "Engage the boss in melee and collect its reward")
 	_check(not released.has(&"lightning") and not early_magic, "Clear the portal street with no starting magic")
 	_check(saw_book and yard.knows_lightning, "Autoplay learns lightning from the boss chest")

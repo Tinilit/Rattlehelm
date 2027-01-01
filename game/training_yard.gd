@@ -654,7 +654,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not _in_crypt and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var world: Vector2 = get_canvas_transform().affine_inverse() * event.position
-		if Rect2(185, 270, 197, 210).has_point(world) and not equipment_stand.is_open() and not inventory.visible:
+		# Desktop aim can cross the notice board from the other side of the hall.
+		# A touch player on Auto can still tap it without steering to the wall.
+		var touch := event.device == InputEvent.DEVICE_ID_EMULATION and _auto_button != null
+		if (_near_board(guard) or touch) and Rect2(185, 270, 197, 210).has_point(world) \
+				and not equipment_stand.is_open() and not inventory.visible:
 			_open_contracts(1)
 			get_viewport().set_input_as_handled()
 			return
