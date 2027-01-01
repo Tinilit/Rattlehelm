@@ -74,7 +74,7 @@ func _street(coop := false, legacy := false, depth := 3) -> Plan:
 	street.props.clear()
 	street.chest_reward = &""
 	yard._stage.plan = street
-	_door(yard.YARD_DOOR)
+	yard._set_room(true)
 	_check(yard._stage.marker.visible and yard._encounter.cleared(), "Cleared street offers the smithy")
 	return street
 

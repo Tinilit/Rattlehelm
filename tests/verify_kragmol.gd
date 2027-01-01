@@ -41,8 +41,8 @@ func _start() -> void:
 			plan.props.clear()
 			yard._stage.plan = plan
 			break
-	yard.guard.position = yard.YARD_DOOR
-	assert(yard.request_passage())
+	yard._set_room(true)
+	assert(yard._in_crypt)
 	arena = yard._encounter
 	for wave in 5:
 		for slot in arena.live_positions():

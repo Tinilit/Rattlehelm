@@ -156,8 +156,8 @@ func _visit() -> void:
 	plan.chest_reward = &""
 	plan.props = PackedVector2Array(yard._props.PLACEMENT)
 	yard._stage.plan = plan
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Reach the cleared trading street")
+	yard._set_room(true)
+	_check(yard._in_crypt, "Reach the cleared trading street")
 	var rounds: int = yard.inventory.pack.item_count(&"light")
 	var pickups: Array[StringName] = []
 	yard.sound_event.connect(func(id, _point): pickups.append(id))
@@ -209,8 +209,7 @@ func _caster() -> void:
 	plan.chest_reward = &""
 	plan.props = PackedVector2Array([Vector2(407, 534), Vector2(1084, 592)])
 	yard._stage.plan = plan
-	yard.guard.position = yard.YARD_DOOR
-	yard.request_passage()
+	yard._set_room(true)
 	for item in pack.items:
 		if item.id == &"dagger":
 			_check(pack.sell(item.index), "Sell the unequipped starter blade")
@@ -240,8 +239,8 @@ func _approach_display_house(yard, depth: int) -> Plan:
 	yard._stage.plan = plan
 	yard._encounter.wave_min = 1
 	yard._encounter.wave_max = 1
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the loot street")
+	yard._set_room(true)
+	_check(yard._in_crypt, "Enter the loot street")
 	yard.guard.position = plan.house
 	_check(not yard._near_house() and not yard.inventory.pack.advanced_gear,
 		"The altar and advanced equipment stay locked during the portal fight")

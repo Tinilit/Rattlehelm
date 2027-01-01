@@ -4,16 +4,18 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 ## Guild contracts
 
-Press **F** or **RT** at the starting point or beside the roofed notice board to the left of the Workshop. On a touchscreen, tap **Guild contracts**. Pick either of the first two locations and choose **Start quest**. In co-op, one selection sends the whole party. The host browser saves a separate green check for each completed quest, in either order.
+Choose adventures at the guild board. Press **F** or **RT** at the starting point or beside the roofed notice board to the left of the Workshop. On a touchscreen, tap **Guild contracts**. Pick either of the first two locations and choose **Start quest**. In co-op, one selection sends the whole party. The host browser saves a separate green check for each completed quest, in either order.
 
-1. **Demon village** starts on Lantern Row. You can also walk through the guild's east arch. Clear the second portal on street 10 to finish the contract. The party runs past the right edge and regroups at the board with its gear. A green check marks the village. Choose **Replay** to fight the demons again.
-2. **The restless dead** can be your first quest. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Look for a safe merchant door in areas 2, 6, 10 and 14. Each equipment chest here has a 20% chance of containing a Bone helmet, body armor or legwear. The three remaining destinations are locked.
+1. **Demon village** starts on Lantern Row. Clear the second portal on street 10 to finish the contract. The party runs past the right edge and regroups at the board with its gear. A green check marks the village. Choose **Replay** to fight the demons again.
+2. **The restless dead** can be your first quest. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Follow the arrows on the pavement. In areas 2, 6, 10 and 14, the coin marks a merchant inside the cottage, chapel, crypt or gate under the roots. Each equipment chest here has a 20% chance of containing a Bone helmet, body armor or legwear. The three remaining destinations are locked.
 
 **Zombies** walk with outstretched arms and jump over gaps to pursue you. At zero HP they fall for ten seconds, then get up at full health. Finish a fallen zombie up close with **Z** or **left-click**. A lethal explosion, a dismembering critical hit or a fall into a chasm kills it outright. Carrying or throwing a fallen zombie pauses its recovery.
 
 **Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last zombies in the mausoleum to complete that contract.
 
 **Ground fighting.** Press **G** next to a standing or downed regular enemy. Aim with the mouse and press **G** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold **Z** or left-click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
+
+**Platforms.** Watch the shadow under your boots. It moves onto the landing surface as soon as you are high enough. Use a single jump to reach a low step. Jump twice from there to reach its taller neighbor.
 
 **Chasms.** In the second contract, connected tiles form winding chasms. Some span the full depth of the road. Take a running jump across a narrow section or throw a zombie in. A guard who falls takes 24 base damage and returns to their own last safe footing.
 
@@ -61,7 +63,7 @@ Press **Tab** or **X**, or choose **Shared bag** in browser co-op. The left pane
 
 ## Controls
 
-In Solo or as P1 on a touchscreen, tap **Autoplay** at the bottom right to let the Ember Guard leave the guild with the starting dagger, fight and loot chests. Solo autoplay moves through doors automatically. In co-op P1 confirms the door and guests on **Auto** follow automatically. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Taking control with a keyboard or controller, opening Training Tools, leaving the game tab and dying also stop autoplay. After returning to the guild, tap **Autoplay** to start it again.
+Enabling **Autoplay** in the guild opens the board and waits for you to pick a quest. In Solo or as P1 on a touchscreen, tap **Autoplay** at the bottom right to let the guard fight and loot chests. Solo autoplay moves through doors automatically. In co-op P1 confirms the door and guests on **Auto** follow automatically. Landscape gives the largest view. Tap **Stop auto** or the playfield to take over. Taking control with a keyboard or controller, opening Training Tools, leaving the game tab and dying also stop autoplay. After returning to the guild, tap **Autoplay** to start it again.
 
 Tap **Inventory** at the bottom left to pause autoplay and change equipment. Tap an item, choose **Main hand**, **Off hand** or **Equip**, then tap **Close** to resume. Select a worn item and tap **Remove** to stow it. Opening a chest keeps both hand slots intact whenever either hand is occupied.
 
@@ -201,7 +203,7 @@ Get close and press **G** to lift a standing or downed enemy overhead. You can s
 
 In the cemetery, aim a throw into an open chasm to defeat the enemy. Jump across the short side. Smaller pits also leave a path around the edge. A fall costs up to 24 HP before armor. Survivors reappear on their own last safe patch of ground while the rest of the party keeps moving.
 
-Walk east from the guild and press **F** or **RT** at the passage to reach **Lantern Row**. In co-op guests on **Auto** follow P1 through that door in either direction. Other guests confirm at the same door. The first four streets have patrols. All enemies in a street or house engage as soon as you enter, including those off screen. Summoners close to casting range and melee fighters strike as soon as they can reach you. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
+Choose **Demon village** on the guild board to reach **Lantern Row**. The first four streets have patrols. All enemies in a street or house engage as soon as you enter, including those off screen. Summoners close to casting range and melee fighters strike as soon as they can reach you. The portal on **street 5** releases 10–15 demons at 1.5-second intervals. All four street fighters use a one-handed falchion. Some carry a buckler and briefly guard against a swing or an aimed gun. Strike from behind or wait for the shield to drop. The gladiator with a metal brow band and the smith in a leather apron are fiends with 54 HP. The fast imp with a broken horn has 40 HP. The one-eyed butcher has 88 HP. The HUD tracks your kills. Defeat the entire wave to summon the **Ash Sovereign**, a larger armored Brute with **600 HP**. He can strike with the axe haft at point-blank range. Watch the phase indicator by his health bar.
 
 - **Phase 1**. The Sovereign lowers his shoulder and sprints along the arrows. Sidestep the charge to avoid 27 damage and knockback. In melee, a filling gold ring warns of **Whirlwind**. He winds up for **0.5 seconds** and spins in place. The blade throws you backward and knocks you down. A partial block reduces the damage, and a full block stops the knockdown as well. During the windup and spin ordinary hits still deal damage. Only the Emerald Staff’s Renewal can stun him then.
 - **Phase 2** begins at **400 HP**. He bounds backward up to 200 pixels, drawing heat into his mouth. He aims at your lane as he lands. Sidestep the glowing line or dash across it before the jet reaches you. Each breath reaches up to 430 pixels from his mouth and deals 24 damage once. Walls and barrels shorten his retreat. Whirlwind now sends him charging twice, even if the first pass connects. Watch the new arrows when he turns. Each pass deals **16 damage** at most once. Counterattack during his **1.25-second** recovery. Whirlwind then goes on cooldown for **7 seconds**.
@@ -229,7 +231,7 @@ On patrol streets beyond the first portal, ordinary fighters travel with increas
 
 The run seed determines street layouts, enemy positions and loot locations. Spikes and pits are disabled throughout town.
 
-The guild’s shield-marked door leads to the Watchman’s Hut. The open arch leads to Lantern Row. Later streets rotate between ten districts from run to run. Each district has its own street and workshop, with interiors that fit on one screen.
+The guild’s shield-marked door leads to the Watchman’s Hut. Later streets rotate between ten districts from run to run. Each district has its own street and workshop, with interiors that fit on one screen.
 
 **Jump onto furniture.** On Linen Lane, jump on the cloth bundle, then double jump to the tall stack of rugs. On Pine Path, use the bale to reach the hay wagon. Line up with the object, move toward it and press **Space**. For a double jump, press **Space** again near the top of the arc. Landing on a surface restores both jumps. Some rooms have only one object or a clear floor. A tall object standing alone is low enough for a double jump from the street.
 
@@ -278,7 +280,7 @@ A dagger deals **3 damage** per hit in either hand, or **6** on a critical hit.
 
 Only a lethal critical triggers an automatic finisher and restores **10 HP and 30 mana** to the attacker. A grounded melee strike can flow into a protected finishing move. Projectiles, spells, attacks in the air and additional targets in a single swing resolve immediately. The victim animations alternate between a severed head and a severed forearm. The body, part and weapon disappear one second after settling. Severing a limb or head and lethal grenade blasts leave blood spray and pools that fade with the remains.
 
-While all players are alive, **Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to the guild with your current health, mana and gear.
+While all players are alive, **Backspace** restarts the current room with the same layout and restores health, mana, ammunition, enemies and breakable objects. The west passage of a street returns to the guild with your current health, mana and gear. Choose **Resume** on the board to return to the same street.
 
 Select **Main** in `game/Main.tscn` to tune movement, the input buffer, combo kick chance, dash, finishers, hitstop and camera shake. Select **CryptEncounter** to tune the portal, spawn interval, wave size, population cap, boss health, demon types, health, damage, pursuit, recovery, critical chance, finisher timing and knockback.
 

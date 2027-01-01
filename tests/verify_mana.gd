@@ -176,8 +176,8 @@ func _finishers() -> void:
 	_yard.set_loadout(&"near")
 	_yard.mana = 7
 	_yard._encounter.demon_types = 1
-	_yard.guard.position = _yard.YARD_DOOR
-	_check(_yard.request_passage() and _yard.mana == 7, "Switching rooms preserves mana")
+	_yard._choose_contract(1)
+	_check(_yard._in_crypt and _yard.mana == 7, "Switching rooms preserves mana")
 	_yard._encounter.critical_chance = 1.0
 	_yard.set_training_health(&"player", 60)
 	var fiend = _yard._encounter._enemies[0]

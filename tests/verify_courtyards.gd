@@ -39,7 +39,7 @@ func _reachable(plan: Plan, goal: Vector2, solids: Array[Rect2], floor_area: Gua
 func _layout(plan: Plan) -> bool:
 	var solids: Array[Rect2] = plan.barriers.duplicate()
 	for box in solids:
-		if not plan.bounds.encloses(box):
+		if not plan.bounds.encloses(box) or box.size.y != 46.0:
 			return false
 	var points := Props.PLACEMENT if plan.has_portal else Array(plan.props)
 	for p: Vector2 in points:
@@ -133,6 +133,24 @@ func _test_decks(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalka
 		and actor.position.x > plan.barriers[-1].end.x, "Walking off the edge falls back to ground")
 
 
+func _jump_in_depth(actor: EmberGuard, motion: Motion, plan: Plan, area: GuardWalkableArea) -> void:
+	var box := plan.barriers[0]
+	var height := plan.platform_heights[0]
+	var shadow := actor.get_node(^"GroundShadow") as Node2D
+	for direction in [Vector2.UP, Vector2.DOWN]:
+		motion.reset(1)
+		actor.position = box.get_center() - direction * (box.size.y * 0.5 + BOOTS.y)
+		_jump(motion, area, direction, height > Plan.LOW_STEP)
+		motion.advance_2d(STEP, Vector2.ZERO, false, area)
+		_check(motion.visual_height() == height and shadow.position.y == -height,
+			"Landing from either side of the lane plants the shadow on the lid")
+		_check(motion.request_jump(Vector2.ZERO, false), "Jump from the newly landed surface")
+		for tick in 10:
+			motion.advance_2d(STEP, Vector2.ZERO, false, area)
+		_check(shadow.position.y == -height and shadow.modulate.a * shadow.self_modulate.a > 0.9,
+			"The dark jump shadow stays below the rising actor")
+
+
 func _check_jump_routes() -> void:
 	var actor := Hero.instantiate() as EmberGuard
 	root.add_child(actor)
@@ -146,6 +164,7 @@ func _check_jump_routes() -> void:
 			area.set_platforms(plan.barriers, plan.platform_heights)
 			motion.reset(1)
 			_test_decks(actor, motion, plan, area)
+			_jump_in_depth(actor, motion, plan, area)
 			if plan.barriers.size() == 2:
 				var tall := plan.barriers[-1]
 				motion.reset(-1)
@@ -165,14 +184,18 @@ func _run() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard._stage.plan = Plan.new(1, 303)
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the street")
+	yard._set_room(true)
+	_check(yard._in_crypt, "Enter the street")
 	var stage = yard._stage
 	var floor_area: GuardWalkableArea = yard._floor
 	var back := floor_area.move(Plan.ENTRY, Vector2.UP * 500)
 	var front := floor_area.move(back, Vector2.DOWN * 500)
 	_check(back.y == 479 and front.y == 847, "368 units of open depth")
 	var stand: Rect2 = stage.plan.barriers[0]
+	var terrace = stage._terraces[0]
+	_check(terrace._surface.size == Vector2(stand.size.x + 24, 60)
+		and terrace.position.y == stand.position.y - BOOTS.y,
+		"The top matches landing depth and preserves the original horizontal length")
 	var start := stand.get_center()
 	start.x = stand.position.x - 66
 	var stop := floor_area.move(start, Vector2.RIGHT * 500)

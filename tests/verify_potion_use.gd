@@ -99,9 +99,9 @@ func _autoplay() -> void:
 	_yard.set_autoplay(true)
 	_advance(10)
 	_check(_yard.motion.combat_state() != &"drink", "Autoplay saves the bottle above 60% health")
+	_yard.contracts._accept()
 	_yard.set_autoplay(false)
-	_yard.guard.position = _yard.YARD_DOOR
-	_check(_yard.request_passage(), "Enter a street")
+	_check(_yard._in_crypt, "Enter a street")
 	var origin := Vector2(800, 550)
 	_yard.guard.position = origin
 	_yard._encounter.start_room(_yard._stage.plan.bounds, PackedVector2Array([origin + Vector2(660, 0)]))
@@ -196,6 +196,8 @@ func _amulet() -> void:
 func _auto_mana() -> void:
 	_brew_mana(1)
 	_yard.learn_lightning()
+	_yard._choose_contract(1)
+	_yard._encounter.start_room(_yard._stage.plan.bounds, PackedVector2Array([Vector2(1540, 550)]))
 	_yard.mana = 61
 	_yard.set_autoplay(true)
 	_advance(10)

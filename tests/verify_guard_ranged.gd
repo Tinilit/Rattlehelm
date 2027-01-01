@@ -699,8 +699,8 @@ func _check_chest(rig: EmberGuard) -> void:
 	var plan = _yard.Stage.Plan.new(1, 42)
 	plan.enemies.clear()
 	_yard._stage.plan = plan
-	rig.position = _yard.YARD_DOOR
-	_check(_yard.request_passage(), "Enter Lantern Row")
+	_yard._set_room(true)
+	_check(_yard._in_crypt, "Enter Lantern Row")
 	var chest: Node2D = _yard._active_chest()
 	_check(chest.reward() in chest.LOOT.BASIC_REWARDS, "The first street has an early weapon")
 	_yard._unlock_advanced_gear()

@@ -10,6 +10,14 @@ const NECROPOLIS := [
 	"Keeper's Lodge", "Watch Post", "Sanctuary", "Infirmary",
 ]
 const LAST_VAULT := 16
+# Vault number -> zero-based panel in its quartet and the door centre as a
+# fraction of the trimmed painting. Open scenery has no shop entrance.
+const REFUGES := {
+	2: {"panel": 1, "x": 0.362}, # Keeper's cottage
+	6: {"panel": 1, "x": 0.504}, # Chapel doors
+	10: {"panel": 2, "x": 0.511}, # Dry passage beside the flooded crypt
+	14: {"panel": 1, "x": 0.442}, # Gate under the roots
+}
 const PORTAL_STREET := 5
 const SECOND_PORTAL := 10
 # Keep the live patrol within the original portal's rig budget. Late streets
@@ -48,6 +56,8 @@ const SINGLES := {
 	41: [5, 18], 42: [5, 9], 43: [9, 16], 44: [5, 16],
 	45: [7, 18], 46: [7, 16], 47: [5, 18], 48: [16, 18],
 }
+# The landing area follows the painted top in both ground axes.
+const DECK_DEPTH := 46.0
 const LOW_STEP := 40.0
 const SINGLE_DECK := 74.0
 const UPPER_DECK := 105.0
@@ -71,6 +81,7 @@ var enemies := PackedVector2Array()
 # The second contract uses the same depth and collision coordinates.
 var cemetery := false
 var painting_id := 0
+var burial_panels := PackedInt32Array()
 var finale: bool:
 	get: return number == (LAST_VAULT if cemetery else SECOND_PORTAL)
 var through_passage: bool:
@@ -111,7 +122,7 @@ var patrol_size: int:
 			return enemies.size()
 		return boss_count + brute_count + summoner_count + 4 + mini(2, number % 5)
 var merchant_house: bool:
-	get: return number % 4 == 2
+	get: return REFUGES.has(painting_id) if cemetery else number % 4 == 2
 var watchman_house: bool:
 	# The opening rack belongs to the guild. Keep later visits on 9, 17, ...
 	get: return not cemetery and number > 1 and number % 8 == 1
@@ -196,12 +207,14 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		if number > PORTAL_STREET:
 			bays = maxi(bays, 2 + ceili(mini(PATROL_LIMIT, patrol_size) * 0.5))
 		theme = ((number - 1) % 2) + 2 * rng.randi_range(0, 1)
-		if merchant_house or (not cemetery and (number % 2 == 0 or special_house)):
+		if not cemetery and (number % 2 == 0 or special_house):
 			house = Vector2(HOUSE_X, 530)
 			if scenery < 0:
 				# Alternate the original bakery with the forge on later visits.
 				theme |= 1
 	width = BAY * bays
+	if cemetery and not indoors:
+		_layout_burial_wall()
 	var margin := 47 if indoors else 94
 	bounds = Rect2(margin, 472, width - 2 * margin, COMBAT_DEPTH if combat_floor else 178.0)
 	exit = Vector2(width * 0.5 if indoors else width - BAY / 2.0, 530)
@@ -266,6 +279,24 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		Chasm.place(self)
 
 
+func _layout_burial_wall() -> void:
+	var count := maxi(2, roundi(width / 855.0))
+	for i in count:
+		burial_panels.append((painting_id - 1 + i) % 4)
+	if not merchant_house:
+		return
+	# Place the entire facade in the first interior bay. Both the marker
+	# and the reserved approach then follow its doorway at any street width.
+	var gate: Dictionary = REFUGES[painting_id]
+	var index := burial_panels.find(gate.panel)
+	if index < 0:
+		return
+	burial_panels[index] = burial_panels[1]
+	burial_panels[1] = gate.panel
+	var span := float(width) / count
+	house = Vector2(span + (span + 1.0) * gate.x, 530)
+
+
 # Lay out the ground after rolling loot. Returning through a doorway must
 # restore the same cover, independently of kills, drops and broken crates.
 func _layout_floor() -> void:
@@ -311,7 +342,7 @@ func _layout_floor() -> void:
 
 
 func _step_at(x: float, y: float, span: float, height: float) -> void:
-	barriers.append(Rect2(x - span * 0.5, y - 9, span, 18))
+	barriers.append(Rect2(x - span * 0.5, y - DECK_DEPTH * 0.5, span, DECK_DEPTH))
 	platform_heights.append(height)
 
 

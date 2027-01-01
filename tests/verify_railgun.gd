@@ -102,9 +102,7 @@ func _railgun() -> void:
 	plan.props.clear()
 	plan.enemies = PackedVector2Array([Vector2(313, 535), Vector2(520, 535), Vector2(860, 535), Vector2(635, 535)])
 	yard._stage.plan = plan
-	yard.guard.position = yard.YARD_DOOR
-	guest.rig.position = yard.YARD_DOOR
-	_check(yard.guest_interact(guest) and yard.request_passage(), "Enter test street")
+	yard._set_room(true)
 	yard.guard.position = Vector2(250, 535)
 	guest.rig.position = Vector2(435, 535)
 	yard.party.friendly_fire = false

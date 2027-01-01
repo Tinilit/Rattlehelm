@@ -241,7 +241,7 @@ func _ground_attack(hero, move: Move, enemy, time: float) -> void:
 		var point: Vector2 = enemy.rig.global_position - Vector2(0, 19)
 		if _room._finishing_hit(move.victim, &"hit_reaction", direction, KICK_DAMAGE, 0, point):
 			hero.motion.hitstop(0.035)
-			_room.impact.emit(point)
+			_room.impact.emit(point, &"kick")
 	if time < Poses.KICK_TIME:
 		return
 	if move.queued or not move.held.is_empty():

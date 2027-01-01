@@ -286,6 +286,7 @@ func _init(rig: EmberGuard, initial_stance: StringName = COMBAT_STANCE, paint_in
 
 func configure_player(speed: float, dash_duration: float, dash_cooldown: float, dash_speed: float) -> void:
 	_player = true
+	_rig.enable_player_shadow()
 	if _ammo == null:
 		reset_ammo()
 	front_kick_enabled = true
@@ -420,7 +421,8 @@ func advance_2d(delta: float, move_axis: Vector2, running: bool, area: WALKABLE_
 		_aim_world = guided_aim
 	_advance(delta, move_axis, running, Vector2(-INF, INF), area, false)
 	if _player and area != null:
-		_rig.set_shadow_height(area.support_at(_rig.position, visual_height()))
+		var support := area.support_at(_rig.position, visual_height())
+		_rig.set_shadow_height(support, visual_height() > support + 1.0)
 	if guided_aim.is_finite():
 		_aim_world = cursor
 

@@ -55,6 +55,7 @@ const Props := preload("res://game/arena_props.gd")
 const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
+const KICK_SOUND := preload("res://content/audio/kick_impact.wav")
 const SPELL_AUDIO := {
 	&"lightning": [preload("res://content/audio/spell_lightning_charge.wav"), preload("res://content/audio/spell_lightning_release.wav"),
 		preload("res://content/audio/spell_lightning_impact.wav")],
@@ -69,7 +70,6 @@ const MAX_MANA := SpellBook.MAX_MANA
 const EXECUTION_MANA := 30
 const ARC_INTERVAL := 0.25
 const ARC_DAMAGE := SpellBook.ARC_DAMAGE
-const YARD_DOOR := Vector2(1109, 548)
 const CRYPT_DOOR := Stage.Plan.ENTRY
 const PASSAGE_REACH := Vector2(85, 79)
 const COMBATANTS := [&"player", &"opponent"]
@@ -392,7 +392,9 @@ func _ready() -> void:
 		_update_pointer())
 	$Overlay.add_child(contracts)
 	contracts.selected.connect(_choose_contract)
-	contracts.closed.connect(func() -> void:
+	contracts.closed.connect(func(accepted: bool) -> void:
+		if not accepted:
+			set_autoplay(false)
 		$Overlay/Controls.show()
 		_refresh_passage())
 	$Overlay.add_child(inventory)
@@ -449,7 +451,7 @@ func _connect_arena(arena: CryptEncounter) -> void:
 	arena.shattered.connect(_scatter)
 	arena.obstacle_hit.connect(_props.crash)
 	arena.feedback.connect(_feedback_event)
-	arena.impact.connect(_show_impact.bind(GUARD_SOUND))
+	arena.impact.connect(_show_impact)
 	arena.swing.connect(_play_swing)
 	arena.breath_started.connect(_play_breath)
 	arena.ground_impact.connect(_on_ground_impact)
@@ -465,11 +467,6 @@ func _setup_square() -> void:
 	square.add_child(_guild)
 	square.move_child(_guild, 0)
 	_guild.start_run(_street_stage.run_seed)
-	var passage := Stage.Door.new()
-	square.add_child(passage)
-	passage.setup(YARD_DOOR.x, false)
-	passage.show()
-	passage.advance(1.0, true)
 	square.add_child(_yard_marker)
 	_yard_marker.place(Stage.Plan.YARD_HOUSE, false, true)
 
@@ -843,6 +840,8 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 		_loot_notice.visible = _notice_time > 0.0
 	if _autoplay != null and not _stage.falling:
 		axis = Vector2.ZERO if party and party.doors.ready.has(1) else _autoplay.drive(delta)
+		if contracts.visible:
+			return
 		running = true
 	_drain_inputs(delta)
 	if party:
@@ -893,11 +892,9 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 			_gold += coins
 			# The gold pile already plays its own coin jingle.
 			_loot_popups.show_item(guard.global_position, Props.GoldPile.icon(), "Gold", coins)
-	else:
-		# Split the first demon's setup across the approach to the east
-		# passage. No rig is spawned into combat before crossing the door.
-		if guard.position.x > YARD_DOOR.x - 340.0:
-			_encounter.prepare_slots(1)
+	elif not _street_started and _can_read_board(guard):
+		# Prepare one hidden spare while the party is choosing an adventure.
+		_encounter.prepare_slots(1)
 	_update_loot_context(delta, state.can_switch_stance)
 	if state.spell == &"fire_breath":
 		_breath.present(guard, motion.facing(), state.cast_time, motion.ranged_direction(&"fire_breath"))
@@ -1950,8 +1947,8 @@ func request_passage(guest := {}) -> bool:
 		_leave_house()
 	elif door == &"next":
 		_next_room()
-	else:
-		_set_room(not _in_crypt)
+	elif door == &"street" and _in_crypt:
+		_set_room(false)
 	return true
 
 
@@ -2127,26 +2124,33 @@ func _near_board(actor: EmberGuard) -> bool:
 # F / RT at the party spawn opens the same board. Mouse aim still requires
 # proximity to the actual board so a shot across the hall never opens a menu.
 func _can_read_board(actor: EmberGuard) -> bool:
-	return _near_board(actor) or (not _in_crypt and not _street_started
+	return _near_board(actor) or (not _in_crypt
 		and ((actor.position - _spawn.player) / Vector2(109, 60)).length_squared() <= 1.0
 		and not _props.search.nearby(actor.position))
 
 
 func _open_contracts(slot: int) -> void:
-	_release_inputs()
+	_release_inputs(false)
 	set_debug_panel_visible(false)
 	if party:
+		party.doors.ready.clear()
 		for hero in party.guests.values():
 			party.reset_input(hero)
 	$Overlay/Controls.hide()
-	contracts.open(slot)
+	var active := 2 if _stage.plan.cemetery else 1
+	contracts.open(slot, active if _street_started else 0)
 
 
 func _choose_contract(contract: int) -> void:
 	if _in_crypt or not contracts.available(contract):
 		return
-	_prepare_contract(contract)
+	# The west passage parks a street. Rejoin it through the board without
+	# resetting its patrol, loot or shops. A different quest starts fresh.
+	if not _street_started or _stage.plan.cemetery != (contract == 2):
+		_prepare_contract(contract)
 	_set_room(true)
+	if _autoplay != null:
+		_autoplay.resume()
 
 
 func _prepare_contract(contract: int) -> void:
@@ -2204,7 +2208,6 @@ func _victory_lap(delta: float) -> void:
 	_runout = false
 	_set_room(false)
 	_prepare_contract(1)
-	_place_player(Contracts.BOARD + Vector2(39, 30), -1)
 	set_training_health(&"player", MAX_HEALTH)
 	refill_mana()
 	if party:
@@ -2296,7 +2299,7 @@ func _set_room(crypt: bool) -> void:
 		_encounter.setup(guard, motion, _stage.plan.bounds, _stage.plan.pits)
 		opponent.hide()
 		practice_target.hide()
-	_place_player(_stage.plan.entry if crypt else YARD_DOOR, 1 if crypt else -1)
+	_place_player(_stage.plan.entry if crypt else Contracts.BOARD + Vector2(39, 30), 1 if crypt else -1)
 	_reset_room_props(crypt)
 	if crypt and not _stage.plan.indoors and not _street_started:
 		_start_street()
@@ -2339,7 +2342,7 @@ func _door_point(door: StringName) -> Vector2:
 		return _stage.plan.house if _in_crypt else Stage.Plan.YARD_HOUSE
 	if door == &"outside" or door == &"next":
 		return _stage.plan.exit
-	return CRYPT_DOOR if _in_crypt else YARD_DOOR
+	return CRYPT_DOOR if _in_crypt else Vector2.INF
 
 
 func _near_exit(actor: EmberGuard = guard) -> bool:
@@ -2349,6 +2352,8 @@ func _near_exit(actor: EmberGuard = guard) -> bool:
 func _near_passage(actor: EmberGuard = guard) -> bool:
 	if _near_house(actor) or _near_well(actor):
 		return true
+	if not _in_crypt:
+		return false
 	if _near_exit(actor):
 		return not _stage.plan.finale and _stage.gate.lift >= 1.0
 	if _stage.plan.indoors:
@@ -2390,8 +2395,6 @@ func _interaction_label(actor: EmberGuard) -> String:
 			if _stage.plan.cemetery:
 				return "Enter " + Stage.Plan.NECROPOLIS[_stage.plan.number]
 			return "Enter street %d" % (_stage.plan.number + 1)
-		if not _in_crypt:
-			return "Enter " + _stage.plan.location_name()
 		return "Return to the Guild"
 	if manual and _props.search.nearby(actor.position):
 		return "Search"
@@ -2430,7 +2433,7 @@ func _refresh_passage() -> void:
 		_room_status.text = "Adventurers' Guild"
 		if _autoplay == null and (_yard_hut == null or not _yard_hut.stand_items.is_empty()):
 			_room_status.text += "   ·   Tap shield" if _auto_button != null else "   ·   Watchman's Hut"
-		_set_room_detail()
+		_set_room_detail("Choose a quest at the board")
 		return
 	var playing: bool = _health.player > 0 or (party != null and party.has_living_guest())
 	var wave := _encounter.progress()
@@ -2703,7 +2706,7 @@ func apply_training_hit(target: StringName, kind: StringName = &"", impulse_dire
 		set_training_target(&"opponent")
 	var hit_actor := _combatant(target)
 	var torso := hit_actor.get_part(&"torso")
-	_show_impact(torso.to_global(torso.get_rect().get_center()), GUARD_SOUND)
+	_show_impact(torso.to_global(torso.get_rect().get_center()))
 	return true
 
 
@@ -2941,7 +2944,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 			strike_contact.emit(side, attack_id, crypt_hit)
 			if not _swing_impacted:
 				_swing_impacted = true
-				_show_impact(crypt_hit, GUARD_SOUND)
+				_show_impact(crypt_hit, attack)
 				_strike_feedback(attack, crypt_hit)
 		return
 	var point: Vector2
@@ -2975,7 +2978,8 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 		point = practice_target.impact_point(current)
 	motion.hitstop(pause)
 	strike_contact.emit(side, attack_id, point)
-	_show_impact(point, sound)
+	_swing_impacted = true
+	_show_impact(point, attack, sound)
 	_strike_feedback(attack, point)
 	_refresh_controls()
 
@@ -3002,13 +3006,13 @@ func _show_straw_damage(amount: int) -> void:
 		_feedback.numbers.add(amount, practice_target.contact_center() - Vector2(0, Target.TARGET_RADIUS + 25))
 
 
-func _show_impact(point: Vector2, sound: AudioStream) -> void:
+func _show_impact(point: Vector2, attack: StringName = &"", sound: AudioStream = GUARD_SOUND) -> void:
 	_impact_position = point
 	_impact_age = 0.0
 	sound_event.emit(&"attack_impact", point)
 	if effects_enabled:
 		_impact_sound.global_position = point
-		_impact_sound.stream = sound
+		_impact_sound.stream = KICK_SOUND if attack == &"kick" else sound
 		_impact_sound.pitch_scale = randf_range(0.9, 1.1)
 		_impact_sound.play()
 

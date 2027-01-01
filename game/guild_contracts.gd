@@ -2,7 +2,7 @@ extends Control
 ## One contract for the whole party. Only the player at the notice board
 ## operates the map. The host owns the save, like the rest of the run.
 signal selected(contract: int)
-signal closed
+signal closed(accepted: bool)
 
 const SERIF := preload("res://ui/fonts/DisplaySerif.ttf")
 const SANS := preload("res://ui/fonts/InterfaceSans.ttf")
@@ -24,6 +24,7 @@ var operator_slot := 0
 var completed := 0 # One independent bit per destination.
 var save_progress := not OS.get_cmdline_args().has("--script")
 var choice := 1
+var _parked := 0
 
 
 func _ready() -> void:
@@ -56,11 +57,12 @@ func finish(contract: int) -> void:
 		push_warning("Guild progress could only be saved for this session.")
 
 
-func open(slot: int) -> void:
+func open(slot: int, parked := 0) -> void:
 	if visible:
 		return
 	operator_slot = slot
-	choice = 2 if finished(1) and not finished(2) else 1
+	_parked = parked
+	choice = parked if parked else (2 if finished(1) and not finished(2) else 1)
 	_map = load("res://content/contracts/map.png")
 	show()
 	queue_redraw()
@@ -70,16 +72,16 @@ func available(id: int) -> bool:
 	return id in [1, 2]
 
 
-func close() -> void:
+func close(accepted := false) -> void:
 	hide()
 	operator_slot = 0
 	_map = null
-	closed.emit()
+	closed.emit(accepted)
 
 
 func _accept() -> void:
 	if visible and available(choice):
-		close()
+		close(true)
 		selected.emit(choice)
 
 
@@ -162,4 +164,5 @@ func _draw() -> void:
 	draw_string(SANS, Vector2(96, 640), DETAILS[choice - 1], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, PAPER)
 	draw_rect(ACCEPT, Color("823c21"))
 	draw_rect(ACCEPT, GOLD, false, 2)
-	_text(ACCEPT.get_center() + Vector2(0, 9), "Replay" if finished(choice) else "Start quest", SERIF, 25, PAPER)
+	var action := "Replay" if finished(choice) else "Start quest"
+	_text(ACCEPT.get_center() + Vector2(0, 9), "Resume" if choice == _parked else action, SERIF, 25, PAPER)

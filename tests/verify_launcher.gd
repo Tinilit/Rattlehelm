@@ -198,8 +198,8 @@ func _crowd() -> void:
 	plan.props.clear()
 	plan.enemies = PackedVector2Array([Vector2(651, 530), Vector2(706, 506), Vector2(745, 567), Vector2(988, 601)])
 	yard._stage.plan = plan
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage() and arena.living_count() == 4, "Enter a street with four enemies")
+	yard._set_room(true)
+	_check(yard._in_crypt and arena.living_count() == 4, "Enter a street with four enemies")
 	yard.guard.position = Vector2(305, 530)
 	arena._enemies[1].health = 1
 	arena._enemies[2].health = 120
@@ -251,8 +251,8 @@ func _cross_lane_cask() -> void:
 	if yard._in_crypt:
 		yard._start_street()
 	else:
-		yard.guard.position = yard.YARD_DOOR
-		_check(yard.request_passage(), "Enter the street with the cask")
+		yard._set_room(true)
+		_check(yard._in_crypt, "Enter the street with the cask")
 	var targets: Array[int] = []
 	yard._magic.detonated.connect(func(_point: Vector2, target: int): targets.append(target))
 	for facing in [-1, 1]:

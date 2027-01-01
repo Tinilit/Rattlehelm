@@ -1,7 +1,7 @@
 extends Node
 ## Portal waves, patrols and reinforcements share the same rig pool.
 
-signal impact(position: Vector2)
+signal impact(position: Vector2, attack: StringName)
 signal breath_started(voice: AudioStreamPlayer, origin: Vector2)
 signal swing(actor: EmberGuard, side: StringName, position: Vector2)
 signal ground_impact(position: Vector2, fatal: bool, target: StringName)
@@ -2425,7 +2425,7 @@ func _damage_hero(hero: Hero, kind: StringName, direction: Vector2, hit: Diction
 		player_hit.emit(reaction, direction, hit.amount, hit.fatal)
 	else:
 		ally_hit.emit(hero.rig, reaction, direction, hit.amount, hit.fatal)
-	impact.emit(point)
+	impact.emit(point, &"")
 
 
 func _enemy_landed(position: Vector2, fatal: bool, index: int) -> void:

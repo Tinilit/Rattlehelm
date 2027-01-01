@@ -108,6 +108,8 @@ const DETACHABLE: Array[StringName] = [
 
 @onready var _skeleton: Skeleton2D = $Skeleton
 const INK := preload("res://actors/ember_guard/art/ink.tres")
+const UNDEAD_INK := preload("res://actors/undead/ink.tres")
+const SHADOW := preload("res://actors/ember_guard/art/shadow.tres")
 const WEAPON_INK := preload("res://actors/ember_guard/art/weapon.tres")
 
 @onready var _paint: Node2D = $PaintedParts
@@ -120,6 +122,7 @@ const WEAPON_INK := preload("res://actors/ember_guard/art/weapon.tres")
 static var _side_keys := {&"near": {}, &"far": {}}
 
 var _bones: Dictionary[StringName, Bone2D] = {}
+var _player_shadow := false
 var _original_rig: Skeleton2D
 var _original_bones: Dictionary[StringName, Bone2D]
 var undead: UNDEAD
@@ -192,24 +195,30 @@ var _grip_depths: Dictionary[StringName, int] = {}
 var _far_grip_masks: Dictionary[StringName, ShaderMaterial] = {}
 
 
-func set_shadow_height(height: float) -> void:
+# Only players need the stronger landing marker. Leave the lighter
+# silhouettes on enemies, training dummies and inventory previews.
+func enable_player_shadow() -> void:
+	_player_shadow = true
+	_ground_shadow.self_modulate = Color("07040bf2")
+	_ground_shadow.modulate.a = 0.81
+	_ground_shadow.scale = Vector2(1.13, 1.50)
+
+
+func set_shadow_height(height: float, airborne := false) -> void:
 	_ground_shadow.position.y = -height
+	if _player_shadow:
+		_ground_shadow.modulate.a = 1.0 if airborne else 0.81
 
 
 func _draw_ground_shadow() -> void:
-	# The pool hides and shows the same footprint. A canvas polygon
-	# avoids rewriting an indexed mesh each time a slot becomes visible.
-	_ground_shadow.draw_colored_polygon(PackedVector2Array([
-		Vector2(-40, 0), Vector2(-35, -3.5), Vector2(-23, -6.1), Vector2(-7, -7),
-		Vector2(10, -6.8), Vector2(26, -5.3), Vector2(38, -2), Vector2(41, 0.7),
-		Vector2(34, 3.9), Vector2(20, 5.9), Vector2(2, 6.9), Vector2(-14, 6.5),
-		Vector2(-29, 4.7), Vector2(-38, 2.4),
-	]), Color.WHITE)
+	# A single filtered radial falloff stays smooth at every camera scale.
+	_ground_shadow.draw_texture_rect(SHADOW, Rect2(-48, -10, 96, 20), false)
 
 
 func _ready() -> void:
 	_paint.material = INK
 	_paint.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_ground_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.visible = show_ground_shadow
 	for node: Node in _skeleton.find_children("*", "Bone2D", true, false):
@@ -345,6 +354,8 @@ func set_undead(id: StringName) -> void:
 		return
 	var previous := undead
 	undead = null if id.is_empty() else UNDEAD.new(id, LINKS)
+	# The smaller chain links and torn hems shimmer with the usual sharpening.
+	_paint.material = UNDEAD_INK if undead else INK
 	if undead:
 		add_child(undead)
 		_mount_skeleton(undead, undead.bones)

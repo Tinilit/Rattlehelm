@@ -372,7 +372,7 @@ func _special_houses() -> void:
 		and hut.enemies.is_empty() and hut.chest_reward.is_empty() and hut.entry == hut.exit
 		and hut.scenery == 9 and hut.location_name() == "Watchman's Hut"
 		and hut.stand_items == [&"oak_buckler", &"falchion", &"pistol"],
-		"Market Square's hut offers an oak shield, a sword and a pistol")
+		"The guild's watchman hut offers an oak shield, a sword and a pistol")
 	for depth in [9, 17]:
 		var later := Plan.new(depth, 191)
 		var visit: Plan = later.special_plan()
@@ -417,14 +417,19 @@ func _chest_has_clear_ground(plan: Plan) -> bool:
 	return plan.chest_reward in Chest.REWARDS
 
 
+func _choose_village() -> bool:
+	if not yard.request_interaction() or not yard.contracts.visible or yard.contracts.choice != 1:
+		return false
+	yard.contracts._accept()
+	return yard._in_crypt and not yard._stage.plan.cemetery
+
+
 func _check_first_chest_and_well() -> void:
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
-	yard._stage.run_seed = 303
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Visit Lantern Row for the first street chest")
+	_check(_choose_village(), "Choose Lantern Row at the board for the first street chest")
 	var stage = yard._stage
 	for i in yard._encounter.live_positions():
 		yard._encounter.spell_hit(i, FINISH, Vector2.RIGHT)
@@ -459,10 +464,9 @@ func _run() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
-	# Two consecutive street chests, the first containing a pistol and a full bundle of loose rounds.
+	_check(_choose_village(), "Enter the first patrol street from the guild board")
+	# Seed the following two streets before the next plan is prepared.
 	yard._stage.run_seed = 303
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the first patrol street")
 	arena = yard._encounter
 	_check(not arena.progress().portal_room and arena.living_count() >= 4, "The opening patrol has no portal")
 	var stage = yard._stage
@@ -520,8 +524,9 @@ func _run() -> void:
 		and next_chest.reward() == stage.plan.chest_reward, "The next chest follows its own room plan")
 	_check(yard.request_passage() and next_chest != null and not next_chest.visible,
 		"West door returns to the Yard and hides the street chest")
-	_check(yard.request_passage() and yard.snapshot().depth == 3 and not arena.progress().portal_room,
-		"A round trip to the workshop retains the current floor")
+	_check(yard._near_board(yard.guard) and _choose_village()
+		and yard.snapshot().depth == 3 and not arena.progress().portal_room,
+		"Choosing the same contract at the board resumes the current floor")
 	_check(next_chest != null and stage.room_chest == next_chest and next_chest.has_loot(),
 		"Returning from the Yard keeps the same chest")
 	_restart_street()
@@ -620,7 +625,7 @@ func _solo_defeat() -> void:
 	_check(state.room == &"training_yard" and state.player_health == yard.MAX_HEALTH
 		and state.mana == yard.MAX_MANA and yard._stage.plan.number == 1
 		and yard._stage.run_seed != previous_seed,
-		"Solo defeat automatically starts a fresh run in Market Square with full HP and mana")
+		"Solo defeat automatically starts a fresh run in the guild with full HP and mana")
 	_check(not yard.knows_lightning and not yard.inventory.pack.advanced_gear
 		and yard.inventory.pack.owned_count(&"pistol") == 0 and yard._active_chest() == null
 		and yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty()

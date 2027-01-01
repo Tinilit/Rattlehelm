@@ -429,8 +429,8 @@ func _check_yard() -> void:
 	yard.tick(1.0, Vector2.ZERO, false)
 	_expect(yard.snapshot().ammo.near.loaded == RIFLE_CAPACITY and yard.snapshot().ammo.near.reserve == RIFLE_RESERVE - 2,
 		"Focus loss clears the trigger in the actual yard")
-	yard.guard.position = yard.YARD_DOOR
-	_expect(yard.request_passage() and yard.snapshot().ammo.near.reserve == RIFLE_RESERVE - 2,
+	yard._choose_contract(1)
+	_expect(yard._in_crypt and yard.snapshot().ammo.near.reserve == RIFLE_RESERVE - 2,
 		"Room passage keeps the current reserve")
 	_expect(yard.restart_encounter() and yard.snapshot().ammo.near.reserve == RIFLE_RESERVE,
 		"Restarting the encounter restores the full reserve")

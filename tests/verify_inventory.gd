@@ -516,10 +516,10 @@ func _check_chest_stock() -> void:
 	var plan := PLAN.new(1, 42)
 	plan.enemies.clear()
 	_yard._stage.plan = plan
-	_guard.position = _yard.YARD_DOOR
+	_guard.position = _yard.Contracts.BOARD
 	_key(KEY_ENTER)
-	_expect(not _yard._in_crypt, "Enter does not change rooms")
-	_key(KEY_F)
+	_expect(not _yard._in_crypt and not _yard.contracts.visible, "Enter does not open the board")
+	_yard._set_room(true)
 	var chest: Node2D = _yard._active_chest()
 	var reward: StringName = chest.reward()
 	var prior_stock := _copies(reward)
@@ -546,7 +546,8 @@ func _check_chest_stock() -> void:
 	_guard.position = plan.entry
 	_key(KEY_F)
 	_expect(not _yard._in_crypt and _yard._active_chest() == null, "Returning to the square leaves the chest in the street")
-	_guard.position = _yard.YARD_DOOR
+	_key(KEY_F)
+	_expect(_yard.contracts.visible, "The board offers to resume the parked street")
 	_key(KEY_F)
 	var arrival: Dictionary = _yard.snapshot()
 	_key(KEY_TAB)

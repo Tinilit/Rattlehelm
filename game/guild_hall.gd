@@ -54,9 +54,9 @@ func _draw() -> void:
 	for x in [-10, 764]:
 		draw_texture_rect_region(ANNEX, Rect2(x, -10, 54, curb + 11),
 			Rect2(0, 377, 132, 877), wood)
-	# Use the unlit planks behind the two interactive door markers.
+	# The watchman's hut is the only door. Light the open wall to its right.
 	draw_texture_rect_region(ANNEX, Rect2(817, -10, 473, curb + 11),
-		Rect2(293, 0, 758, 1254), wood)
+		Rect2(312, 0, 942, 1254), wood)
 	for i in 2:
 		draw_texture_rect_region(ANNEX, Rect2(43 + i * 361, -10, 362, WALL.position.y + 11),
 			Rect2(129, 100, 1096, 358), Color("716476"))

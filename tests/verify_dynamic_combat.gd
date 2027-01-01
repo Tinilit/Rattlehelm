@@ -277,8 +277,8 @@ func _check_input() -> void:
 	_expect(pack.active_preset == 0 and _yard.snapshot().loadout == &"near", "E restores the first preset")
 	_yard.set_loadout(&"battle_axe")
 	_yard._stage.plan = _yard.Stage.Plan.new(_yard.Stage.Plan.PORTAL_STREET, _yard._stage.run_seed)
-	_yard.guard.position = _yard.YARD_DOOR
-	_expect(_yard.request_passage(), "Enter the portal street")
+	_yard._set_room(true)
+	_expect(_yard._in_crypt, "Enter the portal street")
 	_yard._encounter.demon_types = 0
 	_yard.restart_encounter()
 	for i in 10:
@@ -418,8 +418,10 @@ func _check_props() -> void:
 	_yard.restart_encounter()
 	_expect(_yard.snapshot().breakables == initial and _yard.snapshot().gold == 10
 		and _yard.snapshot().gold_piles == 0, "Restart restores the props and keeps only collected coins")
-	_expect(_yard.request_passage() and _yard.snapshot().gold == 10 and _yard.request_passage(),
-		"Collected gold follows the player through both passages")
+	_expect(_yard.request_passage() and _yard.snapshot().gold == 10 and _yard.request_interaction(),
+		"Collected gold follows the player back to the guild board")
+	_yard.contracts._accept()
+	_expect(_yard._in_crypt and _yard.snapshot().gold == 10, "Resuming the quest keeps the gold")
 
 
 func _check_feedback() -> void:
@@ -530,6 +532,8 @@ func _check_reward() -> void:
 	_expect(not chest.visible and _yard._active_chest() == null and not _yard.request_chest(),
 		"Returning to Market Square leaves no accessible chest")
 	_key(KEY_F)
+	_expect(_yard.contracts.visible, "F opens the board before resuming the quest")
+	_key(KEY_F)
 	_step(3)
 	_expect(chest.landed() and chest.is_open() and not chest.has_loot(), "A return trip cannot duplicate boss loot")
 	_key(KEY_BACKSPACE)
@@ -619,8 +623,7 @@ func _check_firearm_impacts() -> void:
 	arena.health_multiplier = 2.0
 	arena.critical_chance = 0.0
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
-	yard.guard.position = yard.YARD_DOOR
-	yard.request_passage()
+	yard._set_room(true)
 	var room: Rect2 = yard._floor.world_rect()
 	var center := Vector2(700, 548)
 	var blockers: Array[Rect2] = []
@@ -738,8 +741,7 @@ func _check_critical_hand() -> void:
 	yard.learn_lightning()
 	yard.set_loadout(&"pistol_falchion")
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
-	yard.guard.position = yard.YARD_DOOR
-	yard.request_passage()
+	yard._set_room(true)
 	var arena = yard._encounter
 	arena.critical_chance = 1.0
 	arena.demon_types = 1
@@ -796,8 +798,7 @@ func _check_execution_deaths() -> void:
 	arena.max_demons = 1
 	arena.spawn_interval = 0.1
 	_yard._stage.plan = _yard.Stage.Plan.new(_yard.Stage.Plan.PORTAL_STREET, _yard._stage.run_seed)
-	_yard.guard.position = _yard.YARD_DOOR
-	_yard.request_passage()
+	_yard._set_room(true)
 	var enemy = arena._enemies[0]
 	var head: Sprite2D = enemy.rig.get_part(&"head")
 	var arm: Sprite2D = enemy.rig.get_part(&"near_forearm")

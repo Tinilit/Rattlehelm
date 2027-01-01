@@ -140,9 +140,9 @@ func _run() -> void:
 	_check_channel(yard)
 	_check_firearm_aim(yard)
 	_ready_case(yard, &"lightning", 1, Vector2(600, 0))
-	yard.guard.position = Vector2(1109, 548)
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
-	if yard.request_passage():
+	yard._set_room(true)
+	if yard._in_crypt:
 		yard._encounter.critical_chance = 0.0
 		for frame in roundi(1.5 / STEP):
 			yard.tick(STEP, Vector2.ZERO, false)

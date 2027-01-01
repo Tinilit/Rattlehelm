@@ -287,17 +287,19 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('KeyV', { delay: 90 });
   await page.keyboard.press('KeyL', { delay: 90 });
   await page.keyboard.press('Backspace', { delay: 90 });
-  await hold(page, ['KeyW'], 590);
-  await page.keyboard.press('CapsLock', { delay: 70 });
-  // The east wall is inside the passage. Allow for deferred physics ticks
-  // on a software renderer when crossing the yard.
-  await hold(page, ['KeyD'], 3800);
-  await page.keyboard.press('CapsLock', { delay: 70 });
-  const gate = await capture('yard-east-passage');
+  await page.waitForTimeout(160);
+  // Reset puts the player at the guild spawn, within reach of the board.
+  const banner = { x: 457, y: 42, width: 366, height: 49 };
+  const hall = await page.screenshot({ clip: banner });
   await page.keyboard.press('KeyF', { delay: 90 });
   await page.waitForTimeout(260);
+  const contracts = await page.screenshot({ clip: banner });
+  assert.ok(!contracts.equals(hall), 'F opens the guild contract map at spawn');
+  await page.screenshot({ path: join(output, 'guild-contracts.png') });
+  await page.keyboard.press('Enter', { delay: 90 });
+  await page.waitForTimeout(260);
   const crypt = await capture('watch-crypt');
-  assert.ok(!crypt.equals(gate), 'The east passage opens the demon arena');
+  assert.ok(!(await page.screenshot({ clip: banner })).equals(contracts), 'Enter accepts the village contract');
   // Restart preserves both sets and keeps the gear visible on slow software renderers.
   const restart = () => page.keyboard.press('Backspace', { delay: 90 });
   async function checkSwitch(previous, weapon) {
@@ -353,8 +355,12 @@ async function exerciseYard(page, output) {
   await page.keyboard.press('KeyF', { delay: 90 });
   await page.waitForTimeout(130);
   const returned = await capture('yard-return');
-  assert.ok(!returned.equals(crypt), 'The west passage returns to the Training Yard');
-  console.log('The Web game responded to stance, jump, both hands on the ground and in the air, the Workshop, recovery, and both passages.');
+  assert.ok(!returned.equals(crypt), 'The west passage returns to the guild');
+  await page.keyboard.press('KeyF', { delay: 90 });
+  await page.waitForTimeout(260);
+  assert.ok((await page.screenshot({ clip: banner })).equals(contracts), 'The board is in reach after returning');
+  await page.keyboard.press('Escape', { delay: 90 });
+  console.log('The Web game responded to stance, jump, both hands on the ground and in the air, the Workshop, recovery, the contract board and the west passage.');
 }
 
 async function hold(page, keys, duration) {

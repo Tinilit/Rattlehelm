@@ -113,8 +113,8 @@ func _search_and_travel() -> void:
 	plan.enemies.clear()
 	plan.props = PackedVector2Array([Vector2(350, 566)])
 	yard._stage.plan = plan
-	yard.guard.position = yard.YARD_DOOR
-	hero.rig.position = Vector2(280, 494)
+	yard.guard.position = Plan.YARD_HOUSE
+	hero.rig.position = yard.Contracts.BOARD
 	_check(yard._active_chest() == null and yard.interaction_hint(hero) == "Guild contracts"
 		and yard.guest_interact(hero) and yard.contracts.operator_slot == 2,
 		"P2 can open the board where the old guild chest stood")
@@ -129,38 +129,41 @@ func _search_and_travel() -> void:
 	var materials := func(item: Dictionary): return item.slot == &"resource" and item.stock > 0
 	_check(hero.pack.items.any(materials) and yard.inventory.pack.items.any(materials)
 		and not yard.guest_interact(hero), "The guest's search adds materials to the shared bag once")
-	yard.guard.position = Vector2(770, 600)
-	hero.rig.position = yard.YARD_DOOR
+	yard.guard.position = Vector2(670, 600)
+	hero.rig.position = Plan.YARD_HOUSE
 	_check(yard.guest_interact(hero) and not yard._in_crypt and yard.party.doors.label(2) == "Ready 1/2",
-		"P2 cannot take everyone to Lantern Row alone")
+		"P2 cannot take everyone into the watchman's hut alone")
 	_check(yard.guest_interact(hero) and not yard._in_crypt, "Repeated presses count once")
-	hero.rig.position = Vector2(800, 600)
+	hero.rig.position = Vector2(700, 600)
 	_step(2)
 	_check(yard.party.doors.ready.is_empty(), "Walking away withdraws readiness")
 	yard.guard.position = Plan.YARD_HOUSE
-	hero.rig.position = yard.YARD_DOOR
-	_check(yard.request_interaction() and yard.guest_interact(hero) and not yard._in_crypt,
-		"Different doors never combine votes")
-	yard.guard.position = yard.YARD_DOOR
+	hero.rig.position = Plan.YARD_HOUSE
 	yard.party.join(3)
-	_check(yard.request_interaction() and not yard._in_crypt and yard.party.doors.label(1) == "Ready 2/3",
+	_check(yard.guest_interact(hero) and yard.request_interaction() and not yard._in_crypt
+		and yard.party.doors.label(1) == "Ready 2/3",
 		"A third player must confirm too")
 	yard.party.leave(3)
 	_check(not yard._in_crypt and yard.party.doors.ready.is_empty(), "Leaving does not force a transition")
-	_check(yard.guest_interact(hero) and yard.request_interaction() and yard._in_crypt,
+	_check(yard.guest_interact(hero) and yard.request_interaction() and yard._stage.plan.watchman,
 		"Host can confirm after guest at the same door")
+	_both_through(yard._stage.plan.exit)
+	yard._set_room(true)
 	hero.rig.position = plan.exit
 	_check(yard.guest_interact(hero) and yard._stage.plan == plan
 		and yard.party.doors.ready.get(2) == &"next" and yard.party.doors.label(2) == "Ready 1/2",
 		"P2 can vote at the open east gate immediately, but P1 must agree")
+	yard.guard.position = Plan.ENTRY
+	_check(yard.request_interaction() and yard._stage.plan == plan and yard.party.doors.label(1) == "Ready 1/2",
+		"Different doors never combine votes")
 	hero.rig.position = Plan.ENTRY
-	yard.guard.position = hero.rig.position
-	_check(yard.request_interaction(), "P1 confirms the same door")
 	_check(yard.guest_interact(hero) and not yard._in_crypt, "P2 returns to Market Square")
-	hero.rig.position = yard.YARD_DOOR
-	yard.guard.position = hero.rig.position
-	_check(yard.request_interaction(), "P1 confirms the same door")
-	_check(yard.guest_interact(hero) and yard._in_crypt, "P2 can revisit the street")
+	hero.rig.position = yard.Contracts.BOARD
+	_check(yard.guest_interact(hero) and yard.contracts.choice == 1 and yard.contracts.operator_slot == 2,
+		"P2 opens the board with the current contract selected")
+	yard.party.command([2, "action", "key", "Enter"])
+	_check(yard._in_crypt and yard._stage.plan == plan and yard.party.doors.ready.is_empty(),
+		"P2 resumes the same street from the guild board")
 
 
 func _chest_and_well() -> void:

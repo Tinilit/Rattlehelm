@@ -213,10 +213,8 @@ func _check_finishers() -> void:
 	plan.props.clear()
 	plan.enemies = PackedVector2Array([Vector2(354, 535), Vector2(696, 535)])
 	yard._stage.plan = plan
-	yard.guard.position = yard.YARD_DOOR
-	guest.rig.position = yard.YARD_DOOR
-	_check(yard.guest_interact(guest), "P2 confirms the street entrance")
-	_check(yard.request_passage() and not yard.party.equip(guest, &"pistol_falchion"),
+	yard._set_room(true)
+	_check(not yard.party.equip(guest, &"pistol_falchion"),
 		"P2 cannot take the falchion from P1's hand")
 	yard.inventory.pack.collect(&"falchion")
 	_check(yard.party.equip(guest, &"pistol_falchion")

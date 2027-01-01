@@ -125,8 +125,8 @@ func _run() -> void:
 	_check(not paused and yard._autoplay != null, "Return to autoplay")
 	yard.set_autoplay(false)
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET,57)
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Reach the portal")
+	yard._set_room(true)
+	_check(yard._in_crypt, "Reach the portal")
 	pack.add_resource(&"yarrow",1)
 	pack.add_resource(&"sage",1)
 	_key(KEY_J)
@@ -149,8 +149,7 @@ func _run() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	pack = yard.inventory.pack
-	yard.guard.position = yard.YARD_DOOR
-	yard.request_passage()
+	yard._choose_contract(1)
 	for id in yard._encounter.live_positions():
 		yard._encounter.spell_hit(id,{&"damage": 5000, &"reaction": &"hit_reaction"},Vector2.RIGHT)
 	_advance(75)

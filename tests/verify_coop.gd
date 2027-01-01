@@ -130,11 +130,13 @@ func _run() -> void:
 	_expect(magic.target == 0 and bullet.target == group.PLAYER_TARGET - 2, "Allies intercept bullets but never lightning")
 	_expect(yard._staff_target().get(&"target", 0) == 0, "Staff auto-target ignores guests")
 	_check_friendly_fire(p)
-	yard.guard.position = yard.YARD_DOOR
-	p.rig.position = yard.YARD_DOOR
-	_expect(yard.request_passage() and not yard._in_crypt, "P1 waits for the guest at the door")
+	yard.contracts.completed = 0
+	p.rig.position = yard.Contracts.BOARD
 	group.command([2, "action", "interact"])
-	_expect(yard._in_crypt and group.doors.ready.is_empty(), "Both players confirmed the same entrance")
+	_expect(yard.contracts.visible and yard.contracts.operator_slot == 2, "P2 opens the guild board")
+	group.command([2, "action", "key", "Enter"])
+	_expect(yard._in_crypt and not yard._stage.plan.cemetery and group.doors.ready.is_empty(),
+		"P2 starts Lantern Row for the party without a door vote")
 	_step(5)
 	_expect(p.rig.position.distance_to(yard.guard.position) < 180 and yard._encounter._party.size() == 2,
 		"Guests share encounter and scene changes")
@@ -272,12 +274,11 @@ func _check_wipe(p: Dictionary) -> void:
 		"The Web session, guest and look survive the new run")
 	_check_starter(1, yard.guard, yard.motion, yard.inventory.pack)
 	_check_starter(2, p.rig, p.motion, p.pack)
-	yard.guard.position = yard.YARD_DOOR
-	p.rig.position = yard.YARD_DOOR
-	_expect(group.doors.ready.is_empty() and yard.request_passage() and not yard._in_crypt
-		and yard.request_passage(p) and yard._in_crypt and yard._encounter._party.size() == 2
+	_expect(yard.request_interaction() and yard.contracts.visible, "P1 can open the board at the fresh spawn")
+	group.command([1, "action", "key", "Enter"])
+	_expect(group.doors.ready.is_empty() and yard._in_crypt and yard._encounter._party.size() == 2
 		and yard._floor.world_rect() == yard._stage.plan.bounds and yard._encounter.living_count() > 0,
-		"The same guests can vote and start the fresh first street on its full-sized floor")
+		"The same guests start the fresh first street with P1 on its full-sized floor")
 
 
 func _check_breath_audio() -> void:

@@ -303,7 +303,7 @@ offset_bottom = -25.0
 grow_horizontal = 2
 grow_vertical = 0
 focus_mode = 0
-text = "F   Enter Lantern Row"
+text = "F   Guild contracts"
 
 [node name="DebugToggle" type="Button" parent="Overlay/Controls"]
 unique_name_in_owner = true

@@ -1,31 +1,54 @@
 extends Node2D
-## The physical footprint is inset from the sprite. Sort at its back edge,
-## so a hero standing on the lid paints in front and a walker behind it
-## emerges along the other side. No accessories occupy the landing surface.
+## The art includes a shallow top and a vertical face in the same sprite.
+## Split at the lip so widening the landing surface doesn't stretch the legs
+## of a table or change the apparent height of the jump.
+# Fraction of each image occupied by its lid, numbered as in content/platforms.
+const SINGLE_TOP := [
+	0.59, 0.24, 0.38, 0.27, 0.71, 0.38, 0.47, 0.40, 0.29, 0.25,
+	0.19, 0.16, 0.21, 0.27, 0.13, 0.23, 0.20, 0.71, 0.24, 0.32,
+]
+# High and low pieces, respectively, for designs 21 through 48.
+const PAIRED_TOP := [
+	[0.19, 0.36], [0.16, 0.24], [0.12, 0.27], [0.18, 0.20], [0.23, 0.25],
+	[0.14, 0.30], [0.17, 0.23], [0.14, 0.23], [0.22, 0.29], [0.14, 0.24],
+	[0.12, 0.29], [0.15, 0.30], [0.10, 0.24], [0.12, 0.32], [0.13, 0.31],
+	[0.12, 0.19], [0.13, 0.27], [0.12, 0.25], [0.12, 0.24], [0.13, 0.33],
+	[0.10, 0.24], [0.10, 0.26], [0.11, 0.22], [0.13, 0.21], [0.10, 0.23],
+	[0.10, 0.38], [0.11, 0.25], [0.11, 0.19],
+]
+const BOOT_OVERLAP := 7.0
 var _surface: Rect2
 var _image: Texture2D
 var _rise: float
+var _lip: float
 
 
 func place(box: Rect2, design: int, height: float) -> void:
 	var size := "low" if height < 50 else "high"
-	if design <= 20:
+	if design <= SINGLE_TOP.size():
 		size = "solo"
+		_lip = SINGLE_TOP[design - 1]
+	else:
+		_lip = PAIRED_TOP[design - 21][int(size == "low")]
 	_image = load("res://content/platforms/%d_%s.png" % [design, size])
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	position = Vector2(box.get_center().x, box.position.y - 6.5)
-	_surface = Rect2(-box.size.x * 0.5 - 12, box.get_center().y - position.y, box.size.x + 24, 0)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# The back edge is the sort line. Match GuardWalkableArea's boot overlap
+	# so the hero is in front even on the very first row of the platform.
+	var width := box.size.x + 24
+	position = Vector2(box.get_center().x, box.position.y - BOOT_OVERLAP)
+	_surface = Rect2(-width * 0.5, -height, width, box.size.y + 2 * BOOT_OVERLAP)
 	_rise = height
 	show()
 	queue_redraw()
 
 
 func _draw() -> void:
-	var rect := _surface
-	var depth := 16.0 if _rise > 50 else 10.0
-	rect.position.y -= _rise + depth * 0.5
-	rect.size.y = _rise + depth
-	draw_set_transform(Vector2(0, _surface.position.y + depth * 0.3), 0, Vector2(_surface.size.x * 0.52, 12))
-	draw_circle(Vector2.ZERO, 1.0, Color("160f204e"), true, -1, true)
+	var base := _surface.end.y + _rise
+	draw_set_transform(Vector2(0, base - 6), 0, Vector2(_surface.size.x * 0.52, 13))
+	draw_circle(Vector2.ZERO, 1.0, Color("160f2068"), true, -1, true)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	draw_texture_rect(_image, rect, false, Color("e4dae1"))
+	var src := _image.get_size()
+	var seam := roundf(src.y * _lip)
+	draw_texture_rect_region(_image, _surface, Rect2(0, 0, src.x, seam), Color("f9f2ea"))
+	var face := Rect2(_surface.position.x, _surface.end.y, _surface.size.x, _rise)
+	draw_texture_rect_region(_image, face, Rect2(0, seam, src.x, src.y - seam), Color("e4dae1"))

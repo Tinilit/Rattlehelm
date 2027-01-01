@@ -110,10 +110,11 @@ func _decide() -> void:
 				_passage()
 			else:
 				_go(_yard.Stage.Plan.YARD_HOUSE)
-		elif _yard._near_passage() and not _yard._near_house():
-			_passage()
+		elif _yard._can_read_board(_hero):
+			# Wait on the map for a human to choose the party's destination.
+			_yard.request_interaction()
 		else:
-			_go(_yard.YARD_DOOR)
+			_go(_yard.Contracts.BOARD)
 		return
 	var nearest := -1
 	var best := INF

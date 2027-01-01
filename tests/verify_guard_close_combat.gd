@@ -792,8 +792,8 @@ func _check_rooms(weapon: StringName, distance: float) -> void:
 	yard.tick(.94, Vector2.ZERO, false)
 	_check(yard.snapshot().opponent_health < 100, "%s contacts the Yard guard" % weapon)
 	yard.reset_training()
-	yard.guard.position = Vector2(1109, 548)
-	if not yard.request_passage():
+	yard._choose_contract(1)
+	if not yard._in_crypt:
 		_check(false, "Reach the Crypt with %s equipped" % weapon)
 		yard.free()
 		return
@@ -827,8 +827,8 @@ func _check_crypt_kick() -> void:
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	await process_frame
-	yard.guard.position = Vector2(1109, 548)
-	if not yard.request_passage():
+	yard._choose_contract(1)
+	if not yard._in_crypt:
 		_check(false, "Enter the Crypt to kick a live demon")
 		yard.free()
 		return

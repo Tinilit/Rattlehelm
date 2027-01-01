@@ -26,6 +26,7 @@ func _run() -> void:
 	arena = yard._encounter
 	arena.demon_types = 1
 	arena.critical_chance = 0
+	_kick_audio()
 	_throw()
 	_ground_series()
 	_interruption()
@@ -47,6 +48,21 @@ func _arrange(pits: Array[Rect2] = []) -> void:
 	yard._inputs.clear()
 	arena.set_obstacles([])
 	arena.start_room(yard._stage.plan.bounds, [TARGET], pits)
+
+
+func _kick_audio() -> void:
+	_arrange()
+	yard.set_combat_effects(true)
+	yard._impact_sound.stream = null
+	yard.motion.clear_aim()
+	yard.motion.request_kick(Vector2.RIGHT)
+	yard.motion.advance_2d(0.4, Vector2.ZERO, false, arena._floor)
+	_check(yard._impact_sound.stream == yard.KICK_SOUND, "A standing kick uses the boot impact")
+	_arrange()
+	yard.motion.request_attack(&"horizontal")
+	yard.motion.advance_2d(0.4, Vector2.ZERO, false, arena._floor)
+	_check(yard._impact_sound.stream == yard.GUARD_SOUND, "A weapon hit keeps the ordinary contact sound")
+	yard.set_combat_effects(false)
 
 
 func _throw() -> void:
@@ -88,12 +104,16 @@ func _ground_series() -> void:
 	enemy.motion.land_throw(Vector2.RIGHT)
 	var health := enemy.health
 	_step(171)
+	yard.set_combat_effects(true)
+	yard._impact_sound.stream = null
 	yard._submit(&"yard_attack")
 	var kind: StringName = yard.motion.combat_state()
 	_check(kind in Poses.KICKS, "Primary attack picks a ground move")
 	_step(68)
 	_check(enemy.health == health - 24 and enemy.motion.is_prone() and yard.motion.combat_state() == kind,
 		"A held button repeats one kick style and suppresses the pending rise")
+	_check(yard._impact_sound.stream == yard.KICK_SOUND, "A ground kick uses the boot impact")
+	yard.set_combat_effects(false)
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
 	yard._input(release)
@@ -165,6 +185,8 @@ func _guest() -> void:
 	arena.set_allies([guest])
 	guest.rig.position = enemy.rig.position + Vector2(48, 0)
 	var health := enemy.health
+	yard.set_combat_effects(true)
+	yard._impact_sound.stream = null
 	yard.party.command([2, "input", 0, 0, 0.3, 0.8, 0])
 	yard.party.command([2, "action", "kick"])
 	_step(6)
@@ -174,10 +196,21 @@ func _guest() -> void:
 		_step(6)
 	_check(kind in Poses.KICKS and guest.motion.combat_state() == kind and enemy.health == health - 24,
 		"Guest holding Z keeps the same floor combo through two contacts")
+	_check(yard._impact_sound.stream == yard.KICK_SOUND, "Guest ground kicks use the same boot impact")
+	yard.set_combat_effects(false)
 	yard.party.command([2, "action", "kick_stop"])
 	_step(38)
 	_check(enemy.health == health - 36 and guest.motion.combat_state() not in Poses.KICKS,
 		"Guest key-up ends the series after the current strike")
+	_arrange()
+	guest.rig.position = TARGET + Vector2(52, 0)
+	guest.motion.reset(-1)
+	guest.motion.clear_aim()
+	yard.set_combat_effects(true)
+	yard._impact_sound.stream = null
+	guest.motion.request_kick(Vector2.LEFT)
+	guest.motion.advance_2d(0.4, Vector2.ZERO, false, arena._floor)
+	_check(yard._impact_sound.stream == yard.KICK_SOUND, "A standing guest kick uses the same boot impact")
 
 
 func _check(ok: bool, detail: String) -> void:

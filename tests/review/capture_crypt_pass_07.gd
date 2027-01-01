@@ -30,7 +30,7 @@ func _record() -> void:
 	yard.guard.position = Vector2(510, 523)
 	yard.tick(STEP, Vector2.ZERO, false)
 	var workshop = yard.equipment_stand
-	var fitted: bool = workshop.try_open() and workshop.select_item(&"armor", &"chainmail") \
+	var fitted: bool = workshop.try_open() and workshop.select_item(&"armor", &"hauberk") \
 		and workshop.select_item(&"far", &"dagger")
 	if not fitted:
 		push_error("The review outfit could not be fitted at the Workshop.")
@@ -41,15 +41,22 @@ func _record() -> void:
 	await _still("workshop.png", 1280)
 	workshop.close()
 
-	yard.guard.position = Vector2(1109, 548)
+	yard.guard.position = yard.Contracts.BOARD
 	yard.guard.reset_physics_interpolation()
 	yard.tick(STEP, Vector2.ZERO, false)
-	for frame in 30:
-		await _video_frame()
-	if not yard.request_passage():
-		push_error("The Crypt door did not activate.")
+	if not yard.request_interaction() or not yard.contracts.visible:
+		push_error("The guild board did not open.")
 		quit(1)
 		return
+	for frame in 30:
+		await _video_frame()
+	yard.contracts._accept()
+	if not yard._in_crypt or yard._stage.plan.cemetery:
+		push_error("The village contract did not start.")
+		quit(1)
+		return
+	yard._stage._upcoming = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
+	yard._next_room()
 	await _still("watch-crypt.png", 1280)
 	for frame in 40:
 		yard.tick(STEP, Vector2.ZERO, false)

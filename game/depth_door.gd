@@ -3,10 +3,12 @@ extends Node2D
 const FRAME := preload("res://content/rooms/town/archway.png")
 const INK := Color("110e15")
 const DURATION := 0.62
+const PATH_Y := 55.0
 var lift := 0.0
 var _time := 0.0
 var _entry := false
 var _indoors := false
+var _path := false
 var _lights := Node2D.new()
 
 
@@ -15,10 +17,11 @@ func _ready() -> void:
 	_lights.draw.connect(_draw_lights)
 
 
-func setup(x: float, entry: bool, indoors := false) -> void:
+func setup(x: float, entry: bool, indoors := false, path := false) -> void:
 	position = Vector2(x, 475)
 	_entry = entry
 	_indoors = indoors
+	_path = path
 	lift = 1.0 if entry else 0.0
 	visible = entry or indoors
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -37,11 +40,18 @@ func advance(delta: float, cleared: bool) -> void:
 
 
 func _draw() -> void:
+	var glow := Color("f1a351") if _entry else Color("69eed4")
+	if _path:
+		# Continue along the paving without covering shoreline or tombs.
+		if lift > 0.8:
+			draw_set_transform(Vector2(0, PATH_Y), 0, Vector2(1, 0.68))
+			for i in range(6, 0, -1):
+				draw_circle(Vector2.ZERO, i * 12, Color(glow, 0.05))
+		return
 	draw_set_transform(Vector2(0,-5),0,Vector2(1,0.12))
 	draw_circle(Vector2.ZERO, 142, Color("180e1599"))
 	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(FRAME, Rect2(-166, -293, 332, 304), false, Color("ebe1dc"))
-	var glow := Color("f1a351") if _entry else Color("69eed4")
 	var opened := smoothstep(0.0, 1.0, lift)
 	if opened > 0:
 		draw_colored_polygon(PackedVector2Array([Vector2(-66,-18),Vector2(-39,-185),
@@ -61,11 +71,12 @@ func _draw() -> void:
 # The grille and its rivets only change when the door lifts. The flames
 # and direction marks have a separate draw list for their ongoing motion.
 func _draw_lights() -> void:
-	for side in [-1,1]:
-		var lamp := Vector2(side * 111, -128)
-		var pulse := 0.044 + 0.009 * sin(6.0 * _time + side)
-		for i in range(6, 0, -1):
-			_lights.draw_circle(lamp, i * 7, Color(1, 0.55, 0.1, pulse))
+	if not _path:
+		for side in [-1,1]:
+			var lamp := Vector2(side * 111, -128)
+			var pulse := 0.044 + 0.009 * sin(6.0 * _time + side)
+			for i in range(6, 0, -1):
+				_lights.draw_circle(lamp, i * 7, Color(1, 0.55, 0.1, pulse))
 	if smoothstep(0.0, 1.0, lift) > 0.8:
 		var glow := Color("f1a351") if _entry else Color("69eed4")
 		if _indoors:
@@ -73,8 +84,9 @@ func _draw_lights() -> void:
 			_lights.draw_set_transform(Vector2(0,-161), -PI * 0.5)
 		var sign_x := -1 if _entry else 1
 		var x := sign_x * sin(3*_time) * 4
+		var y := PATH_Y if _path else (0.0 if _indoors else -86.0)
 		for offset in [-9,10]:
-			var base := Vector2(x + sign_x*offset,0 if _indoors else -86)
+			var base := Vector2(x + sign_x*offset, y)
 			var arrow := PackedVector2Array([base+Vector2(-8*sign_x,-14),
 				base+Vector2(6*sign_x,0),base+Vector2(-8*sign_x,14)])
 			_lights.draw_polyline(arrow,INK,8,true)

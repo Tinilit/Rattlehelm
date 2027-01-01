@@ -45,8 +45,8 @@ func _stage(skin: StringName) -> void:
 			plan.props.clear()
 			yard._stage.plan = plan
 			break
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the second portal")
+	yard._set_room(true)
+	_check(yard._in_crypt, "Enter the second portal")
 	arena = yard._encounter
 	arena.critical_chance = 0.0
 	for wave in 5:

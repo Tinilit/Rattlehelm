@@ -34,16 +34,16 @@ func _follow_door(at: Vector2) -> void:
 
 
 func _mixed_party() -> void:
-	yard.guard.position = yard.YARD_DOOR
-	guest.rig.position = yard.YARD_DOOR
+	yard.guard.position = Plan.YARD_HOUSE
+	guest.rig.position = Plan.YARD_HOUSE
 	party.join(3)
 	party.join(4)
-	party.guests[3].rig.position = yard.YARD_DOOR
-	party.guests[4].rig.position = yard.YARD_DOOR
+	party.guests[3].rig.position = Plan.YARD_HOUSE
+	party.guests[4].rig.position = Plan.YARD_HOUSE
 	party.command([4, "action", "auto"])
 	_step(2)
 	_check(party.doors.ready.is_empty(), "Followers cannot initiate travel")
-	_check(yard.request_interaction(), "P1 requests Lantern Row")
+	_check(yard.request_interaction(), "P1 requests the watchman's hut")
 	_step(3)
 	_check(not yard._in_crypt and party.doors.label(1) == "Ready 3/4",
 		"Both followers confirm, but the manual guest still needs F")
@@ -113,20 +113,23 @@ func _run() -> void:
 	plan.chest_reward = &""
 	yard._stage.plan = plan
 	_mixed_party()
-	yard.guard.position = yard.YARD_DOOR
-	guest.rig.position = Plan.YARD_HOUSE
+	yard.guard.position = Plan.YARD_HOUSE
+	guest.rig.position = Plan.YARD_HOUSE - Vector2(215, 0)
 	party.join(3)
-	party.guests[3].rig.position = yard.YARD_DOOR
+	party.guests[3].rig.position = Plan.YARD_HOUSE
 	_check(yard.guest_interact(party.guests[3]), "A manual guest can confirm before P1")
-	_check(yard.request_passage(), "Host confirms at street entrance")
+	_check(yard.request_passage(), "Host confirms at the watchman's hut")
 	_step(1)
 	_check(not yard._in_crypt and not party.doors.ready.has(2), "Auto must reach the host's chosen door")
 	for frame in 150:
 		_step(1)
 		if yard._in_crypt:
 			break
-	_check(yard._in_crypt and party.doors.ready.is_empty(), "Auto follows P1 into the street without guest input")
+	_check(yard._stage.plan.watchman and party.doors.ready.is_empty(), "Auto follows P1 into the hut without guest input")
 	party.leave(3)
+	_follow_door(yard._stage.plan.exit)
+	_check(not yard._in_crypt and yard._stage.plan == plan, "Auto returns to the guild with P1")
+	yard._set_room(true)
 	# Give the guest four dagger hits to finish the demon.
 	yard._encounter._enemies[0].health = 12
 	yard._encounter.critical_chance = 0
@@ -157,8 +160,11 @@ func _run() -> void:
 	_check(yard._stage.plan.watchman and party.doors.ready.is_empty(), "Spawning near the exit cannot cause a return trip")
 	_follow_door(yard._stage.plan.exit)
 	_check(not yard._in_crypt and yard._stage.plan == plan, "Auto leaves the hut with P1 and keeps the parked street")
-	_follow_door(yard.YARD_DOOR)
-	_check(yard._in_crypt, "Auto re-enters the cleared street")
+	yard.guard.position = yard.Contracts.BOARD
+	_check(yard.request_interaction() and yard.contracts.visible, "P1 opens the contract board")
+	party.command([1, "action", "key", "Enter"])
+	_check(yard._in_crypt and yard._stage.plan == plan and yard._encounter.cleared() and guest.auto != null,
+		"Auto re-enters the cleared street when P1 resumes the contract")
 	party.command([2, "input", -1, 0, 0.1, 0.5, 0])
 	_check(guest.auto == null and guest.axis.x == -1, "Manual movement takes control back without an extra tick")
 	yard.inventory.pack.collect(&"pistol")

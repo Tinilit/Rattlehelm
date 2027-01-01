@@ -2,7 +2,6 @@ extends RefCounted
 ## Each atlas contains a quartet of neighbouring paintings. Load only the
 ## current quartet, then draw the other views as wings of the same area.
 const CURB := 461.0
-const ENTRY := preload("res://content/rooms/guild/watchman.png")
 const FLOOR := preload("res://content/contracts/floor.png")
 const TILE := preload("res://game/chasm.gd").TILE
 var wall: Texture2D
@@ -75,11 +74,10 @@ func paint(canvas: Node2D, plan) -> void:
 	if plan.indoors:
 		_refuge(canvas, plan.exit.x)
 	else:
-		var width := float(plan.width)
-		var bays := maxi(2, roundi(width / 855.0))
-		var span := width / bays
+		var bays: int = plan.burial_panels.size()
+		var span := float(plan.width) / bays
 		for i in bays:
-			var src := _section((i + variant) % 4)
+			var src := _section(plan.burial_panels[i])
 			canvas.draw_texture_rect_region(wall, Rect2(i * span, 40, span + 1, CURB - 39), src, Color("b3b2cb"))
 			if i:
 				# A stone pier separates scenes at each bay, hiding the atlas join.
@@ -89,8 +87,6 @@ func paint(canvas: Node2D, plan) -> void:
 					var brick := Rect2(x - 15, CURB - (j + 1) * 31, 30, 31)
 					canvas.draw_texture_rect_region(FLOOR, brick, Rect2(172 + j % 4 * 166, 347, 65, 40), Color("68627a"))
 					canvas.draw_rect(brick, Color("181322"), false, 1.5)
-		if not plan.house.is_zero_approx():
-			canvas.draw_texture_rect(ENTRY, Rect2(plan.house.x - 72, CURB - 212, 144, 220), false)
 	var floor_source := Rect2(4, ground * 342 + 3, 1528, 332)
 	# Keep the flagstones in proportion to the guard's boots. Alternate
 	# adjacent strips at the edges of the painting to keep the joints aligned.

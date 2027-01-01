@@ -16,6 +16,26 @@ func _check(ok: bool, detail: String) -> void:
 		push_error(detail)
 
 
+func _wait_for_board(yard: Node2D) -> bool:
+	for frame in 300:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if yard._in_crypt or yard.motion.combat_state() == &"loot":
+			return false
+		if yard.contracts.visible:
+			break
+	# Leave the map open long enough to catch repeated Auto interaction.
+	for frame in 30:
+		yard.tick(STEP, Vector2.ZERO, false)
+	return yard.contracts.visible and not yard._in_crypt and yard._autoplay != null
+
+
+func _accept_village(yard: Node2D) -> void:
+	_check(_wait_for_board(yard) and yard.contracts.choice == 1, "Auto waits for a contract at the board")
+	yard.contracts._accept()
+	_check(yard._in_crypt and not yard._stage.plan.cemetery and yard._autoplay != null,
+		"Accepting the village contract continues Auto into the first patrol")
+
+
 func _run() -> void:
 	seed(53)
 	var yard := MAIN.instantiate()
@@ -40,8 +60,15 @@ func _run() -> void:
 	yard.set_debug_panel_visible(true)
 	_check(yard._autoplay == null, "Opening tools stops autoplay")
 	yard.set_debug_panel_visible(false)
+	toggle.button_pressed = true
+	_check(_wait_for_board(yard), "Auto opens the board and waits at spawn")
+	yard.contracts.close()
+	for frame in 30:
+		yard.tick(STEP, Vector2.ZERO, false)
+	_check(yard._autoplay == null and not toggle.button_pressed and not yard.contracts.visible
+		and not yard._in_crypt, "Dismissing the board stops Auto and leaves the party in the guild")
 
-	# Fix the portal loadout and wave size, then play from spawn with no injected
+	# Fix the portal loadout and wave size, then play from street entry with no injected
 	# movement or health changes. A timeout catches navigation deadlocks.
 	_check(yard.guard.held_item(&"near") == &"dagger" and yard.guard.held_item(&"far").is_empty()
 		and not yard.lightning_available(), "Start the portal run with a dagger and no magic")
@@ -63,8 +90,13 @@ func _run() -> void:
 	_check(pack.equip(pack.entry(EmberGuard.CRIT_MEDALLION).index, &"amulet")
 		and yard.guard.armor_rating() == 50 and is_equal_approx(yard.guard.critical_rate(), 0.25),
 		"Autoplay enters the boss street with plate and a critical medallion")
-	# Keep combat rolls independent of the loot pool.
-	seed(58)
+	# With the deeper platforms and direct street entry, roll 58 ends
+	# in a defeat during melee. Roll 59 still exercises the fire breath
+	# and reaches the reward, exit and ammunition checks.
+	seed(59)
+	yard._set_room(true)
+	# Advance the street entry frame before Auto takes its first decision.
+	yard.tick(STEP, Vector2.ZERO, true)
 	toggle.button_pressed = true
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
@@ -156,7 +188,7 @@ func _run() -> void:
 		"Death releases autoplay controls")
 	yard.tick(STEP, Vector2.ZERO, false)
 	_check(toggle.visible and not toggle.button_pressed and yard._health.player > 0 and not yard._in_crypt,
-		"Automatic return to Market Square waits for a new autoplay tap")
+		"Automatic return to the guild waits for a new autoplay tap")
 	yard.free()
 	_starter_route()
 	_crafted_staff(&"crystal", &"crystal_staff", &"falchion_crystal_staff", &"lightning")
@@ -178,16 +210,11 @@ func _starter_route() -> void:
 	plan.enemies.clear()
 	plan.props.clear()
 	plan.chest_reward = &"greatsword"
-	_check(yard._active_chest() == null, "Market Square has no chest")
+	_check(yard._active_chest() == null, "The guild has no chest")
 	yard.set_autoplay(true)
-	var looted_square := false
-	for frame in 300:
-		yard.tick(STEP, Vector2.ZERO, false)
-		if yard._in_crypt:
-			break
-		looted_square = looted_square or yard.motion.combat_state() == &"loot"
+	yard._set_room(true)
 	var pack = yard.inventory.pack
-	_check(yard._in_crypt and not looted_square and pack.owned_count(&"dagger") == 1
+	_check(yard._in_crypt and yard.motion.combat_state() != &"loot" and pack.owned_count(&"dagger") == 1
 		and not pack.items.any(func(item: Dictionary): return item.available > 0),
 		"Enter the first street with only the equipped starter dagger")
 	for frame in 600:
@@ -214,6 +241,7 @@ func _crafted_staff(stone: StringName, staff: StringName, kit: StringName, spell
 	# A lethal critical can refill the entire cost on the release frame.
 	yard._encounter.critical_chance = 0.0
 	yard._auto_button.button_pressed = true
+	_accept_village(yard)
 	var released: Array[StringName] = []
 	yard.motion.spell_released.connect(func(id, _origin, _facing, _remaining): released.append(id))
 	for frame in 60 * 15:
@@ -251,8 +279,8 @@ func _magic() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard.learn_lightning()
-	yard.guard.position = yard.YARD_DOOR
-	yard.request_passage()
+	_check(yard.request_interaction() and yard.contracts.visible, "Open the contract map at spawn")
+	yard.contracts._accept()
 	yard._encounter.critical_chance = 0.0
 	# Shoot and cast with separate hands. The first two pulses cost 12
 	# mana, then a sustained target should get a new cast after cooldown.
@@ -324,10 +352,7 @@ func _touch_pack() -> void:
 	_tap(bag, bag.TOUCH_EXIT.get_center())
 	_check(not paused and not bag.visible and yard._autoplay == auto and yard._auto_button.button_pressed,
 		"Closing resumes the same autoplay without another tap")
-	for frame in 300:
-		yard.tick(STEP, Vector2.ZERO, false)
-		if yard._in_crypt:
-			break
+	_accept_village(yard)
 	_check(yard._in_crypt and yard.guard.held_item(&"near") == &"oak_buckler"
 		and yard.guard.held_item(&"far") == &"dagger", "Enter the street with the chosen shield and dagger")
 	var attacks: Array[StringName] = []

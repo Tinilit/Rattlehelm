@@ -4,7 +4,6 @@ extends SceneTree
 const MAIN := preload("res://game/Main.tscn")
 const STEP := 1.0 / 60.0
 const MOVEMENT := [&"idle", &"walk", &"run"]
-const YARD_APPROACH := Vector2(1099.0, 580.0)
 const CRYPT_APPROACH := Vector2(174.0, 548.0)
 
 var _failures := 0
@@ -22,7 +21,6 @@ func _run() -> void:
 	root.add_child(yard)
 	yard.guard.set_body_type(&"ember_guard")
 	yard.set_physics_process(false)
-	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
 	yard.damage_event.connect(func(target: StringName, kind: StringName, _direction: Vector2, _amount: int, _fatal: bool) -> void:
 		if target == &"player":
 			_received.append(kind))
@@ -49,15 +47,20 @@ func _run() -> void:
 		rise = maxf(rise, float(yard.snapshot().visual_height))
 	_check(jumped and rise > 30.0 and yard.snapshot().state in MOVEMENT,
 		"Jump in the Yard reaches visual height and lands into steering")
-	_check(not yard.request_passage(), "The door requires proximity")
+	_check(not yard._can_read_board(yard.guard), "The workshop is outside the board's interaction range")
 	yard.set_training_health(&"player", 73)
-	# The foreground lane bypasses the practice target on the way to the east passage.
-	var entered: bool = _walk_to(yard, Vector2(650, 594)) and _walk_to(yard, YARD_APPROACH) \
-		and yard.request_passage()
+	_check(_walk_to(yard, Vector2(423, 594)) and _walk_to(yard, yard.Contracts.BOARD)
+		and yard.request_interaction() and yard.contracts.visible,
+		"Walking up to the guild board opens the contract map")
+	yard.contracts.close()
+	# Start at the portal with an empty actor pool so the slot reuse checks
+	# below count only demons summoned by this encounter.
+	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
+	yard._set_room(true)
 	var check: Dictionary = yard.snapshot()
-	_check(entered and check.room == &"watch_crypt" and check.encounter.size() == 1
+	_check(check.room == &"watch_crypt" and check.encounter.size() == 1
 		and check.player_health == 73 and _equipment(yard.guard) == before and not check.active,
-		"The east passage moves the same equipped player and current health into the Crypt")
+		"The portal encounter keeps the same equipped player and current health")
 	var encounter = yard.get_node(^"CryptEncounter")
 	encounter.critical_chance = 0.0
 	_check(encounter.spawn_interval == 1.5 and encounter.max_demons == 15 and check.encounter[0].outfit == &"fiend"
@@ -106,7 +109,7 @@ func _run() -> void:
 		"The west passage returns to the Yard with health and equipment")
 	_check(not yard.get_node(^"WatchCrypt/DemonPortal").visible and encounter.living_count() == 0,
 		"Returning to the Yard deactivates the pool and portal")
-	_check(_walk_to(yard, YARD_APPROACH) and yard.request_passage()
+	_check(yard._near_board(yard.guard) and _take_contract(yard)
 		and yard.snapshot().cleared and encounter.living_count() == 0 and encounter.progress().portal_broken,
 		"Victory and the broken arch persist on returning from the Yard")
 	_check(yard.restart_encounter() and not encounter.cleared() and encounter.living_count() == 1
@@ -125,6 +128,13 @@ func _run() -> void:
 	yard.free()
 	print("Watch Crypt scenario checks: %d passed, %d failed." % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)
+
+
+func _take_contract(yard: Node2D) -> bool:
+	if not yard.request_interaction() or not yard.contracts.visible or yard.contracts.choice != 1:
+		return false
+	yard.contracts._accept()
+	return yard._in_crypt and not yard._stage.plan.cemetery
 
 
 func _check_airborne_contact(yard: Node2D, side: StringName, attack: StringName, preparation_frames: int,
@@ -682,7 +692,8 @@ func _check_boss_combat(yard: Node2D, arena: Node) -> void:
 		_check(started and reset and arena.progress().ability.is_empty() and not move.visible,
 			"Leaving clears the breath" if leave else "Restart clears the breath")
 		if leave:
-			yard.request_passage()
+			_check(_take_contract(yard) and yard._stage.plan.has_portal,
+				"The board resumes the portal encounter after leaving during a breath")
 	arena.wave_max = 15
 
 

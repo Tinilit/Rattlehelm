@@ -88,13 +88,16 @@ func configure(enabled: bool) -> void:
 	merchant.visible = plan.merchant
 	display.configure(plan)
 	marker.place(plan.house, plan.merchant_house, plan.watchman_house, plan.herbalist_house, plan.smithy_house)
+	if plan.cemetery:
+		# Hang the coin on the door below the controls and light the approach.
+		marker.position.y += 40
 	marker.visible = not plan.house.is_zero_approx() and (not plan.house_cleared or plan.merchant_house or plan.special_house)
 	marker.unlocked = false
 	if plan.indoors:
 		_entry.hide()
 	else:
-		_entry.setup(Plan.BAY * 0.5, true)
-	gate.setup(plan.exit.x, false, plan.indoors)
+		_entry.setup(Plan.BAY * 0.5, true, false, plan.cemetery)
+	gate.setup(plan.exit.x, false, plan.indoors, plan.cemetery and not plan.indoors)
 	if plan.through_passage or plan.merchant or display.visible:
 		gate.advance(1.0, true)
 	var rng := RandomNumberGenerator.new()

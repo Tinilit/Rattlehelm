@@ -312,8 +312,8 @@ func _run() -> void:
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
 	yard._stage.plan = Plan.new(6, 1604)
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_interaction(), "Enter a street")
+	yard._set_room(true)
+	_check(yard._in_crypt, "Enter a street")
 	yard.guard.position = yard._stage.plan.house
 	_check(not yard.request_passage() and not yard._can_trade(), "Patrol locks the door")
 	for id in yard._encounter.live_positions():

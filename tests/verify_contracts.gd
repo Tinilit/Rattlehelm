@@ -25,6 +25,7 @@ func _step(frames: int) -> void:
 
 
 func _run() -> void:
+	_check_refuges()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
@@ -36,6 +37,13 @@ func _run() -> void:
 	_check(board.available(1) and board.available(2) and not board.available(3)
 		and not board.finished(1) and not board.finished(2), "Both contracts start open without victory marks")
 	board.close()
+	var spawn: Vector2 = yard.guard.position
+	var former_exit := Vector2(1109, 548)
+	yard.guard.position = former_exit
+	yard._refresh_passage()
+	_check(not yard._passage.visible and not yard.request_passage() and not yard.request_interaction()
+		and not yard._in_crypt and not board.visible, "The old guild exit has no prompt or street action")
+	yard.guard.position = spawn
 	var legacy := ConfigFile.new()
 	legacy.set_value("progress", "completed", 2)
 	_check(board._read_progress(legacy) == 3, "Old sequential saves retain both completions")
@@ -44,6 +52,11 @@ func _run() -> void:
 	yard.start_coop()
 	yard.party.join(2)
 	var guest = yard.party.guests[2]
+	var guest_spawn: Vector2 = guest.rig.position
+	guest.rig.position = former_exit
+	_check(yard.interaction_hint(guest).is_empty() and not yard.guest_interact(guest)
+		and yard.party.doors.ready.is_empty(), "Guests cannot request a street vote at the removed door")
+	guest.rig.position = guest_spawn
 	for slot in [3, 4]:
 		yard.party.join(slot)
 		_check(yard.interaction_hint(yard.party.guests[slot]) == "Guild contracts",
@@ -85,16 +98,32 @@ func _run() -> void:
 		if n == 1:
 			_check(stage.gate.lift == 1.0 and not arena.cleared() and not board.finished(2),
 				"An open exit does not award a victory")
+			yard.guard.position = plan.entry
+			guest.rig.position = plan.entry
+			_check(yard.request_passage() and yard.request_passage(guest) and not yard._in_crypt
+				and yard._near_board(yard.guard) and not yard.request_passage() and yard.request_interaction()
+				and board.visible and board.choice == 2, "Returning from a quest offers that quest at the board")
+			board._accept()
+			_check(yard._in_crypt and yard._stage.plan == plan and not arena.cleared(),
+				"Resuming through the board keeps the same tomb and patrol")
 		if plan.finale:
 			_check(stage.gate.lift == 0.0, "The Last Mausoleum cannot be bypassed")
 		_step(65)
 		if plan.merchant_house:
-			yard._enter_house()
+			yard.guard.position = plan.house
+			guest.rig.position = plan.house
+			_check(stage.marker.visible and stage.marker.position.x == plan.house.x
+				and yard.interaction_hint(guest) == "Visit trader"
+				and yard.request_interaction() and yard.guest_interact(guest),
+				"Both players can use F at the marked doorway in %s" % plan.location_name())
 			var house = yard._stage.plan
 			passages[house.painting_id] = true
 			_check(house.cemetery and house.merchant and yard._encounter.cleared()
 				and house.pits.is_empty() and yard._stage.merchant.visible, "Warm, safe shop for %s" % plan.location_name())
-			yard._leave_house()
+			yard.guard.position = house.exit
+			guest.rig.position = house.exit
+			_check(yard.request_interaction() and yard.guest_interact(guest) and yard._stage.plan == plan
+				and yard.guard.position.distance_to(plan.house) < 36, "The party returns at the same entrance")
 		if not plan.finale:
 			yard.guard.position = plan.exit
 			guest.rig.position = plan.exit
@@ -120,6 +149,30 @@ func _run() -> void:
 	yard.queue_free()
 	await process_frame
 	quit(int(failures > 0))
+
+
+func _check_refuges() -> void:
+	# Expected panel and approximate doorway centre in each 887 px painting.
+	var doors := {2: Vector2i(1, 322), 6: Vector2i(1, 447), 10: Vector2i(2, 453), 14: Vector2i(1, 393)}
+	var aligned := true
+	var widths := {}
+	for run in 24:
+		for n in range(1, Plan.LAST_VAULT + 1):
+			var plan := Plan.new(n, run, -1, false, &"", false, n)
+			if not doors.has(n):
+				aligned = aligned and plan.house.is_zero_approx()
+				continue
+			widths[plan.width] = true
+			var door: Vector2i = doors[n]
+			var span := float(plan.width) / plan.burial_panels.size()
+			var bay := floori(plan.house.x / span)
+			var x := (plan.house.x - bay * span) / (span + 1) * 877 + 5
+			aligned = aligned and plan.burial_panels[bay] == door.x and absf(x - door.y) < 4
+			for prop in plan.props:
+				aligned = aligned and absf(plan.house.x - prop.x) > 205
+			for gap in plan.pits:
+				aligned = aligned and not gap.grow(60).has_point(plan.house)
+	_check(aligned and widths.size() >= 5, "Only painted doorways have shop markers, with clear approaches at all street widths")
 
 
 func _check_bone(pack) -> void:

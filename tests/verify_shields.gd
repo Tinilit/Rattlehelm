@@ -154,8 +154,8 @@ func _check_protection() -> void:
 
 
 func _check_patrol() -> void:
-	_yard.guard.position = Vector2(1109, 548)
-	_check(_yard.request_passage(), "Enter a street")
+	_yard._choose_contract(1)
+	_check(_yard._in_crypt, "Enter a street")
 	var arena = _yard._encounter
 	arena.critical_chance = 0.0
 	_yard.guard.position = Vector2(610, 545)

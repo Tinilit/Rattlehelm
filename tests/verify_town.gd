@@ -36,6 +36,15 @@ func _interact() -> void:
 	root.push_input(key, true)
 
 
+func _choose_village() -> bool:
+	yard.guard.position = yard.Contracts.BOARD
+	_interact()
+	if not yard.contracts.visible or yard.contracts.choice != 1:
+		return false
+	_interact()
+	return yard._in_crypt
+
+
 func _clear() -> void:
 	for id in yard._encounter.live_positions():
 		yard._encounter.spell_hit(id, FINISH, Vector2.RIGHT)
@@ -195,6 +204,8 @@ func _guild_halls() -> void:
 		"Guild paving covers the whole lane in full HD")
 	_check(hall.index == posmod(yard._stage.run_seed, 10), "The run seed selects the initial guild")
 	for i in 10:
+		var doors: Array = yard.get_node(^"TrainingYard").get_children().filter(func(node): return node is Door)
+		_check(doors.is_empty(), "No street arch in guild hall %d" % hall.index)
 		var art: Texture2D = hall._art
 		_check(art != null and art.get_width() >= hall.WALL.size.x * scale_hd
 			and art.get_height() >= hall.WALL.size.y * scale_hd,
@@ -294,8 +305,7 @@ func _run() -> void:
 	yard.mana = 17
 	_square_hut()
 	_check(not yard.knows_lightning and yard.mana == 17, "Visiting the watchman grants no spell or mana")
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage() and not yard._encounter.progress().portal_room, "Opening street has a patrol")
+	_check(_choose_village() and not yard._encounter.progress().portal_room, "Opening street has a patrol")
 	_check_patrol(0, 0)
 	_check(yard._stage.plan.scenery == -1 and yard._stage.plan.location_name() == "Lantern Row"
 		and _art_path(yard._stage._background).get_file() == "lantern-row.png", "Lantern Row has its own art and name")
@@ -316,7 +326,7 @@ func _run() -> void:
 	yard.mana = 5
 	yard.set_training_health(&"player", 27)
 	yard.guard.position = Plan.ENTRY
-	_check(yard.request_passage() and yard.request_passage(), "Revisit the first street")
+	_check(yard.request_passage() and _choose_village(), "Resume the first street at the guild board")
 	yard.guard.position = well.position + Vector2(0, 60)
 	_check(not yard.request_passage() and well.spent and yard.mana == 5 and yard._health.player == 27,
 		"No duplicate drinks by re-entry")
@@ -330,8 +340,7 @@ func _run() -> void:
 	yard.guard.position = Plan.ENTRY
 	_check(yard.request_passage() and not yard._in_crypt, "Return west after the first house fight")
 	_square_hut()
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage() and yard._stage.plan == first and first.house_cleared
+	_check(_choose_village() and yard._stage.plan == first and first.house_cleared
 		and not yard._stage.marker.visible, "Revisiting the watchman leaves Hearth Hall cleared")
 	yard._next_room()
 	var street: Plan = yard._stage.plan
@@ -388,8 +397,7 @@ func _touch_route() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	# A parked custom street must not choose the interior of the square.
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the first street before returning to the square")
+	_check(_choose_village(), "Enter the first street before returning to the square")
 	yard._next_room()
 	yard._next_room()
 	_check(yard.request_passage() and not yard._in_crypt and yard._stage.plan.number == 3,

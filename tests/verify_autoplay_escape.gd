@@ -33,8 +33,8 @@ func _start(point: Vector2, patrol: PackedVector2Array) -> void:
 	yard.set_combat_effects(false)
 	# Use the fixed barrel layout for repeatable corner and landing checks.
 	yard._stage.plan = yard.Stage.Plan.new(yard.Stage.Plan.PORTAL_STREET, yard._stage.run_seed)
-	yard.guard.position = yard.YARD_DOOR
-	_check(yard.request_passage(), "Enter the street")
+	yard._set_room(true)
+	_check(yard._in_crypt and yard._stage.plan.has_portal, "Use the portal street for the dash fixture")
 	# Keep the pursuer count fixed while waiting for the second dash.
 	yard._encounter.critical_chance = 0.0
 	yard.guard.position = point

@@ -6,16 +6,16 @@ const IDS := [&"zombie_19", &"zombie_17", &"zombie_10", &"zombie_01", &"zombie_0
 # Proportions in ground units. "body" is width and belt-to-collar length.
 # A positive drag trails the near boot, a negative one trails the far boot.
 const FIT := {
-	&"zombie_19": {id = 19, body = Vector2(52, 43), arm = Vector2(27, 24), leg = Vector2(28, 28),
-		head = 40.0, hips = 11.0, hem = 37.0, lean = 12.0, drag = 0.0, pace = 1.04, reach = 60.0, carry = -60.0, claw = -3.0},
-	&"zombie_17": {id = 17, body = Vector2(41, 40), arm = Vector2(25, 25), leg = Vector2(27, 27),
-		head = 40.0, hips = 9.0, hem = 42.0, lean = 16.0, drag = -0.94, pace = 0.80, reach = 48.0, carry = -62.0, claw = -13.0},
-	&"zombie_10": {id = 10, body = Vector2(46, 43), arm = Vector2(26, 25), leg = Vector2(29, 28),
-		head = 40.0, hips = 11.0, hem = 37.0, lean = 9.0, drag = 0.0, pace = 0.99, reach = 71.0, carry = -11.0, claw = -16.0},
-	&"zombie_01": {id = 1, body = Vector2(43, 40), arm = Vector2(25, 24), leg = Vector2(26, 27),
-		head = 42.0, hips = 9.0, hem = 28.0, lean = 19.0, drag = 0.89, pace = 0.86, reach = 55.0, carry = -52.0, claw = -6.0},
-	&"zombie_03": {id = 3, body = Vector2(48, 41), arm = Vector2(26, 23), leg = Vector2(27, 27),
-		head = 39.0, hips = 10.0, hem = 33.0, lean = 14.0, drag = 0.0, pace = 1.09, reach = 55.0, carry = -66.0, claw = -13.0},
+	&"zombie_19": {id = 19, body = Vector2(60, 44), arm = Vector2(28, 25), leg = Vector2(28, 28),
+		head = 45.0, hips = 13.0, hem = 37.0, lean = 12.0, drag = 0.0, pace = 1.04, reach = 60.0, carry = -60.0, claw = -3.0},
+	&"zombie_17": {id = 17, body = Vector2(49, 42), arm = Vector2(26, 25), leg = Vector2(27, 27),
+		head = 43.0, hips = 11.0, hem = 42.0, lean = 16.0, drag = -0.94, pace = 0.80, reach = 48.0, carry = -62.0, claw = -13.0},
+	&"zombie_10": {id = 10, body = Vector2(56, 44), arm = Vector2(27, 26), leg = Vector2(29, 28),
+		head = 46.0, hips = 12.0, hem = 37.0, lean = 9.0, drag = 0.0, pace = 0.99, reach = 71.0, carry = -11.0, claw = -16.0},
+	&"zombie_01": {id = 1, body = Vector2(50, 41), arm = Vector2(26, 24), leg = Vector2(26, 27),
+		head = 43.0, hips = 11.0, hem = 28.0, lean = 19.0, drag = 0.89, pace = 0.86, reach = 55.0, carry = -52.0, claw = -6.0},
+	&"zombie_03": {id = 3, body = Vector2(55, 42), arm = Vector2(27, 24), leg = Vector2(27, 27),
+		head = 43.0, hips = 12.0, hem = 33.0, lean = 14.0, drag = 0.0, pace = 1.09, reach = 55.0, carry = -66.0, claw = -13.0},
 }
 const TIPS := {
 	&"near_upper_arm": &"near_forearm", &"near_forearm": &"near_hand", &"near_hand": &"near_grip",
@@ -122,21 +122,21 @@ static func _read_kit(f: Dictionary) -> Dictionary:
 	skirt.width_scale = (f.body.x + 6.0) / (art.skirt.get_width() * skirt.units_per_px)
 	skirt.sockets_px = {near_hip = skirt.pivot_px - Vector2(f.hips / (skirt.units_per_px * skirt.width_scale), 0),
 		far_hip = skirt.pivot_px + Vector2(f.hips / (skirt.units_per_px * skirt.width_scale), 0)}
-	var head := _module(art.head, Vector2(0.49, 0.85), Vector2(0.49, 0.25), f.head * 0.60)
-	var arm := _link(art.arm, Vector2(0.5, 0.19), Vector2(0.5, 0.83), f.arm.x, f.body.x * 0.40)
-	var forearm := _link(art.forearm, Vector2(0.50, 0.17), Vector2(0.50, 0.88), f.arm.y, f.body.x * 0.32)
+	var head := _module(art.head, Vector2(0.44, 0.88), Vector2(0.44, 0.28), f.head * 0.60)
+	var arm := _link(art.arm, Vector2(0.5, 0.19), Vector2(0.5, 0.83), f.arm.x, f.body.x * 0.41)
+	var forearm := _link(art.forearm, Vector2(0.50, 0.17), Vector2(0.50, 0.88), f.arm.y, f.body.x * 0.35)
 	var thigh := _link(art.thigh, Vector2(0.5, 0.13), Vector2(0.5, 0.80), f.leg.x, f.body.x * 0.47)
 	var shin := _module(art.shin, Vector2(0.5, 0.14), Vector2(0.5, 0.84), f.leg.y)
 	var ankle: Vector2 = shin.end_px
 	var px: float = 1.0 / shin.units_per_px
 	shin.boot = art.boot
-	shin.boot_size = Vector2(27, 21)
-	shin.heel_px = ankle + Vector2(-8, 9) * px
-	shin.toe_px = ankle + Vector2(17, 9) * px
+	shin.boot_size = Vector2(30, 21)
+	shin.heel_px = ankle + Vector2(-9, 9) * px
+	shin.toe_px = ankle + Vector2(19, 9) * px
 	shin.sole_px = ankle + Vector2(4, 10) * px
 	shin.sole_outline_px = [shin.heel_px, shin.sole_px, shin.toe_px]
 	shin.contact_outline_px.append_array(shin.sole_outline_px)
-	var cap := _module(art.pauldron, Vector2(0.54, 0.35), Vector2(0.54, 0.85), 13.0)
+	var cap := _module(art.pauldron, Vector2(0.54, 0.35), Vector2(0.54, 0.85), 14.0)
 	var parts := {torso = torso, head = head, pelvis = skirt,
 		neck = {texture = null, pivot_px = Vector2.ZERO, end_px = Vector2(2, -2), units_per_px = 1.0},
 		near_thigh = thigh, far_thigh = thigh, near_lower_leg = shin, far_lower_leg = shin,
@@ -174,7 +174,7 @@ func shamble(pose: Dictionary, phase: float, moving: bool) -> void:
 	pose.fit_standing_knees = false
 	var lean: float = fit.lean + weight * (2.4 if moving else 1.2) + drag * swing * 3.0
 	pose.torso_deg = lean
-	pose.head_deg = 17.0 + 3.0 * sin(phase * TAU + 0.4) + drag * swing * 3.0
+	pose.head_deg = 6.0 + 3.0 * sin(phase * TAU + 0.4) + drag * swing * 3.0
 	pose.pelvis.y = -fit.leg.x - fit.leg.y - 8.5 + weight * (1.9 if moving else 0.7)
 	pose.pelvis_deg = swing * 3.0 + drag * 3.0
 	var waist: Vector2 = pose.pelvis + Vector2.UP.rotated(deg_to_rad(pose.pelvis_deg)) * 10.0

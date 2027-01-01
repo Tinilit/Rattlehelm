@@ -672,24 +672,48 @@ func _swing(side: StringName, serial: int, previous: PackedVector2Array, current
 	for other in friendly_targets(hero.slot):
 		if hero.touched.has(other.slot):
 			continue
-		if Combat.player_contact(hero.rig, other.rig, previous, current).is_finite():
+		var contact := Combat.player_contact(hero.rig, other.rig, previous, current)
+		if contact.is_finite():
 			hero.touched[other.slot] = true
-			_friendly(other, damage, hero.rig.global_position)
+			if _friendly(other, damage, hero.rig.global_position) and attack == &"kick":
+				_kick_contact(hero, contact)
 	if hero.slot == 1:
 		return
 	if yard._in_crypt:
 		yard._props.sweep(hero.rig.global_position, previous, current)
 		var hit: Vector2 = _arena.ally_sweep(hero, side, serial, previous, current)
 		if hit.is_finite():
-			yard._show_impact(hit, yard.GUARD_SOUND)
+			if attack == &"kick":
+				_kick_contact(hero, hit)
+			else:
+				yard._show_impact(hit, attack)
 	elif not hero.touched.has(0):
 		if yard._training_target == &"straw":
 			if yard.practice_target.accept_sweep(-serial * 4 - hero.slot, previous, current):
 				yard._show_straw_damage(damage)
 				hero.touched[0] = true
-		elif Combat.player_contact(hero.rig, yard.opponent, previous, current).is_finite():
-			yard._receive_training_damage(&"opponent", effect.kind, Vector2(hero.motion.facing(), 0), effect.scale, effect.pause)
+				if attack == &"kick":
+					_kick_contact(hero, yard.practice_target.impact_point(current))
+		else:
+			var contact := Combat.player_contact(hero.rig, yard.opponent, previous, current)
+			if not contact.is_finite():
+				return
+			var pause: float = yard._receive_training_damage(&"opponent", effect.kind, Vector2(hero.motion.facing(), 0), effect.scale, effect.pause)
 			hero.touched[0] = true
+			if pause >= 0 and attack == &"kick":
+				_kick_contact(hero, contact)
+
+
+func _kick_contact(hero: Dictionary, point: Vector2) -> void:
+	# The same boot can touch a teammate and an enemy in a single swing.
+	if hero.slot == 1:
+		if yard._swing_impacted:
+			return
+		yard._swing_impacted = true
+	elif hero.touched.has(&"kick"):
+		return
+	hero.touched[&"kick"] = true
+	yard._show_impact(point, &"kick")
 
 
 func _others(slot: int) -> Array:
@@ -749,20 +773,21 @@ func flame(kind: StringName, source: Vector2, axis: Vector2, reach: float, shoot
 			_friendly(hero, Book.projectile(kind).damage, source)
 
 
-func _friendly(other: Dictionary, raw: int, source: Vector2) -> void:
+func _friendly(other: Dictionary, raw: int, source: Vector2) -> bool:
 	if not friendly_fire or raw <= 0:
-		return
+		return false
 	var away: Vector2 = (other.rig.global_position - source).normalized()
 	var health: int = yard._health.player if other.slot == 1 else other.health
 	var hit := Combat.apply_damage(other.motion, health, &"hit_reaction", away, maxi(1, roundi(raw * FRIENDLY_DAMAGE_SCALE)), 0, true)
 	if hit.is_empty():
-		return
+		return false
 	if other.slot == 1:
 		yard._on_crypt_player_hit(&"hit_reaction", away, hit.amount, hit.fatal)
 		_arena.update_player_health(yard._health.player)
 	else:
 		other.health -= hit.amount
 		_hurt(other.rig, &"hit_reaction", away, hit.amount, hit.fatal)
+	return true
 
 
 func _hurt(rig: EmberGuard, _kind: StringName, direction: Vector2, amount: int, _fatal: bool) -> void:
