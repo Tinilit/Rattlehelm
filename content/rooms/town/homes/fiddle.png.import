@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/fiddle.png-50d786464a4659140d9ec874faed5d8c.c
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.86
+compress/lossy_quality=0.94
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

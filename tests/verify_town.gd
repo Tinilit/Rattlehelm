@@ -3,6 +3,7 @@ extends SceneTree
 const MAIN := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
 const Backdrop := preload("res://game/depth_backdrop.gd")
+const Search := preload("res://game/scenery_search.gd")
 const Door := preload("res://game/depth_door.gd")
 const FINISH := {&"damage": 1000, &"reaction": &"hit_reaction"}
 var yard
@@ -45,8 +46,15 @@ func _art_path(background: Backdrop) -> String:
 	return background._art.resource_path if background._art != null else ""
 
 
+func _check_detail(texture: Texture2D, size: Vector2, label: String) -> void:
+	var hd := size * (1920.0 / 1280.0)
+	_check(texture != null and texture.get_width() >= hd.x and texture.get_height() >= hd.y,
+		"Full HD without upscaling for %s" % label)
+
+
 func _scenery_cycle() -> void:
 	var background := Backdrop.new()
+	var search := Search.new()
 	var doors := {}
 	var paths := {}
 	var names := {}
@@ -73,14 +81,37 @@ func _scenery_cycle() -> void:
 		_check(home.scenery == id and home.indoors and home.bounds == original.bounds and home.exit == original.exit
 			and home.enemies == original.enemies and home.chest_position == original.chest_position
 			and home.chest_reward == original.chest_reward, "Changing the interior preserves the seeded patrol and reward")
+		search.configure(shop)
+		_check(absf(search._sites[0].x - search._sites[1].x) > Search.REACH.x, "Separate shop sites in district %d" % id)
+		for site in search._sites:
+			_check(site.x + Search.REACH.x < yard._stage.merchant.position.x - yard._stage.merchant.REACH.x,
+				"Shop searches leave the entire approach clear in district %d" % id)
 		for plan: Plan in [street, home]:
 			background.setup(plan)
 			var path := _art_path(background)
 			var label := plan.location_name()
+			var wall := Backdrop.wall(plan)
+			search.configure(plan)
+			for site in search._sites:
+				_check(wall.has_point(site), "Both glints stay on the wall in %s" % label)
+			_check_detail(background._art, wall.size, label)
+			_check(is_equal_approx(wall.end.y, Backdrop.CURB), "Wall meets the floor in %s" % label)
+			if plan.indoors:
+				_check(background._wings.is_empty(), "Street textures released on entering %s" % label)
+				_check_detail(background._ground, Backdrop.FLOOR_SPAN, "Floorboards")
+			else:
+				if not plan.house.is_zero_approx():
+					_check(is_equal_approx(wall.get_center().x, plan.house.x), "Entrance alignment in %s" % label)
+				_check_detail(background._ground, Vector2(Backdrop.LANE_WIDTH, wall.size.y), "Alley")
+				for wing in background._wings:
+					_check_detail(wing, Backdrop.FRONT, "Neighboring building")
+				var span := Backdrop.FRONT.x + Backdrop.LANE_WIDTH
+				_check(wall.position.x - span <= 0 and wall.end.x + (background._wings.size() - 1) * span >= plan.width,
+					"Buildings reach both ends of %s" % label)
 			if id == -1:
-				_check(background._art == null and background._shed == null, "Original streets and homes clear the previous scenery")
+				var file := "hearth.png" if plan.indoors else ("lantern-row.png" if depth == 1 else "smithy.png")
+				_check(path.get_file() == file, "Original streets and homes load their own painting")
 				continue
-			_check((background._shed == null) == plan.indoors, "Only streets need an outbuilding")
 			_check(path.get_file() == Plan.DISTRICTS[id].id + ".png", "Matching workshop and lane for %s" % label)
 			var catalogue := homes if plan.indoors else streets
 			if catalogue.has(id):
@@ -94,8 +125,10 @@ func _scenery_cycle() -> void:
 	_check(streets.size() == 10 and homes.size() == 10 and doors.size() == 11
 		and paths.size() == 20 and names.size() == 20, "Ten streets and ten accessible interiors beyond the original town")
 	background.setup(null)
-	_check(background._art == null, "Resetting a street clears the selected painting")
+	_check(background._art == null and background._ground == null and background._wings.is_empty(),
+		"Resetting a street releases the selected paintings")
 	background.free()
+	search.free()
 
 
 func _check_single_door() -> void:
@@ -217,7 +250,7 @@ func _house(summoners: int) -> void:
 	_check_arrival()
 	var inside: Plan = yard._stage.plan
 	var home := [_art_path(yard._stage._background), inside.location_name()]
-	_check(inside.scenery == id and home == homes.get(id, ["", "Hearth Hall"])
+	_check(inside.scenery == id and home == homes.get(id, ["res://content/rooms/town/hearth.png", "Hearth Hall"])
 		and yard._room_status.text.contains(inside.location_name()), "The door opens its own named interior")
 	_check(yard._stage.plan.indoors and yard._encounter.living_count() == 4
 		and not yard._encounter._portal.visible and not street.visible, "A fresh indoor patrol replaces the street")
@@ -249,11 +282,11 @@ func _house(summoners: int) -> void:
 
 func _run() -> void:
 	seed(29)
-	_scenery_cycle()
 	yard = MAIN.instantiate()
 	root.add_child(yard)
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
+	_scenery_cycle()
 	_guild_halls()
 	yard._stage.run_seed = 29
 	yard.mana = 17
@@ -263,7 +296,7 @@ func _run() -> void:
 	_check(yard.request_passage() and not yard._encounter.progress().portal_room, "Opening street has a patrol")
 	_check_patrol(0, 0)
 	_check(yard._stage.plan.scenery == -1 and yard._stage.plan.location_name() == "Lantern Row"
-		and yard._stage._background._art == null, "Lantern Row retains its original art and name")
+		and _art_path(yard._stage._background).get_file() == "lantern-row.png", "Lantern Row has its own art and name")
 	var well = yard._stage.well
 	_check(not yard._near_well(), "Well out of reach from the entrance")
 	yard.guard.position = well.position + Vector2(0, 60)

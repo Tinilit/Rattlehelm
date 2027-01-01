@@ -146,7 +146,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		# Separate the threshold from the boss chest landing in the centre.
 		house = Vector2(1410, 530)
 	elif number == 1:
-		# The original Lantern Row painting has its door farther left.
+		# Keep the Lantern Row entrance clear of the first well.
 		house = Vector2(1008, 530)
 	elif number > 1 and not has_portal:
 		bays = rng.randi_range(7, 9) + mini(2, (index - 2) / 3)
@@ -156,7 +156,7 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 		if number % 2 == 0 or special_house:
 			house = Vector2(HOUSE_X, 530)
 			if scenery < 0:
-				# Only the forge backdrop has an entrance at HOUSE_X.
+				# Alternate the original bakery with the forge on later visits.
 				theme |= 1
 	width = BAY * bays
 	var margin := 47 if indoors else 94

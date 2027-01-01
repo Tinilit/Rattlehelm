@@ -1,9 +1,8 @@
 extends RefCounted
 ## Painted into the background once. Nothing here is a pickup or a collider.
 
-const Plan := preload("res://game/depth_room.gd")
 const ATLAS := preload("res://content/rooms/town/details/town-props.png")
-# Regions are in the artist's original pixels. The Web texture imports smaller.
+# Regions are in the artist's original pixels.
 const SHEET_SIZE := Vector2(1774, 887)
 const WHEEL := Rect2(22, 56, 347, 352)
 const HORSESHOE := Rect2(396, 95, 286, 311)
@@ -17,28 +16,20 @@ const APPLES := Rect2(983, 568, 423, 247)
 const SCALES := Rect2(1421, 485, 337, 347)
 
 
-static func decorate(canvas: Node2D, plan: Plan) -> void:
-	# Bottom-centre anchors in painted world coordinates, measured against
-	# the guard's 67 px belt height. All floor props stay behind the walk lane.
-	if plan == null or (not plan.indoors and plan.theme % 2 != 0):
-		var shift := 0.0 if plan == null else plan.house.x - Plan.YARD_HOUSE.x
-		var forge := Color("cbbdbb")
-		if plan == null: # The street version has an entrance arch here.
-			_place(canvas, WHEEL, 73, 466, 82, forge, 0.34)
-		_place(canvas, HORSESHOE, 578 + shift, 247, 29, Color("f6e4cf"))
-		_place(canvas, COAL, 550 + shift, 466, 37, forge, 0.46)
-		_place(canvas, FLOWERS, 742 + shift, 391, 87, forge)
-	elif plan.indoors:
-		_place(canvas, WOOL, 110, 466, 43, Color("c8bdbd"), 0.45)
-		_place(canvas, CAT, 367, 469, 54, Color("ffccaa"), 0.50)
-		_place(canvas, LUTE, 792, 465, 44, Color("c8bdbd"), 0.32)
-	else:
-		var dusk := Color("c6c3d5") if plan.theme == 0 else Color("98b4ca")
-		_place(canvas, GARLIC, 506, 248, 25, dusk)
-		# Leave the right half of the counter clear when the well is in front.
-		var by_well: bool = absf(plan.well.x - 1460) < 180
-		_place(canvas, APPLES, 1277 if by_well else 1318, 396, 61, dusk, 0.46)
-		_place(canvas, SCALES, 1338 if by_well else 1463, 396, 47, Color("f6e4cf"), 0.24)
+static func decorate(canvas: Node2D, painting: String, wall: Rect2) -> void:
+	# The furnishings in the other districts are part of their own paintings.
+	var x := wall.position.x
+	var y := wall.end.y + 5
+	var tint := Color("c7b9bc")
+	match painting:
+		"hearth":
+			_place(canvas, LUTE, wall.end.x - 12, y, 40, tint, 0.32)
+		"smithy":
+			_place(canvas, HORSESHOE, x + 277, y - 258, 30, tint)
+			_place(canvas, COAL, x + 150, y, 39, tint, 0.46)
+		"lantern-row":
+			_place(canvas, GARLIC, x + 63, y - 230, 23, tint)
+			_place(canvas, APPLES, x + 688, y, 63, tint, 0.46)
 
 
 static func _place(canvas: Node2D, source: Rect2, x: float, y: float, width: float,

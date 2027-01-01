@@ -12,19 +12,45 @@ const RESOURCES := [&"ingot", &"powder", &"casings", &"sage", &"mint", &"yarrow"
 const EARLY_SUPPLIES := [
 	[&"ingot", &""], [&"sage", &""], [&"ingot", &"ruby"], [&"ingot", &"crystal"],
 ]
-# Painted world coordinates in each district. Two outdoor sites, then two
-# indoor ones. Use the curb projection for the prompt, the art for the glint.
-const SITES := {
-	"herbs": [Vector2(279, 353), Vector2(1584, 327), Vector2(622, 372), Vector2(771, 267)],
-	"nets": [Vector2(266, 402), Vector2(1482, 412), Vector2(659, 264), Vector2(1241, 315)],
-	"coal": [Vector2(497, 391), Vector2(1304, 435), Vector2(669, 416), Vector2(1594, 399)],
-	"linen": [Vector2(494, 408), Vector2(1600, 362), Vector2(728, 400), Vector2(1336, 400)],
-	"ink": [Vector2(403, 410), Vector2(1517, 398), Vector2(362, 371), Vector2(1203, 411)],
-	"hops": [Vector2(386, 349), Vector2(1364, 423), Vector2(725, 367), Vector2(1321, 347)],
-	"roots": [Vector2(588, 327), Vector2(1276, 412), Vector2(390, 388), Vector2(1262, 252)],
-	"staves": [Vector2(809, 360), Vector2(1433, 386), Vector2(638, 394), Vector2(1234, 392)],
-	"fiddle": [Vector2(629, 363), Vector2(1628, 359), Vector2(663, 369), Vector2(1296, 369)],
-	"thicket": [Vector2(425, 328), Vector2(1293, 339), Vector2(467, 292), Vector2(1584, 410)],
+# Positions in the artwork, before fitting it to the curb. The two maps
+# use separate references so changing the room framing also moves the glints.
+const STREET_SIZE := Vector2(1902, 827)
+const STREET_SITES := {
+	"lantern-row": [Vector2(657, 679), Vector2(1494, 601)],
+	"smithy": [Vector2(590, 571), Vector2(1399, 651)],
+	"herbs": [Vector2(465, 653), Vector2(1512, 604)],
+	"nets": [Vector2(594, 669), Vector2(1352, 607)],
+	"coal": [Vector2(523, 641), Vector2(1572, 657)],
+	"linen": [Vector2(465, 585), Vector2(1385, 608)],
+	"ink": [Vector2(425, 613), Vector2(1534, 682)],
+	"hops": [Vector2(440, 625), Vector2(1691, 640)],
+	"roots": [Vector2(506, 511), Vector2(1317, 678)],
+	"staves": [Vector2(611, 557), Vector2(1308, 596)],
+	"fiddle": [Vector2(424, 664), Vector2(1477, 613)],
+	"thicket": [Vector2(405, 478), Vector2(1557, 576)],
+}
+const HOME_SIZE := Vector2(1921, 819)
+const HOME_SITES := {
+	"hearth": [Vector2(385, 581), Vector2(1791, 378)],
+	"herbs": [Vector2(271, 570), Vector2(554, 425)],
+	"nets": [Vector2(389, 475), Vector2(1382, 658)],
+	"coal": [Vector2(519, 321), Vector2(1409, 314)],
+	"linen": [Vector2(584, 619), Vector2(1410, 646)],
+	"ink": [Vector2(391, 543), Vector2(1431, 384)],
+	"hops": [Vector2(426, 517), Vector2(1418, 497)],
+	"roots": [Vector2(344, 530), Vector2(1422, 352)],
+	"staves": [Vector2(493, 510), Vector2(1810, 625)],
+	"fiddle": [Vector2(405, 453), Vector2(1801, 291)],
+	"thicket": [Vector2(168, 441), Vector2(1421, 452)],
+}
+# The trader occupies the right bay. Use another item to the left of
+# the arch in his houses, leaving the entire approach clear for trading.
+const SHOP_ALTERNATES := {
+	"hearth": Vector2(89, 682), "nets": Vector2(150, 706),
+	"coal": Vector2(95, 649), "linen": Vector2(86, 660),
+	"ink": Vector2(148, 538), "hops": Vector2(180, 712),
+	"roots": Vector2(136, 535), "staves": Vector2(138, 520),
+	"fiddle": Vector2(165, 716), "thicket": Vector2(453, 227),
 }
 const GLINT := [
 	Vector2(0, -10), Vector2(2, -2), Vector2(8, 0), Vector2(2, 2),
@@ -49,32 +75,17 @@ func configure(plan: Plan) -> void:
 	_highlight = -1
 	if plan == null:
 		_sites = PackedVector2Array(GuildHall.SITES)
-	elif plan.smithy:
-		# Tool pail and anvil in the smithy's alternate crop, clear of the armor stand.
-		_sites = PackedVector2Array([Vector2(94, 408), Vector2(663, 351)])
-	elif plan.scenery >= 0:
-		var id: String = Plan.DISTRICTS[plan.scenery].id
-		var sites: Array = SITES[id]
-		var start := 2 if plan.indoors else 0
-		_sites = PackedVector2Array([sites[start], sites[start + 1]])
-		if plan.has_portal:
-			# The painting moves with the doorway to clear the boss chest.
-			for i in 2:
-				_sites[i].x += plan.house.x - Plan.HOUSE_X
-		if plan.indoors:
-			# The original measurements are on a 2172-wide painting offset by -54.
-			# Both searchable objects in the herbalist painting share the left wall.
-			for i in 2:
-				var panel := 0 if id == "herbs" else i
-				_sites[i].x += 54 + panel * plan.width * 0.5 - Backdrop.HOME_CUTS[id][panel]
-	elif plan.indoors:
-		_sites = PackedVector2Array([Vector2(110, 438), Vector2(792, 424)])
-	elif plan.theme % 2 != 0:
-		var shift := plan.house.x - Plan.YARD_HOUSE.x
-		_sites = PackedVector2Array([Vector2(550 + shift, 439), Vector2(742 + shift, 364)])
 	else:
-		var apples := 1277 if absf(plan.well.x - 1460) < 180 else 1318
-		_sites = PackedVector2Array([Vector2(868, 412), Vector2(apples, 373)])
+		var painting := Backdrop.painting(plan)
+		var wall := Backdrop.wall(plan)
+		var reference := HOME_SIZE if plan.indoors else STREET_SIZE
+		var points: Array = HOME_SITES[painting] if plan.indoors else STREET_SITES[painting]
+		_sites.clear()
+		for i in points.size():
+			var point: Vector2 = points[i]
+			if plan.merchant and i == 1:
+				point = SHOP_ALTERNATES.get(painting, point)
+			_sites.append((wall.position + point * wall.size / reference).round())
 	queue_redraw()
 
 
