@@ -5,7 +5,8 @@
 html,body{margin:0;background:#120d10;color:#ffedcf;height:100%;overflow:hidden;font-family:Interface,sans-serif}
 body{user-select:none;-webkit-user-select:none}
 canvas,video,#status{position:fixed;inset:0;width:100%;height:100%;outline:0}
-video{object-fit:contain;touch-action:none;background:#100d10;cursor:crosshair}
+canvas,video{touch-action:none}
+video{object-fit:contain;background:#100d10;cursor:crosshair}
 #status{
   --art:url(cliff.webp);
   display:flex;overflow:auto;
@@ -178,6 +179,7 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 .leader #instructions{left:auto;right:0;transform:none}
 @media(max-width:1050px),(pointer:coarse){
   #party.leader{left:50%;right:auto;transform:translateX(-50%);bottom:11%;flex-wrap:wrap;justify-content:center;max-width:99%;width:max-content}
+  #game[data-shared-bag=true] ~ #party.leader{bottom:max(6px,env(safe-area-inset-bottom))}
   .leader #instructions{left:50%;right:auto;transform:translateX(-50%)}
 }
 @media(max-width:570px){

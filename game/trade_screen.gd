@@ -515,7 +515,7 @@ func _shop() -> void:
 
 func _backpack() -> void:
 	_frame(RIGHT,Color("452021"))
-	_text("Backpack",682,83,34,BONE,-1,SERIF)
+	_text("Shared bag" if _pack.shared_with_party() else "Backpack",682,83,34,BONE,-1,SERIF)
 	draw_circle(Vector2(970,71),12,GOLD,true,-1,true)
 	draw_circle(Vector2(970,71),9,BRASS,true,-1,true)
 	draw_rect(Rect2(968,65,4,12),GOLD)

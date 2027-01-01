@@ -343,7 +343,7 @@ test('a late sample cannot restart a held attack after an input timeout', () => 
   assert.deepEqual(r.received.at(-1).input, [1, 0, .3, .5, 0]);
 });
 
-test('ordered actions, menus and trades invalidate older motion', () => {
+test('ordered actions, menus and the shared inventory invalidate older motion', () => {
   const r = room();
   r.aim(.1);
   r.aim(.2);
@@ -351,7 +351,7 @@ test('ordered actions, menus and trades invalidate older motion', () => {
   r.deliver(0);
   assert.deepEqual(r.received.at(-1), { action: ['auto'] });
   r.aim(.3);
-  for (const [open, close] of [[{menu: 2}, {menu: 0}], [{trading: [1,2]}, {trading: [0,0]}]]) {
+  for (const [open, close] of [[{menu: 2}, {menu: 0}], [{menu: 1, sharedBag: true}, {menu: 0}]]) {
     r.aim(.4);
     const i = r.samples.length - 1;
     r.host.net.menuMode(true);

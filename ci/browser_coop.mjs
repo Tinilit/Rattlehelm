@@ -133,8 +133,7 @@ try {
     const box = await client.locator('#vitals').boundingBox();
     assert.ok(box && box.y < 48 && box.x < 48, slot + ' has a personal upper-left HUD');
   }
-  // The new kit contains just the equipped dagger. Take it off for trade
-  // and get a gun and staff from the Yard's training tools explicitly.
+  // Each guard starts with one equipped dagger. Put both in the same bag.
   await host.keyboard.press('Tab');
   await owner(1);
   assert.ok(await guest.locator('#vitals').isHidden(), 'HUD clears the shared inventory');
@@ -144,6 +143,34 @@ try {
   await host.mouse.click(237, 542, {button: 'right'});
   await host.keyboard.press('Tab');
   await owner(0);
+  await host.waitForFunction(() => /Main\s+Empty/.test(document.querySelector('#gear').textContent));
+  await guest.keyboard.press('KeyX');
+  await owner(2);
+  assert.equal(await guest.locator('#game').getAttribute('data-shared-bag'), 'true');
+  await guest.mouse.click(237, 542, {button: 'right'});
+  await guest.click('#bag');
+  await owner(0);
+  await guest.waitForFunction(() => document.querySelector('#gear').textContent.includes('Unarmed'));
+
+  // Keep both buttons down during the moves. P1 is sorting in P2's menu.
+  // Equipping each other's dagger from its new location verifies both drops.
+  await guest.click('#bag');
+  await owner(2);
+  await Promise.all([host.mouse.move(606, 202), guest.mouse.move(714, 202)]);
+  await Promise.all([host.mouse.down(), guest.mouse.down()]);
+  await Promise.all([host.mouse.move(876, 310, {steps: 10}), guest.mouse.move(876, 418, {steps: 10})]);
+  await Promise.all([host.mouse.up(), guest.mouse.up()]);
+  await guest.mouse.click(876, 310, {button: 'right'});
+  await guest.keyboard.press('KeyX');
+  await owner(0);
+  await guest.waitForFunction(() => document.querySelector('#gear').textContent.includes('Dagger'));
+  await host.click('#bag');
+  await owner(1);
+  await host.mouse.click(876, 418, {button: 'right'});
+  await host.keyboard.press('KeyX');
+  await owner(0);
+  await host.waitForFunction(() => document.querySelector('#gear').textContent.includes('Dagger'));
+  console.log('P1 and P2 sorted the same bag simultaneously and equipped each other’s dagger.');
   await guest.keyboard.press('KeyV');
   const loadout = guest.locator('#settings select').first();
   await loadout.selectOption({label: 'Ember Pistol'});
@@ -154,7 +181,7 @@ try {
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));
   assert.match(await guest.locator('#ammo').innerText(), /112 reserve/);
   assert.equal(await host.locator('#ammo').innerText(), '');
-  // P2's second set starts empty. Switch back while editing the guest's own pack.
+  // P2's second set starts empty. Switch back from P2's equipment panel.
   const hostGear = await host.locator('#gear').innerText();
   await guest.keyboard.press('KeyE');
   await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
@@ -190,63 +217,15 @@ try {
   await guest.waitForFunction(() => document.querySelector('#hp').textContent === '100/100');
   await guest.keyboard.press('Escape');
   console.log('Verified separate P1 and P2 health, mana and ammunition after damage, a shot and Renewal.');
-  // Both browsers must agree on the same offer. Observe real pack counts
-  // after reopening, rather than inferring success from the dialog closing.
-  await guest.keyboard.press("KeyX");
-  await guest.click('#exchange [data-action=invite][data-index="1"]');
-  await host.click('#exchange [data-action=accept]');
-  function item(client, side, file, incoming = false) {
-    return client.locator('#exchange-' + side + ' .item' + (incoming ? '.incoming' : ':not(.incoming)'),
-      { has: client.locator('img[src$="' + file + '.png"]') });
-  }
-  async function dragAcross(client, tile, side) {
-    await tile.dragTo(client.locator('#exchange-' + side + ' .grid'));
-  }
-  const dagger = item(host, 'mine', 'weapon-dagger');
-  const received = item(guest, 'mine', 'weapon-dagger', true);
-  await dragAcross(host, dagger, 'theirs');
-  await item(host, 'theirs', 'weapon-dagger', true).waitFor();
-  await dragAcross(guest, received, 'theirs');
-  await item(guest, 'theirs', 'weapon-dagger').waitFor();
-  await dragAcross(host, dagger, 'theirs');
-  await received.waitFor();
-  const rounds = item(guest, 'mine', 'ammo-light');
-  // P1 can propose taking a whole stack from P2. P2 can undo that
-  // proposal from the other bag before offering a single round.
-  await dragAcross(host, item(host, 'theirs', 'ammo-light'), 'mine');
-  const whole = item(host, 'mine', 'ammo-light', true);
-  await whole.waitFor();
-  assert.equal(await whole.getAttribute('data-count'), '112');
-  await dragAcross(guest, item(guest, 'theirs', 'ammo-light', true), 'mine');
-  await item(host, 'theirs', 'ammo-light').waitFor();
-  await rounds.click();
-  await guest.click('#exchange [data-step=one]');
-  await item(host, 'mine', 'ammo-light', true).waitFor();
-  await guest.locator('#exchange-mine .item[data-count="111"]:has(img[src$="ammo-light.png"])').waitFor();
-  await host.waitForFunction(() => [...document.querySelectorAll("#exchange img")].every(i => i.naturalWidth));
-  if (process.env.RATTLEHELM_TRADE_SCREEN) await host.screenshot({ path: process.env.RATTLEHELM_TRADE_SCREEN });
-  await host.click('#exchange [data-action=confirm]');
-  await guest.locator('#exchange .ready').waitFor();
-  await guest.click('#exchange [data-action=confirm]');
-  await host.locator('#exchange').waitFor({ state: 'hidden' });
-  await guest.locator('#exchange').waitFor({ state: 'hidden' });
-  await guest.click('#trade');
-  await guest.locator('#exchange-mine img[src$="weapon-dagger.png"]').nth(1).waitFor();
-  await guest.locator('#exchange-mine .item[data-count="111"]:has(img[src$="ammo-light.png"])').waitFor();
-  await guest.keyboard.press('Escape');
-  await guest.locator('#exchange').waitFor({ state: 'hidden' });
-  assert.equal(await guest.locator('#bag').evaluate(b => b.hidden), false,
-    'Guest controls must be available as soon as the exchange closes');
-  console.log("Exchanged a dagger for one round and verified guest inventory.");
   const resolution = () => guest.locator('#game').evaluate(v => v.videoWidth + '×' + v.videoHeight);
-  const afterTrade = await resolution();
+  const afterBag = await resolution();
   try {
     await guest.waitForFunction(() => {
       const video = document.querySelector('#game');
       return video.videoWidth >= 1280 && video.videoHeight >= 720;
     });
   } catch (error) {
-    throw new Error('Guest stream after trade was ' + afterTrade + ', now ' + await resolution() +
+    throw new Error('Guest stream after sorting was ' + afterBag + ', now ' + await resolution() +
       '. Expected at least 1280×720. ' + error.message);
   }
   console.log('Received HD gameplay at', await guest.locator('#game').evaluate(v => [v.videoWidth, v.videoHeight]));

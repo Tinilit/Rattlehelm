@@ -63,12 +63,17 @@ func _inventory() -> void:
 	var host_weapon: StringName = yard.guard.held_item(&"near")
 	guest.axis = Vector2.RIGHT
 	guest.held = party.ATTACK
-	guest.pack.collect(&"falchion")
-	var sword: Dictionary = guest.pack.items.filter(func(item): return item.id == &"falchion")[0]
+	var shared = yard.inventory.pack
+	shared.collect(&"falchion")
+	var sword: Dictionary = shared.items.filter(func(item): return item.id == &"falchion")[0]
+	var cell := Vector2i(5, 3)
+	_check(shared.move(sword.index, cell), "P1 moves a newly collected sword")
 	party.command([2, "action", "inventory"])
 	_check(paused and menus.owner == 2 and inventory.visible
 		and not yard.inventory.visible and guest.held == 0 and guest.axis.is_zero_approx(),
 		"Open P2's own paper doll and release held actions")
+	_check(guest.pack.item_at(cell) == sword.index and party.guests[3].pack.item_at(cell) == sword.index,
+		"P2 and P3 see P1's sword in the same cell")
 	var origin: Vector2 = yard.guard.position
 	party.command([2, "input", 1, 0, 0.8, 0.5, party.ATTACK])
 	yard.tick(1.0 / 60, Vector2.RIGHT, true)
@@ -76,8 +81,7 @@ func _inventory() -> void:
 		"Movement and attacks stay paused even on the frame the guest opens Tab")
 	party.command([3, "action", "close"])
 	_click(Inventory.EXIT.get_center(), MOUSE_BUTTON_LEFT, false, 3)
-	party.command([3, "exchange", "open", 0, 0, 0, 0])
-	_check(not menus.request(3, "inventory") and not party.exchange.active() and menus.owner == 2,
+	_check(not menus.request(3, "inventory") and menus.owner == 2,
 		"P3 cannot take over an open menu")
 	_click(_cell(Inventory.GRID_ORIGIN, sword), MOUSE_BUTTON_RIGHT)
 	_check(guest.rig.held_item(&"near") == &"falchion" and guest.pack.worn.near == sword.index
@@ -87,11 +91,12 @@ func _inventory() -> void:
 	_click(Inventory.EXIT.get_center())
 	_check(not paused and not inventory.visible and menus.owner == 0, "Pointer close resumes play")
 	yard._open_inventory()
-	_check(not menus.request(2, "inventory") and yard.inventory.visible, "P1's inventory remains exclusive")
+	_check(not menus.request(2, "inventory") and not menus.request(2, "recipes") and yard.inventory.visible,
+		"P1 keeps control of the shared bag while it is open")
+	_check(shared.owned_count(&"falchion") == 0 and not shared.equip(sword.index, &"near")
+		and not shared.sell(sword.index) and guest.rig.held_item(&"near") == &"falchion",
+		"P1 cannot equip or sell the only sword while P2 is wearing it")
 	yard.inventory.close()
-	party.command([1, "exchange", "open", 0, 0, 0, 0])
-	_check(party.exchange.active() and not menus.request(2, "recipes"), "Peer trade and native menus are exclusive")
-	party.command([1, "exchange", "cancel", 0, 0, party.exchange.session, 0])
 
 
 func _workshop() -> void:
@@ -122,7 +127,8 @@ func _workshop() -> void:
 				break
 		_check(guest.rig.held_item(&"near") == &"greatsword"
 			and guest.pack.worn.has(&"near") and not guest.pack.worn.has(&"far")
-			and yard.guard.held_item(&"near") != &"greatsword", "Workshop changes only guest equipment")
+			and yard.guard.held_item(&"near") != &"greatsword" and yard.inventory.pack.owned_count(&"falchion") == 1,
+			"Workshop changes only guest equipment and returns the sword to the shared bag")
 		party.command([2, "action", "key", "KeyI"])
 		_check(not paused and not menus.stand.is_open(),
 			"Workshop key toggles the guest panel")
@@ -131,14 +137,15 @@ func _workshop() -> void:
 func _crafting() -> void:
 	var book = guest.inventory.book
 	var initial: int = guest.pack.item_count(&"healing_potion")
-	var host: int = yard.inventory.pack.item_count(&"healing_potion")
-	guest.pack.add_resource(&"sage", 1)
+	yard.inventory.pack.add_resource(&"sage", 1)
 	guest.pack.add_resource(&"yarrow", 1)
 	party.command([2, "action", "recipes"])
 	_check(book.visible, "J opens the guest recipe book directly")
 	_click(book.position + book.CRAFT.get_center())
 	_check(guest.pack.item_count(&"healing_potion") == initial + 1 and guest.pack.item_count(&"sage") == 0
-		and yard.inventory.pack.item_count(&"healing_potion") == host, "Craft from P2 ingredients into P2's bag")
+		and yard.inventory.pack.item_count(&"healing_potion") == initial + 1
+		and yard.inventory.pack.item_count(&"yarrow") == 0 and not party.guests[3].pack.can_craft(&"healing_potion"),
+		"P2 combines ingredients from both players and the party sees one potion")
 	party.command([2, "action", "key", "KeyJ"])
 	_check(not paused and guest.motion.combat_state() == &"craft",
 		"Close J and animate the correct character")
@@ -148,28 +155,30 @@ func _shop() -> void:
 	yard._stage.plan = Plan.new(2, 52)
 	yard._set_room(true)
 	yard._enter_house()
-	guest.gold = 0
-	var host_gold: int = yard._gold
-	guest.pack.add_resource(&"ruby", 3)
+	yard._gold = 7
+	yard.inventory.pack.add_resource(&"ruby", 3)
 	guest.rig.position = yard._stage.merchant.position + Vector2(400, 0)
 	_check(not menus.open_shop(guest), "Remote shop cannot be opened from across the house")
 	guest.rig.position = yard._stage.merchant.position + Vector2(-80, 20)
 	party.command([2, "action", "interact"])
-	_check(paused and menus.trade.visible, "Guest opens the merchant screen")
+	_check(paused and menus.trade.visible and menus.trade.gold == 7, "Guest opens the shop with the party's balance")
 	if menus.owner == 2:
 		_click(_cell(Trade.ORIGIN, guest.pack.entry(&"ruby")), MOUSE_BUTTON_RIGHT)
-		_check(guest.gold == 90 and guest.pack.item_count(&"ruby") == 0 and yard._gold == host_gold,
-			"Sell the guest's stack without crediting P1")
+		_check(yard._gold == 97 and menus.trade.gold == 97 and yard.inventory.pack.item_count(&"ruby") == 0,
+			"P2 sells P1's whole stack once for the shared purse")
 		var initial: int = guest.pack.item_count(&"healing_potion")
+		var price := Trade.price(menus.trade._offers[4], false)
 		_click(menus.trade._row(4).get_center(), MOUSE_BUTTON_LEFT, true)
-		_check(guest.gold < 90 and guest.pack.item_count(&"healing_potion") == initial + 1 and yard._gold == host_gold,
-			"Double click buys directly into the guest's backpack")
+		_check(yard._gold == 97 - price and yard.inventory.pack.item_count(&"healing_potion") == initial + 1
+			and guest.pack.item_count(&"healing_potion") == initial + 1,
+			"Double click spends the shared gold and buys one potion for the party")
 		var amulet: Dictionary = menus.trade._offers.back()
-		var before: int = guest.gold
+		var before: int = yard._gold
 		_click(menus.trade._row(menus.trade._offers.size() - 1).get_center(), MOUSE_BUTTON_LEFT, true)
 		_check(amulet.slot == &"amulet" and guest.pack.item_count(amulet.id) == 1
-			and guest.gold == before - Trade.price(amulet, false) and yard._gold == host_gold,
-			"P2 buys the only amulet with their own gold")
+			and yard._gold == before - Trade.price(amulet, false) and party._vitals(guest).gold == yard._gold
+			and yard.inventory.pack.item_count(amulet.id) == 1,
+			"P2 buys the only amulet from the shared purse")
 		_check(menus.trade._goods.items[menus.trade._offers.size()].id == &"ruby",
 			"The guest's buyback lot still follows the remaining offers")
 		_click(Trade.EXIT.get_center())
@@ -185,12 +194,15 @@ func _shop() -> void:
 
 func _disconnect() -> void:
 	var inventory: Inventory = guest.inventory
+	var before: int = yard.inventory.pack.owned_count(&"greatsword")
 	_check(menus.request(2, "inventory"), "Open before disconnect")
 	var point: Vector2 = Inventory.SLOTS.near.get_center() / Vector2(1280, 720)
 	party.command([2, "action", "pointer", point.x, point.y, MOUSE_BUTTON_LEFT, true, false])
 	party.command([2, "leave"])
 	_check(menus.owner == 0 and not paused and inventory.is_queued_for_deletion(),
 		"Disconnect releases the modal and discards the former player's UI")
+	_check(yard.inventory.pack.owned_count(&"greatsword") == before + 1,
+		"An interrupted drag returns the departing player's weapon exactly once")
 	party.command([3, "action", "inventory"])
 	party.command([2, "action", "pointer", point.x, point.y, MOUSE_BUTTON_LEFT, false, false])
 	_click(Inventory.BOOK.get_center(), MOUSE_BUTTON_LEFT, false, 3)

@@ -424,6 +424,8 @@ func _ready() -> void:
 func start_coop(bridge = null) -> void:
 	if party == null:
 		party = Party.new()
+		inventory.player_slot = 1
+		inventory.touch_mode = false
 		_add_shot_voices(9) # Three guest pistols, up to three voices each.
 		add_child(party)
 		party.setup(self, bridge)
@@ -474,7 +476,8 @@ func _enable_touch() -> void:
 	_inventory_button.inventory_button = true
 	$Overlay/Controls.add_child(_inventory_button)
 	_inventory_button.pressed.connect(_open_inventory)
-	inventory.touch_mode = true
+	# In co-op every pointer uses the same grid, including on touch screens.
+	inventory.touch_mode = party == null
 	_actions.hide()
 	_debug_toggle.text = "Training tools"
 	_passage.custom_minimum_size = Vector2(290, 80)
@@ -500,6 +503,8 @@ func _room_cleared() -> bool:
 
 
 func _open_inventory(recipes := false) -> void:
+	if party and party.menus.owner:
+		return
 	if _health.player <= 0 or trade.visible or inventory.visible or _stage.falling or _menu_navigation or equipment_stand.is_open():
 		return
 	# Release held buttons when the menu takes input. An action already in
@@ -565,9 +570,6 @@ func _block_action() -> StringName:
 
 
 func _input(event: InputEvent) -> void:
-	if party and party.exchange.active():
-		get_viewport().set_input_as_handled()
-		return
 	if event.is_action(&"yard_cheats", true):
 		if event.is_action_pressed(&"yard_cheats") and show_controls and _health.player > 0 \
 				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
@@ -776,9 +778,6 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if party:
 		party.poll()
 		if party.menus.owner:
-			return
-		if party.exchange.active():
-			party.exchange.advance(delta)
 			return
 	if trade.visible or inventory.visible:
 		return
@@ -1728,7 +1727,7 @@ func _take_display_loot(guest := {}) -> void:
 	if not _near_display(actor):
 		return
 	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
-	# Equipment can change in the house, including via co-op trades.
+	# Equipment can change in the house.
 	_fit_smithy_set()
 	# Leave both hands as chosen by the player, including on autoplay.
 	for id in _stage.display.take():
@@ -1760,7 +1759,7 @@ func _take_search_loot(guest := {}) -> void:
 
 func _guest_pickup(hero: Dictionary, kind: StringName, count: int) -> void:
 	if kind == &"gold":
-		hero.gold += count
+		_gold += count
 		_loot_popups.show_item(hero.rig.global_position, Props.GoldPile.icon(), "Gold", count)
 	else:
 		_collect_ammo(kind, false, hero)
@@ -2004,7 +2003,7 @@ func _resolve_defeat() -> bool:
 	return true
 
 
-func _reset_player(actor: EmberGuard, controller: Motion, pack: Inventory.Backpack) -> void:
+func _reset_player(actor: EmberGuard, controller: Motion) -> void:
 	controller.cheats_enabled = false
 	actor.equip_armor(&"")
 	actor.equip_leg_set(&"")
@@ -2013,7 +2012,6 @@ func _reset_player(actor: EmberGuard, controller: Motion, pack: Inventory.Backpa
 	equip_new_player(actor)
 	controller.reset(1)
 	controller.set_stance(&"relaxed")
-	pack.start_run()
 
 
 # Keep the scene, browser transport, player slots and Workshop looks.
@@ -2040,11 +2038,16 @@ func _new_run() -> void:
 	_gold = 0
 	_training_target = &"straw"
 	_health.player = MAX_HEALTH
-	_reset_player(guard, motion, inventory.pack)
+	# Reset every rig before clearing stock. Body changes emit a sync signal
+	# which could otherwise carry a guest's old weapon into the new run.
+	_reset_player(guard, motion)
 	if party:
 		for hero in party.guests.values():
-			hero.gold = 0
-			_reset_player(hero.rig, hero.motion, hero.pack)
+			_reset_player(hero.rig, hero.motion)
+	inventory.pack.start_run()
+	if party:
+		for hero in party.guests.values():
+			hero.pack.start_run()
 	_set_room(false)
 	reset_training()
 	_on_equipment_changed(&"near", guard.held_item(&"near"))

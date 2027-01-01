@@ -1,6 +1,6 @@
 extends RefCounted
-## Magazines stay with the guns. Loose ammunition forms one backpack stack
-## per type, shared by both hands. The first gun of a type brings a small reserve.
+## Each player keeps their own magazines. The party has one loose ammo stack
+## and one starter allowance per type, shared by all players and both hands.
 
 signal reserves_changed
 
@@ -14,18 +14,28 @@ var _magazines: Dictionary[StringName, int] = {}
 var _hands: Dictionary[StringName, StringName] = {}
 var _starter: Dictionary[StringName, int] = {}
 var _reserves: Dictionary[StringName, int] = {}
+var _owns_reserves := true
 
 
 func _init(rig: EmberGuard) -> void:
 	_rig = rig
 
 
+func share_reserves(source) -> void:
+	# Join before binding the guest's backpack. No player objects are retained.
+	_starter = source._starter
+	_reserves = source._reserves
+	_owns_reserves = false
+
+
 func reset(new_run := false) -> void:
-	if new_run:
-		_starter.clear()
 	_magazines.clear()
 	_hands.clear()
-	_reserves = _starter.duplicate()
+	if _owns_reserves:
+		if new_run:
+			_starter.clear()
+		# Keep the same dictionary across room restarts and party wipes.
+		_reserves.assign(_starter)
 	reserves_changed.emit()
 
 

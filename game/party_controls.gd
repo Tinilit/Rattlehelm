@@ -1,6 +1,6 @@
 extends RefCounted
-## Remote commands target the sender's own hero. Only the player who opened
-## a native menu can send pointer events to it, and only while it is open.
+## Only the opener drives the native UI. Other pointers have access to the
+## shared grid without changing Godot's single mouse position or focus.
 const MENU_KEYS := {
 	"Tab": KEY_TAB, "Escape": KEY_ESCAPE, "Enter": KEY_ENTER, "KeyJ": KEY_J, "KeyQ": KEY_Q,
 	"ArrowUp": KEY_UP, "ArrowDown": KEY_DOWN, "ArrowLeft": KEY_LEFT, "ArrowRight": KEY_RIGHT,
@@ -9,6 +9,7 @@ const MENU_KEYS := {
 var party
 var yard
 var _last_owner := -1
+var _shared := false
 var _button_mask := 0
 var _pointer := Vector2.ZERO
 
@@ -22,19 +23,25 @@ func sync_menu() -> void:
 	var owner: int = party.menus.owner
 	if not owner and (yard.inventory.visible or yard.trade.visible or yard.equipment_stand.is_open()):
 		owner = 1
-	if owner != _last_owner:
+	var shared: bool = party.menus.shared_inventory() != null
+	if owner != _last_owner or _shared != shared:
 		_last_owner = owner
+		_shared = shared
 		_button_mask = 0
 		for hero in party.guests.values():
 			party.reset_input(hero)
 		if party.bridge:
-			party.bridge.menu(owner)
+			party.bridge.menu(owner, shared)
+
+
+func _position(event: Array) -> Vector2:
+	return Vector2(clampf(event[3], 0, 1) * 1280, clampf(event[4], 0, 1) * 720)
 
 
 func _menu_input(event: Array) -> void:
 	var viewport: Viewport = yard.get_viewport()
 	if event[2] == "pointer" and event.size() == 8:
-		var pos := Vector2(clampf(event[3], 0, 1) * 1280, clampf(event[4], 0, 1) * 720)
+		var pos := _position(event)
 		var index := int(event[5])
 		if index < 0 or index > MOUSE_BUTTON_WHEEL_DOWN:
 			return
@@ -69,9 +76,34 @@ func _menu_input(event: Array) -> void:
 
 
 func action(slot: int, event: Array) -> void:
-	if event.size() < 3 or not party.guests.has(slot) or party.exchange.active():
+	if event.size() < 3 or (slot != 1 and not party.guests.has(slot)):
 		return
 	var op: String = event[2]
+	var bag = party.menus.shared_inventory()
+	if bag and op == "cancel_drag":
+		bag.cancel_drag(slot)
+		if slot == bag.player_slot:
+			_button_mask = 0
+		return
+	if bag and slot != bag.player_slot:
+		if op == "pointer" and event.size() == 8:
+			bag.shared_pointer(slot, _position(event), int(event[5]), bool(event[6]))
+		return
+	if slot == 1:
+		if party.menus.owner:
+			return
+		if op == "close":
+			if yard.inventory.visible:
+				yard.inventory.close()
+			elif yard.trade.visible:
+				yard.trade.close()
+			elif yard.equipment_stand.is_open():
+				yard.equipment_stand.close()
+		elif bag:
+			_menu_input(event)
+		elif op == "inventory":
+			yard._open_inventory()
+		return
 	if party.menus.owner:
 		if party.menus.owner == slot:
 			if op == "key" and event.size() == 4 and event[3] == "KeyI":

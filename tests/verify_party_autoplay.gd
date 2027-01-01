@@ -137,8 +137,8 @@ func _run() -> void:
 	_check(yard._encounter.cleared() and guest.serial >= 0, "Guest closes distance and clears a real melee encounter")
 	_check(yard._health.player == 100, "Leader behind the fighter takes no friendly damage")
 	_step(180)
-	_check(yard._props.footprints().is_empty() and guest.gold > 0 and yard._gold == 0,
-		"Guest breaks a nearby pot and receives its gold after the fight")
+	_check(yard._props.footprints().is_empty() and yard._gold > 0 and party._vitals(guest).gold == yard._gold,
+		"Guest breaks a nearby pot and collects gold for the party after the fight")
 	var after_fight: Vector2 = guest.rig.position
 	yard.guard.position = plan.well + Vector2(-125, 60)
 	guest.rig.position = plan.well + Vector2(0, 60)
@@ -161,8 +161,9 @@ func _run() -> void:
 	_check(yard._in_crypt, "Auto re-enters the cleared street")
 	party.command([2, "input", -1, 0, 0.1, 0.5, 0])
 	_check(guest.auto == null and guest.axis.x == -1, "Manual movement takes control back without an extra tick")
-	guest.pack.collect(&"pistol")
-	_check(yard.restart_encounter() and party.equip(guest, &"pistol"), "Equip P2's own pistol")
+	yard.inventory.pack.collect(&"pistol")
+	_check(yard.restart_encounter() and party.equip(guest, &"pistol")
+		and yard.inventory.pack.owned_count(&"pistol") == 0, "P2 equips the pistol P1 put in the shared bag")
 	var rounds: Dictionary = guest.motion.ammo(&"near")
 	guest.motion.ammunition().take_reserve(rounds.type, rounds.reserve)
 	for i in rounds.loaded - 1:
@@ -170,8 +171,9 @@ func _run() -> void:
 	party.command([2, "action", "auto"])
 	_step(90)
 	_check(guest.auto != null and guest.rig.held_item(&"near") == &"dagger"
-		and guest.motion.ammunition().snapshot(&"near", &"pistol").loaded == 0,
-		"Guest fires the last round and switches back to an owned blade")
+		and guest.motion.ammunition().snapshot(&"near", &"pistol").loaded == 0
+		and yard.inventory.pack.owned_count(&"pistol") == 1 and yard.inventory.pack.item_count(rounds.type) == 0,
+		"Guest fires the last round, returns the empty pistol to the bag and draws a blade")
 	guest.pack.collect(&"oak_buckler")
 	var shield: int = guest.pack.items.find_custom(func(item): return item.id == &"oak_buckler")
 	_check(guest.pack.equip(shield, &"near"), "Put away the dagger to wear the shield")

@@ -12,7 +12,6 @@ if (new URLSearchParams(location.hash.slice(1)).get("join")) {
 }
 </script>
 <link rel="stylesheet" href="party.css">
-<link rel="stylesheet" href="exchange.css">
 $GODOT_HEAD_INCLUDE
 </head>
 <body>
@@ -60,7 +59,7 @@ $GODOT_HEAD_INCLUDE
 <nav id="party" aria-label="Room controls" hidden>
   <strong id="players">P1 · 1/4</strong>
   <span id="waiting" hidden></span>
-  <button id="bag" hidden>Bag</button>
+  <button id="bag" title="Shared backpack (Tab or X)">Shared bag · X</button>
   <button id="assist" hidden>Auto</button>
   <button id="copy" hidden>Copy invite</button>
   <button id="direct" aria-haspopup="dialog" title="Invite a friend without the room service" hidden>Direct</button>
@@ -68,15 +67,15 @@ $GODOT_HEAD_INCLUDE
     <span>Friendly fire</span> <b id="fire-state">On</b>
   </button>
   <button id="sound" hidden>Enable sound</button>
-  <button id="trade" title="Party trade (X)">Trade · X</button>
   <button id="help" aria-expanded="false">Controls</button>
   <button id="leave">Leave</button>
   <aside id="instructions" hidden>
     <div id="guestKeys">WASD / arrows move · Shift dash · Space jump / stand up<br>Left click attack · Right click off hand · Middle thrust<br>R reload · Caps Lock pace · C stance · V training · I Workshop</div>
     <div id="hostKeys">Copy the invite and send it to friends. If a friend cannot find the room, use Direct to invite them individually.</div>
-    F interact · Tab inventory · J recipes · Q drink<br>Press F at the same door. Guests on Auto follow P1.<br>
-    E swaps weapon sets I and II. Equip each set in your inventory.<br>
-    X opens trade. Drag between backpacks, then both confirm.<br>
+    F interact · Tab or X shared bag · J recipes · Q drink<br>Press F at the same door. Guests on Auto follow P1.<br>
+    Everyone can drag items to sort the shared bag. Only the player who opened it can equip gear or craft.<br>
+    Gold and spare ammo belong to the party.<br>
+    Equipped items and Q choices are personal. E swaps your two weapon sets.<br>
     The host toggles friendly fire (FF). Allies take 25% damage when it’s on. Shots pass through them when it’s off.<br>
     The green staff restores nearby allies.
   </aside>
@@ -117,7 +116,6 @@ $GODOT_HEAD_INCLUDE
 <script src="vendor/peerjs.min.js"></script>
 <script src="direct.js"></script>
 <script src="coop.js"></script>
-<script src="exchange.js"></script>
 <script src="guest.js"></script>
 <script src="party.js"></script>
 <script>

@@ -1,5 +1,5 @@
 extends SceneTree
-## Run both characters in the same scene. Only the player at the prop gets its contents.
+## Only the player at a prop interacts. The party shares its contents.
 const Main := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
@@ -57,8 +57,7 @@ func _dagger_only(rig: EmberGuard, pack: Pack, motion) -> bool:
 	return motion.get_stance() == &"relaxed" and rig.armor_rating() == 0 \
 		and rig.held_item(&"near") == &"dagger" and rig.held_item(&"far").is_empty() \
 		and pack.owned_count(&"dagger") == 1 and rig.helmet_id().is_empty() and rig.amulet_id().is_empty() \
-		and rig.armor_id() == Pack.BASE_OUTFIT.armor and rig.equipped_leg_set() == Pack.BASE_OUTFIT.legs \
-		and not pack.items.any(func(item): return item.available > 0)
+		and rig.armor_id() == Pack.BASE_OUTFIT.armor and rig.equipped_leg_set() == Pack.BASE_OUTFIT.legs
 
 
 func _look(actor: EmberGuard) -> Array:
@@ -67,7 +66,9 @@ func _look(actor: EmberGuard) -> Array:
 
 func _starter_gear() -> void:
 	var group = yard.party
-	_check(_dagger_only(yard.guard, yard.inventory.pack, yard.motion), "P1 starts relaxed with one dagger and an empty bag")
+	_check(_dagger_only(yard.guard, yard.inventory.pack, yard.motion)
+		and not yard.inventory.pack.items.any(func(item): return item.available > 0),
+		"P1 starts relaxed with one dagger and an empty bag")
 	group.join(3)
 	group.join(4)
 	var styles := []
@@ -83,7 +84,8 @@ func _starter_gear() -> void:
 			"Base clothes hide the detachable armor")
 	var fourth := _look(group.guests[4].rig)
 	for player in group.guests.values():
-		_check(_dagger_only(player.rig, player.pack, player.motion),
+		_check(_dagger_only(player.rig, player.pack, player.motion)
+			and not player.pack.items.any(func(item): return item.available > 0),
 			"P%d starts relaxed with only the dagger and base outfit" % player.slot)
 	var fourth_rig: EmberGuard = group.guests[4].rig
 	fourth_rig.equip_armor(&"blacksteel")
@@ -92,14 +94,16 @@ func _starter_gear() -> void:
 	fourth_rig.equip_armor(&"")
 	_check(not fourth_rig.get_part(&"near_pauldron").visible and not fourth_rig.get_part(&"near_bracer").visible
 		and fourth_rig.armor_rating() == 0, "Removing armor restores the plain clothes")
-	group.guests[4].pack.collect(&"pistol")
+	group.guests[4].pack.collect(&"smg")
 	group.guests[4].pack.collect(&"light", &"ammo", 30)
 	group.leave(4)
 	group.join(4)
 	var replacement = group.guests[4]
 	_check(_look(replacement.rig) == fourth, "A reused slot has the same appearance")
-	_check(_dagger_only(replacement.rig, replacement.pack, replacement.motion),
-		"A reconnected guest gets neither bonus equipment nor ammunition")
+	_check(_dagger_only(replacement.rig, replacement.pack, replacement.motion)
+		and replacement.pack.owned_count(&"smg") == 1 and yard.inventory.pack.owned_count(&"smg") == 1
+		and replacement.pack.item_count(&"light") == 30 and hero.pack.item_count(&"light") == 30,
+		"A reconnected guest starts with a dagger and sees the preserved loot without duplicates")
 	group.leave(4)
 	group.leave(3)
 
@@ -121,8 +125,8 @@ func _search_and_travel() -> void:
 		and not yard._in_crypt, "Kneel before taking any resources")
 	_step(52)
 	var materials := func(item: Dictionary): return item.slot == &"resource" and item.stock > 0
-	_check(hero.pack.items.any(materials) and not yard.inventory.pack.items.any(materials)
-		and not yard.guest_interact(hero), "Search pays the guest once")
+	_check(hero.pack.items.any(materials) and yard.inventory.pack.items.any(materials)
+		and not yard.guest_interact(hero), "The guest's search adds materials to the shared bag once")
 	yard.guard.position = Vector2(770, 600)
 	hero.rig.position = yard.YARD_DOOR
 	_check(yard.guest_interact(hero) and not yard._in_crypt and yard.party.doors.label(2) == "Ready 1/2",
@@ -169,8 +173,8 @@ func _chest_and_well() -> void:
 	_check(box.is_open() and box.has_loot() and hero.pack.owned_count(item) == before,
 		"P1 being far away does not close the chest before the guest reaches inside")
 	_step(50)
-	_check(hero.pack.owned_count(item) == before + 1 and yard.inventory.pack.owned_count(item) == host
-		and not box.has_loot(), "The guest receives the weapon and personal chest rewards")
+	_check(hero.pack.owned_count(item) == before + 1 and yard.inventory.pack.owned_count(item) == host + 1
+		and not box.has_loot(), "The guest loots a weapon into the shared bag")
 	for id in [EmberGuard.MANA_AMULET, EmberGuard.CRIT_MEDALLION]:
 		_check(hero.pack.owned_count(id) == 0 and yard.inventory.pack.owned_count(id) == 0,
 			"Opening the chest grants neither guard a %s" % id)
@@ -203,19 +207,20 @@ func _floor_loot() -> void:
 	_check(props.break_object(0, Vector2.RIGHT), "Shatter a cask")
 	var before: int = hero.pack.item_count(&"shell")
 	var host_ammo: int = yard.inventory.pack.item_count(&"shell")
-	var guest_gold: int = hero.gold
-	var host_gold: int = yard._gold
+	var gold: int = yard._gold
 	hero.rig.position = props._gold[0].position
 	yard.guard.position = hero.rig.position + Vector2(25, 0)
 	_step(1)
-	_check(hero.gold == guest_gold + props.GoldPile.COINS.size() and yard._gold == host_gold
+	_check(yard._gold == gold + props.GoldPile.COINS.size() and yard.party._vitals(hero).gold == yard._gold
 		and hero.pack.item_count(&"shell") == before + Supply.TYPES.shell.count
-		and yard.inventory.pack.item_count(&"shell") == host_ammo, "Closest player wins both drops")
-	var collected: int = hero.gold
+		and yard.inventory.pack.item_count(&"shell") == host_ammo + Supply.TYPES.shell.count,
+		"P2 collects one stack of ammunition and one pile of coins for the whole party")
+	var collected: int = yard._gold
 	yard.guard.position = props._gold[0].position
 	hero.rig.position += Vector2.RIGHT * 64
 	_step(4)
-	_check(hero.gold == collected and yard._gold == host_gold and props._gold[0]._target.x > 40,
+	_check(yard._gold == collected and props._gold[0]._target.x > 40
+		and yard.inventory.pack.item_count(&"shell") == host_ammo + Supply.TYPES.shell.count,
 		"Coins follow their first collector and cannot be awarded twice")
 
 
@@ -235,8 +240,8 @@ func _watchman_hut() -> void:
 	_check(yard.interaction_hint(hero) == "Take weapons" and yard.guest_interact(hero), "Approach the weapon rack")
 	_step(88)
 	for id in [&"oak_buckler", &"falchion", &"pistol"]:
-		_check(hero.pack.owned_count(id) == 1 and yard.inventory.pack.owned_count(id) == 0,
-			"Only P2 receives the rack's %s" % id)
+		_check(hero.pack.owned_count(id) == 1 and yard.inventory.pack.owned_count(id) == 1,
+			"P2 takes one %s from the rack for the party" % id)
 	_check(not yard.guest_interact(hero), "P2 cannot take the weapons twice")
 	_both_through(yard._stage.plan.exit)
 	_check(not yard._in_crypt and yard._stage.plan == street, "The hut leads back to Market Square")
@@ -272,15 +277,15 @@ func _house_and_shop() -> void:
 	hero.rig.position = yard._stage.merchant.position + Vector2(38, 35)
 	_check(yard.interaction_hint(hero) == "Trade" and yard.guest_interact(hero)
 		and yard.party.menus.owner == 2 and yard.party.menus.trade._pack == hero.pack
-		and yard.party.menus.trade.gold == hero.gold, "P2 opens the shop with their own items and money")
+		and yard.party.menus.trade.gold == yard._gold, "P2 opens the shop using the shared purse")
 	_check(yard.party.menus.trade._offers.all(func(item): return item.slot != &"weapon" or item.id in Loot.BASIC_REWARDS),
 		"The guest's merchant also respects the early weapon pool")
 	yard.party.menus.request(2, "close")
-	hero.pack.add_resource(&"ingot", 2)
+	yard.inventory.pack.add_resource(&"ingot", 2)
 	hero.pack.add_resource(&"ruby", 1)
 	_check(not hero.pack.advanced_gear and hero.pack.craft(&"ruby_staff")
-		and hero.pack.owned_count(&"ruby_staff") == 1 and yard.inventory.pack.owned_count(&"ruby_staff") == 0,
-		"P2 can craft a personal staff before portal victory")
+		and hero.pack.owned_count(&"ruby_staff") == 1 and yard.inventory.pack.owned_count(&"ruby_staff") == 1,
+		"P2 can craft a shared staff before portal victory")
 	yard._unlock_advanced_gear()
 	yard.party.join(3)
 	_check(hero.pack.advanced_gear and yard.party.guests[3].pack.advanced_gear,
@@ -290,7 +295,7 @@ func _house_and_shop() -> void:
 
 func _controls() -> void:
 	var group = yard.party
-	hero.pack.collect(Pack.POTION, &"consumable")
+	yard.inventory.pack.collect(Pack.POTION, &"consumable")
 	hero.pack.select_consumable(hero.pack.entry(Pack.POTION).index)
 	var count: int = hero.pack.quick_count()
 	var host: int = yard.inventory.pack.quick_count()
@@ -299,8 +304,9 @@ func _controls() -> void:
 	_check(hero.motion.combat_state() == &"drink" and hero.pack.quick_count() == count,
 		"P2 raises the bottle before using it")
 	_step(85)
-	_check(hero.health == yard.MAX_HEALTH and hero.pack.quick_count() == count - 1 and yard.inventory.pack.quick_count() == host,
-		"P2 fully heals from one personal potion")
+	_check(hero.health == yard.MAX_HEALTH and count == 1 and hero.pack.quick_count() == count - 1
+		and yard.inventory.pack.quick_count() == host - 1,
+		"P2 fully heals from P1's pickup and both quick slots show one fewer potion")
 	group.command([2, "action", "pace"])
 	_check(not hero.running and yard._run_locked, "Pace switches independently")
 	group.command([2, "action", "pace"])

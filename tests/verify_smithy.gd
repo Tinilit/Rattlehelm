@@ -123,8 +123,11 @@ func _guest_pickup() -> void:
 	yard.guard.position = yard._stage.display.approach(-1)
 	_check(yard.request_interaction(), "Host also reaches for the unclaimed set")
 	_step(90)
-	_check(_stock(guest.pack, &"hauberk", 1) and _stock(host, &"hauberk", 0)
-		and home.stand_items.is_empty(), "One complete set goes to the collector")
+	_check(_stock(guest.pack, &"hauberk", 1) and _stock(host, &"hauberk", 1)
+		and home.stand_items.is_empty(), "The shared stand grants exactly one complete set")
+	for item in host.items:
+		if item.id in [&"hauberk", &"hauberk_helmet"]:
+			_check(item.available == int(item.slot == &"legs"), "Only the spare leggings enter the bag")
 	_check(guest.rig.armor_id() == &"hauberk" and guest.rig.helmet_id() == &"hauberk_helmet"
 		and guest.rig.equipped_leg_set() == &"plate" and guest.rig.has_shield(),
 		"Upgrade only weaker pieces and keep the shield")

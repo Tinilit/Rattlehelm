@@ -208,7 +208,7 @@ func _check_finishers() -> void:
 	var guest: Dictionary = yard.party.guests[2]
 	guest.pack.collect(&"pistol")
 	guest.pack.collect(&"falchion")
-	_check(yard.set_loadout(&"near"), "P1 draws the training falchion for the paired finisher")
+	_check(yard.set_loadout(&"near"), "P1 draws the falchion P2 collected for the paired finisher")
 	var plan = yard.Stage.Plan.new(1, 42)
 	plan.props.clear()
 	plan.enemies = PackedVector2Array([Vector2(354, 535), Vector2(696, 535)])
@@ -216,7 +216,11 @@ func _check_finishers() -> void:
 	yard.guard.position = yard.YARD_DOOR
 	guest.rig.position = yard.YARD_DOOR
 	_check(yard.guest_interact(guest), "P2 confirms the street entrance")
-	_check(yard.request_passage() and yard.party.equip(guest, &"pistol_falchion"), "P2 equips the off-hand blade")
+	_check(yard.request_passage() and not yard.party.equip(guest, &"pistol_falchion"),
+		"P2 cannot take the falchion from P1's hand")
+	yard.inventory.pack.collect(&"falchion")
+	_check(yard.party.equip(guest, &"pistol_falchion")
+		and guest.pack.worn.far != yard.inventory.pack.worn.near, "P2 equips the second copy in the offhand")
 	var arena: Encounter = yard._encounter
 	arena.critical_chance = 1.0
 	for disconnect in [false, true]:
@@ -245,6 +249,8 @@ func _check_finishers() -> void:
 			yard.party.leave(2)
 			_check(arena._enemies[1].health == 0 and arena.living_count() == 1 and yard.mana == 0,
 				"Leaving mid-finisher settles the lethal contact without crediting P1")
+			_check(yard.inventory.pack.owned_count(&"falchion") == 2 and yard.inventory.pack.owned_count(&"pistol") == 1,
+				"Both of the departing guest's weapons return to the shared bag")
 			break
 		yard.motion.aim_at(arena.aim_point(0))
 		yard.request_attack(&"horizontal", &"near")

@@ -3,7 +3,6 @@
 (() => {
     "use strict";
 
-    // Both peers need the paired backpack format and reversible requests.
     const PROTOCOL = "rattlehelm-3";
     const MAX_GUESTS = 3;
     const MAX_PACKET = 8192;
@@ -53,17 +52,6 @@
         sendTo(id, data) {
             const guest = current?.host && current.guests.get(id);
             if (guest?.ready) return send(guest.data, data);
-        },
-        // Inventory snapshots are private. Large inventories may span
-        // multiple reliable packets, unlike lossy movement updates.
-        exchange(id, state) {
-            const guest = current?.host && current.guests.get(id);
-            if (!guest?.ready || !guest.data.open) return;
-            const size = 4000;
-            for (let i = 0; i < state.length; i += size) {
-                guest.data.send(JSON.stringify({ exchange: state.slice(i, i + size),
-                    start: !i, end: i + size >= state.length }));
-            }
         },
         broadcast(data) {
             if (!current?.host) return;
@@ -186,11 +174,11 @@
         let data;
         try { data = JSON.parse(packet); } catch { return; }
         if (!data || typeof data !== "object" || Array.isArray(data)) return;
-        if (id === "host" && (data.menu !== undefined || data.trading)) current.anchor = null;
+        if (id === "host" && data.menu !== undefined) current.anchor = null;
         const guest = current.guests.get(id);
         if (guest) {
             guest.anchor = null;
-            if (!current.menuOpen && !data.action && !data.command &&
+            if (!current.menuOpen && !data.action &&
                     Array.isArray(data.input) && data.input.length === 5 &&
                     data.input.every(Number.isFinite) && Number.isSafeInteger(data.seq)) {
                 guest.anchor = data;

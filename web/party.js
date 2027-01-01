@@ -2,8 +2,6 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const net = window.RattleNet;
-    const exchange = window.RattleExchange;
-    let serial = 0, revision = 0, incoming = "", paused = false;
     const video = $("game");
     const canvas = $("canvas");
     const fire = $("friendly-fire");
@@ -15,12 +13,25 @@
     const events = [];
     const samples = new Map();
     function queue(event) {
-        // An action, roster change or trade must see the input that preceded it.
-        samples.clear();
+        // Keep the latest point per player between button events. Even a
+        // burst of mouse motion must leave queue space for the releases.
+        if (event[1] === "action" && event[2] === "pointer" && event[5] === 0) {
+            const key = "pointer" + event[0];
+            const last = samples.get(key);
+            if (last) {
+                last[3] = event[3];
+                last[4] = event[4];
+                return;
+            }
+            samples.set(key, event);
+        } else {
+            // An action or roster change must see the input that preceded it.
+            samples.clear();
+        }
         events.push(event);
     }
     function queueInput(slot, input) {
-        if (!slot || menuOwner || paused || !Array.isArray(input) || input.length !== 5 ||
+        if (!slot || menuOwner || !Array.isArray(input) || input.length !== 5 ||
                 !input.every(Number.isFinite) || input.some(v => Math.abs(v) > 31) ||
                 !Number.isInteger(input[4]) || input[4] < 0) return;
         const last = samples.get(slot);
@@ -35,7 +46,7 @@
             events.push(event);
         }
     }
-    let menuOwner = 0;
+    let menuOwner = 0, sharedBag = false, hostDrag = null;
     const readInvite = () => new URLSearchParams(location.hash.slice(1));
     let params = readInvite();
     let invite = params.get("join");
@@ -93,7 +104,7 @@
     }
 
     function showHud() {
-        hud.hidden = !playing || !hud.dataset.slot || !!menuOwner || paused;
+        hud.hidden = !playing || !hud.dataset.slot || !!menuOwner;
     }
     function line(id, text = "") {
         const item = $(id);
@@ -137,21 +148,10 @@
                 if (assigned === target && net.sendTo(id, { stats })) lastVitals.set(target, json);
             }
         },
-        exchange(target, json) {
-            if (target === 1) showExchange(JSON.parse(json));
-            else for (const [id, assigned] of slots) {
-                if (assigned === target) net.exchange(id, json);
-            }
-        },
-        trading(first, second) {
-            showPause(first, second);
-            net.menuMode(paused || !!menuOwner);
-            net.broadcast({ trading: [first, second] });
-        },
-        menu(owner) {
-            setMenu(owner);
-            net.menuMode(paused || !!menuOwner);
-            net.broadcast({ menu: owner });
+        menu(owner, shared) {
+            setMenu(owner, shared);
+            net.menuMode(!!menuOwner);
+            net.broadcast({ menu: owner, sharedBag });
         },
         tools(target, json) {
             net.broadcast({ tools: [target, JSON.parse(json)] });
@@ -165,17 +165,50 @@
         }
     };
     const party = window.RattleParty;
-    function setMenu(owner) {
+    function setMenu(owner, shared) {
+        if (owner !== menuOwner || !shared) hostDrag = null;
         menuOwner = owner;
+        sharedBag = !!owner && shared === true;
         showHud();
         video.dataset.menuOwner = String(owner);
-        $("trade").disabled = !!owner;
-        $("waiting").hidden = !owner || owner === slot;
-        $("waiting").textContent = "P" + owner + " · Menu";
-        if (myId) RattleGuest.mode(owner, slot, paused);
+        video.dataset.sharedBag = String(sharedBag);
+        const watching = !!owner && owner !== slot;
+        $("bag").hidden = watching;
+        $("bag").textContent = owner ? "Close" : "Shared bag · X";
+        $("waiting").hidden = !watching;
+        $("waiting").textContent = "P" + owner + (sharedBag ? " · Drag to sort" : " · Menu");
+        if (myId) RattleGuest.mode(owner, slot, sharedBag);
     }
-    // Only the owner of the open game menu can operate the shared viewport.
-    for (const type of ["keydown","mousedown","mouseup","mousemove","wheel","pointerdown","touchstart","touchmove","touchend"]) {
+
+    // When a guest opens the bag, route P1's drag through the same slot-
+    // checked path as remote players. Native mouse events would move the
+    // guest's paper doll or take over the guest's current drag.
+    function cancelHostDrag() {
+        if (hostDrag === null) return;
+        hostDrag = null;
+        queue([1, "action", "cancel_drag"]);
+    }
+    function hostPointer(e) {
+        if (e.type === "pointerdown") {
+            if (hostDrag !== null || e.button !== 0) return;
+            hostDrag = e.pointerId;
+            canvas.setPointerCapture(hostDrag);
+        } else if (hostDrag !== e.pointerId) return;
+        if (e.type === "pointercancel" || e.type === "lostpointercapture") return cancelHostDrag();
+        const rect = canvas.getBoundingClientRect();
+        const norm = n => Math.max(0, Math.min(1, n));
+        const x = norm((e.clientX - rect.left) / rect.width);
+        const y = norm((e.clientY - rect.top) / rect.height);
+        const move = e.type === "pointermove";
+        queue([1, "action", "pointer", x, y, move ? 0 : 1, e.type === "pointerdown", false]);
+        if (e.type === "pointerup") hostDrag = null;
+    }
+    addEventListener("blur", () => {
+        if (party.hosting && menuOwner === 1 && sharedBag) queue([1, "action", "cancel_drag"]);
+        else cancelHostDrag();
+    });
+    for (const type of ["keydown","mousedown","mouseup","mousemove","wheel","pointerdown","pointermove",
+        "pointerup","pointercancel","lostpointercapture","touchstart","touchmove","touchend","touchcancel"]) {
         addEventListener(type, e => {
             if (type === "keydown" && direct.open) {
                 // Preserve native paste and dialog keys without firing game shortcuts.
@@ -185,42 +218,23 @@
             if (!party.hosting || menuOwner < 2 || (e.target !== canvas && type !== "keydown")) return;
             e.stopImmediatePropagation();
             e.preventDefault();
+            if (sharedBag && type.includes("pointer")) hostPointer(e);
         }, { capture: true, passive: false });
     }
-    function showPause(first, second) {
-        const wasPaused = paused;
-        paused = !!first;
-        showHud();
-        if (myId && wasPaused !== paused) RattleGuest.mode(menuOwner, slot, paused);
-        $("trade").textContent = first && ![first, second].includes(slot)
-            ? "Paused · P" + first + " trading" : "Trade · X";
+    function toggleBag() {
+        if (menuOwner && menuOwner !== slot) return;
+        const op = menuOwner ? "close" : "inventory";
+        if (party.hosting) {
+            queue([1, "action", op]);
+            canvas.focus();
+        } else if (myId) net.send({ action: [op] });
     }
-    function showExchange(state) {
-        serial = state.session;
-        revision = state.revision;
-        // The host sends participants their close message before broadcasting
-        // the resume to spectators. Restore input in the same event as closing
-        // so the first Tab or movement key is never lost between packets.
-        if (myId && exchange.active() && state.phase === "closed") showPause(0, 0);
-        exchange.render(state);
-        if (!exchange.active() && party.hosting) canvas.focus();
-    }
-    function tradeAction(action, index = 0, delta = 0) {
-        const command = [action, index, delta, serial, revision];
-        if (party.hosting) queue([1, "exchange", ...command]);
-        else if (myId) net.send({ command });
-    }
-    exchange.setup(tradeAction);
-    $("trade").onclick = () => tradeAction("open");
+    $("bag").onclick = toggleBag;
     addEventListener("keydown", e => {
-        if (!playing || menuOwner || $("training").open || !(party.hosting || myId)) return;
-        if (e.code === "KeyX" || (e.key === "Escape" && exchange.active())) {
-            e.stopImmediatePropagation();
-            e.preventDefault();
-            if (!e.repeat) tradeAction(exchange.active() ? "cancel" : "open");
-        } else if (paused && !["Tab", "Enter", "Space", "ArrowDown", "ArrowUp"].includes(e.code)) {
-            e.stopImmediatePropagation();
-        }
+        if (!playing || e.code !== "KeyX" || $("training").open || direct.open || !(party.hosting || myId)) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        if (!e.repeat) toggleBag();
     }, true);
     const menu = message => {
         $("options").hidden = false;
@@ -397,7 +411,7 @@
     };
     function roster() {
         $("players").textContent = "P1 · " + (slots.size + 1) + "/4";
-        net.broadcast({ slots: Object.fromEntries(slots), menu: menuOwner });
+        net.broadcast({ slots: Object.fromEntries(slots), menu: menuOwner, sharedBag });
     }
     net.onJoin = id => {
         const free = [2, 3, 4].find(n => ![...slots.values()].includes(n));
@@ -416,18 +430,9 @@
     };
     net.onData = (id, packet) => {
         if (!party.hosting) {
-            if (typeof packet.exchange === "string") {
-                incoming = (packet.start ? "" : incoming) + packet.exchange;
-                if (incoming.length > 1048576) incoming = "";
-                if (packet.end && incoming) {
-                    try { showExchange(JSON.parse(incoming)); } finally { incoming = ""; }
-                }
-                return;
-            }
-            if (Array.isArray(packet.trading)) showPause(...packet.trading);
             const assigned = packet.slots?.[myId];
             if ([2, 3, 4].includes(assigned)) slot = assigned;
-            if (Number.isInteger(packet.menu)) setMenu(packet.menu);
+            if (Number.isInteger(packet.menu)) setMenu(packet.menu, packet.sharedBag);
             if (packet.tools?.[0] === slot) RattleGuest.training(packet.tools[1]);
             if (slot !== 1 && packet.stats?.slot === slot) {
                 drawHud(packet.stats);
@@ -440,13 +445,6 @@
         }
         if (packet.action && events.length < 64 && slots.has(id) && RattleGuest.valid(packet.action)) {
             queue([slots.get(id), "action", ...packet.action]);
-            return;
-        }
-        const command = packet.command;
-        if (command && events.length < 64 && slots.has(id) && Array.isArray(command) &&
-            command.length === 5 && ["open","invite","accept","change","request","confirm","cancel"].includes(command[0])
-            && command.slice(1).every(n => Number.isInteger(n) && Math.abs(n) <= 2147483647)) {
-            queue([slots.get(id), "exchange", ...command]);
             return;
         }
         queueInput(slots.get(id), packet.input);
@@ -506,14 +504,14 @@
             myId = info;
             enter();
             timer = RattleGuest.start();
+            setMenu(menuOwner, sharedBag);
         } else if (state === "error") {
             if (!playing && !party.hosting) {
                 discardStream();
                 return menu(info);
             }
             clearInterval(timer);
-            exchange.render({ phase: "closed" });
-            $("trade").hidden = true;
+            $("bag").hidden = true;
             $("instructions").textContent = info;
             $("instructions").hidden = false;
             if (direct.open) closeDirect(false);

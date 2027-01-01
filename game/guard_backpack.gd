@@ -1,6 +1,6 @@
 extends RefCounted
-## The catalogue describes all possible items. Only acquired copies and the
-## current outfit are owned. The backpack displays the unequipped remainder.
+## A player's view of the bag. All views share stock and grid positions.
+## Each view reserves the copies worn by its own character.
 
 signal outfit_upgraded
 
@@ -60,19 +60,34 @@ var _stacks: Dictionary[StringName, Dictionary] = {}
 var _products: Dictionary[StringName, Dictionary] = {}
 var _actor: EmberGuard
 var _ammo: Ammo
+# Share only slot data, never references to the other actors or their menus.
+var _loadouts: Dictionary[int, Dictionary] = {}
+var _player := 1
 
 
-func bind(actor: EmberGuard, ammo: Ammo) -> void:
+func bind(actor: EmberGuard, ammo: Ammo, shared = null, player := 1) -> void:
 	_actor = actor
 	_ammo = ammo
+	_player = player
 	_ammo.reserves_changed.connect(reconcile)
 	_actor.body_changed.connect(reconcile)
+	if shared != null:
+		_ammo.share_reserves(shared._ammo)
+		_loadouts = shared._loadouts
+		items = shared.items
+		_stacks = shared._stacks
+		_products = shared._products
+		catalog_size = shared.catalog_size
+	_loadouts[player] = {worn = worn, spare = _spare_hands, starter = -1}
+	if shared != null:
+		_grant_starter()
+		reconcile()
+		return
 	for id in actor.held_item_ids():
 		var info := actor.held_item_info(id)
 		var width := 4 if info.two_handed else (3 if id == &"falchion" or id in EmberGuard.STAFFS else 2)
 		_add(&"weapon", id, info, Vector2i.ONE if info.shield else Vector2i(width, 1))
-	# Keep stable item indices for storage and co-op trades, even when the
-	# current body can't equip an item.
+	# Both bodies use the same catalogue, even for incompatible pieces.
 	for id in EmberGuard.HELMET_EQUIPMENT.IDS:
 		_add(&"helmet", id, actor.helmet_info(id))
 	for id in EmberGuard.LEG_EQUIPMENT.IDS:
@@ -93,18 +108,51 @@ func bind(actor: EmberGuard, ammo: Ammo) -> void:
 	arrange()
 
 
-# Keep the catalogue, recipe art and UI bindings. The ammo reset signals
-# reconcile(), which reserves only what the fresh character is wearing.
+func _grant_starter() -> void:
+	# A joining guest brings one dagger, even if a spare is already in the bag.
+	var dagger := _obtain(&"weapon", &"dagger")
+	dagger.stock = 1
+	worn[&"near"] = dagger.index
+	_loadouts[_player].starter = dagger.index
+
+
+func shared_with_party() -> bool:
+	return _loadouts.size() > 1
+
+
+func leave_party() -> void:
+	_ammo.reserves_changed.disconnect(reconcile)
+	_actor.body_changed.disconnect(reconcile)
+	var starter: int = _loadouts[_player].starter
+	_loadouts.erase(_player)
+	# All acquired gear is released. Retire the loaned dagger unless a
+	# remaining player has it equipped. Never take a found dagger in its place.
+	if starter >= 0:
+		for other in _loadouts.values():
+			if other.worn.values().has(starter):
+				return
+		items[starter].stock = 0
+		_forget_weapon(starter)
+
+
+# The host resets the bag once before guests reserve their new starting kit.
 func start_run() -> void:
 	advanced_gear = false
 	active_preset = 0
 	_spare_hands.clear()
 	quick_item = POTION
 	worn.clear()
-	items.resize(catalog_size)
-	for item in items:
-		item.stock = 0
-		item.cell = Vector2i(-1, -1)
+	if _player == 1:
+		for kit in _loadouts.values():
+			kit.worn.clear()
+			kit.spare.clear()
+			kit.starter = -1
+		items.resize(catalog_size)
+		for item in items:
+			item.stock = 0
+			item.cell = Vector2i(-1, -1)
+	else:
+		_grant_starter()
 	_ammo.reset(true)
 
 
@@ -129,19 +177,24 @@ func item_count(id: StringName) -> int:
 
 
 # Product art always comes from the catalogue, even after a weapon copy is
-# sold. Ownership includes equipped and spare copies in distinct bag cells.
+# sold. A player's choices include loose copies and their own equipped copies.
 func recipe_product(id: StringName) -> Dictionary:
 	return _products.get(id, {})
 
 
 func owned_count(id: StringName) -> int:
 	if _stacks.has(id):
-		return _stacks[id].stock
+		var stack := _stacks[id]
+		return stack.available + int(worn.get(&"amulet", -1) == stack.index)
 	var count := 0
 	for item in items:
 		if item.slot == &"weapon" and item.id == id:
-			count += item.stock
+			count += int(_usable_weapon(item))
 	return count
+
+
+func _usable_weapon(item: Dictionary) -> bool:
+	return item.available > 0 or worn.get(&"near", -1) == item.index or worn.get(&"far", -1) == item.index
 
 
 func select_consumable(index: int) -> bool:
@@ -341,12 +394,19 @@ func sell(index: int, quantity := 1) -> bool:
 		return _ammo.take_reserve(item.id, quantity)
 	item.stock -= quantity
 	if item.slot == &"weapon":
-		# A future pickup can reuse this item's catalogue index.
-		for hand in HANDS:
-			if _spare_hands.get(hand, -1) == index:
-				_spare_hands.erase(hand)
+		_forget_weapon(index)
 	reconcile()
 	return true
+
+
+func _forget_weapon(index: int) -> void:
+	# A later pickup can reuse this index. Drop stale references in every kit.
+	for kit in _loadouts.values():
+		if kit.starter == index:
+			kit.starter = -1
+		for hand in HANDS:
+			if kit.spare.get(hand, -1) == index:
+				kit.spare.erase(hand)
 
 
 func fits_body(item: Dictionary) -> bool:
@@ -372,8 +432,8 @@ func roll_armor(rng: RandomNumberGenerator) -> Dictionary:
 
 
 func sync() -> void:
-	var previous := worn
-	worn = {}
+	var previous := worn.duplicate()
+	worn.clear()
 	var equipped := {
 		&"near": _actor.held_item(&"near"), &"far": _actor.held_item(&"far"),
 		&"armor": _actor.armor_id(), &"legs": _actor.equipped_leg_set(), &"helmet": _actor.helmet_id(),
@@ -383,10 +443,16 @@ func sync() -> void:
 		if item.slot == &"ammo":
 			item.stock = _ammo.reserve(item.id)
 		elif is_base_outfit(item):
-			# A built-in garment exists only on the paper doll. Its sole
-			# copy is reserved below whenever that slot uses the fallback.
+			# Built-in garments have one copy per wearer and never enter the grid.
 			item.stock = int(equipped[item.slot] == item.id)
 		item.available = item.stock
+	for kit in _loadouts.values():
+		for index: int in kit.worn.values():
+			var reserved := items[index]
+			if is_base_outfit(reserved):
+				reserved.stock += 1
+			else:
+				reserved.available -= 1
 	# Reserve unchanged hands first, even when the other hand now holds
 	# the same weapon. Workshop choices can grant missing copies.
 	for slot: StringName in previous:
@@ -407,7 +473,7 @@ func sync() -> void:
 		if not worn.has(slot):
 			var added := _obtain(kind, id)
 			if not added.is_empty():
-				added.stock = 1
+				added.stock += 1
 				worn[slot] = added.index
 
 
@@ -417,7 +483,7 @@ func owns_weapons(main: StringName, off: StringName) -> bool:
 	var has_main := main.is_empty()
 	var has_off := off.is_empty()
 	for item in items:
-		if item.slot != &"weapon" or not item.stock:
+		if item.slot != &"weapon" or not _usable_weapon(item):
 			continue
 		if not has_main and item.id == main:
 			if item.two_handed and not off.is_empty():
@@ -478,6 +544,10 @@ func remove(slot: StringName) -> bool:
 
 func switch_preset() -> bool:
 	sync()
+	# A teammate may have equipped this exact copy since the last swap.
+	for index: int in _spare_hands.values():
+		if not _usable_weapon(items[index]):
+			return false
 	var current := {}
 	for hand in HANDS:
 		if worn.has(hand):
@@ -495,7 +565,8 @@ func switch_preset() -> bool:
 		_actor.equip_hand(&"far", old_off)
 		return false
 	worn.merge(_spare_hands, true)
-	_spare_hands = current
+	_spare_hands.clear()
+	_spare_hands.merge(current)
 	active_preset = 1 - active_preset
 	sync()
 	return true

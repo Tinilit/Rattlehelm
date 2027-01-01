@@ -1,6 +1,6 @@
 extends RefCounted
-## The shared viewport can show only one player's menus at a time. Keep one
-## real backpack per guest, including quick-slot selection and cell placement.
+## The opener controls their character and recipes. Everyone can rearrange
+## items in the same bag while that panel is visible.
 
 const Inventory := preload("res://game/guard_inventory.gd")
 const Trade := preload("res://game/trade_screen.gd")
@@ -21,7 +21,8 @@ func bind_guest(hero: Dictionary) -> void:
 	var inventory := Inventory.new()
 	inventory.name = "InventoryP%d" % hero.slot
 	party.yard.get_node("Overlay").add_child(inventory)
-	inventory.bind(hero.rig, hero.motion.ammunition(), party.yard.crafting_allowed.bind(hero))
+	inventory.bind(hero.rig, hero.motion.ammunition(), party.yard.crafting_allowed.bind(hero),
+		party.yard.inventory.pack, hero.slot)
 	inventory.equipment_changed.connect(_changed)
 	inventory.book.crafted.connect(_on_crafted)
 	inventory.closed.connect(_closed)
@@ -29,9 +30,27 @@ func bind_guest(hero: Dictionary) -> void:
 	hero.pack = inventory.pack
 
 
+func shared_inventory() -> Inventory:
+	if party.yard.inventory.visible:
+		return party.yard.inventory
+	if owner and party.guests.has(owner) and party.guests[owner].inventory.visible:
+		return party.guests[owner].inventory
+	return null
+
+
+func refresh_bag() -> void:
+	var bag := shared_inventory()
+	if bag:
+		bag.refresh_items()
+	elif is_instance_valid(trade):
+		trade.queue_redraw()
+	elif party.yard.trade.visible:
+		party.yard.trade.queue_redraw()
+
+
 func _available(hero: Dictionary) -> bool:
 	var yard = party.yard
-	return owner == 0 and not party.get_tree().paused and not party.exchange.active() \
+	return owner == 0 and not party.get_tree().paused \
 		and not yard._stage.falling and not yard._menu_navigation and not yard.equipment_stand.is_open() \
 		and not yard.inventory.visible and not yard.trade.visible and hero.health > 0
 
@@ -73,7 +92,7 @@ func request(slot: int, action: String) -> bool:
 	match action:
 		"inventory", "recipes":
 			_begin(hero)
-			inventory.open(hero.health, hero.gold, action == "recipes")
+			inventory.open(hero.health, party.yard._gold, action == "recipes")
 			return true
 		"workshop":
 			return _open_workshop(hero)
@@ -112,12 +131,12 @@ func open_shop(hero: Dictionary) -> bool:
 	yard.get_node("Overlay").add_child(trade)
 	trade.balance_changed.connect(_balance_changed)
 	trade.closed.connect(_closed)
-	trade.open(hero.pack, hero.gold, yard._stage.plan)
+	trade.open(hero.pack, yard._gold, yard._stage.plan)
 	return true
 
 
 func _balance_changed(gold: int) -> void:
-	party.guests[owner].gold = gold
+	party.yard._gold = gold
 
 
 func _changed(_slot: StringName, _item: StringName) -> void:
@@ -151,6 +170,9 @@ func _closed() -> void:
 
 
 func leave(slot: int) -> void:
+	var bag := shared_inventory()
+	if bag:
+		bag.cancel_drag(slot)
 	if owner == slot:
 		# Closing after a disconnect should not start a new prop animation.
 		_crafted = false

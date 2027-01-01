@@ -48,7 +48,7 @@ function guest() {
   vm.runInNewContext(source, context);
   const { start, mode } = context.RattleGuest;
   start();
-  mode(0, 2, false);
+  mode(0, 2);
   packets.length = 0;
   return {
     tick, net, packets, mode, video, pad, pads, handlers, elements, valid: context.RattleGuest.valid,
@@ -67,19 +67,45 @@ test('P3 joining or leaving preserves P2 controls, but an actual menu pause clea
   const g = guest();
   g.key('KeyD');
   g.video.onpointerdown({ button: 0, clientX: 320, clientY: 180, preventDefault() {} });
-  g.mode(0, 2, false);
+  g.mode(0, 2);
   g.advance(100);
   g.tick();
   assert.equal(g.packets.length, 3);
   assert.deepEqual(g.packets.at(-1).input, [1, 0, .25, .25, 1]);
-  g.mode(3, 2, false);
-  assert.equal(g.elements.bag.hidden, true);
-  g.mode(2, 2, false);
-  assert.equal(g.elements.bag.textContent, 'Close');
-  g.mode(0, 2, true);
-  assert.equal(g.elements.bag.hidden, true);
-  g.mode(0, 2, false);
+  g.mode(3, 2, true);
+  assert.equal(g.elements.touch.hidden, true);
+  g.mode(2, 2, true);
+  assert.equal(g.elements.assist.hidden, true);
+  g.mode(0, 2);
+  assert.equal(g.elements.touch.hidden, false);
   assert.deepEqual(g.packets.at(-1).input, [0, 0, .25, .25, 0]);
+});
+
+test('a guest can drag while P1 sorts, with no combat input or ownership of other menus', () => {
+  const g = guest();
+  const press = { pointerId: 2, clientX: 640, clientY: 360, button: 0, timeStamp: 22, preventDefault() {} };
+  g.mode(1, 2, true);
+  g.key('KeyE');
+  g.video.onpointerdown({...press, button: 2});
+  g.video.onpointerdown(press);
+  g.video.onpointermove({...press, pointerId: 3, clientX: 100});
+  g.video.onpointermove({...press, clientX: 960, timeStamp: 50});
+  g.mode(1, 2, true); // Roster update must preserve the drag.
+  g.video.onpointerup({...press, clientX: 960, type: 'pointerup'});
+  g.video.onlostpointercapture(press);
+  g.tick();
+  assert.deepEqual(g.packets.map(p => p.action), [
+    ['pointer', .5, .5, 1, true, false], ['pointer', .75, .5, 0, false, false],
+    ['pointer', .75, .5, 1, false, false],
+  ]);
+  g.video.onpointerdown(press);
+  g.handlers.blur();
+  assert.ok(g.valid(['cancel_drag']));
+  assert.deepEqual(g.packets.at(-1), {action: ['cancel_drag']});
+  g.mode(1, 2, false);
+  g.video.onpointerdown(press);
+  g.video.onpointerup({...press, type: 'pointerup'});
+  assert.equal(g.packets.length, 5);
 });
 
 test('E and the Swap button send one preset change each, with no wheel, number or X weapon commands', () => {
@@ -180,18 +206,20 @@ test('retry rejected input on the next tick and release on blur', () => {
 function lobby(hash = '') {
   const nodes = {
     status: { remove() {} }, vitals: { dataset: {} }, party: {classList: new Set()},
-    canvas: {style: {}, focus() {}},
+    canvas: {style: {}, focus() {}, setPointerCapture() {},
+      getBoundingClientRect: () => ({ left: 0, top: 90, width: 1280, height: 720 })},
+    game: {dataset: {}}, players: {style: {}},
     'direct-room': {showModal() { this.open = true; }, close() {this.open = false;}},
   };
   const handlers = {}, attempts = [];
   const net = {
-    broadcast() {},
+    broadcast() {}, menuMode() {},
     join(code) { attempts.push(code); },
     joinDirect(room, code) { attempts.push([room, code]); this.onStatus('connecting', 'Preparing reply'); },
     disconnect() { attempts.push('disconnect'); },
   };
   const context = {
-    RattleNet: net, RattleGuest: {valid: () => true, start() {}}, RattleExchange: {setup() {}, active: () => false},
+    RattleNet: net, RattleGuest: {valid: () => true, start() {}, mode() {}},
     document: {
       getElementById: id => nodes[id] ??= {},
       documentElement: {classList: new Set()},
@@ -209,11 +237,12 @@ function lobby(hash = '') {
   }};
 }
 
-test('the co-op trade shortcut captures X and leaves E for personal presets', () => {
-  const {net, handlers} = lobby('#join=' + 'a'.repeat(32));
-  const commands = [];
-  net.send = packet => commands.push(packet.command[0]);
+test('the shared bag shortcut captures X and leaves E for personal presets', () => {
+  const {net, handlers, nodes} = lobby('#join=' + 'a'.repeat(32));
+  const actions = [];
+  net.send = packet => actions.push(packet.action[0]);
   net.onStatus('joined', 'guest');
+  net.onData('host', {slots: {guest: 2}, menu: 0});
   let prevented = false;
   const press = (code, repeat = false) => handlers.keydown({
     code, repeat, stopImmediatePropagation() {}, preventDefault() { prevented = true; },
@@ -223,7 +252,51 @@ test('the co-op trade shortcut captures X and leaves E for personal presets', ()
   press('KeyX');
   press('KeyX', true);
   assert.equal(prevented, true);
-  assert.deepEqual(commands, ['open']);
+  assert.deepEqual(actions, ['inventory']);
+  net.onData('host', {menu: 2, sharedBag: true});
+  assert.equal(nodes.bag.textContent, 'Close');
+  nodes.bag.onclick();
+  net.onData('host', {menu: 1, sharedBag: true});
+  assert.equal(nodes.bag.hidden, true);
+  assert.match(nodes.waiting.textContent, /sort/);
+  press('KeyX');
+  assert.deepEqual(actions, ['inventory', 'close']);
+});
+
+test('host controls use P1 for the shared bag and intercept P1 drags while a guest owns it', async () => {
+  const {net, nodes, context, handlers} = lobby();
+  net.onStatus('hosting', 'a'.repeat(32));
+  await Promise.resolve();
+  const party = context.RattleParty;
+  nodes.bag.onclick();
+  party.menu(1, true);
+  handlers.blur();
+  nodes.bag.onclick();
+  assert.deepEqual(JSON.parse(party.drain()), [[1, 'action', 'inventory'], [1, 'action', 'cancel_drag'], [1, 'action', 'close']]);
+  const pointer = (type, x = 640) => {
+    let stopped = false;
+    handlers[type]({type, target: nodes.canvas, pointerId: 1, clientX: x, clientY: 450, button: 0,
+      preventDefault() {}, stopImmediatePropagation() { stopped = true; }});
+    assert.equal(stopped, true);
+  };
+  party.menu(2, true);
+  pointer('pointerdown');
+  pointer('pointermove', 960);
+  pointer('pointerup', 960);
+  pointer('lostpointercapture');
+  pointer('pointerdown');
+  handlers.blur();
+  assert.deepEqual(JSON.parse(party.drain()), [
+    [1,'action','pointer',.5,.5,1,true,false],
+    [1,'action','pointer',.75,.5,0,false,false],
+    [1,'action','pointer',.75,.5,1,false,false],
+    [1,'action','pointer',.5,.5,1,true,false],
+    [1,'action','cancel_drag'],
+  ]);
+  party.menu(2, false);
+  pointer('pointerdown');
+  pointer('pointerup');
+  assert.equal(party.drain(), '');
 });
 
 test('join progress changes with the network stage and cancelling keeps the invite for retry', () => {
@@ -241,7 +314,7 @@ test('join progress changes with the network stage and cancelling keeps the invi
   nodes.join.onclick();
   net.onStatus('error', 'Room not found');
   assert.equal(nodes.notice.textContent, 'Room not found');
-  assert.ok(!nodes.trade.hidden, 'a pre-game connection failure should not disable trade on retry');
+  assert.ok(!nodes.bag.hidden, 'a pre-game connection failure should not disable the shared bag on retry');
   assert.deepEqual(attempts, [code, 'disconnect', code]);
 });
 
@@ -420,6 +493,27 @@ test('join needs a decoded frame after playback starts and propagates media fail
   assert.equal(video.srcObject, active);
   assert.equal(nodes.play.hidden, true);
   assert.equal(video.hidden, false);
+});
+
+test('three simultaneous pointer bursts keep each grab and release in order', () => {
+  const {context, net} = lobby();
+  const party = context.RattleParty;
+  party.hosting = true;
+  const ids = ['p2', 'p3', 'p4'];
+  ids.forEach(id => net.onJoin(id));
+  party.drain();
+  party.menu(1, true);
+  function pointer(id, x, button, down) {
+    net.onData(id, {action: ['pointer', x, .5, button, down, false]});
+  }
+  ids.forEach(id => pointer(id, .5, 1, true));
+  for (let i = 0; i < 100; i++) ids.forEach(id => pointer(id, i / 100, 0, false));
+  ids.forEach(id => pointer(id, 1, 1, false));
+  assert.deepEqual(JSON.parse(party.drain()), [
+    ...[2,3,4].map(slot => [slot, 'action', 'pointer', .5, .5, 1, true, false]),
+    ...[2,3,4].map(slot => [slot, 'action', 'pointer', .99, .5, 0, false, false]),
+    ...[2,3,4].map(slot => [slot, 'action', 'pointer', 1, .5, 1, false, false])
+  ]);
 });
 
 test('a burst from three guests keeps the latest aim, ordered taps and actions for each tick', () => {

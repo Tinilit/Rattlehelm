@@ -19,6 +19,7 @@ const GOLD := Color("ecbc74")
 const PAPER := Color("ffedd3")
 const MUTED := Color("c4afa0")
 const MANA_BLUE := Color("8ecaff")
+const PLAYER_COLORS := [Color.WHITE, Color("ffcd71"), Color("66ebce"), Color("98c5ff"), Color("f79ac4")]
 const SLOT_LABELS := {&"near": "Main hand", &"far": "Off hand", &"helmet": "Head",
 	&"amulet": "Amulet", &"armor": "Body", &"legs": "Legs"}
 const SLOTS := {
@@ -56,6 +57,9 @@ var pack := Backpack.new()
 var book := Book.new()
 var _direct_book := false
 var touch_mode := false
+var player_slot := 0
+# Extra pointers never borrow the opener's selection, grab offset or mouse.
+var _drags: Dictionary[int, Dictionary] = {}
 var _page := 0
 var _preview := Preview.new()
 var _bodies := BodyPicker.new()
@@ -100,9 +104,11 @@ func _ready() -> void:
 	book.crafted.connect(_on_crafted)
 
 
-func bind(actor: EmberGuard, ammo: Backpack.Ammo, allowed: Callable) -> void:
+func bind(actor: EmberGuard, ammo: Backpack.Ammo, allowed: Callable, shared: Backpack = null, player := 1) -> void:
 	_guard = actor
-	pack.bind(actor, ammo)
+	if shared:
+		player_slot = player
+	pack.bind(actor, ammo, shared, player)
 	book.bind(pack, allowed)
 
 
@@ -150,8 +156,18 @@ func _toggle_book() -> void:
 
 
 func _on_crafted(_id: StringName) -> void:
+	refresh_items()
+
+
+func refresh_items() -> void:
 	if _selected >= 0 and _slot.is_empty() and pack.items[_selected].available == 0:
+		cancel_drag(player_slot)
 		_selected = -1
+	for slot: int in _drags.keys():
+		var drag := _drags[slot]
+		var item := pack.items[drag.index]
+		if item.available <= 0 or item.cell != drag.origin:
+			cancel_drag(slot)
 	queue_redraw()
 
 
@@ -160,6 +176,8 @@ func close() -> void:
 		return
 	if _preview.visible:
 		_preview.close()
+	_drags.clear()
+	cancel_drag(player_slot)
 	book.hide()
 	hide()
 	get_tree().paused = false
@@ -190,7 +208,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _switch_preset() -> void:
-	if not pack.switch_preset():
+	if not _drags.is_empty() or not pack.switch_preset():
 		return
 	# Either hand or a loose item may now occupy a different slot.
 	_holding = false
@@ -245,7 +263,7 @@ func _free_hand() -> StringName:
 
 
 func _apply(target: StringName = &"") -> void:
-	if _selected < 0:
+	if _selected < 0 or (_slot.is_empty() and _claimed(_selected)):
 		return
 	var item := pack.items[_selected]
 	if item.slot == &"consumable":
@@ -274,6 +292,48 @@ func _apply(target: StringName = &"") -> void:
 	queue_redraw()
 
 
+func _claimed(index: int) -> bool:
+	for drag in _drags.values():
+		if drag.index == index:
+			return true
+	return false
+
+
+func cancel_drag(player: int) -> void:
+	if player == player_slot:
+		_holding = false
+		_dragging = false
+	else:
+		_drags.erase(player)
+	queue_redraw()
+
+
+func shared_pointer(player: int, point: Vector2, button: int, pressed: bool) -> void:
+	if not visible or button not in [0, MOUSE_BUTTON_LEFT]:
+		return
+	if button == MOUSE_BUTTON_LEFT and pressed:
+		cancel_drag(player)
+		var cell := _cell(point)
+		var index := pack.item_at(cell)
+		if index < 0 or _claimed(index) or (_holding and _slot.is_empty() and _selected == index):
+			return
+		var origin: Vector2i = pack.items[index].cell
+		_drags[player] = {index = index, origin = origin, grab = cell - origin, point = point, start = point}
+	elif _drags.has(player):
+		var drag := _drags[player]
+		drag.point = point
+		if button == MOUSE_BUTTON_LEFT:
+			_drags.erase(player)
+			# Keep the original cells occupied until release. Recheck the destination
+			# against every earlier drop, even those in the very same network batch.
+			var item := pack.items[drag.index]
+			if point.distance_to(drag.start) > 5 and item.available > 0 and item.cell == drag.origin:
+				pack.move(drag.index, _cell(point) - Vector2i(drag.grab))
+	else:
+		return
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if touch_mode:
 		# Godot sends the first finger as a mouse button on both native and
@@ -295,7 +355,7 @@ func _gui_input(event: InputEvent) -> void:
 	_pointer = event.position
 	queue_redraw()
 	if not event.pressed:
-		if _dragging and _holding:
+		if _holding and (_dragging or _pointer.distance_to(_pressed) > 5.0):
 			_drop()
 		_dragging = false
 		_holding = false
@@ -307,6 +367,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if EXIT.has_point(_pointer):
 		close()
+		return
+	if (not _drags.is_empty() or _holding) and (PREV.has_point(_pointer) or NEXT.has_point(_pointer) or SORT.has_point(_pointer)):
 		return
 	if PREV.has_point(_pointer) or NEXT.has_point(_pointer):
 		_page = clampi(_page + (-1 if PREV.has_point(_pointer) else 1), 0, pack.pages()-1)
@@ -326,6 +388,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	var place := _slot_at(_pointer)
 	var index := int(pack.worn.get(place, -1)) if not place.is_empty() else pack.item_at(_cell(_pointer))
+	if place.is_empty() and _claimed(index):
+		return
 	if index < 0:
 		if not place.is_empty() and _slot.is_empty():
 			_apply(place)
@@ -527,7 +591,9 @@ func _draw() -> void:
 			_diamond(p,11,BRASS)
 			_diamond(p,7,Color("57311e"))
 			_diamond(p,3,GOLD)
-	_label("Inventory",Vector2(149,100),33,PAPER,0,SERIF)
+	if player_slot:
+		_label("P%d" % player_slot,Vector2(149,100),30,PLAYER_COLORS[player_slot],0,SERIF)
+	_label("Inventory",Vector2(204 if player_slot else 149,100),33,PAPER,0,SERIF)
 	_button(BOOK,"Equipment" if book.visible else "Recipe book   [J]",true)
 	if not book.visible:
 		_draw_presets()
@@ -536,7 +602,7 @@ func _draw() -> void:
 		if _guard.body_type() == &"smith":
 			_label(BodyPicker.SMITH_CAPTION,Vector2(244,494),14,GOLD,277)
 		_paper_doll()
-	_label("Backpack",Vector2(579,152),20,GOLD,0,SERIF)
+	_label("Shared bag" if player_slot else "Backpack",Vector2(579,152),20,GOLD,0,SERIF)
 	_diamond(Vector2(777,90),10,Color("dc5443"))
 	_diamond(Vector2(775,87),3,Color("ffb386"))
 	_label("%d HP" % _hp,Vector2(797,96),17)
@@ -557,12 +623,47 @@ func _draw() -> void:
 	_grid()
 	_details()
 	draw_line(Vector2(149,625),Vector2(1121,625),Color("594233"))
-	_label("Drag to move or equip      •      Right-click to equip or remove",Vector2(151,650),14,MUTED)
+	var hint := "Drag to move or equip      •      Right-click to equip or remove"
+	if player_slot:
+		hint = "Everyone can drag items in the bag      •      P%d can equip items and manage recipes" % player_slot
+	_label(hint,Vector2(151,650),14,MUTED)
 	_label("Tab / Esc   Close",Vector2(1000,650),14,GOLD)
-	if _dragging:
+	if player_slot and (_holding or not _drags.is_empty()):
+		for player in _drags:
+			var drag := _drags[player]
+			_draw_drag(player, pack.items[drag.index], drag.point, drag.grab, true)
+		if _holding:
+			_draw_drag(player_slot, pack.items[_selected], _pointer, _grab, _slot.is_empty())
+	elif _dragging:
 		_icon(pack.items[_selected],Rect2(_pointer-Vector2(60,30),Vector2(120,60)))
 	elif not _holding:
 		_hover_item()
+
+
+func _draw_drag(player: int, item: Dictionary, point: Vector2, grab: Vector2i, from_bag: bool) -> void:
+	var color: Color = PLAYER_COLORS[player]
+	var extent := Vector2(item.size) * CELL
+	if from_bag:
+		var origin := Vector2(item.cell.x, item.cell.y % Backpack.GRID.y)
+		var source := Rect2(GRID_ORIGIN + origin * CELL, extent).grow(-2)
+		draw_rect(source, Color("0a080bbf"))
+		draw_rect(source, color, false, 2)
+	var cell := _cell(point) - grab
+	var valid := cell.y >= _page * Backpack.GRID.y and pack.fits(item.index, cell)
+	if valid:
+		var local := Vector2(cell.x, cell.y % Backpack.GRID.y)
+		var target := Rect2(GRID_ORIGIN + local * CELL, extent).grow(-1)
+		draw_rect(target, Color(color, 0.25))
+		draw_rect(target, color, false, 2)
+	var box := Rect2(point - (Vector2(grab) + Vector2.ONE * 0.5) * CELL, extent).grow(-4)
+	var blocked := not valid and (not from_bag or player != player_slot or _slot_at(point).is_empty())
+	_frame(box, Color("16131bea"), Color("e66756") if blocked else color, 2)
+	Grid.icon(self, item, box)
+	var tag := Rect2(point + Vector2(12, -32), Vector2(34, 21))
+	_frame(tag, color, INK)
+	_label("P%d" % player, tag.position + Vector2(0, 16), 15, INK, 34)
+	_diamond(point, 6, INK)
+	_diamond(point, 4, color)
 
 
 func _touch_items() -> Array[Dictionary]:

@@ -1,14 +1,10 @@
 extends Node
-## One host owns movement, weapon timing, inventories and damage.
-
-signal roster_changed
-signal exchange_requested(slot: int, event: Array)
+## The host owns movement, weapon timing, the shared bag and damage.
 
 const Doors := preload("res://game/party_doors.gd")
 const Menus := preload("res://game/party_menus.gd")
 const Controls := preload("res://game/party_controls.gd")
 const PartyAuto := preload("res://game/party_autoplay.gd")
-const Exchange := preload("res://game/party_exchange.gd")
 const HERO := preload("res://actors/ember_guard/EmberGuard.tscn")
 const Motion := preload("res://actors/ember_guard/guard_motion.gd")
 const Combat := preload("res://game/combat_contact.gd")
@@ -40,7 +36,6 @@ const LOOKS := {
 
 var yard
 var bridge
-var exchange: Exchange
 var menus: Menus
 var doors: Doors
 var controls: Controls
@@ -68,14 +63,13 @@ func setup(game, browser = null) -> void:
 	doors = Doors.new(self)
 	menus = Menus.new(self)
 	controls = Controls.new(self)
-	exchange = Exchange.new(self)
 	_host = {slot = 1, rig = yard.guard, motion = yard.motion, serial = -1, touched = {}}
 	yard.motion.strike_sampled.connect(_swing.bind(_host))
 	yard.renewal_cast.connect(_renew)
 	_sync_arena()
 
 
-# Still accept roster changes and E while P1 is in the paused backpack.
+# Continue accepting bag gestures from everyone while combat is paused.
 # During play the yard calls poll() itself, before stepping the simulation.
 func _physics_process(_delta: float) -> void:
 	poll()
@@ -109,7 +103,7 @@ func join(slot: int) -> void:
 	motion.combo_kick_chance = yard.combo_kick_chance
 	var hero := {rig = rig, motion = motion, slot = slot, effects = effects, serial = -1, touched = {},
 		inputs = [], trail = [], sprint = SprintTrail.new(), feedback = Feedback.new(),
-		gold = 0, running = true, attack = &"", auto = null, next_arc = 0.0,
+		running = true, attack = &"", auto = null, next_arc = 0.0,
 		max_mana = yard.MAX_MANA, stream = Flame.new(), breath = Breath.new(), voice = AudioStreamPlayer.new(),
 		health = yard.MAX_HEALTH, mana = yard.MAX_MANA, axis = Vector2.ZERO,
 		aim = Vector2(0.8, 0.55), held = 0, pressed = 0, idle = 0.0}
@@ -136,7 +130,6 @@ func join(slot: int) -> void:
 	effects.detonated.connect(yard._on_detonation.bind(slot))
 	_spawn(hero)
 	_sync_arena()
-	roster_changed.emit()
 
 
 func leave(slot: int) -> void:
@@ -145,8 +138,10 @@ func leave(slot: int) -> void:
 	var hero: Dictionary = guests[slot]
 	doors.ready.clear()
 	menus.leave(slot)
+	hero.pack.leave_party()
 	guests.erase(slot)
-	roster_changed.emit()
+	yard.inventory.pack.reconcile()
+	menus.refresh_bag()
 	_sync_arena()
 	hero.sprint.queue_free()
 	hero.effects.queue_free()
@@ -325,10 +320,9 @@ func command(event: Array) -> void:
 				if bridge != null:
 					_status_left = 0.0
 					report_vitals(0.0)
-		"exchange": exchange_requested.emit(slot, event)
 		"action": controls.action(slot, event)
 		"input":
-			if exchange.active() or menus.owner or yard.get_tree().paused or not guests.has(slot) or event.size() != 7:
+			if menus.owner or yard.get_tree().paused or not guests.has(slot) or event.size() != 7:
 				return
 			var hero: Dictionary = guests[slot]
 			if hero.health <= 0:
@@ -351,7 +345,7 @@ func _vitals(hero: Dictionary) -> Dictionary:
 		friendlyFire = friendly_fire,
 		slot = hero.slot, hp = yard._health.player if leader else hero.health, maxHp = yard.MAX_HEALTH,
 		mana = yard.mana if leader else hero.mana, maxMana = yard.max_mana() if leader else hero.max_mana,
-		gold = yard._gold if leader else hero.gold,
+		gold = yard._gold,
 		quick = yard.inventory.pack.quick_count() if leader else hero.pack.quick_count(),
 		ammo = "", cost = "",
 	}

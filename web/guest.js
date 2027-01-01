@@ -1,5 +1,5 @@
 // Guest controls and personal HUD. Only the host chooses a sender's slot,
-// resolves ownership and runs item operations in Godot.
+// controls the shared bag and runs item operations in Godot.
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
@@ -12,7 +12,7 @@
         CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools"
     };
     const aliases = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
-    const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel"]);
+    const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel", "cancel_drag"]);
     const valid = a => {
         if (!Array.isArray(a)) return false;
         const [op, arg, n, button, pressed, double] = a;
@@ -27,7 +27,7 @@
     const keys = new Set(), padKeys = new Set();
     let aim = [.8, .55], stick = [0,0], gamepad = [0,0];
     let editing = false, blocked = false, hint = "", lastClick, lastMove = 0;
-    let menuOwner, playerSlot, trading;
+    let menuOwner, playerSlot, sorting = false, menuPress;
     let lastInput = [], sentAt = -Infinity, sampledAt = -Infinity, pending;
     const point = e => {
         const scale = Math.min(innerWidth / 1280, innerHeight / 720);
@@ -72,26 +72,33 @@
     function release() {
         // Losing focus or opening a panel is not a charged trigger release.
         if (lastInput[4] & 1) action("cancel");
+        if (menuPress) cancelDrag();
         keys.clear();
         padKeys.clear();
         gamepad = [0,0];
         centerStick();
         send();
     }
-    function mode(owner, slot, paused) {
+    function cancelDrag() {
+        menuPress = null;
+        lastClick = null;
+        action("cancel_drag");
+    }
+    function mode(owner, slot, shared = false) {
         // A roster refresh repeats the current mode when someone else joins.
-        if (owner === menuOwner && slot === playerSlot && paused === trading) return;
+        const canSort = !!owner && owner !== slot && shared;
+        if (owner === menuOwner && slot === playerSlot && sorting === canSort) return;
         menuOwner = owner;
         playerSlot = slot;
-        trading = paused;
         editing = !!owner && owner === slot;
-        blocked = paused || !!owner;
+        sorting = canSort;
+        // Godot clears all outstanding drags on a menu transition.
+        menuPress = null;
+        blocked = !!owner;
         if (blocked) panel.close();
         release();
         lastClick = null;
-        video.classList.toggle("editing", editing);
-        $("bag").hidden = blocked && !editing;
-        $("bag").textContent = editing ? "Close" : "Bag";
+        video.classList.toggle("editing", editing || sorting);
         $("touch").hidden = !touch || blocked;
         $("assist").hidden = blocked;
         $("interaction").hidden = blocked || !hint;
@@ -133,18 +140,20 @@
         const active = new Map();
         el.onpointerdown = e => {
             e.preventDefault();
-            if (blocked && !editing) return;
-            el.setPointerCapture(e.pointerId);
-            if (!key) point(e);
-            if (editing) {
+            if (blocked) {
+                if (key || menuPress || (!editing && (!sorting || e.button !== 0))) return;
+                el.setPointerCapture(e.pointerId);
+                point(e);
                 const index = e.button === 2 ? 2 : 1;
-                const double = index === 1 && !!lastClick && e.timeStamp - lastClick.time < 420 &&
+                const double = editing && index === 1 && !!lastClick && e.timeStamp - lastClick.time < 420 &&
                     Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 12;
                 lastClick = index === 1 && !double ? { time: e.timeStamp, x: e.clientX, y: e.clientY } : null;
-                active.set(e.pointerId, index);
+                menuPress = { id: e.pointerId, index };
                 action("pointer", ...aim, index, true, double);
                 return;
             }
+            el.setPointerCapture(e.pointerId);
+            if (!key) point(e);
             if (e.button === 1) {
                 send(true);
                 return action("thrust");
@@ -155,16 +164,18 @@
             send();
         };
         el.onlostpointercapture = el.onpointerup = el.onpointercancel = e => {
+            if (!key && menuPress && e.pointerId === menuPress.id) {
+                if (e.type !== "pointerup") return cancelDrag();
+                point(e);
+                action("pointer", ...aim, menuPress.index, false, false);
+                menuPress = null;
+                return;
+            }
             const name = active.get(e.pointerId);
             if (!name) return;
             active.delete(e.pointerId);
-            if (typeof name === "number") {
-                point(e);
-                if (editing) action("pointer", ...aim, name, false, false);
-            } else {
-                keys.delete(name);
-                send();
-            }
+            keys.delete(name);
+            send();
         };
     }
     function training([loadouts, attacks, reactions]) {
@@ -229,14 +240,14 @@
         previous = buttons;
     }
     function start() {
-        mode(0, 0, false);
-        $("bag").onclick = () => action(editing ? "close" : "inventory");
+        mode(0, 0);
         $("interaction").onclick = () => action("interact");
         $("assist").onclick = () => action("auto");
         video.oncontextmenu = e => e.preventDefault();
         video.onpointermove = e => {
             point(e);
-            if (editing && e.timeStamp - lastMove > 16) {
+            const ownPointer = menuPress && menuPress.id === e.pointerId;
+            if ((ownPointer || (editing && !menuPress)) && e.timeStamp - lastMove > 16) {
                 lastMove = e.timeStamp;
                 action("pointer", ...aim, 0, false, false);
             } else if (!blocked) send();

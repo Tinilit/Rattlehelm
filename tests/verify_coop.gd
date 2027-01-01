@@ -30,16 +30,18 @@ func _tap(button: int, x := 0.1) -> void:
 	group.command([2, "input", 0, 0, x, 0.61, 0])
 
 
-func _check_starter(slot: int, rig: EmberGuard, motion, pack) -> void:
+func _check_starter(slot: int, rig: EmberGuard, motion, pack, fresh_run := true) -> void:
 	_expect(rig.body_type() == &"smith", "P%d starts on Smith" % slot)
 	_expect(rig.held_item(&"near") == &"dagger" and rig.held_item(&"far").is_empty()
-		and pack.owned_count(&"dagger") == 1 and motion.get_stance() == &"relaxed",
+		and pack.worn.has(&"near") and pack.items[pack.worn.near].id == &"dagger"
+		and not pack.worn.has(&"far") and motion.get_stance() == &"relaxed",
 		"P%d starts relaxed with exactly one dagger in the main hand" % slot)
 	_expect(rig.armor_rating() == 0 and rig.armor_id() == pack.BASE_OUTFIT.armor
 		and rig.equipped_leg_set() == pack.BASE_OUTFIT.legs and rig.helmet_id().is_empty()
 		and rig.amulet_id().is_empty(), "P%d wears only the unarmored base outfit" % slot)
-	_expect(not pack.items.any(func(item: Dictionary): return item.available > 0),
-		"P%d has no spare gear, ammunition, potions or materials" % slot)
+	if fresh_run:
+		_expect(pack.owned_count(&"dagger") == 1 and not pack.items.any(func(item: Dictionary): return item.available > 0),
+			"P%d has no spare gear, ammunition, potions or materials" % slot)
 
 
 func _run() -> void:
@@ -94,8 +96,9 @@ func _run() -> void:
 		and shooter.slot == 4 and shooter.hp == 40 and shooter.maxMana == 90,
 		"Each HUD uses its own health, current mana and equipped mana capacity")
 	_expect(shooter.ammo.contains("Main  6/6") and shooter.ammo.contains("Off  5/6")
-		and shooter.ammo.contains("112 shared") and group._vitals(p).ammo.is_empty(),
-		"Only P4 sees both magazines and the single shared reserve")
+		and shooter.ammo.contains("112 shared") and group._vitals(p).ammo.is_empty()
+		and yard.inventory.pack.item_count(&"light") == 112 and p.pack.item_count(&"light") == 112,
+		"Only P4 sees both magazines and all players share the single reserve")
 	group.command([3, "leave"])
 	group.command([4, "leave"])
 	_step(40)
@@ -139,11 +142,15 @@ func _run() -> void:
 	group.command([2, "leave"])
 	_step(3)
 	_expect(group.guests.is_empty() and yard._encounter._party.size() == 1, "Disconnect removes combat target")
+	var pistols: int = yard.inventory.pack.owned_count(&"pistol")
+	var rounds: int = yard.inventory.pack.item_count(&"light")
 	group.join(2)
 	_step(2)
 	_expect(yard._encounter._party.size() == 2, "Rejoin creates a working replacement")
 	var replacement: Dictionary = group.guests[2]
-	_check_starter(2, replacement.rig, replacement.motion, replacement.pack)
+	_check_starter(2, replacement.rig, replacement.motion, replacement.pack, false)
+	_expect(pistols > 0 and replacement.pack.owned_count(&"pistol") == pistols
+		and replacement.pack.item_count(&"light") == rounds, "Rejoining sees the existing guns and reserve")
 	_check_wipe(replacement)
 	await _check_breath_audio()
 	# Allow the dummy mixer to release the just-stopped WAV.
@@ -247,7 +254,6 @@ func _check_wipe(p: Dictionary) -> void:
 	p.pack.collect(&"rifle")
 	p.pack.collect(&"dagger")
 	p.pack.collect(&"healing_potion", &"consumable", 3)
-	p.gold = 42
 	group.equip(p, &"rifle")
 	yard.learn_lightning()
 	yard._gold = 13
@@ -261,7 +267,7 @@ func _check_wipe(p: Dictionary) -> void:
 		and yard.guard.position == yard._spawn.player and not yard.knows_lightning and not yard._gold,
 		"A wipe inside a house discards both the house and the parked street")
 	_expect(group.guests[2].rig == p.rig and p.rig.equipped_hairstyle() == look
-		and p.health == 100 and p.gold == 0 and p.mana == 90 and yard.mana == 90
+		and p.health == 100 and group._vitals(p).gold == 0 and p.mana == 90 and yard.mana == 90
 		and not p.pack.advanced_gear and not yard.inventory.pack.advanced_gear,
 		"The Web session, guest and look survive the new run")
 	_check_starter(1, yard.guard, yard.motion, yard.inventory.pack)
