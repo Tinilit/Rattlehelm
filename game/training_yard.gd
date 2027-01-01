@@ -56,6 +56,7 @@ const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
 const KICK_SOUND := preload("res://content/audio/kick_impact.wav")
+const STAKE_SOUND := preload("res://content/audio/stake_impact.wav")
 const SPELL_AUDIO := {
 	&"lightning": [preload("res://content/audio/spell_lightning_charge.wav"), preload("res://content/audio/spell_lightning_release.wav"),
 		preload("res://content/audio/spell_lightning_impact.wav")],
@@ -605,9 +606,9 @@ func _input(event: InputEvent) -> void:
 		if command.held and event.is_action_released(command.action):
 			command.held = false
 	if _in_crypt and not event.is_pressed() and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton):
-		for action in [&"yard_attack", &"yard_main_attack", &"yard_kick"]:
+		for action in [&"yard_attack", &"yard_main_attack"]:
 			if event.is_action_released(action):
-				_encounter.grapple.release(guard, &"kick" if action == &"yard_kick" else action)
+				_encounter.grapple.release(guard, action)
 	# Releases must reach the trigger even over UI that consumes mouse events.
 	if guard.has_shield() and event.is_action_released(_block_action()):
 		motion.set_blocking(false)
@@ -693,7 +694,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		request_consumable()
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		request_jump(direction, _run_requested())
-	elif event.is_action_pressed(&"yard_grab") and not _menu_navigation and not trade.visible:
+	elif _in_crypt and event.is_action_pressed(&"yard_grab") and not _menu_navigation and not trade.visible:
 		_update_pointer()
 		_submit(&"grab", &"", direction)
 	elif motion.combat_state() == &"lift" and event.is_action_pressed(&"yard_attack"):
@@ -711,10 +712,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_submit(&"yard_far_attack", &"far", direction)
 	elif event.is_action_pressed(&"yard_thrust"):
 		_submit(&"thrust", &"", direction)
-	elif event.is_action_pressed(&"yard_kick"):
-		if not _menu_navigation and not trade.visible:
-			_update_pointer()
-			_submit(&"yard_kick", &"", direction)
 	elif event.is_action_pressed(&"yard_preset"):
 		if not _menu_navigation and not trade.visible and _health.player > 0 and inventory.pack.switch_preset():
 			_manual_equipment_changed(&"near", guard.held_item(&"near"))
@@ -739,7 +736,7 @@ func _submit(action: StringName, item: StringName = &"", axis := Vector2.ZERO) -
 		_inputs.clear()
 	if _inputs.size() >= 3 or _health[&"player"] == 0:
 		return
-	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack", &"yard_kick"]
+	var held := action in [&"yard_attack", &"yard_main_attack", &"yard_far_attack"]
 	_inputs.append({&"action": action, &"item": item, &"axis": axis, &"left": input_buffer_time, &"held": held})
 	_drain_inputs(0.0)
 
@@ -761,8 +758,6 @@ func _drain_inputs(delta: float, guest := {}) -> void:
 func _try_command(action: StringName, item: StringName, axis: Vector2, held: bool, guest := {}) -> bool:
 	var controller: Motion = guest.get(&"motion", motion)
 	var actor: EmberGuard = guest.get(&"rig", guard)
-	if action == &"yard_kick":
-		action = &"kick"
 	# Discard attacks during guard instead of buffering one for button-up.
 	if controller.is_blocking() and action != &"dash":
 		return true
@@ -3011,8 +3006,11 @@ func _show_impact(point: Vector2, attack: StringName = &"", sound: AudioStream =
 	_impact_age = 0.0
 	sound_event.emit(&"attack_impact", point)
 	if effects_enabled:
+		match attack:
+			&"kick": sound = KICK_SOUND
+			&"stake": sound = STAKE_SOUND
 		_impact_sound.global_position = point
-		_impact_sound.stream = KICK_SOUND if attack == &"kick" else sound
+		_impact_sound.stream = sound
 		_impact_sound.pitch_scale = randf_range(0.9, 1.1)
 		_impact_sound.play()
 
@@ -3150,7 +3148,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
-		if gamepad else "E Weapon set    7–0, [, ] Damage    T Target    U Impulse")
+		if gamepad else "G Weapon set    7–0, [, ] Damage    T Target    U Impulse")
 
 
 func _firearm_hint(side: StringName) -> String:
@@ -3165,7 +3163,7 @@ func _firearm_hint(side: StringName) -> String:
 
 func _refresh_action_hint() -> void:
 	var actions := ("Stick Move   LT Dash   RB Pace   L3 ×2 Jump   A Combo   R3 Main   X Off   Y Thrust   Back Stance"
-		if _last_input_was_gamepad else "WASD   Shift Dash   Space ×2 Jump   Z Kick   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
+		if _last_input_was_gamepad else "WASD   Shift Dash   Space ×2 Jump   LMB Combo   RMB Off / Heavy   MMB Thrust   J Recipes   C Stance")
 	if _heavy_only():
 		actions = actions.replace("LMB Combo   RMB Off / Heavy   MMB Thrust", "LMB / RMB Heavy")
 		actions = actions.replace("A Combo   R3 Main   X Off   Y Thrust", "A / X Heavy")
@@ -3191,7 +3189,7 @@ func _refresh_action_hint() -> void:
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 		if _in_crypt:
-			actions = actions.replace("Z Kick", "Z Kick   G Lift / Throw")
+			actions = actions.replace("Space ×2 Jump", "Space ×2 Jump   E Lift / Throw")
 	_actions.text = actions
 
 
@@ -3203,7 +3201,7 @@ func _refresh_controls() -> void:
 	if _auto_button != null:
 		_equipment.text = "Set %s · " % preset + (near if guard.held_item(&"far").is_empty() else "%s · %s" % [near, far])
 		return
-	var set_hint := "Set %s     " % preset if _last_input_was_gamepad else "[E] Set %s     " % preset
+	var set_hint := "Set %s     " % preset if _last_input_was_gamepad else "[G] Set %s     " % preset
 	var legs: Dictionary = guard.leg_set_info(guard.equipped_leg_set())
 	if _in_crypt:
 		var armor: Dictionary = guard.armor_info(guard.armor_id())

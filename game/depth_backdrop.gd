@@ -72,8 +72,7 @@ func setup(plan: Plan) -> void:
 		return
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if plan.cemetery:
-		_burial = Burial.new(plan.painting_id)
-		_ground = Burial.FLOOR
+		_burial = Burial.new(plan)
 		return
 	var folder := "homes/" if plan.indoors else "streets/"
 	if plan.scenery < 0:

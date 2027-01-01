@@ -6,7 +6,9 @@ The host creates a random 128-bit room ID. Anyone with the link can join one of 
 
 ## Shared view and controls
 
-Each player has two weapon sets. Press **E** or tap **Swap** to change sets. Guests send each change as a single ordered action. In the inventory, **E** goes to the menu owner’s equipment panel. Open the shared inventory with **Tab**, **X** or the **Shared bag** button.
+Press **E** or tap **Lift / throw** to lift an enemy, then use the same control or attack to throw. Attack near a fallen zombie at zero HP to stake it.
+
+Each player has two weapon sets. Press **G** or tap **Swap** to change sets. Guests send each change as a single ordered action. In the inventory, **G** goes to the menu owner’s equipment panel. Open the shared inventory with **Tab**, **X** or the **Shared bag** button.
 
 Every browser draws its own upper-left HUD outside the shared video. The host sends each guest only their own health, mana, equipment, ammunition and supplies. Two guns show separate magazines and a single reserve if they use the same ammunition. The HUD clears while the inventory or shop is open.
 

@@ -247,10 +247,12 @@ func _run() -> void:
 	var cy: float = yard._camera.position.y
 	_check(party.focus_y == (back.y + front.y) * 0.5 and cy - 360 < back.y - 225 and cy + 360 > front.y + 12,
 		"Both players fit at opposite edges of the floor")
-	var kick := InputEventKey.new()
-	kick.physical_keycode = KEY_Z
-	kick.pressed = true
-	yard._unhandled_input(kick)
+	var unbound := InputEventKey.new()
+	unbound.physical_keycode = KEY_Z
+	unbound.pressed = true
+	yard._unhandled_input(unbound)
+	_check(yard.motion.kick_direction().is_zero_approx() and yard._inputs.is_empty(), "Z no longer triggers a kick")
+	_check(yard.motion.request_kick(Vector2.RIGHT), "The kick motion remains available to combat actions")
 	party.command([2, "input", 0, 1, 0.91, 0.6, 0])
 	party.command([2, "action", "kick"])
 	party.advance(STEP)

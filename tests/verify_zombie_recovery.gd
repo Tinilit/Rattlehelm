@@ -3,6 +3,7 @@ extends SceneTree
 const Main := preload("res://game/Main.tscn")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const Plan := preload("res://game/depth_room.gd")
+const Poses := preload("res://actors/ember_guard/guard_grapple.gd")
 const STEP := 1.0 / 60.0
 const FEET := Vector2(485, 602)
 const SPELL := {&"damage": 9999, &"reaction": &"hit_reaction"}
@@ -27,6 +28,7 @@ func _run() -> void:
 	arena = yard._encounter
 	arena.shattered.connect(func(_rig, _origin): fragments += 1)
 	_recovery()
+	_stake_window()
 	_throw()
 	_permanent()
 	_auto()
@@ -73,12 +75,43 @@ func _recovery() -> void:
 	_step(58)
 	_down()
 	yard.guard.position = foe.rig.position - Vector2(45, 0)
+	var standing_y: float = yard.guard.get_part(&"pelvis").position.y
+	yard.set_combat_effects(true)
+	yard._impact_sound.stream = null
 	yard._submit(&"yard_attack")
-	_step(23)
-	_check(arena.cleared() and arena.living_count() == 0 and arena._killed == 1, "The primary ground attack ends the second life")
-	_check(yard.motion.combat_state() in [&"stomp", &"soccer_kick"], "The boot follows through after a killing blow")
+	_step(floori(Poses.STAKE_CONTACT / STEP) - 1)
+	_check(yard.motion.combat_state() == &"stake" and yard.guard.get_part(&"pelvis").position.y > standing_y + 6
+		and foe.motion.is_prone() and arena._killed == 0, "LMB kneels over the zombie before the stake makes contact")
+	_check(yard._impact_sound.stream != yard.STAKE_SOUND, "The stake is silent during the windup")
+	_step(5)
+	_check(arena.cleared() and arena.living_count() == 0 and arena._killed == 1
+		and yard.motion.combat_state() == &"stake", "Contact awards one kill before the hero stands up")
+	_check(yard._impact_sound.stream == yard.STAKE_SOUND, "The wooden stake impact plays on contact")
+	yard.set_combat_effects(false)
 	_step(64)
-	_check(foe.dispersed and arena._killed == 1, "The corpse retires exactly once")
+	_check(foe.dispersed and arena._killed == 1 and yard.motion.combat_state() != &"stake" and yard.guard.z_index == 0,
+		"The corpse retires exactly once and the hero returns to normal depth")
+
+
+func _stake_window() -> void:
+	_setup()
+	foe.motion.land_throw(Vector2.RIGHT)
+	yard._submit(&"yard_attack")
+	_check(yard.motion.combat_state() in Poses.KICKS, "A knocked-down zombie with health still receives a normal kick")
+	_setup()
+	_down()
+	yard.guard.position = foe.rig.position + Vector2(46, 0)
+	yard._submit(&"yard_attack")
+	_step(8)
+	_check(yard.motion.combat_state() == &"stake", "LMB starts the stake from the other side")
+	yard.motion.cancel_for_equipment()
+	_step(ceili(Poses.STAKE_TIME / STEP))
+	_check(foe.motion.is_prone() and arena._killed == 0 and yard.guard.z_index == 0,
+		"Interrupting the windup leaves the zombie available for another attempt")
+	_step(maxi(0, floori((foe.downed_time - 0.12) / STEP)))
+	yard._submit(&"yard_attack")
+	_step(ceili(Poses.STAKE_CONTACT / STEP) + 3)
+	_check(arena.cleared() and arena._killed == 1, "A stake started just before revival keeps the zombie down until contact")
 
 
 func _throw() -> void:
@@ -134,9 +167,16 @@ func _auto() -> void:
 	_down()
 	yard.guard.position = foe.rig.position - Vector2(174, 6)
 	yard.set_autoplay(true)
-	_step(110)
+	_check_auto(yard.motion, "Host")
 	yard.set_autoplay(false)
-	_check(arena.cleared() and arena._killed == 1, "Autoplay walks up and finishes the last fallen zombie")
+
+
+func _check_auto(motion, player: String) -> void:
+	var staked := false
+	for i in 110:
+		_step(1)
+		staked = staked or motion.combat_state() == &"stake"
+	_check(staked and arena.cleared() and arena._killed == 1, player + " Auto approaches and stakes a fallen zombie")
 
 
 func _coop() -> void:
@@ -146,25 +186,29 @@ func _coop() -> void:
 	_setup()
 	_down()
 	guest.rig.position = foe.rig.position + Vector2(40, 0)
+	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 1])
 	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 0])
-	yard.party.command([2, "action", "kick"])
-	yard.party.command([2, "action", "kick_stop"])
-	_step(25)
-	_check(arena.cleared() and arena._killed == 1, "Guest can finish a zombie felled by P1")
+	_step(ceili(Poses.STAKE_CONTACT / STEP) + 3)
+	_check(guest.motion.combat_state() == &"stake" and arena.cleared() and arena._killed == 1,
+		"A guest's quick attack tap stakes a zombie felled by P1")
+	_step(ceili((Poses.STAKE_TIME - Poses.STAKE_CONTACT) / STEP) + 4)
 	_setup()
 	_down()
 	guest.rig.position = foe.rig.position + Vector2(40, 0)
 	yard.guard.position = foe.rig.position - Vector2(44, 0)
 	yard._submit(&"yard_attack")
 	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 1])
-	_step(25)
-	_check(arena.cleared() and arena._killed == 1, "Simultaneous boots award one kill")
+	_step(8)
+	_check(yard.motion.combat_state() == &"stake" and guest.motion.combat_state() != &"stake",
+		"Only one hero claims the same zombie during the windup")
+	_step(ceili(Poses.STAKE_TIME / STEP))
+	_check(arena.cleared() and arena._killed == 1, "Simultaneous attacks award one kill")
+	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 0])
 	_setup()
 	_down()
 	guest.rig.position = foe.rig.position + Vector2(164, 0)
 	yard.party.command([2, "action", "auto"])
-	_step(110)
-	_check(arena.cleared() and arena._killed == 1, "Guest Auto also closes to boot range")
+	_check_auto(guest.motion, "Guest")
 
 
 func _check(ok: bool, label: String) -> void:

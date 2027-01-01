@@ -783,6 +783,14 @@ func begin_brawl(kind: StringName, direction: int) -> bool:
 	return true
 
 
+func begin_stake(direction: int, heart: Vector2, stride: Vector2) -> bool:
+	if not begin_brawl(&"stake", direction):
+		return false
+	_prop_pose.stake_aim = heart
+	_prop_pose.stake_stride = stride
+	return true
+
+
 func brawl_time() -> float:
 	return _state_time
 
@@ -794,6 +802,12 @@ func end_brawl() -> void:
 
 func _step_brawl(step: float, axis: Vector2, bounds: Vector2, area: WALKABLE_AREA) -> void:
 	_state_time += step
+	if _state == &"stake":
+		var stride := smoothstep(0, 0.23, _state_time) - smoothstep(0, 0.23, _state_time - step)
+		if stride > 0.0:
+			_move_on_plane(_prop_pose.stake_stride * stride, bounds, area)
+		_apply_pose(GRAPPLE.Stake.sample(_prop_pose, _state_time, _rig.to_local(_prop_pose.stake_aim)), step)
+		return
 	var pose := GRAPPLE.sample(_prop_pose, _state, _state_time)
 	if _state == &"lift" and _state_time >= GRAPPLE.OVERHEAD:
 		if has_aim():

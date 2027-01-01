@@ -2,8 +2,11 @@ extends RefCounted
 ## Close fighting in the fitted skeleton's facing-local coordinates. The two
 ## palm sockets also drive the support point for the carried enemy.
 
-const MOVES := [&"lift", &"throw", &"soccer_kick", &"stomp"]
+const Stake := preload("res://actors/ember_guard/guard_stake.gd")
+const STAKE_CONTACT := Stake.CONTACT
+const STAKE_TIME := Stake.DURATION
 const KICKS := [&"soccer_kick", &"stomp"]
+const MOVES := [&"lift", &"throw", &"stake"] + KICKS
 const GATHER := 0.15
 const OVERHEAD := 0.50
 const RELEASE := 0.17

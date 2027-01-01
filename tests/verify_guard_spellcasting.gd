@@ -38,15 +38,15 @@ func _run() -> void:
 	for facing: int in [1, -1]:
 		for kind: StringName in BOOK.SPELLS:
 			_ready_case(yard, kind, facing, Vector2(155.0, 0.0))
-			_press(KEY_E)
+			_press(KEY_G)
 			_check(yard.inventory.pack.active_preset == 1 and yard.motion.cast_hand().is_empty()
 				and yard._inputs.is_empty() and "Hold E" not in yard._actions.text,
-				"E switches weapons without casting, even after learning lightning")
-			_press(KEY_E)
+				"G switches weapons without casting, even after learning lightning")
+			_press(KEY_G)
 			_check(yard.request_spell(), "A learned palm cast is available to autoplay")
 			for frame in 7:
 				yard.tick(0.17, Vector2.ZERO, false)
-				_press(KEY_E, true)
+				_press(KEY_G, true)
 			_check(yard.inventory.pack.active_preset == 0 and yard.snapshot().loadout == &"near",
 				"Repeated key events cannot switch the restored preset during a cast")
 			var spec: Dictionary = BOOK.SPELLS[kind]

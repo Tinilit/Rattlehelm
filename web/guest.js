@@ -8,12 +8,12 @@
     const panel = $("training");
     const touch = matchMedia("(any-pointer:coarse)").matches;
     const actions = {
-        Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "potion", KeyE: "preset",
-        CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools", KeyZ: "kick",
-        KeyG: "grab"
+        Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "potion",
+        CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools",
+        KeyE: "grab", KeyG: "preset"
     };
     const aliases = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
-    const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel", "cancel_drag", "kick_stop"]);
+    const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel", "cancel_drag", "kick", "kick_stop"]);
     const valid = a => {
         if (!Array.isArray(a)) return false;
         const [op, arg, n, button, pressed, double] = a;
@@ -59,7 +59,7 @@
         }
         clearTimeout(pending);
         pending = undefined;
-        // Put aim and movement on the same ordered channel as kicks and
+        // Put aim and movement on the same ordered channel as throws and
         // thrusts, even if a previous motion sample had the same values.
         if (!net.send(force ? { input, force } : { input })) return;
         if (!edge && changed) sampledAt = now;
@@ -73,7 +73,6 @@
     function release() {
         // Losing focus or opening a panel is not a charged trigger release.
         if (lastInput[4] & 1) action("cancel");
-        if (keys.has("KeyZ")) action("kick_stop");
         if (menuPress) cancelDrag();
         keys.clear();
         padKeys.clear();
@@ -112,7 +111,7 @@
         $("interaction").hidden = !hint || blocked;
     }
     function command(op) {
-        if (op === "kick" || op === "grab") send(true);
+        if (op === "grab") send(true);
         action(op);
     }
     function keyboard(e) {
@@ -132,10 +131,6 @@
         const code = aliases[e.code] || e.code;
         if (actions[code]) {
             e.preventDefault();
-            if (code === "KeyZ") {
-                if (e.type === "keydown") keys.add(code);
-                else if (keys.delete(code)) action("kick_stop");
-            }
             if (!e.repeat && e.type === "keydown") command(actions[code]);
             return;
         }
@@ -171,7 +166,6 @@
             const name = key || (e.button === 2 ? "Heal" : "Attack");
             active.set(e.pointerId, name);
             keys.add(name);
-            if (name === "KeyZ") return command("kick");
             send();
         };
         el.onlostpointercapture = el.onpointerup = el.onpointercancel = e => {
@@ -186,7 +180,6 @@
             if (!name) return;
             active.delete(e.pointerId);
             keys.delete(name);
-            if (name === "KeyZ") return action("kick_stop");
             send();
         };
     }

@@ -103,7 +103,6 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 #skills{right:3%;display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
 #skills button{background:#311b1dd9;min-height:40px;touch-action:none}
 #skills button[data-key="Attack"]{background:#983822df}
-#skills button[data-op="grab"]{grid-column:1 / -1}
 @media(max-aspect-ratio:6/5){
   #status{
     background:linear-gradient(0deg,#15141d 42%,#15141dc0 48%,transparent 61%),

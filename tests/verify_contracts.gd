@@ -163,13 +163,34 @@ func _run() -> void:
 
 
 func _check_refuges() -> void:
-	# Expected panel and approximate doorway centre in each 887 px painting.
-	var doors := {2: Vector2i(1, 322), 6: Vector2i(1, 447), 10: Vector2i(2, 453), 14: Vector2i(1, 393)}
+	# Panorama ID and measured door centre in the full-size image.
+	var doors := {2: Vector2i(2, 558), 6: Vector2i(6, 886), 10: Vector2i(23, 873), 14: Vector2i(14, 683)}
+	var entrances := []
+	for door in doors.values():
+		entrances.append(door.x)
+	var paintings := {}
+	var panels := entrances.duplicate()
+	var isolated := true
+	for row in Plan.BURIAL_WALLS:
+		for id in row:
+			isolated = isolated and id not in entrances
+			if id not in panels:
+				panels.append(id)
+	_check(isolated, "Interactive entrances never appear as decorations")
+	for id in panels:
+		var art := load("res://content/contracts/views%d.png" % id) as Texture2D
+		_check(art != null and art.get_width() >= 1700 and art.get_height() >= 880,
+			"Full-resolution cemetery panorama %d" % id)
+		paintings[id] = art.get_width()
 	var aligned := true
 	var widths := {}
 	for run in 24:
 		for n in range(1, Plan.LAST_VAULT + 1):
 			var plan := Plan.new(n, run, -1, false, &"", false, n)
+			var thresholds := 0
+			for panel in plan.burial_panels:
+				thresholds += int(panel in entrances)
+			aligned = aligned and thresholds == int(doors.has(n))
 			if not doors.has(n):
 				aligned = aligned and plan.house.is_zero_approx()
 				continue
@@ -177,7 +198,7 @@ func _check_refuges() -> void:
 			var door: Vector2i = doors[n]
 			var span := float(plan.width) / plan.burial_panels.size()
 			var bay := floori(plan.house.x / span)
-			var x := (plan.house.x - bay * span) / (span + 1) * 877 + 5
+			var x := (plan.house.x - bay * span) / (span + 1) * float(paintings[door.x])
 			aligned = aligned and plan.burial_panels[bay] == door.x and absf(x - door.y) < 4
 			for prop in plan.props:
 				aligned = aligned and absf(plan.house.x - prop.x) > 205

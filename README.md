@@ -9,11 +9,11 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 1. **Demon village** starts on Lantern Row. Clear the second portal on street 10 to finish the contract. The party runs past the right edge and regroups at the board with its gear. A green check marks the village. Choose **Replay** to fight the demons again.
 2. **The restless dead** can be your first quest. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Follow the arrows on the pavement. In areas 2, 6, 10 and 14, the coin marks a merchant inside the cottage, chapel, crypt or gate under the roots. Each equipment chest here has a 20% chance of containing a Bone helmet, body armor or legwear. The three remaining destinations are locked.
 
-**Zombies** walk with outstretched arms and jump over gaps to pursue you. At zero HP they fall for ten seconds, then get up at full health. Finish a fallen zombie up close with **Z** or **left-click**. A lethal explosion, a dismembering critical hit or a fall into a chasm kills it outright. Carrying or throwing a fallen zombie pauses its recovery.
+**Zombies** walk with outstretched arms and jump over gaps to pursue you. At zero HP they fall for ten seconds, then get up at full health. Left-click beside a fallen zombie to kneel and drive a wooden stake into its heart. Auto also uses the stake. The kill counts at the moment of impact. If interrupted, try again before the zombie rises. A lethal explosion, a dismembering critical hit or a fall into a chasm kills it outright. Carrying or throwing a fallen zombie pauses its recovery.
 
 **Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last zombies in the mausoleum to complete that contract.
 
-**Ground fighting.** Press **G** next to a standing or downed regular enemy. Aim with the mouse and press **G** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold **Z** or left-click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
+**Ground fighting.** Press **E** next to a standing or downed regular enemy. Aim with the mouse and press **E** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold left click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
 
 **Platforms.** Watch the shadow under your boots. Use a single jump for a low step. To reach the highest platform straight from the ground, jump again near the top of your first jump.
 
@@ -44,7 +44,7 @@ If a friend sees **Room not found** or the host sees **Reconnecting…**, use **
 
 ### Guest controls
 
-- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. **E** switches between your two weapon sets. Set up each one in **Tab**. In the guild, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
+- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. **E** lifts or throws a regular enemy. **G** switches between your two weapon sets. Set up each one in **Tab**. In the guild, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
 - **Touch** — Move with the pad. Use **Attack**, **Off hand**, **Swap**, **Reload**, **Dash**, **Jump** and **Drink**. Tap the nearby action prompt to interact or **Shared bag** to manage equipment.
 - **Controller** — On a standard browser gamepad, move with the left stick or D-pad and aim with the right stick. Use the combat buttons in the table below. In a menu you opened, move with the D-pad, confirm with **A** and close with **B** or **LB**.
 - **Auto** — Follow P1 through doors, fight, reload, heal and collect nearby loot. Move or attack to take over.
@@ -78,7 +78,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Toggle unlimited HP, ammunition and mana | L | — |
 | Sprint at triple run speed for 4 s after a Crystal Staff hit | Automatic | Automatic |
 | Dash through enemies | Shift | LT |
-| Switch between weapon sets I and II | E | — |
+| Switch between weapon sets I and II | G | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
 | One-handed combo or two-handed heavy cut | Left click | A |
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
@@ -86,10 +86,10 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Block with an equipped shield | Hold right click (left click with staff) | Hold X (A with staff) |
 | Thrust with a compatible weapon | Middle click | Y |
-| Kick toward your aim and steer the launch up or down the street | Z with optional W or S | — |
-| Lift a nearby regular enemy, standing or prone | G in combat | — |
-| Throw a captive at the ground under the cursor | G again or left click | A |
-| Keep kicking a prone enemy | Hold left click or Z | Hold A |
+| Lift a nearby regular enemy, standing or prone | E in combat | — |
+| Throw a captive at the ground under the cursor | E again or left click | A |
+| Keep kicking a prone enemy | Hold left click | Hold A |
+| Kneel to stake a zombie at zero HP | Left click | A |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
 | Use the assigned consumable | Q or tap the flask | — |
@@ -197,9 +197,9 @@ The guild has no supply chest. Look for the guaranteed chest on Lantern Row or c
 
 The [combat floor](docs/combat-space/01-floor.md) spans 368 units between the furthest and nearest foot positions. Markets have raised stands, bends and side passages. In a fight inside a home, circle the workbench. The [camera](docs/combat-space/02-layout.md) tracks feet on the street and keeps the living party in frame. Safe interiors stay on a single screen.
 
-[Patrols](docs/combat-space/03-enemies.md) attack immediately. Some fighters come straight in while others move around the group or cut off your run. Aim at the leading fighter and press **Z** to [kick](docs/combat-space/04-impacts.md). Hold **W** or **S** as you press it to send the target diagonally into a wall or another fighter. Catch a launched regular demon with your blade for one extra lift. Guests can also tap **Kick** while using the movement pad.
+[Patrols](docs/combat-space/03-enemies.md) attack immediately. Some fighters come straight in while others move around the group or cut off your run. A front kick can still end a one-handed combo. Catch a [launched regular demon](docs/combat-space/04-impacts.md) with your blade for one extra lift.
 
-Get close and press **G** to lift a standing or downed enemy overhead. You can still walk. Point at the ground and press **G** or left click to throw. Guests on touchscreens can tap **Lift / throw**. Brutes and bosses are too heavy. A surviving enemy stays down for three seconds. Hold left click or **Z** nearby to keep them down with a series of soccer kicks or stomps. Each new series picks one move and repeats it until you stop. You can also press **G** to lift them again.
+Get close and press **E** to lift a standing or downed enemy overhead. You can still walk. Point at the ground and press **E** or left click to throw. Guests on touchscreens can tap **Lift / throw**. Brutes and bosses are too heavy. A surviving enemy stays down for three seconds. Hold left click nearby to keep them down with a series of soccer kicks or stomps. Each new series picks one move and repeats it until you stop. You can also press **E** to lift them again.
 
 In the cemetery, aim a throw into an open chasm to defeat the enemy. Jump across the short side. Smaller pits also leave a path around the edge. A fall costs up to 24 HP before armor. Survivors reappear on their own last safe patch of ground while the rest of the party keeps moving.
 
@@ -268,7 +268,7 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 
 ### Weapon sets
 
-Press **E** to switch both hands between **I** and **II**. Open **Tab** and select a set to edit it. On touchscreens, tap **Set I** or **Set II** in the inventory. Each player starts with a dagger in set I and empty hands in set II. Equipping or removing a weapon updates the selected set automatically. Armor, amulets and the quick slot stay the same.
+Press **G** to switch both hands between **I** and **II**. Open **Tab** and select a set to edit it. On touchscreens, tap **Set I** or **Set II** in the inventory. Each player starts with a dagger in set I and empty hands in set II. Equipping or removing a weapon updates the selected set automatically. Armor, amulets and the quick slot stay the same.
 
 The inactive set remembers items in your backpack. You can use the same weapon in both sets. If a teammate equips a weapon in your inactive set, you can switch back once they return it to the bag. Selling a weapon clears it from saved sets. Both sets survive room changes and reset on a new run.
 
@@ -334,7 +334,7 @@ All firearms can begin or continue firing in a jump or double jump. The guard ke
 | --- | --- |
 | 7 / 8 / 9 / 0 / [ / ] | Light hit / stagger / ground knockback / airborne knockback / knockdown / fatal hit |
 | T | Switch between straw and the sparring guard |
-| Y / G | Apply the selected hit to the sparring guard / the player |
+| Y / O | Apply the selected hit to the sparring guard / the player |
 | U | Reverse the direction of direct hits |
 | H / Backspace | Heal living combatants in place / reset the training session and revive |
 | B / N / M | Toggle hitboxes / skeleton / combat effects and sound |

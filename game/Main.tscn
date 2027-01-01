@@ -414,7 +414,7 @@ text = "Hit guard · Y"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 26)
 size_flags_horizontal = 3
-text = "Self hit · G"
+text = "Self hit · O"
 
 [node name="GetUp" type="Button" parent="Overlay/Controls/DebugPanel/Content/DamageCommands"]
 unique_name_in_owner = true
@@ -469,4 +469,4 @@ tooltip_text = "Cycle simulation speed (P)"
 unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.73, 0.70, 0.66, 1)
 theme_override_font_sizes/font_size = 12
-text = "E Weapon set    7–0, [, ] Damage    T Target    U Impulse"
+text = "G Weapon set    7–0, [, ] Damage    T Target    U Impulse"

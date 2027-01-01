@@ -41,7 +41,7 @@ func _button(off_hand: bool, down: bool, gamepad := false, target := Vector2.INF
 
 func _switch_preset() -> void:
 	var press := InputEventKey.new()
-	press.physical_keycode = KEY_E
+	press.physical_keycode = KEY_G
 	press.pressed = true
 	root.push_input(press, true)
 	press.pressed = false
@@ -66,11 +66,11 @@ func _run() -> void:
 	_craft(CRYSTAL, &"crystal", &"lightning")
 	_switch_preset()
 	_check(pack.active_preset == 1 and _yard.guard.staff_hand().is_empty() and _yard.motion.cast_hand().is_empty()
-		and _yard._inputs.is_empty() and not _yard._mana_meter.visible, "E stows the staff without casting")
+		and _yard._inputs.is_empty() and not _yard._mana_meter.visible, "G stows the staff without casting")
 	_switch_preset()
 	_check(pack.active_preset == 0 and _yard.guard.held_item(&"near") == &"dagger"
 		and _yard.guard.held_item(&"far") == CRYSTAL and "RMB Chain Lightning" in _yard._actions.text
-		and _yard._mana_meter.visible, "E restores the crafted staff with its dagger, mana bar and RMB hint")
+		and _yard._mana_meter.visible, "G restores the crafted staff with its dagger, mana bar and RMB hint")
 	_button(true, true)
 	_button(true, false)
 	_yard.tick(CAST.RELEASE, Vector2.ZERO, false)

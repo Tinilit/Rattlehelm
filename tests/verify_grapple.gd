@@ -65,15 +65,21 @@ func _kick_audio() -> void:
 	yard.set_combat_effects(false)
 
 
+func _press_grab() -> void:
+	var grab := InputEventKey.new()
+	grab.physical_keycode = KEY_E
+	grab.pressed = true
+	yard._unhandled_input(grab)
+
+
 func _throw() -> void:
 	_arrange()
 	var enemy := arena._enemies[0]
-	var grab := InputEventKey.new()
-	grab.physical_keycode = KEY_G
-	grab.pressed = true
-	yard._unhandled_input(grab)
+	var original_set: int = yard.inventory.pack.active_preset
+	_press_grab()
 	_step(35)
-	_check(yard._health.player == 100, "G lifts during combat and keeps its training use in the guild")
+	_check(yard._health.player == 100 and yard.inventory.pack.active_preset == original_set,
+		"E lifts without switching weapon sets")
 	_check(yard.motion.combat_state() == &"lift" and enemy.motion.combat_state() == &"carried"
 		and enemy.motion.visual_height() > 125.0 and arena.footprints().is_empty(),
 		"A standing foe rides the hero's raised arms, with no phantom collision")
@@ -120,10 +126,13 @@ func _ground_series() -> void:
 	_step(31)
 	_check(enemy.health == health - 36 and yard.guard.z_index == 0,
 		"Releasing completes only the last committed strike and restores depth")
-	yard._submit(&"grab")
+	_press_grab()
 	_step(40)
 	_check(enemy.motion.visual_height() > 125 and yard.motion.combat_state() == &"lift",
-		"A grounded opponent can be picked up again")
+		"E picks a grounded opponent up again")
+	_press_grab()
+	_step(24)
+	_check(enemy.intent == &"thrown", "Pressing E again throws the captive")
 
 
 func _interruption() -> void:
@@ -135,10 +144,10 @@ func _interruption() -> void:
 	_step(30)
 	_check(enemy.motion.is_prone() and yard.motion.combat_state() != &"lift",
 		"Interrupting a lift drops the captive and releases both actors")
-	yard._submit(&"yard_kick")
+	yard._submit(&"yard_attack")
 	_step(16)
 	_check(yard.motion.combat_state() in Poses.KICKS and enemy.health < enemy.health_max,
-		"The dedicated kick key also attacks a prone target")
+		"The primary attack can kick a prone target after an interrupted lift")
 	_arrange()
 	_check(yard.guard.z_index == 0 and arena.footprints().size() == 1,
 		"A room reset clears the strike and restores collisions")
@@ -195,7 +204,7 @@ func _guest() -> void:
 		yard.party.command([2, "input", 0, 0, 0.3, 0.8, 0])
 		_step(6)
 	_check(kind in Poses.KICKS and guest.motion.combat_state() == kind and enemy.health == health - 24,
-		"Guest holding Z keeps the same floor combo through two contacts")
+		"A held guest kick keeps the same floor combo through two contacts")
 	_check(yard._impact_sound.stream == yard.KICK_SOUND, "Guest ground kicks use the same boot impact")
 	yard.set_combat_effects(false)
 	yard.party.command([2, "action", "kick_stop"])

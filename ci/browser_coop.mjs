@@ -183,13 +183,13 @@ try {
   assert.equal(await host.locator('#ammo').innerText(), '');
   // P2's second set starts empty. Switch back from P2's equipment panel.
   const hostGear = await host.locator('#gear').innerText();
-  await guest.keyboard.press('KeyE');
+  await guest.keyboard.press('KeyG');
   await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
   assert.match(await guest.locator('#gear').innerText(), /Set II.*Unarmed/);
   assert.equal(await host.locator('#gear').innerText(), hostGear);
   await guest.keyboard.press('Tab');
   await owner(2);
-  await guest.keyboard.press('KeyE');
+  await guest.keyboard.press('KeyG');
   await guest.keyboard.press('Tab');
   await owner(0);
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));

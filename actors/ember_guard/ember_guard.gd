@@ -17,6 +17,7 @@ const GRIP_ART := preload("res://actors/ember_guard/guard_grip_art.gd")
 const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const DRINK := preload("res://actors/ember_guard/guard_drink.gd")
+const STAKE := preload("res://actors/ember_guard/guard_stake.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const GUNS := preload("res://actors/ember_guard/guard_firearms.gd")
 const TWO_HANDED_GRIP_OCCLUSION := preload("res://actors/ember_guard/art/center/two-handed-grip-occlusion.gdshader")
@@ -189,6 +190,7 @@ var _hand_styles: Dictionary = GRIP_ART.HANDS.duplicate(true)
 var _item_specs: Dictionary = {&"falchion": ART.FALCHION}.merged(GRIP_ART.ITEMS).merged(TWO_HANDED.ITEMS) \
 	.merged(GUNS.ITEMS).merged(GRIP_ART.SHIELDS)
 var _potion: DRINK
+var _stake: STAKE
 var _workpiece := CRAFT.Workpiece.new()
 var _active_grip_specs: Dictionary = {}
 var _grip_depths: Dictionary[StringName, int] = {}
@@ -1706,7 +1708,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	else:
 		_place_two_handed(waist, torso_turn, pose)
 
-	if pose.has(&"craft_weight") or pose.has(&"drink_time"):
+	if pose.has(&"craft_weight") or pose.has(&"drink_time") or pose.has(&"stake_time"):
 		_depths.merge(FAR_RESERVE_DEPTHS, true)
 		_order_grip(&"far", DRAW_DEPTHS.far_hand)
 	elif _open_cast_palm(&"far") or pose.has(&"hands_free"):
@@ -1731,6 +1733,15 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_update_far_grip_occlusion()
 	_sort_paint()
 	_workpiece.fit(self, pose)
+	if pose.has(&"stake_time") and _stake == null:
+		_stake = STAKE.new()
+		_sprites[&"near_hand"].add_child(_stake)
+	if _stake != null:
+		_stake.fit(self, pose)
+		# The guard kneels behind the body. Only the stabbing arm passes in front.
+		if _sprites[&"near_hand"].z_index != int(_stake.visible):
+			for part in [&"near_forearm", &"near_bracer", &"near_hand", &"near_thumb", &"near_fingers"]:
+				_sprites[part].z_index = int(_stake.visible)
 	if pose.has(&"drink_time") and _potion == null:
 		_potion = DRINK.new()
 		_sprites[&"near_hand"].add_child(_potion)

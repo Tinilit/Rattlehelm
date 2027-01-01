@@ -4,7 +4,7 @@ extends RefCounted
 const MENU_KEYS := {
 	"Tab": KEY_TAB, "Escape": KEY_ESCAPE, "Enter": KEY_ENTER, "KeyJ": KEY_J, "KeyQ": KEY_Q,
 	"ArrowUp": KEY_UP, "ArrowDown": KEY_DOWN, "ArrowLeft": KEY_LEFT, "ArrowRight": KEY_RIGHT,
-	"Space": KEY_SPACE, "KeyI": KEY_I, "KeyF": KEY_F, "KeyE": KEY_E,
+	"Space": KEY_SPACE, "KeyI": KEY_I, "KeyF": KEY_F, "KeyG": KEY_G,
 }
 var party
 var yard

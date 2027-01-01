@@ -62,6 +62,14 @@ func detach(hero) -> void:
 	_moves.erase(hero)
 
 
+func _being_staked(index: int) -> bool:
+	for hero in _moves:
+		var move := _moves[hero]
+		if move.kind == &"stake" and move.victim == index and not move.struck:
+			return true
+	return false
+
+
 func _closest(actor: EmberGuard, lift: bool) -> int:
 	var result := -1
 	var best := INF
@@ -69,6 +77,8 @@ func _closest(actor: EmberGuard, lift: bool) -> int:
 	for index in _room._enemies.size():
 		var enemy = _room._enemies[index]
 		if not enemy.alive() or _room._reserved.has(index) or enemy.motion.combat_state() == &"carried":
+			continue
+		if enemy.downed_time > 0.0 and _being_staked(index):
 			continue
 		if lift:
 			if enemy.kind == _room.BRUTE or _room.is_boss(index) or enemy.motion.visual_height() > 0.0:
@@ -87,15 +97,16 @@ func _closest(actor: EmberGuard, lift: bool) -> int:
 	return result
 
 
-# Bots should close to boot range even if their current weapon is a gun.
+# Bots should close to staking range even if their current weapon is a gun.
 # A teammate carrying the body or a zombie still airborne isn't a target.
 func finish_target(actor: EmberGuard) -> Vector2:
 	var goal := Vector2.INF
 	if not _room.cemetery:
 		return goal
 	var nearest := INF
-	for enemy in _room._enemies:
-		if enemy.downed_time <= 0.0 or not enemy.motion.is_prone():
+	for index in _room._enemies.size():
+		var enemy = _room._enemies[index]
+		if enemy.downed_time <= 0.0 or not enemy.motion.is_prone() or _being_staked(index):
 			continue
 		var offset: Vector2 = (actor.position - enemy.rig.position) / Floor.GROUND_PROJECTION
 		if offset.length_squared() < nearest:
@@ -108,13 +119,13 @@ func hint() -> String:
 	if not _room._active or _room._host.motion.visual_height() > 0.0:
 		return ""
 	if _room._host.motion.combat_state() == &"lift":
-		return "G / LMB   Throw"
+		return "E / LMB   Throw"
 	var prone := _closest(_room._player, false)
 	if prone >= 0:
 		if _room._enemies[prone].downed_time > 0.0:
-			return "Z / LMB   Finish zombie"
-		return "Hold Z   Ground kick"
-	return "G   Lift" if _closest(_room._player, true) >= 0 else ""
+			return "LMB   Stake zombie"
+		return "Hold LMB   Ground kick"
+	return "E   Lift" if _closest(_room._player, true) >= 0 else ""
 
 
 func _destination(hero, axis: Vector2) -> Vector2:
@@ -143,7 +154,7 @@ func command(guest: Dictionary, action: StringName, held: bool, axis: Vector2) -
 		if move.kind == &"lift":
 			move.destination = _destination(hero, axis)
 			return true
-		if move.kind == &"throw":
+		if move.kind in [&"throw", &"stake"]:
 			return true
 		if not grab:
 			move.queued = true
@@ -155,6 +166,8 @@ func command(guest: Dictionary, action: StringName, held: bool, axis: Vector2) -
 	if index < 0:
 		return grab
 	var enemy = _room._enemies[index]
+	if not grab and enemy.downed_time > 0.0:
+		return _stake(hero, enemy, index)
 	var kind := &"lift"
 	if not grab:
 		var same: bool = move != null and move.victim == index and move.approach == enemy.approach \
@@ -186,6 +199,32 @@ func command(guest: Dictionary, action: StringName, held: bool, axis: Vector2) -
 	return true
 
 
+func _heart(enemy) -> Vector2:
+	var chest: Sprite2D = enemy.rig.get_part(&"torso")
+	var rect := chest.get_rect()
+	return chest.to_global(rect.position + rect.size * Vector2(0.55, 0.35))
+
+
+func _stake(hero, enemy, index: int) -> bool:
+	# A prone torso can lie on either side of the enemy's ground origin.
+	enemy.motion.flush_paint()
+	var heart := _heart(enemy)
+	var target: Vector2 = hero.rig.get_parent().to_local(heart)
+	var facing := _facing(hero, target)
+	var start: Vector2 = hero.rig.position
+	var ground := Floor.new(_room._bounds, _room._avoid, _room.HALF_EXTENT)
+	var step := ground.move(start, target - Vector2(55 * facing, -8) - start) - start
+	if not hero.motion.begin_stake(facing, heart, step):
+		return false
+	var move := Move.new()
+	move.kind = &"stake"
+	move.victim = index
+	move.approach = enemy.approach
+	_moves[hero] = move
+	enemy.motion.hold_down(Poses.STAKE_CONTACT + 0.10)
+	return true
+
+
 func _facing(hero, point: Vector2) -> int:
 	return 1 if point.x >= hero.rig.position.x else -1
 
@@ -209,8 +248,21 @@ func advance(delta: float) -> void:
 			continue
 		var time: float = hero.motion.brawl_time()
 		var lost_target: bool = not enemy.alive() or enemy.approach != move.approach or _room._reserved.has(move.victim)
-		# The boot still follows through after a killing contact, even
-		# though the room has already awarded the kill and released the slot.
+		# Let a committed strike recover even after its victim has retired.
+		if move.kind == &"stake":
+			if move.struck:
+				if time >= Poses.STAKE_TIME:
+					detach(hero)
+			elif lost_target or not enemy.motion.is_prone() or enemy.downed_time <= 0.0:
+				detach(hero)
+			elif time >= Poses.STAKE_CONTACT:
+				var heart := _heart(enemy)
+				move.struck = _room._finishing_hit(move.victim, &"hit_reaction", Vector2.DOWN, 1, 0.0, heart)
+				if move.struck:
+					_room.impact.emit(heart, &"stake")
+				else:
+					detach(hero)
+			continue
 		if move.struck and (move.kind == &"throw" or lost_target):
 			var recovery := Poses.RECOVER if move.kind == &"throw" else Poses.KICK_TIME
 			if time >= recovery:
@@ -239,12 +291,17 @@ func _ground_attack(hero, move: Move, enemy, time: float) -> void:
 		move.struck = true
 		var direction := Vector2(hero.motion.facing(), 0)
 		var point: Vector2 = enemy.rig.global_position - Vector2(0, 19)
-		if _room._finishing_hit(move.victim, &"hit_reaction", direction, KICK_DAMAGE, 0, point):
+		if _room._hit(move.victim, &"hit_reaction", direction, KICK_DAMAGE, 0, point):
 			hero.motion.hitstop(0.035)
 			_room.impact.emit(point, &"kick")
 	if time < Poses.KICK_TIME:
 		return
 	if move.queued or not move.held.is_empty():
+		if enemy.downed_time > 0.0:
+			if not _being_staked(move.victim) and _stake(hero, enemy, move.victim):
+				return
+			detach(hero)
+			return
 		move.queued = false
 		move.struck = false
 		hero.motion.begin_brawl(move.kind, _facing(hero, enemy.rig.position))

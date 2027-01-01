@@ -11,7 +11,7 @@ const BOARD := Vector2(1109, 548)
 const POINTS := [Vector2(193, 398), Vector2(446, 229), Vector2(673, 436), Vector2(897, 223), Vector2(1084, 395)]
 const TITLES := ["Demon village", "The restless dead", "Lost woods", "Frosthold", "Cinder keep"]
 const DETAILS := ["Fight through the village and break the final demon gate.",
-	"Hunt the risen through the tombs. Finish fallen zombies with a kick."]
+	"Left-click near a fallen zombie to stake it before it rises."]
 const ACCEPT := Rect2(913, 577, 262, 71)
 const CLOSE := Rect2(1133, 42, 72, 66)
 const FRAME := Rect2(50, 32, 1180, 656)

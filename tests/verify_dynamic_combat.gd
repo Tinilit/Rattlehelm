@@ -233,6 +233,11 @@ func _check_input() -> void:
 	var test_hit := InputEventKey.new()
 	test_hit.physical_keycode = KEY_Y
 	_expect(test_hit.is_action(&"yard_hit_opponent"), "Y triggers the training hit")
+	test_hit.physical_keycode = KEY_O
+	_expect(test_hit.is_action(&"yard_hit_player"), "O triggers a self-hit in training")
+	test_hit.physical_keycode = KEY_G
+	_expect(test_hit.is_action(&"yard_preset") and not test_hit.is_action(&"yard_hit_player"),
+		"G switches weapon sets without triggering a training hit")
 	_expect(is_equal_approx(_yard.motion.combo_kick_chance, 0.05), "Player has a 5% combo finisher chance")
 	_expect(_yard._run_requested(), "Run is the initial movement mode")
 	_key(KEY_CAPSLOCK)
@@ -269,12 +274,12 @@ func _check_input() -> void:
 	_expect(_yard.snapshot().loadout == &"near", "Training number keys leave both hands unchanged")
 	_click(MOUSE_BUTTON_WHEEL_DOWN)
 	_expect(_yard.snapshot().loadout == &"near", "Scrolling in training leaves both hands unchanged")
-	_key(KEY_E)
+	_key(KEY_G)
 	_expect(pack.active_preset == 1 and _yard.guard.held_item(&"near").is_empty()
-		and _yard.guard.held_item(&"far").is_empty(), "E selects the empty second weapon preset")
+		and _yard.guard.held_item(&"far").is_empty(), "G selects the empty second weapon preset")
 	_yard.set_loadout(&"rifle")
-	_key(KEY_E)
-	_expect(pack.active_preset == 0 and _yard.snapshot().loadout == &"near", "E restores the first preset")
+	_key(KEY_G)
+	_expect(pack.active_preset == 0 and _yard.snapshot().loadout == &"near", "G restores the first preset")
 	_yard.set_loadout(&"battle_axe")
 	_yard._stage.plan = _yard.Stage.Plan.new(_yard.Stage.Plan.PORTAL_STREET, _yard._stage.run_seed)
 	_yard._set_room(true)
@@ -305,25 +310,25 @@ func _check_buffer() -> void:
 	_click(MOUSE_BUTTON_WHEEL_DOWN)
 	_expect(_yard.snapshot().attacking and _yard.snapshot().hitstop > 0.0 and _yard.snapshot().loadout == &"battle_axe",
 		"Legacy shortcuts leave the paused swing intact")
-	_key(KEY_E)
+	_key(KEY_G)
 	_click()
 	_expect(_yard.snapshot().loadout == &"rifle" and _yard.snapshot().buffered_inputs == 0
 		and not _yard.snapshot().attacking and _yard.motion.snapshot().shot_pending,
-		"E restores the rifle saved in training, cancels a frozen swing and lets the next press fire immediately")
+		"G restores the rifle saved in training, cancels a frozen swing and lets the next press fire immediately")
 	_step(37)
 	_expect(_yard.snapshot().loadout == &"rifle" and _shots == [&"rifle"],
 		"A released trigger after the swap fires once and never starts an endless burst")
 	_yard.set_loadout(&"pistol")
-	_key(KEY_E)
+	_key(KEY_G)
 	_expect(_yard.snapshot().loadout == &"battle_axe" and _yard.motion.cast_hand().is_empty()
-		and _yard.request_spell(), "E restores the axe without casting and the spell API still works")
+		and _yard.request_spell(), "G restores the axe without casting and the spell API still works")
 	_step(3)
 	_key(KEY_SHIFT)
 	_step(24)
 	_expect(_shots == [&"rifle"], "Dash cancels the cast before release")
 	_yard.set_loadout(&"shotgun")
 	_click()
-	_key(KEY_E)
+	_key(KEY_G)
 	_yard.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_step(48)
 	_expect(_yard.snapshot().loadout == &"pistol" and _yard.snapshot().buffered_inputs == 0 and _shots == [&"rifle"],

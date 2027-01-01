@@ -1,27 +1,31 @@
 extends RefCounted
-## Each atlas contains a quartet of neighbouring paintings. Load only the
-## current quartet, then draw the other views as wings of the same area.
+## Each street loads its own sequence of full-resolution backgrounds.
+## The four side rooms still share their original interior atlas.
 const CURB := 461.0
 const FLOOR := preload("res://content/contracts/floor.png")
 const TILE := preload("res://game/chasm.gd").TILE
+const PIER_CENTRES := [157, 470, 784, 1097]
+const STONE_TINT := [Color("959dc2"), Color("ba9b9d"), Color("818da8"), Color("aa919f")]
 var wall: Texture2D
 var pit: Texture2D
 var variant: int
 var ground: int
+var _panels: Array[Texture2D] = []
+var _piers: Texture2D
+var _paving: Texture2D
 
 
-func _init(id: int) -> void:
-	var group := (id - 1) / 4
-	variant = (id - 1) % 4
-	wall = load("res://content/contracts/views%d.png" % (1 + group * 4))
-	ground = 0 if group < 2 else (1 if group == 2 else 2)
-	if group < 4:
-		pit = load("res://content/contracts/pit%d.png" % [1, 1, 0, 2][group])
-
-
-func _section(index: int) -> Rect2:
-	var size := wall.get_size() * 0.5
-	return Rect2(Vector2(index % 2, index / 2) * size, size).grow(-5)
+func _init(plan) -> void:
+	if plan.indoors:
+		variant = (plan.painting_id - 1) % 4
+		wall = load("res://content/contracts/views17.png")
+		return
+	ground = (plan.painting_id - 1) / 4
+	pit = load("res://content/contracts/pit%d.png" % [1, 1, 0, 2][ground])
+	_paving = load("res://content/contracts/paving.png")
+	_piers = load("res://content/contracts/piers.png")
+	for panel in plan.burial_panels:
+		_panels.append(load("res://content/contracts/views%d.png" % panel))
 
 
 # Sample individual wall bays from the four illustrations, omitting the
@@ -70,24 +74,43 @@ func _bay(canvas: Node2D, panel: Array, start: float, end: float, tint: Color) -
 	canvas.draw_texture_rect_region(wall, target, source, tint)
 
 
+func _street(canvas: Node2D, plan) -> void:
+	var span := float(plan.width) / _panels.size()
+	for i in _panels.size():
+		canvas.draw_texture_rect(_panels[i], Rect2(i * span, 76, span + 1, CURB - 75), false, Color("c5bfd0"))
+	# A single course pattern spans the entire walkable depth. Mirror the
+	# side edges so the paving never cuts across the middle of the lane.
+	for i in ceili(plan.width / 960.0):
+		var width := 961.0 if i % 2 == 0 else -961.0
+		canvas.draw_texture_rect(_paving, Rect2(i * 960, CURB, width, 504), false, STONE_TINT[ground])
+	canvas._shade(CURB, CURB + 62, Color("100c1bd8"), Color("100c1b00"))
+	canvas._shade(CURB + 260, CURB + 500, Color("0d0a1700"), Color("0d0a17c0"))
+	for i in range(1, _panels.size()):
+		var x := i * span
+		var pier := ground
+		if ground >= 2:
+			pier = 2 + i % 2
+			if plan.painting_id == 14 and i == 1:
+				pier = 0
+		elif plan.painting_id in [6, 7]:
+			pier = 0 if i % 2 == 0 else 3
+		var src := Rect2(PIER_CENTRES[pier] - 151, 0, 302, 1240)
+		canvas.draw_texture_rect(canvas._light, Rect2(x - 81, CURB - 10, 162, 32), false, Color("0d0816bb"))
+		canvas.draw_texture_rect_region(_piers, Rect2(x - 51, 72, 102, CURB - 66), src, Color("c1b9c9"))
+		if pier == 3:
+			canvas.draw_texture_rect(canvas._light, Rect2(x - 142, CURB - 9, 284, 118), false, Color("ffb45431"))
+	if plan.merchant_house:
+		canvas.draw_texture_rect(canvas._light, Rect2(plan.house.x - 150, CURB - 14, 300, 147), false, Color("ff963c3d"))
+	if not plan.pits.is_empty():
+		_opening(canvas, plan.pits)
+
+
 func paint(canvas: Node2D, plan) -> void:
-	if plan.indoors:
-		_refuge(canvas, plan.exit.x)
-	else:
-		var bays: int = plan.burial_panels.size()
-		var span := float(plan.width) / bays
-		for i in bays:
-			var src := _section(plan.burial_panels[i])
-			canvas.draw_texture_rect_region(wall, Rect2(i * span, 40, span + 1, CURB - 39), src, Color("b3b2cb"))
-			if i:
-				# A stone pier separates scenes at each bay, hiding the atlas join.
-				var x := i * span
-				canvas.draw_rect(Rect2(x - 21, 36, 42, CURB - 36), Color("16122177"))
-				for j in 14:
-					var brick := Rect2(x - 15, CURB - (j + 1) * 31, 30, 31)
-					canvas.draw_texture_rect_region(FLOOR, brick, Rect2(172 + j % 4 * 166, 347, 65, 40), Color("68627a"))
-					canvas.draw_rect(brick, Color("181322"), false, 1.5)
-	var floor_source := Rect2(4, ground * 342 + 3, 1528, 332)
+	if not plan.indoors:
+		_street(canvas, plan)
+		return
+	_refuge(canvas, plan.exit.x)
+	var floor_source := Rect2(4, 687, 1528, 332)
 	# Keep the flagstones in proportion to the guard's boots. Alternate
 	# adjacent strips at the edges of the painting to keep the joints aligned.
 	for i in range(ceili((plan.width + 280.0) / 1040.0)):
@@ -99,10 +122,7 @@ func paint(canvas: Node2D, plan) -> void:
 	canvas._shade(CURB + 255, CURB + 258, Color("090716d8"), Color("09071600"))
 	canvas._shade(CURB, CURB + 54, Color("0e0715d0"), Color("0e071500"))
 	canvas._shade(CURB + 247, CURB + 500, Color("09071600"), Color("090716df"))
-	if plan.indoors:
-		canvas._frame_room()
-	elif not plan.pits.is_empty():
-		_opening(canvas, plan.pits)
+	canvas._frame_room()
 
 
 # Follow the outer edges of joined rows. Keeping the geometry here and

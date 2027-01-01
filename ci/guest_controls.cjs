@@ -20,6 +20,8 @@ function guest() {
   };
   const video = elements.game = { classList: { toggle() {} }, setPointerCapture() {} };
   const swap = elements.swap = { dataset: { op: 'preset' } };
+  const grab = elements.grab = { dataset: { op: 'grab' } };
+  const attack = elements.attack = { dataset: { key: 'Attack' }, setPointerCapture() {} };
   const net = {
     writable: true,
     send(packet) {
@@ -31,7 +33,7 @@ function guest() {
     RattleNet: net, innerWidth: 1280, innerHeight: 720,
     document: {
       getElementById: id => elements[id] ??= { close() {} },
-      querySelectorAll: selector => selector === '[data-op]' ? [swap] : [], addEventListener() {},
+      querySelectorAll: selector => selector === '[data-op]' ? [swap, grab] : [attack], addEventListener() {},
     },
     navigator: { getGamepads: () => pads },
     performance: { now: () => now },
@@ -86,6 +88,7 @@ test('a guest can drag while P1 sorts, with no combat input or ownership of othe
   const press = { pointerId: 2, clientX: 640, clientY: 360, button: 0, timeStamp: 22, preventDefault() {} };
   g.mode(1, 2, true);
   g.key('KeyE');
+  g.key('KeyG');
   g.video.onpointerdown({...press, button: 2});
   g.video.onpointerdown(press);
   g.video.onpointermove({...press, pointerId: 3, clientX: 100});
@@ -108,55 +111,61 @@ test('a guest can drag while P1 sorts, with no combat input or ownership of othe
   assert.equal(g.packets.length, 5);
 });
 
-test('E and the Swap button send one preset change each, with no wheel, number or X weapon commands', () => {
+test('G and the Swap button send one preset change each, with no wheel, number or X weapon commands', () => {
   const g = guest();
   const wheel = { clientX: 640, clientY: 360, deltaY: 100, preventDefault() {} };
   for (const code of ['Digit0', 'Digit1', 'Digit9', 'KeyX']) g.key(code);
   g.video.onwheel(wheel);
   assert.deepEqual(g.packets, []);
   assert.ok(!g.valid(['hotbar', 1]) && !g.valid(['cycle', -1]));
-  g.key('KeyE');
-  g.handlers.keydown({ code: 'KeyE', type: 'keydown', repeat: true, preventDefault() {} });
-  g.key('KeyE', 'keyup');
+  g.key('KeyG');
+  g.handlers.keydown({ code: 'KeyG', type: 'keydown', repeat: true, preventDefault() {} });
+  g.key('KeyG', 'keyup');
   g.elements.swap.onclick();
   assert.ok(g.valid(['preset']) && !g.valid(['preset', 1]));
   assert.deepEqual(g.packets, [{action: ['preset']}, {action: ['preset']}]);
   g.mode(1, 2, false);
-  g.key('KeyE');
+  g.key('KeyG');
   assert.equal(g.packets.length, 2);
   g.mode(2, 2, false);
-  g.key('KeyE');
+  g.key('KeyG');
   g.video.onwheel(wheel);
   assert.deepEqual(g.packets.slice(2), [
-    {action: ['key', 'KeyE']}, {action: ['pointer', .5, .5, 5, true, false]},
+    {action: ['key', 'KeyG']}, {action: ['pointer', .5, .5, 5, true, false]},
   ]);
 });
 
-test('G sends the guest aim before each grab or throw', () => {
+test('E and Lift / throw send the guest aim before each grab or throw', () => {
   const g = guest();
   assert.ok(g.valid(['grab']));
-  g.key('KeyG');
-  g.key('KeyG', 'keyup');
+  g.key('KeyE');
+  g.handlers.keydown({ code: 'KeyE', type: 'keydown', repeat: true, preventDefault() {} });
+  g.key('KeyE', 'keyup');
   g.video.onpointermove({ clientX: 480, clientY: 540 });
-  g.key('KeyG');
+  g.key('KeyE');
   assert.equal(g.packets.filter(packet => packet.action?.[0] === 'grab').length, 2);
   assert.deepEqual(g.packets.slice(-2), [
     {input: [0, 0, .375, .75, 0], force: true}, {action: ['grab']},
   ]);
+  g.elements.grab.onclick();
+  assert.deepEqual(g.packets.slice(-2), g.packets.slice(-4, -2));
 });
 
-test('kick sends depth and latest aim on the ordered channel before the action', () => {
+test('Z is unbound and Attack uses the same contextual action as left click', () => {
   const g = guest();
-  assert.ok(g.valid(['kick']));
-  g.key('KeyW');
-  g.video.onpointermove({ clientX: 320, clientY: 90 });
+  assert.ok(g.valid(['kick']) && g.valid(['kick_stop']));
   g.key('KeyZ');
-  assert.deepEqual(g.packets.slice(-2), [
-    {input: [0, -1, .25, .125, 0], force: true}, {action: ['kick']},
-  ]);
-  assert.ok(g.valid(['kick_stop']));
   g.key('KeyZ', 'keyup');
-  assert.deepEqual(g.packets.at(-1), {action: ['kick_stop']});
+  assert.deepEqual(g.packets, []);
+  g.key('KeyW');
+  const press = { pointerId: 1, button: 0, clientX: 320, clientY: 90, preventDefault() {} };
+  for (const target of [g.video, g.elements.attack]) {
+    target.onpointerdown(press);
+    target.onpointerup(press);
+    assert.deepEqual(g.packets.slice(-2), [
+      {input: [0, -1, .25, .125, 1]}, {input: [0, -1, .25, .125, 0]},
+    ]);
+  }
 });
 
 test('immediate aim, one trailing sample and immediate thrust at its own position', () => {
@@ -264,7 +273,7 @@ function lobby(hash = '') {
   }};
 }
 
-test('the shared bag shortcut captures X and leaves E for personal presets', () => {
+test('the shared bag shortcut captures X and leaves E and G for the guest controls', () => {
   const {net, handlers, nodes} = lobby('#join=' + 'a'.repeat(32));
   const actions = [];
   net.send = packet => actions.push(packet.action[0]);
@@ -275,6 +284,7 @@ test('the shared bag shortcut captures X and leaves E for personal presets', () 
     code, repeat, stopImmediatePropagation() {}, preventDefault() { prevented = true; },
   });
   press('KeyE');
+  press('KeyG');
   assert.equal(prevented, false);
   press('KeyX');
   press('KeyX', true);

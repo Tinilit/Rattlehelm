@@ -454,7 +454,7 @@ func _icon(item: Dictionary, rect: Rect2) -> void:
 
 func _draw_presets() -> void:
 	if not touch_mode:
-		_label("Set [E]", Vector2(590,94), 15, PAPER, 65)
+		_label("Set [G]", Vector2(590,94), 15, PAPER, 65)
 	var tabs := TOUCH_PRESETS if touch_mode else PRESETS
 	for i in tabs.size():
 		var rect: Rect2 = tabs[i]

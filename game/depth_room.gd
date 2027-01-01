@@ -3,20 +3,31 @@ extends RefCounted
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const Chasm := preload("res://game/chasm.gd")
 const NECROPOLIS := [
-	"Iron Gates", "Gravekeeper's Walk", "Willow Mere", "Angel's Rest",
+	"Raven Hill", "Gravekeeper's Walk", "Willow Mere", "Angel's Rest",
 	"Autumn Graves", "Chapel Close", "Ossuary Yard", "Harvest Hill",
 	"Forgotten Vault", "Flooded Crypt", "Catacombs", "Knight's Tomb",
 	"Royal Tomb", "Hollow Roots", "Sunken Cloister", "The Last Mausoleum",
 	"Keeper's Lodge", "Watch Post", "Sanctuary", "Infirmary",
 ]
 const LAST_VAULT := 16
-# Vault number -> zero-based panel in its quartet and the door centre as a
-# fraction of the trimmed painting. Open scenery has no shop entrance.
+# Each street has a distinct sequence of full-resolution paintings. The two
+# moonless graveyard walls separate open skies on the longest walks.
+const IVY := 21
+const OAK := 22
+# These panels can repeat anywhere. Keep entrances out of this pool.
+const BURIAL_WALLS := [
+	[1, IVY, 7, 3], [IVY, 7, 3], [3, IVY, 1, 7], [4, OAK, 7, IVY],
+	[5, OAK, 4, IVY], [7, IVY, 1], [7, IVY, 9, 12], [8, OAK, 5, IVY],
+	[9, 12, 13, 10], [10, 9, 12], [11, 9, 10, 12], [12, 13, 9, 10],
+	[13, 12, 9, 15], [IVY, 10, 15], [15, IVY, 4, 7], [16, 13, 12, 9],
+]
+# One playable entrance per refuge. The centre is measured from the
+# left edge of its painting as a fraction of the full panorama width.
 const REFUGES := {
-	2: {"panel": 1, "x": 0.362}, # Keeper's cottage
-	6: {"panel": 1, "x": 0.504}, # Chapel doors
-	10: {"panel": 2, "x": 0.511}, # Dry passage beside the flooded crypt
-	14: {"panel": 1, "x": 0.442}, # Gate under the roots
+	2: {"panel": 2, "centre": 0.315}, # Keeper's cottage
+	6: {"panel": 6, "centre": 0.500}, # Chapel doors
+	10: {"panel": 23, "centre": 0.507}, # Dry passage beside the flooded crypt
+	14: {"panel": 14, "centre": 0.397}, # Gate under the roots
 }
 const PORTAL_STREET := 5
 const SECOND_PORTAL := 10
@@ -281,20 +292,14 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 
 func _layout_burial_wall() -> void:
 	var count := maxi(2, roundi(width / 855.0))
-	for i in count:
-		burial_panels.append((painting_id - 1 + i) % 4)
-	if not merchant_house:
-		return
-	# Place the entire facade in the first interior bay. Both the marker
-	# and the reserved approach then follow its doorway at any street width.
-	var gate: Dictionary = REFUGES[painting_id]
-	var index := burial_panels.find(gate.panel)
-	if index < 0:
-		return
-	burial_panels[index] = burial_panels[1]
-	burial_panels[1] = gate.panel
-	var span := float(width) / count
-	house = Vector2(span + (span + 1.0) * gate.x, 530)
+	var walls: Array = BURIAL_WALLS[painting_id - 1]
+	for i in count - int(merchant_house):
+		burial_panels.append(walls[i % walls.size()])
+	if merchant_house:
+		var refuge: Dictionary = REFUGES[painting_id]
+		burial_panels.insert(1, refuge.panel)
+		var span := float(width) / count
+		house = Vector2(span + (span + 1.0) * refuge.centre, 530)
 
 
 # Lay out the ground after rolling loot. Returning through a doorway must
