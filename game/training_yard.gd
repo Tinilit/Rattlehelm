@@ -654,7 +654,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Desktop aim can cross the notice board from the other side of the hall.
 		# A touch player on Auto can still tap it without steering to the wall.
 		var touch := event.device == InputEvent.DEVICE_ID_EMULATION and _auto_button != null
-		if (_near_board(guard) or touch) and Rect2(185, 270, 197, 210).has_point(world) \
+		if (_near_board(guard) or touch) and GuildHall.BOARD_RECT.grow(-6).has_point(world) \
 				and not equipment_stand.is_open() and not inventory.visible:
 			_open_contracts(1)
 			get_viewport().set_input_as_handled()
@@ -2299,7 +2299,7 @@ func _set_room(crypt: bool) -> void:
 		_encounter.setup(guard, motion, _stage.plan.bounds, _stage.plan.pits)
 		opponent.hide()
 		practice_target.hide()
-	_place_player(_stage.plan.entry if crypt else Contracts.BOARD + Vector2(39, 30), 1 if crypt else -1)
+	_place_player(_stage.plan.entry if crypt else Contracts.BOARD, 1 if crypt else -1)
 	_reset_room_props(crypt)
 	if crypt and not _stage.plan.indoors and not _street_started:
 		_start_street()

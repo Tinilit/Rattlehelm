@@ -692,8 +692,7 @@ func _check_chest(rig: EmberGuard) -> void:
 	_check(_yard._active_chest() == null and not _yard.request_chest()
 		and _yard._floor.move(former_spot - Vector2(80, 0), Vector2(160, 0)) == former_spot + Vector2(80, 0),
 		"The starting square has no chest interaction or obstacle at the old location")
-	_check(_yard.request_interaction() and _yard.contracts.visible, "The new notice board opens the map here")
-	_yard.contracts.close()
+	_check(not _yard.request_interaction() and not _yard.contracts.visible, "The former board location is clear")
 
 	# Exercise handoffs in an actual street without a patrol interrupting the pickup.
 	var plan = _yard.Stage.Plan.new(1, 42)

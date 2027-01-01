@@ -4,7 +4,7 @@ Rattlehelm is a Godot 4.7.2 project. Choose **Solo** or **Co-op** in the browser
 
 ## Guild contracts
 
-Choose adventures at the guild board. Press **F** or **RT** at the starting point or beside the roofed notice board to the left of the Workshop. On a touchscreen, tap **Guild contracts**. Pick either of the first two locations and choose **Start quest**. In co-op, one selection sends the whole party. The host browser saves a separate green check for each completed quest, in either order.
+Choose adventures at the guild board. Press **F** or **RT** at the starting point or beside the roofed notice board to the right of the shield-marked door. On a touchscreen, tap **Guild contracts**. Pick either of the first two locations and choose **Start quest**. In co-op, one selection sends the whole party. The host browser saves a separate green check for each completed quest, in either order.
 
 1. **Demon village** starts on Lantern Row. Clear the second portal on street 10 to finish the contract. The party runs past the right edge and regroups at the board with its gear. A green check marks the village. Choose **Replay** to fight the demons again.
 2. **The restless dead** can be your first quest. Fight through sixteen graveyards, crypts and tombs, ending in the Last Mausoleum. Follow the arrows on the pavement. In areas 2, 6, 10 and 14, the coin marks a merchant inside the cottage, chapel, crypt or gate under the roots. Each equipment chest here has a 20% chance of containing a Bone helmet, body armor or legwear. The three remaining destinations are locked.

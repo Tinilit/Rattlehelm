@@ -1,6 +1,7 @@
 extends Node2D
 ## The party shares one hall for the entire run. Only its painting changes.
 const Backdrop := preload("res://game/depth_backdrop.gd")
+const Contracts := preload("res://game/guild_contracts.gd")
 const Plan := preload("res://game/depth_room.gd")
 const DOOR := preload("res://content/rooms/guild/watchman.png")
 const CONTRACTS := preload("res://content/contracts/board.png")
@@ -18,6 +19,7 @@ const HALLS := [
 ]
 const WALL := Rect2(43, 126, 722, Backdrop.CURB - 125)
 const FLOOR := Rect2(-10, Backdrop.CURB, 1300, 730 - Backdrop.CURB)
+const BOARD_RECT := Rect2(Contracts.BOARD.x - 109, Backdrop.CURB - 195, 218, 218)
 var index := -1
 var _art: Texture2D
 var _light := GradientTexture2D.new()
@@ -54,7 +56,7 @@ func _draw() -> void:
 	for x in [-10, 764]:
 		draw_texture_rect_region(ANNEX, Rect2(x, -10, 54, curb + 11),
 			Rect2(0, 377, 132, 877), wood)
-	# The watchman's hut is the only door. Light the open wall to its right.
+	# The board stands against the planks to the right of the watchman's hut.
 	draw_texture_rect_region(ANNEX, Rect2(817, -10, 473, curb + 11),
 		Rect2(312, 0, 942, 1254), wood)
 	for i in 2:
@@ -69,7 +71,7 @@ func _draw() -> void:
 	_floor(hall)
 	var jamb := Rect2(Plan.YARD_HOUSE.x - 66, Backdrop.DOOR_CROWN - 8, 132, curb - Backdrop.DOOR_CROWN + 13)
 	_prop(DOOR, jamb, Color("c4afb0"))
-	_prop(CONTRACTS, Rect2(172, curb - 195, 218, 218), Color.WHITE)
+	_prop(CONTRACTS, BOARD_RECT, Color.WHITE)
 	_prop(PACK, Rect2(SITES[0] - Vector2(29, 35), Vector2(58, 65)), Color("eedbd3"))
 	_prop(BASKET, Rect2(SITES[1] - Vector2(28, 31), Vector2(56, 65)), Color("eedbd3"))
 

@@ -117,7 +117,7 @@ func _search_and_travel() -> void:
 	hero.rig.position = yard.Contracts.BOARD
 	_check(yard._active_chest() == null and yard.interaction_hint(hero) == "Guild contracts"
 		and yard.guest_interact(hero) and yard.contracts.operator_slot == 2,
-		"P2 can open the board where the old guild chest stood")
+		"P2 can open the board to the right of the watchman's hut")
 	yard.party.command([2, "action", "close"])
 	hero.rig.position = Vector2(585, 487)
 	_check(yard.interaction_hint(hero) == "Search" and yard.guest_interact(hero),

@@ -7,7 +7,7 @@ signal closed(accepted: bool)
 const SERIF := preload("res://ui/fonts/DisplaySerif.ttf")
 const SANS := preload("res://ui/fonts/InterfaceSans.ttf")
 const SAVE := "user://contracts.cfg"
-const BOARD := Vector2(281, 510)
+const BOARD := Vector2(1109, 548)
 const POINTS := [Vector2(193, 398), Vector2(446, 229), Vector2(673, 436), Vector2(897, 223), Vector2(1084, 395)]
 const TITLES := ["Demon village", "The restless dead", "Lost woods", "Frosthold", "Cinder keep"]
 const DETAILS := ["Fight through the village and break the final demon gate.",

@@ -49,7 +49,7 @@ func _run() -> void:
 		"Jump in the Yard reaches visual height and lands into steering")
 	_check(not yard._can_read_board(yard.guard), "The workshop is outside the board's interaction range")
 	yard.set_training_health(&"player", 73)
-	_check(_walk_to(yard, Vector2(423, 594)) and _walk_to(yard, yard.Contracts.BOARD)
+	_check(_walk_to(yard, Vector2(920, 594)) and _walk_to(yard, yard.Contracts.BOARD)
 		and yard.request_interaction() and yard.contracts.visible,
 		"Walking up to the guild board opens the contract map")
 	yard.contracts.close()

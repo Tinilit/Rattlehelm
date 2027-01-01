@@ -41,8 +41,17 @@ func _run() -> void:
 	var former_exit := Vector2(1109, 548)
 	yard.guard.position = former_exit
 	yard._refresh_passage()
-	_check(not yard._passage.visible and not yard.request_passage() and not yard.request_interaction()
-		and not yard._in_crypt and not board.visible, "The old guild exit has no prompt or street action")
+	_check(yard.GuildHall.BOARD_RECT.get_center().x == former_exit.x and yard._passage.visible
+		and not yard.request_passage() and yard.request_interaction() and board.visible
+		and not yard._in_crypt, "The old exit opens the board without sending the party outside")
+	board.close()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = yard.get_canvas_transform() * Vector2(1109, 375)
+	yard._unhandled_input(click)
+	_check(board.visible, "Clicking the relocated board opens the map")
+	board.close()
 	yard.guard.position = spawn
 	var legacy := ConfigFile.new()
 	legacy.set_value("progress", "completed", 2)
@@ -54,8 +63,10 @@ func _run() -> void:
 	var guest = yard.party.guests[2]
 	var guest_spawn: Vector2 = guest.rig.position
 	guest.rig.position = former_exit
-	_check(yard.interaction_hint(guest).is_empty() and not yard.guest_interact(guest)
-		and yard.party.doors.ready.is_empty(), "Guests cannot request a street vote at the removed door")
+	_check(yard.interaction_hint(guest) == "Guild contracts" and yard.guest_interact(guest)
+		and board.operator_slot == 2 and yard.party.doors.ready.is_empty(),
+		"Guests can open the board at the old exit without a street vote")
+	board.close()
 	guest.rig.position = guest_spawn
 	for slot in [3, 4]:
 		yard.party.join(slot)
