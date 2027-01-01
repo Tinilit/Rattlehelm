@@ -5,19 +5,31 @@ const Plan := preload("res://game/depth_room.gd")
 const DOOR := preload("res://content/rooms/guild/watchman.png")
 const PACK := preload("res://content/rooms/guild/pack.png")
 const BASKET := preload("res://content/rooms/guild/basket.png")
+const ANNEX := preload("res://content/rooms/guild/annex.png")
+const PAVING := preload("res://content/rooms/guild/paving.png")
 const SITES := [Vector2(570, 451), Vector2(164, 446)]
 
-# Source pixels just beyond the last wall post and at the first row
-# of flagstones. Align those landmarks to the same walkable area in all halls.
+# Only the chosen wall is resident. The floor and doorway stay at the
+# same scale and meet at the same curb, regardless of the wall painting.
 const HALLS := [
-	["hearth", 884, 412], ["arcade", 884, 404],
-	["tower", 855, 410], ["harbour", 864, 406],
-	["maps", 930, 416], ["mill", 930, 410],
-	["hunters", 931, 438], ["courtyard", 874, 413],
-	["cellar", 878, 405], ["chapel", 878, 400],
+	"hearth", "arcade", "tower", "harbour", "maps",
+	"mill", "hunters", "courtyard", "cellar", "chapel",
 ]
+const WALL := Rect2(43, 90, 722, Backdrop.CURB - 89)
+const FLOOR := Rect2(-10, Backdrop.CURB, 1300, 730 - Backdrop.CURB)
 var index := -1
 var _art: Texture2D
+var _light := GradientTexture2D.new()
+
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_light.fill = GradientTexture2D.FILL_RADIAL
+	_light.fill_from = Vector2(0.5, 0.5)
+	_light.fill_to = Vector2(1, 0.5)
+	_light.gradient = Gradient.new()
+	_light.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	_light.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
 
 
 func start_run(run_seed: int) -> void:
@@ -26,37 +38,68 @@ func start_run(run_seed: int) -> void:
 		index = posmod(run_seed, HALLS.size())
 	else:
 		index = (index + 1 + posmod(run_seed, HALLS.size() - 1)) % HALLS.size()
-	_art = load("res://content/rooms/guild/%s.png" % HALLS[index][0])
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_art = load("res://content/rooms/guild/%s.png" % HALLS[index])
 	queue_redraw()
 
 
 func _draw() -> void:
 	if _art == null:
 		return
-	var post: int = HALLS[index][1]
-	var sill: int = HALLS[index][2]
-	# Keep a small bleed behind the camera during hit shake. The right
-	# section is bare masonry for the two independently interactive doors.
-	var tint := Color("cec5ca")
 	var curb := Backdrop.CURB
-	# Lower the trophies under the training HUD, using the hall's own
-	# oak lintel to continue the ceiling above the hunters' wall.
-	var top := -10
-	if HALLS[index][0] == "hunters":
-		top = 85
-		draw_texture_rect_region(_art, Rect2(-10, -10, 842, top + 11),
-			Rect2(918, 99, 288, 96), Color("928799"))
-	draw_texture_rect_region(_art, Rect2(-10, top, 842, curb - top + 1),
-		Rect2(0, 0, post + 1, sill + 1), tint)
-	draw_texture_rect_region(_art, Rect2(831, -10, 624, curb + 11),
-		Rect2(post, 0, _art.get_width() - post, sill + 1), tint)
-	draw_texture_rect_region(_art, Rect2(-10, curb, 1300, 730 - curb),
-		Rect2(0, sill, _art.get_width(), _art.get_height() - sill), tint)
+	var hall: String = HALLS[index]
+	# Keep the furniture at the guard's scale. Frame the wall with the
+	# annex's posts and beams, leaving the upper rafters behind the HUD.
+	var wood := Color("ad9ea5")
+	for x in [-10, 764]:
+		draw_texture_rect_region(ANNEX, Rect2(x, -10, 54, curb + 11),
+			Rect2(0, 377, 132, 877), wood)
+	# Use the unlit planks behind the two interactive door markers.
+	draw_texture_rect_region(ANNEX, Rect2(817, -10, 473, curb + 11),
+		Rect2(293, 0, 758, 1254), wood)
+	for i in 2:
+		draw_texture_rect_region(ANNEX, Rect2(43 + i * 361, -10, 362, 101),
+			Rect2(129, 100, 1096, 358), Color("716476"))
+	# End the chart room at its lower shelf, above the extra row of crates.
+	var source := Rect2(Vector2.ZERO, _art.get_size())
+	if hall == "maps":
+		source.size.y = 814
+	draw_texture_rect_region(_art, WALL, source, Color("c4bbc3"))
+	_fade(curb - 13, curb, Color("12091200"), Color("12091250"))
+	_floor(hall)
 	var jamb := Rect2(Plan.YARD_HOUSE.x - 66, Backdrop.DOOR_CROWN - 8, 132, curb - Backdrop.DOOR_CROWN + 13)
 	_prop(DOOR, jamb, Color("c4afb0"))
 	_prop(PACK, Rect2(SITES[0] - Vector2(29, 35), Vector2(58, 65)), Color("eedbd3"))
 	_prop(BASKET, Rect2(SITES[1] - Vector2(28, 31), Vector2(56, 65)), Color("eedbd3"))
+
+
+func _floor(hall: String) -> void:
+	var daylight := hall in ["arcade", "harbour", "courtyard"]
+	var tint := Color("efded0") if daylight else Color("d8c1bb")
+	draw_texture_rect(PAVING, FLOOR, false, tint)
+	# Contact shadow along the wall and falloff towards the near edge.
+	var y := FLOOR.position.y
+	_fade(y, y + 25, Color("110d1ac4"), Color("110d1a00"))
+	_fade(y + 94, FLOOR.end.y, Color("100d1800"), Color("100d1859"))
+	match hall:
+		"cellar":
+			draw_texture_rect(_light, Rect2(201, y - 15, 191, 73), false, Color("617eff6b"))
+			draw_texture_rect(_light, Rect2(574, y - 18, 234, 94), false, Color("718eff46"))
+			draw_texture_rect(_light, Rect2(324, y - 13, 232, 97), false, Color("ff9a322e"))
+		"hearth", "chapel":
+			var x := 490 if hall == "hearth" else 404
+			draw_texture_rect(_light, Rect2(x - 242, y - 88, 484, 236), false, Color("ff902f56"))
+		"tower", "arcade", "courtyard", "harbour":
+			draw_texture_rect(_light, Rect2(190, y - 43, 737, 222), false, Color("ffe3ac25"))
+		_:
+			draw_texture_rect(_light, Rect2(30, y - 42, 434, 163), false, Color("ffad4c31"))
+	draw_texture_rect(_light, Rect2(774, y - 24, 249, 95), false, Color("ff9f3e3e"))
+
+
+func _fade(top: float, bottom: float, a: Color, b: Color) -> void:
+	var left := FLOOR.position.x
+	var right := FLOOR.end.x
+	draw_polygon(PackedVector2Array([Vector2(left, top), Vector2(right, top),
+		Vector2(right, bottom), Vector2(left, bottom)]), PackedColorArray([a, a, b, b]))
 
 
 func _prop(texture: Texture2D, rect: Rect2, tint: Color) -> void:

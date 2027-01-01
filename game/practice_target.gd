@@ -5,12 +5,14 @@ const Sweep := preload("res://game/blade_sweep.gd")
 const TARGET_OFFSET := Vector2(0.0, -74.0)
 const TARGET_RADIUS := 24.0
 const FOOTING := Rect2(-26, -4, 52, 8)
-const OUTLINE := Color("262020")
-const WOOD := Color("6e4c3a")
-const STRAW := Color("a47b50")
+const STAND := preload("res://content/rooms/guild/target.png")
 
 var hits := 0
 var last_attack_id := -1
+
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func contact_center() -> Vector2:
@@ -38,15 +40,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, 0.8), 0.0, Vector2(1.0, 0.23))
 	draw_circle(Vector2.ZERO, 34.0, Color(0.10, 0.07, 0.08, 0.28), true, -1.0, true)
 	draw_set_transform(Vector2.ZERO)
-	draw_line(Vector2(0, -89), Vector2(0, -5), OUTLINE, 12.0, true)
-	draw_line(Vector2(-1.5, -89), Vector2(-1.5, -5), WOOD, 6.0, true)
-	draw_rect(FOOTING.grow(1), OUTLINE)
-	draw_rect(FOOTING, WOOD)
-	draw_line(FOOTING.position, Vector2(26, -4), Color("94715a"), 1.0, true)
-	draw_circle(TARGET_OFFSET, TARGET_RADIUS + 2.0, OUTLINE, true, -1.0, true)
-	draw_circle(TARGET_OFFSET, TARGET_RADIUS, STRAW, true, -1.0, true)
-	draw_arc(TARGET_OFFSET, 20.0, 0.0, TAU, 32, Color("cab080"), 1.4, true)
-	draw_arc(TARGET_OFFSET, 17.0, 0.0, TAU, 32, Color("97754e"), 1.0, true)
-	draw_circle(TARGET_OFFSET, 13.0, Color("773f38"), true, -1.0, true)
-	draw_circle(TARGET_OFFSET, 7.0, Color("bf9164"), true, -1.0, true)
-	draw_circle(TARGET_OFFSET, 3.0, OUTLINE, true, -1.0, true)
+	# The bullseye is halfway across the sprite and one quarter down.
+	var size := Vector2(56, 106)
+	var corner := TARGET_OFFSET - size * Vector2(0.5, 0.25)
+	draw_texture_rect(STAND, Rect2(corner, size), false, Color("e9d4c6"))

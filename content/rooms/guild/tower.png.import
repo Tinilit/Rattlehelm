@@ -17,13 +17,13 @@ dest_files=["res://.godot/imported/tower.png-39b85ab0a0a30a5a8d01a6532c6dc97d.ct
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.91
+compress/lossy_quality=0.94
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

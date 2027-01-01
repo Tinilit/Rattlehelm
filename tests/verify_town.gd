@@ -153,10 +153,17 @@ func _check_patrol(summoners: int, brutes: int) -> void:
 func _guild_halls() -> void:
 	var hall: Node2D = yard._guild
 	var seen := {}
+	# The background must cover a full HD viewport without upscaling.
+	var scale_hd := 1920.0 / 1280.0
+	_check(hall.PAVING.get_width() >= hall.FLOOR.size.x * scale_hd
+		and hall.PAVING.get_height() >= hall.FLOOR.size.y * scale_hd,
+		"Guild paving covers the whole lane in full HD")
 	_check(hall.index == posmod(yard._stage.run_seed, 10), "The run seed selects the initial guild")
 	for i in 10:
 		var art: Texture2D = hall._art
-		_check(art != null and art.get_width() >= 1200, "The guild loads a full-size painting")
+		_check(art != null and art.get_width() >= hall.WALL.size.x * scale_hd
+			and art.get_height() >= hall.WALL.size.y * scale_hd,
+			"The guild loads a detailed wall painting at full HD")
 		if art != null:
 			seen[art.resource_path] = true
 		# A zero offset advances to the next available hall.
