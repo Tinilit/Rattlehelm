@@ -373,6 +373,8 @@ func set_undead(id: StringName) -> void:
 		_parts = ART.PARTS
 		_arm = Vector2(UPPER_ARM, FOREARM)
 	if previous:
+		if previous.raven:
+			previous.raven.free()
 		previous.queue_free()
 	_registered_view = {}
 	_painted_hands.clear()
@@ -1647,7 +1649,7 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 	_register_view(bool(variant.get(&"profile", false)))
 	_depths = DRAW_DEPTHS.duplicate()
 	if undead:
-		_depths[&"pelvis"] = DRAW_DEPTHS.torso - 1
+		_depths[&"pelvis"] = DRAW_DEPTHS.belt if undead.raven else DRAW_DEPTHS.torso - 1
 	if not _costume_layers.is_empty():
 		_depths.merge(_costume_layers, true)
 	# The costume's round shin tops tuck under the loose trouser folds.
@@ -1772,6 +1774,8 @@ func _set_pose(pose: Dictionary, variant: Dictionary) -> void:
 		_stow_cast_weapon(cast_side, pelvis, pose.cast_weight)
 	_weight_center = pelvis * 0.66 + waist * 0.24 + skull * 0.10
 	_apply_body_roll(pelvis, pose)
+	if undead and undead.raven:
+		undead.raven.balance()
 	# In relaxed carry the entire far arm is behind the body. Keep Smith's
 	# shoulder cap over its sleeve, even when the forearm passes behind a leg.
 	if _smith and _parts.has(&"far_pauldron"):
@@ -2003,8 +2007,8 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 			&"far_fingers": 46, &"far_thumb": 47}, true)
 		return
 	_depths.merge({&"near_hand": 110, &"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
-	# The low curved musket stock rests inside the crook of the arm.
-	if item_id == GUNS.MUSKET:
+	# The low curved wooden stock rests inside the crook of the arm.
+	if item_id in [GUNS.MUSKET, GUNS.CROSSBOW]:
 		_depths[&"near_item"] = 98
 	# The cupped glove is one silhouette on the viewer side of the fore-end.
 	if firearm and not _open_cast_palm(&"far"):
@@ -2151,7 +2155,8 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	if undead:
 		# A loose mantle follows the slope of the shoulder rather than
 		# turning upside down when the forearm reaches out.
-		_fit_art(pauldron, turn - (chain[0] - shoulder).angle(), _scale(pauldron))
+		var slope := turn - (0.32 if undead.raven else 0.0)
+		_fit_art(pauldron, slope - (chain[0] - shoulder).angle(), _scale(pauldron))
 		return
 	if _smith:
 		if _parts.has(pauldron):

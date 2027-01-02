@@ -110,18 +110,66 @@ static func _find_site(plan, rng: RandomNumberGenerator, pattern: Array) -> void
 				break
 	if not best.is_finite():
 		return
-	for i in pattern.size():
-		var row: String = pattern[i]
-		var count := row.count("#")
-		var col := row.length() - row.find("#") - count if flipped else row.find("#")
-		plan.pits.append(Rect2(best + Vector2(col * TILE, i * ROW), Vector2(count * TILE, ROW)))
+	plan.pits.append_array(_tiles(pattern, best, flipped))
 	if conflicts > 0:
 		_move_posts(plan, Rect2(best, Vector2(width, height)))
 
 
-static func _clear(plan, box: Rect2) -> bool:
+static func _tiles(pattern: Array, origin: Vector2, flipped: bool) -> Array[Rect2]:
+	var rows: Array[Rect2] = []
+	for i in pattern.size():
+		var row: String = pattern[i]
+		var count := row.count("#")
+		var col := row.length() - row.find("#") - count if flipped else row.find("#")
+		rows.append(Rect2(origin + Vector2(col * TILE, i * ROW), Vector2(count * TILE, ROW)))
+	return rows
+
+
+# A live cast has to respect everyone's current position, including downed
+# allies. Keep two banks for climbers and a walking lane around the mouth.
+static func conjure(plan, caster: Vector2, target: Vector2, feet: PackedVector2Array,
+		solids: Array[Rect2]) -> Array[Rect2]:
+	var focus := caster + (target - caster).limit_length(290.0)
+	var best := Vector2.INF
+	var score := INF
+	var picked: Array = []
+	var left := maxi(355, ceili(caster.x - 700.0))
+	var back := ceili(plan.bounds.position.y + 24.0)
+	for pattern in [["##.", "###", ".##"], ["##", "##", "##"]]:
+		var size := Vector2(TILE * pattern[0].length(), ROW * pattern.size())
+		var right := floori(minf(caster.x + 700.0, plan.exit.x - 180.0) - size.x)
+		var front := floori(plan.bounds.end.y - size.y - 16.0)
+		# Prefer a bend unless a compact opening fits closer to the fight.
+		var penalty := 96.0 if size.x == TILE * 2 else 0.0
+		for x in range(left, right, 24):
+			for y in range(back, front, 24):
+				var area := Rect2(Vector2(x, y), size)
+				var distance := area.get_center().distance_to(focus) + penalty
+				if distance >= score or not _clear(plan, area, 135.0) or not _vacant(area, feet, solids):
+					continue
+				best = area.position
+				score = distance
+				picked = pattern
+	if not best.is_finite():
+		return []
+	return _tiles(picked, best, target.x < caster.x)
+
+
+static func _vacant(area: Rect2, feet: PackedVector2Array, solids: Array[Rect2]) -> bool:
+	var banks := area.grow_individual(75, 36, 75, 36)
+	for box in solids:
+		if banks.intersects(box):
+			return false
+	var margin := area.grow(43)
+	for point in feet:
+		if margin.has_point(point):
+			return false
+	return true
+
+
+static func _clear(plan, box: Rect2, separation := 235.0) -> bool:
 	for other: Rect2 in plan.pits:
-		if other.grow(235).intersects(box):
+		if other.grow(separation).intersects(box):
 			return false
 	for deck: Rect2 in plan.barriers:
 		if deck.grow(96).intersects(box):

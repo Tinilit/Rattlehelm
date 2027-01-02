@@ -44,6 +44,11 @@ const ALL := {
 		count = 50,
 		ingredients = {&"powder": 1, &"yarrow": 1},
 	},
+	&"bolt": {
+		description = "Iron-tipped crossbow bolts.",
+		count = 5,
+		ingredients = {&"ingot": 1},
+	},
 	&"bomb": {
 		description = "Throw to blast nearby foes for\nup to 100 damage.",
 		count = 1,

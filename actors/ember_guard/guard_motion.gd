@@ -3285,6 +3285,8 @@ func _set_pose(pose: Dictionary) -> void:
 			var recoil := float(painted.near_recoil)
 			if long_gun == GUNS.FLAMETHROWER:
 				recoil = 0.0
+			elif long_gun == GUNS.CROSSBOW:
+				recoil *= 0.38
 			elif long_gun in [GUNS.LAUNCHER, GUNS.MUSKET]:
 				recoil *= 2.0
 			elif long_gun == GUNS.RAILGUN:

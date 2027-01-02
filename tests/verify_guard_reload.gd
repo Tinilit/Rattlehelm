@@ -40,6 +40,7 @@ func _run() -> void:
 	_check_pose(GUNS.LAUNCHER, &"", -1)
 	for facing in [1, -1]:
 		_check_pose(GUNS.MUSKET, &"", facing)
+		_check_pose(GUNS.CROSSBOW, &"", facing)
 		_check_pose(GUNS.RAILGUN, &"", facing)
 		_check_pose(GUNS.SAWED_OFF, GUNS.SAWED_OFF, facing)
 		_check_pose(GUNS.FLAMETHROWER, &"", facing)
@@ -81,6 +82,14 @@ func _leave_reserve(remaining: int) -> void:
 
 
 func _check_magazines() -> void:
+	_equip(GUNS.CROSSBOW)
+	var first: Dictionary = _motion.ammo(&"near")
+	_expect(first.capacity == 1 and first.type == &"bolt" and _motion.request_shot(), "One quarrel fits the rail")
+	_motion.advance(1.2, 0, false)
+	_expect(_shots == [&"near"] and not _motion.request_shot() and _motion.request_reload(), "An empty crossbow waits for R")
+	_motion.advance(1.2, 1, true)
+	_expect(_motion.ammo(&"near").loaded == 1 and _motion.ammo(&"near").reserve == first.reserve - 1,
+		"The running reload seats exactly one spare bolt")
 	_equip(GUNS.MUSKET)
 	_expect(_motion.ammo(&"near").capacity == 1 and _motion.ammo(&"near").type == &"rifle_round"
 		and not _motion.set_trigger(&"near", true) and _motion.request_shot(),

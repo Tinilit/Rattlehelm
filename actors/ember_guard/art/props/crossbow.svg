@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="880" viewBox="0 0 1000 550" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+ <linearGradient id="oak" x2="0" y2="1"><stop stop-color="#ffc364"/><stop offset=".27" stop-color="#bf6430"/><stop offset=".58" stop-color="#904124"/><stop offset="1" stop-color="#462124"/></linearGradient>
+ <linearGradient id="brass" x2="0" y2="1"><stop stop-color="#fff1a1"/><stop offset=".24" stop-color="#d99938"/><stop offset=".51" stop-color="#7f3c19"/><stop offset=".72" stop-color="#ffbc4f"/><stop offset="1" stop-color="#71371f"/></linearGradient>
+ <linearGradient id="steel" x2=".35" y2="1"><stop stop-color="#e3d8bf"/><stop offset=".3" stop-color="#59616c"/><stop offset=".53" stop-color="#272333"/><stop offset=".65" stop-color="#67616a"/><stop offset="1" stop-color="#362d33"/></linearGradient>
+ <linearGradient id="leather" x2=".9" y2=".6"><stop stop-color="#6c2020"/><stop offset=".45" stop-color="#d34f32"/><stop offset="1" stop-color="#471317"/></linearGradient>
+</defs>
+<g stroke="#1c1115" stroke-width="14">
+ <!-- Receding limb and serving -->
+ <path fill="url(#steel)" d="M795 226Q800 114 647 37l10-21Q829 43 877 230Z"/>
+ <path stroke="#d5b997" stroke-width="6" fill="none" d="M683 31Q818 78 848 198"/>
+ <path stroke-width="15" fill="none" d="M678 47L325 211 655 481"/><path stroke-width="6" stroke="#c3a07a" fill="none" d="M678 47L325 211 655 481"/>
+ <path fill="url(#brass)" d="M638 14l61 22-18 32-40-19Z"/>
+ <!-- Trigger loop, release and walnut tiller -->
+ <path fill="url(#brass)" d="M300 282q41 129 148-7l-27-3q-61 87-95-5Z"/>
+ <path stroke-width="8" fill="url(#steel)" d="M366 255l20 6q-12 19-4 47-29-17-16-53Z"/>
+ <path fill="url(#oak)" d="M10 267L134 233Q236 208 306 213L860 213 858 271 555 293Q444 314 379 288C317 265 335 349 311 380L236 370Q248 326 259 305C186 300 101 360 22 383Z"/>
+ <path stroke="#67261a" stroke-width="8" fill="none" d="M45 340Q192 263 280 285M83 292Q232 227 450 254T783 252M453 282Q517 258 583 272"/>
+ <path fill="none" stroke="#e89344" stroke-width="7" d="M57 301q114-48 185-46m212-26 325 3"/>
+ <path fill="url(#steel)" d="M14 257l48-7 25 115-60 26Z"/>
+ <path fill="url(#brass)" stroke-width="9" d="M48 251l23-5 28 112-23 11Z"/>
+ <path fill="url(#leather)" d="M220 225l49-5 10 89-50 7Z"/>
+ <path fill="none" stroke="#55221e" stroke-width="7" d="M223 245l46-17m-43 42 44-16m-38 42 41-17"/>
+ <path fill="url(#steel)" d="M274 213l93-5 30 32-55 43-49 3Z"/>
+ <circle fill="url(#brass)" cx="328" cy="242" r="26"/><circle fill="#391e1d" cx="328" cy="242" r="5"/>
+ <path fill="url(#steel)" d="M467 209h37v90l-39-3ZM734 213h64l-18 68-48 6Z"/>
+ <path fill="url(#brass)" stroke-width="7" d="M482 212h21v82h-21ZM753 217h18l-12 60h-17Z"/>
+ <!-- A single heavy, red-fletched quarrel -->
+ <path fill="url(#oak)" stroke-width="9" d="M326 192h603v18H326Z"/>
+ <path fill="url(#leather)" stroke-width="9" d="M360 192l-42-42 105 8 56 35Z"/>
+ <path fill="none" stroke-width="6" stroke="#f07d3d" d="M348 164l60 6 24 15"/>
+ <path fill="url(#brass)" stroke-width="7" d="M888 184h36v34h-36Z"/>
+ <path fill="url(#steel)" stroke-width="10" d="M914 162l76 39-76 39 12-39Z"/>
+ <path stroke="none" fill="#fff6dc" d="M924 174l53 27h-46Z"/>
+ <!-- Near sweeping limb, bronze mount and wrapped tip -->
+ <path fill="url(#steel)" d="M804 206l71-2c17 157-82 251-249 322l-21-32c145-93 186-175 199-288Z"/>
+ <path fill="none" stroke="#ad9d86" stroke-width="8" d="M844 295q-25 113-173 188"/>
+ <path fill="url(#brass)" d="M785 193l93 1 4 70-17 39-91-15Z"/>
+ <path fill="url(#leather)" stroke-width="9" d="M807 193h42l2 75-14 27-40-6Z"/>
+ <circle fill="url(#brass)" stroke-width="8" cx="824" cy="238" r="17"/>
+ <path fill="url(#leather)" d="M751 369l46 35-50 46-38-42Z"/>
+ <path fill="none" stroke="#67211e" stroke-width="7" d="M725 397l39 34m-25-49 39 34"/>
+ <path fill="url(#brass)" stroke-width="9" d="M751 358l58 40-13 16-55-42ZM710 404l45 48-15 12-47-44Z"/>
+ <path fill="url(#brass)" d="M628 468l39 45-46 21-26-42Z"/>
+</g>
+</svg>

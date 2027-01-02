@@ -63,6 +63,11 @@ func sample(base: Dictionary, time: float) -> Dictionary:
 		if base.near_item == GUNS.SHOTGUN:
 			grip = GUNS.SHOTGUN_LOAD_GATE + Vector2(-110, 200) * draw
 			chamber = GUNS.SHOTGUN_PUMP_REAR
+		elif base.near_item == GUNS.CROSSBOW:
+			# Draw the string back to the nut, then settle the quarrel along the rail.
+			pose.two_hand_deg += 14.0 * tuck
+			grip = gun.pivot_px + Vector2(29 - 24 * draw, -7) / gun.units_per_px
+			chamber = gun.pivot_px + Vector2(14, -10) / gun.units_per_px
 		elif base.near_item == GUNS.MUSKET:
 			# Tip up the barrel, bring a single round to the breech and
 			# cock the lock. Use the musket's own painting scale.

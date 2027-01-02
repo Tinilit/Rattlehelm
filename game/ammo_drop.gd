@@ -16,6 +16,8 @@ const TYPES := {
 		icon = preload("res://content/ammo/grenade.svg")},
 	&"fuel": {label = "Fuel", fits = "Flamethrower", count = 100,
 		icon = preload("res://content/ammo/fuel.svg")},
+	&"bolt": {label = "Crossbow bolts", fits = "Crossbow", count = 10,
+		icon = preload("res://content/ammo/bolt.svg")},
 }
 const REACH := Vector2(41, 25)
 var kind: StringName

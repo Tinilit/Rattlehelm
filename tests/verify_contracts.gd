@@ -103,6 +103,10 @@ func _run() -> void:
 			"Cemetery area %d has its own scenery, a patrol and the correct terrain" % n)
 		if plan.number != n:
 			break
+		if plan.has_lich:
+			_check(arena._enemies[2].kind == arena.LICH and arena._enemies[0].kind == arena.KNIGHT
+				and arena._enemies[1].kind == arena.KNIGHT and arena._knight_posts.size() == 2,
+				"Both players encounter the same lich and two shield knights in area %d" % n)
 		for id in arena.live_positions():
 			var enemy = arena._enemies[id]
 			appearances[enemy.skin] = true
@@ -161,8 +165,10 @@ func _run() -> void:
 			_check(yard.request_passage() and yard.request_passage(guest), "Both players enter the next area")
 	var roster := [&"zombie_19", &"zombie_17", &"zombie_10", &"zombie_01", &"zombie_03",
 		&"vampire_92", &"vampire_97"]
+	if appearances.has(&"lich_54"):
+		roster.append(&"lich_54")
 	_check(appearances.size() == roster.size() and appearances.has_all(roster) and passages.size() == 4,
-		"The cemetery fields the five zombies and two black knights, with four safe shops")
+		"The cemetery fields five zombies, two black knights and occasional liches, with four safe shops")
 	yard._encounter.critical_chance = crit
 	var last_x: float = yard.guard.position.x
 	var guest_last_x: float = guest.rig.position.x
@@ -220,11 +226,15 @@ func _check_refuges() -> void:
 	_check(gate != null and gate.get_image().get_pixel(0, 0).a < 0.05, "The cemetery gate has a transparent surround")
 	var aligned := true
 	var open_air := true
+	var escorted := true
 	var widths := {}
 	for run in 24:
 		var leads := {}
 		for n in range(1, Plan.LAST_VAULT + 1):
 			var plan := Plan.new(n, run, -1, false, &"", false, n)
+			if plan.has_lich:
+				escorted = escorted and plan.knight_count == 2 and plan.enemies[2].x >= \
+					maxf(plan.enemies[0].x, plan.enemies[1].x) + Plan.LICH_GUARD_GAP
 			if not plan.burial_panels.is_empty():
 				leads[plan.burial_panels[0]] = true
 			for panel in plan.burial_panels:
@@ -242,6 +252,7 @@ func _check_refuges() -> void:
 				aligned = aligned and not gap.grow(60).has_point(plan.house)
 		open_air = open_air and leads.has_all(outdoors)
 	_check(open_air, "Every area opens on its own outdoor graveyard and uses only cemetery panoramas")
+	_check(escorted, "Even after chasms displace patrols, both escorts spawn a grenade's width ahead of their lich")
 	_check(aligned and widths.size() >= 5, "Only the four working entrances get gates with clear approaches at every width")
 
 

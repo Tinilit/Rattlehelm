@@ -120,7 +120,7 @@ func release(kind: StringName, source: Vector2, direction: Vector2, feet: Vector
 			# At point-blank range the end of a long barrel can already be
 			# inside or beyond a demon or breakable when the trigger fires.
 			var base := feet - Vector2(0, height)
-			var hit: Dictionary = contact_query.call(height, base, source, spec.radius, firearm)
+			var hit: Dictionary = contact_query.call(height, base, source, spec.radius, firearm, kind)
 			if hit.fraction < INF:
 				var point := base.lerp(source, hit.fraction)
 				muzzle_flash(kind, source, direction)
@@ -232,7 +232,7 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 	var travel := minf(distance, shot.remaining)
 	var end: Vector2 = start + shot.direction * travel
 	var contact: Dictionary = contact_query.call(shot.height, start, end, spec.radius,
-		BOOK.GUNS.AMMUNITION.has(shot.kind))
+		BOOK.GUNS.AMMUNITION.has(shot.kind), shot.kind)
 	var hit: bool = contact.fraction < INF
 	shot.position = start.lerp(end, contact.fraction) if hit else end
 	shot.remaining -= travel
@@ -244,7 +244,7 @@ func _step_shot(shot: Dictionary, distance: float) -> bool:
 		return true
 	# Keep the last visible path for a few frames even when one simulation
 	# step crosses the entire target. Only the swept projectile deals damage.
-	if BOOK.GUNS.AMMUNITION.has(shot.kind):
+	if BOOK.GUNS.AMMUNITION.has(shot.kind) and shot.kind != BOOK.GUNS.CROSSBOW:
 		_tracers.append({&"kind": shot.kind, &"origin": shot.origin, &"position": shot.position, &"age": 0.0})
 	if hit:
 		struck.emit(contact.target, shot.kind, shot.position, shot.impulse, shot.shell)
@@ -298,6 +298,8 @@ func show_lightning(source: Vector2, end: Vector2, chained := false) -> void:
 
 
 func muzzle_flash(kind: StringName, point: Vector2, direction := Vector2.RIGHT) -> void:
+	if kind == BOOK.GUNS.CROSSBOW:
+		return
 	_bursts.append({&"kind": kind, &"position": point, &"age": 0.0, &"flash": true, &"axis": direction})
 	queue_redraw()
 
@@ -327,6 +329,8 @@ func _draw() -> void:
 	for shot: Dictionary in _shots:
 		if BOOK.GUNS.is_launcher(shot.kind):
 			Grenade.draw_round(self, local * shot.origin, local * shot.position, shot.direction)
+		elif shot.kind == BOOK.GUNS.CROSSBOW:
+			_bolt(local * shot.position, shot.direction)
 		else:
 			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
 	for trace: Dictionary in _tracers:
@@ -379,7 +383,20 @@ func _draw_renewal(feet: Vector2, radius: float, phase: float) -> void:
 		draw_line(point - Vector2.RIGHT * size, point + Vector2.RIGHT * size, MINT, 2.4, true)
 
 
+func _bolt(tip: Vector2, direction: Vector2) -> void:
+	draw_set_transform(tip, direction.angle())
+	draw_line(Vector2(-42, 0), Vector2(-4, 0), Color("23181b"), 4.4, true)
+	draw_line(Vector2(-42, 0), Vector2(-4, 0), Color("f1b265"), 2.0, true)
+	draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(-10, -4), Vector2(-10, 4)]), Color("f0e1ca"))
+	for side in [-1, 1]:
+		draw_line(Vector2(-41, 4 * side), Vector2(-31, 0), Color("ad3220"), 3.0, true)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> void:
+	if kind == BOOK.GUNS.CROSSBOW:
+		_bolt(tip, origin.direction_to(tip))
+		return
 	var pellet := BOOK.is_shotgun(kind)
 	var span := (origin - tip).limit_length(225.0 if pellet else 320.0) * fade
 	if span.length_squared() < 1.0:

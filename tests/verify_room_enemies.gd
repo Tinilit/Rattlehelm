@@ -691,9 +691,15 @@ func _check_cemetery() -> void:
 		_encounter.start_room(room.bounds, room.enemies, room.pits, true, room)
 		var outfits := {}
 		var guards := 0
+		var casters := 0
 		for slot: int in _encounter.live_positions():
 			var enemy := _encounter._enemies[slot]
 			var rig := enemy.rig
+			if enemy.kind == Encounter.LICH:
+				casters += 1
+				patrol = patrol and depth >= 3 and enemy.skin == &"lich_54" and rig.is_undead() \
+					and rig.held_item(&"near").is_empty() and not rig.held_item(&"far").is_empty()
+				continue
 			if enemy.kind == Encounter.KNIGHT:
 				guards += 1
 				knights[enemy.skin] = true
@@ -716,18 +722,117 @@ func _check_cemetery() -> void:
 				seen[enemy.skin] = true
 			outfits[enemy.skin] = true
 		var total: int = _encounter.progress().spawned
-		var expected_guards := 0 if depth < 3 else (1 if depth < 5 else 2)
-		_check(patrol and guards == expected_guards and outfits.size() == mini(5, total - guards)
+		var expected_guards := 0 if depth < 3 else (2 if depth >= 5 or room.has_lich else 1)
+		_check(patrol and guards == expected_guards and casters == int(room.has_lich)
+			and outfits.size() == mini(5, total - guards - casters)
 			and not _encounter.progress().portal_room,
 			"Vault %d fields the expected knight count (%d) and shambler lineup without a portal" % [depth, expected_guards])
 	_check(seen.size() == 5 and knights.has_all([&"vampire_92", &"vampire_97"]),
 		"All five shambler rigs and both knight designs appear in the cemetery")
+	_check_lich()
 	_check_knights()
+	_check_lich_guards()
 	_encounter.start_portal_room(FLOOR)
 	_check(not _encounter.cemetery and _encounter._enemies[0].skin == &"fiend"
 		and not _encounter._enemies[0].rig.is_undead()
 		and _encounter._enemies[0].rig.get_part(&"torso").self_modulate == Color.WHITE,
 		"Returning to the village restores a normal warrior in the pooled slot")
+
+
+func _check_lich() -> void:
+	var room: Encounter.Street
+	var eligible := 0
+	for run in 32:
+		var candidate := Encounter.Street.new(3, run, -1, false, &"", false, 3)
+		if candidate.has_lich:
+			room = candidate
+			eligible += 1
+	_check(eligible > 0 and eligible < 32 and not Encounter.Street.new(3, 7).has_lich,
+		"Liches are an occasional cemetery roll starting on street three")
+	if room == null:
+		return
+	var posts := PackedVector2Array([Vector2(2100, 564), Vector2(2020, 516), Vector2(660, 516)])
+	_player.position = Vector2(260, 516)
+	_encounter._player_motion.reset(1)
+	_encounter.update_player_health(100)
+	_encounter.start_room(FLOOR, posts, [], false, room)
+	var lich := _encounter._enemies[2]
+	_advance(41)
+	_check(lich.kind == Encounter.LICH and lich.hex.visible and lich.rig.undead.cast_weight > 0.95
+		and not lich.hex.flying and lich.mana > 0, "A lifted staff warns before releasing the spell")
+	_player.position.y += 57
+	_advance(13)
+	_check(lich.hex.flying and lich.mana == 0 and lich.hex.point.distance_to(lich.rig.undead.spell_origin()) < 3.0,
+		"The bolt leaves the staff crystal and spends the lich's mana")
+	_advance(65)
+	var fire := _encounter.hex_fire
+	_check(_encounter._player_health == 100 and not lich.hex.flying and lich.mana > 0 and fire.visible,
+		"A sidestep after the lock evades the burst, leaving fire at the original target")
+	_advance(30)
+	_check(_encounter._player_health == 100 - Encounter.HexFire.BURN_DAMAGE,
+		"The edge of the fire still burns a player who dodged the initial bolt")
+	_encounter.reset()
+	_check(not fire.visible, "Resetting the room puts out the flames")
+	_encounter._player_motion.reset(1)
+	_encounter.update_player_health(100)
+	_player.position.y = 516
+	_advance(114)
+	_check(_encounter._player_health == 100 - Encounter.HexFire.BURST_DAMAGE,
+		"A stationary target takes one burst, without a second hit from the projectile")
+	_encounter.trap_hit(2, 1000, Vector2.RIGHT)
+	_advance(30)
+	_check(lich.health == 0 and _encounter._player_health == 100 - Encounter.HexFire.BURST_DAMAGE - Encounter.HexFire.BURN_DAMAGE,
+		"The fire keeps burning after the caster falls")
+	var ally := Guard.instantiate() as EmberGuard
+	_stage.add_child(ally)
+	ally.position = Vector2(340, 516)
+	ally.equip_armor(&"blacksteel")
+	var guest := {&"rig": ally, &"motion": Motion.new(ally), &"health": 100}
+	_encounter._player_motion.reset(1)
+	_encounter.update_player_health(100)
+	_encounter.set_allies([guest])
+	_encounter.reset()
+	_advance(100)
+	var mitigated := Encounter.Combat.mitigated(guest.motion, Encounter.HexFire.BURST_DAMAGE, false)
+	_check(mitigated < Encounter.HexFire.BURST_DAMAGE and guest.health == 100 - mitigated
+		and _encounter._player_health == 100, "The nearer guest takes armor-reduced damage independently of friendly fire")
+	_encounter.set_allies([])
+	ally.free()
+	_encounter.props = Encounter.LichMagic.Props.new()
+	_encounter.props.setup(_stage)
+	var barrel := _encounter.props._items[0]
+	barrel.position = Vector2(325, 516)
+	barrel.show()
+	_encounter.reset()
+	_advance(104)
+	_check(not barrel.visible and _encounter._player_health == 100 and fire.visible,
+		"A barrel intercepts the spell and keeps the hero outside the initial explosion")
+	_encounter.props = null
+	_encounter.reset()
+	var guard := _encounter._enemies[0]
+	var warded := _encounter._enemies[1]
+	guard.rig.position = lich.rig.position + Vector2(52, 0)
+	warded.rig.position = lich.rig.position - Vector2(52, 0)
+	warded.antimagic_time = 2.0
+	var feet := lich.rig.global_position
+	for shot in 2:
+		fire.ignite(_encounter, feet - Vector2(0, 80), feet)
+	var bursts := 2 * Encounter.HexFire.BURST_DAMAGE
+	_check(guard.health == guard.health_max - bursts and lich.health == lich.health_max - bursts
+		and warded.health == warded.health_max, "Two impacts splash both the caster and unwarded knight")
+	fire.advance(Encounter.HexFire.PULSE, _encounter)
+	_check(guard.health == guard.health_max - bursts - Encounter.HexFire.BURN_DAMAGE
+		and warded.health == warded.health_max, "Overlapping patches burn once per pulse and respect magic wards")
+	fire.advance(Encounter.HexFire.LIFE - Encounter.HexFire.PULSE, _encounter)
+	_check(not fire.visible, "Hexfire expires after five seconds")
+	_encounter.reset()
+	_advance(36)
+	_encounter.trap_hit(2, 1000, Vector2.RIGHT)
+	_check(not lich.hex.visible and lich.downed_time == Encounter.UNDEAD_RECOVERY,
+		"A fallen lich loses the windup and waits for a stake like other undead")
+	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(1, 1))
+	_check(lich.kind != Encounter.LICH and lich.hex == null and not lich.rig.is_undead()
+		and lich.mana_max == 0, "Recycling the caster in a village removes the staff and magic")
 
 
 func _check_knights() -> void:
@@ -802,7 +907,7 @@ func _check_knights() -> void:
 
 
 func _check_shield_wear(posts: PackedVector2Array) -> void:
-	var room := Encounter.Street.new(5, 2, -1, false, &"", true, 5)
+	var room := Encounter.Street.new(5, 1, -1, false, &"", true, 5)
 	var patrol := posts.duplicate()
 	for x in [1860, 1680, 1500, 1320]:
 		patrol.append(Vector2(x, 516))
@@ -893,6 +998,55 @@ func _check_knight_ward(posts: PackedVector2Array) -> void:
 	_check(not _encounter.knight_antimagic(1) and not knight.ward.visible and not _encounter.knight_blocking(1),
 		"A party wipe clears both guards and the glow")
 	_encounter.update_player_health(10000)
+
+
+func _check_lich_guards() -> void:
+	var room := Encounter.Street.new(3, 3, -1, false, &"", false, 3)
+	var posts := PackedVector2Array([Vector2(350, 516), Vector2(418, 516), Vector2(680, 516)])
+	_player.position = Vector2(240, 516)
+	var weapon := _player.held_item(&"near")
+	_player.equip_hand(&"near", &"pistol")
+	_encounter.start_room(FLOOR, posts, [], false, room)
+	_advance(2)
+	var lead := _encounter._enemies[0]
+	var rear := _encounter._enemies[1]
+	var lich := _encounter._enemies[2]
+	_check(lead.kind == Encounter.KNIGHT and rear.kind == Encounter.KNIGHT and lich.kind == Encounter.LICH
+		and _encounter.knight_blocking(0) and _encounter.knight_blocking(1)
+		and _encounter.knight_antimagic(0) and not _encounter.knight_antimagic(1),
+		"Both escorts cover a shot at the lich and stagger their magic wards")
+	var source := _player.global_position + Vector2.UP * 95
+	var shot := _encounter.spell_contact(95, source, _encounter.aim_point(2), Encounter.Book.BULLET.radius, true)
+	_check(shot.target == 0 and _encounter.block_bullet(shot.target, 19) and lead.shield_hp == 481 and rear.shield_hp == 500,
+		"A shot aimed at the lich hits the front escort's shield and wears it down independently")
+	for guard in 2:
+		_encounter.detonate(_encounter.aim_point(guard), guard)
+	_check(lich.health == lich.health_max and lead.health < lead.health_max and rear.health < rear.health_max,
+		"A direct grenade on either guard hurts the guards but misses their lich")
+	_encounter.reset()
+	_player.position.y += 86
+	_advance(28)
+	_check(lead.rig.position.y > posts[0].y + 23 and rear.rig.position.y > posts[1].y + 23,
+		"Both guards leave their old lane to intercept the moving shooter")
+	_player.position.y = 516
+	var ally := Guard.instantiate() as EmberGuard
+	_stage.add_child(ally)
+	ally.position = Vector2(202, 604)
+	_encounter.set_allies([{&"rig": ally, &"motion": Motion.new(ally), &"health": 100}])
+	_encounter.reset()
+	_advance(24)
+	_check(_encounter.knight_blocking(0) and absf(lead.rig.position.y - posts[0].y) < 5
+		and rear.rig.position.y > posts[1].y + 20,
+		"With two firing angles, one knight covers the host while the other intercepts P2")
+	_encounter.set_allies([])
+	ally.free()
+	_encounter.reset()
+	_advance(2)
+	_encounter.block_bullet(0, 500)
+	_advance(10)
+	_check(lead.shield_hp == 0 and not lead.rig.has_shield() and lead.rig.position.x < posts[0].x
+		and rear.shield_hp == 500, "A disarmed escort closes for melee without regrowing its shield")
+	_player.equip_hand(&"near", weapon)
 
 
 func _check_spikes() -> void:

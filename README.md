@@ -11,6 +11,10 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Zombies** walk with outstretched arms and jump over gaps to pursue you. At zero HP they fall for five seconds, then get up at full health. Left-click beside a fallen zombie to kneel and drive a wooden stake into its heart. Auto also uses the stake. The kill counts at the moment of impact. If interrupted, try again before the zombie rises. A lethal explosion, a dismembering critical hit or a fall into a chasm kills it outright. Carrying or throwing a fallen zombie pauses its recovery.
 
+**Raven lich** has a 37.5% chance to appear on each cemetery street from area 3 onward. Two vampire knights screen the lich from the party, leaving room for a grenade blast between them and the caster. The lich retreats across gaps, can awaken a dormant rift once and can carve one new rift where the floor is clear. Each ritual adds ten zombies. Interrupt the raised staff to stop the ritual. A fallen lich gets up at full health after five seconds unless staked.
+
+**Hexfire Bolt** tracks a player during the first 0.6 seconds of the cast. It locks for 0.3 seconds, then flies straight. Dodge sideways or take cover behind a barrel. The explosion deals 14 base damage and leaves green fire on solid ground for five seconds. The flames deal 3 base damage every half second. The explosion and fire hurt both sides, even with friendly fire disabled.
+
 **Vampire knights** sprint into melee with 486 base HP, nine times a common zombie’s health. Heavy blows can push them back. Even at 1 HP, they stay on their feet and resist lifting. One in four carries a necrosword that deals 20% more damage. While kneeling they deflect bullets, shotgun pellets and even railgun fire with a large necroshield. Ricochets can hit other enemies, your teammates or you, even with friendly fire off. Players take a quarter of the shot’s base damage before armor and shield protection. Watch for the violet glow. It protects the knights from magic for five seconds, followed by seven seconds of vulnerability.
 
 **Breaking the necroshield.** Blocked shots and frontal melee blows spread cracks across the shield. It shatters after absorbing 500 damage. The breaking blow is still blocked and the last round still ricochets. The knight keeps its sword and magic ward. Even if it revives, its shield stays broken.
@@ -27,7 +31,7 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Chasms.** In the second contract, connected tiles form broad hollows, hooks and winding faults. Some span the full depth of the road. A running jump clears a two-tile neck. To cross the widest sections, jump again just after the peak. Zombies and Auto look for narrower crossings. Throw a zombie into a chasm to finish it. A guard who falls takes 24 base damage and returns to their own last safe footing.
 
-**Cemetery encounters.** The first area has four zombies and solid ground. The second introduces a green rift with five more zombies. The third has ordinary chasms and a vampire knight guarding six zombies. The fourth combines seven zombies, a knight and a ten-zombie rift. A second knight joins in the fifth area. From there, each battle area has two knights and a ten-zombie rift.
+**Cemetery encounters.** The first area has four zombies and solid ground. The second introduces a green rift with five more zombies. In patrols without a lich, the third area has ordinary chasms and a vampire knight guarding six zombies. The fourth combines seven zombies, a knight and a ten-zombie rift. A second knight joins in the fifth area. From there, each battle area has two knights and a ten-zombie rift.
 
 **Green mist.** When anyone in the party approaches a glowing chasm, zombies climb out in small groups along both banks. They can be attacked once they reach the paving. The glow fades as the last zombie climbs out. The gap remains dangerous.
 
@@ -140,6 +144,8 @@ Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember S
 
 Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. These weapons and the shotgun use [CC0 field recordings by Ben Jaszczak](content/audio/GUNSHOTS.md). Equip a two-handed **Ember Shotgun** through the inventory. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
 
+The two-handed **Crossbow** fires one bolt at a time. Press **R** to reload, even on the move. A hit on any of the five ordinary zombie types kills it permanently, including while it lies on the ground. The crossbow deals **42 base damage** to other targets. Knights can deflect bolts. Finish fallen knights and liches with a stake.
+
 The two-handed **Musket** can appear before the first portal. Each shot deals **80 base damage** and knocks regular enemies down. Press **R** after firing to load a single round from the shared rifle ammunition stack.
 
 The **Sawed-Off** fits either hand. Each press fires one shell of eight pellets in a wider, shorter cone than the Ember Shotgun. It fires the upper barrel first, then the lower barrel. Press **R** to refill from the shared shell stack.
@@ -159,6 +165,7 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 | Ember Pistol | 6 | 112 | Light rounds | 40 |
 | Ember SMG | 14 | 112 | Light rounds | 40 |
 | Musket | 1 | 120 | Rifle rounds | 45 |
+| Crossbow | 1 | 24 | Bolts | 10 |
 | Ember Rifle | 30 | 120 | Rifle rounds | 45 |
 | Ember Shotgun | 3 | 30 | Shotgun shells | 16 |
 | Sawed-Off | 2 | 30 | Shotgun shells | 16 |
@@ -199,6 +206,7 @@ Press **J** to open recipes directly, or open **Tab** and choose **Recipe book**
 | Haste potion | 1 | 2 mint, 1 sage, 1 yarrow |
 | Titan potion | 1 | 1 ruby, 1 crystal, 3 yarrow |
 | Light rounds | 12 | 6 brass casings, 1 gunpowder |
+| Crossbow bolts | 5 | 1 iron ingot |
 | Rifle rounds | 6 | 3 brass casings, 1 gunpowder, 1 iron ingot |
 | Shotgun shells | 4 | 2 brass casings, 2 gunpowder |
 | Tesla cells | 8 | 1 iron ingot, 1 mint |
@@ -216,9 +224,9 @@ With mouse input the guard faces the cursor and backpedals when moving away from
 
 The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. **Body Armor** equips the upper armor, one-piece belt and lower guard, and the matching helmet. Use **Helmet** to select another helmet or go without one. **Lower Body** independently selects trousers and integrated boots. Pick the same family in both body menus to preview a complete set.
 
-Choose a falchion, dagger, pistol, SMG, Tesla Gun, Sawed-Off, Hand Launcher or empty slot independently for each hand. All three staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Musket, Ember Rifle, Ember Shotgun, Railgun, Ember Launcher and Flamethrower equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
+Choose a falchion, dagger, pistol, SMG, Tesla Gun, Sawed-Off, Hand Launcher or empty slot independently for each hand. All three staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Musket, Crossbow, Ember Rifle, Ember Shotgun, Railgun, Ember Launcher and Flamethrower equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-The guild has no supply chest. Look for the guaranteed chest on Lantern Row or clear the house on that street for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG, Musket and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
+The guild has no supply chest. Look for the guaranteed chest on Lantern Row or clear the house on that street for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG, Musket, Crossbow and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
 
 ## Town streets and houses
 
@@ -418,6 +426,7 @@ godot --headless --path . --script tests/verify_grapple.gd
 godot --headless --path . --script tests/verify_chasm.gd
 godot --headless --path . --script tests/verify_contracts.gd
 godot --headless --path . --script tests/verify_zombie_recovery.gd
+godot --headless --path . --script tests/verify_lich_rifts.gd
 godot --headless --path . --script tests/verify_survivor_doors.gd
 godot --headless --path . --script tests/verify_flanks.gd
 godot --headless --path . --script tests/verify_impacts.gd

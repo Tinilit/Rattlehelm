@@ -118,6 +118,11 @@ func finish_target(actor: EmberGuard) -> Vector2:
 	return goal
 
 
+func _can_shoot_body(hero, enemy) -> bool:
+	return hero.rig.held_item(&"near") == _room.Guns.CROSSBOW and enemy.skin in _room.DemonSkin.UNDEAD \
+		and hero.motion.ammo(&"near").get(&"loaded", 0) > 0
+
+
 func hint() -> String:
 	if not _room._active or _room._host.motion.visual_height() > 0.0:
 		return ""
@@ -125,6 +130,8 @@ func hint() -> String:
 		return "Q / LMB   Throw"
 	var prone := _closest(_room._player, false)
 	if prone >= 0:
+		if _can_shoot_body(_room._host, _room._enemies[prone]):
+			return "LMB   Fire bolt"
 		if _room._enemies[prone].downed_time > 0.0:
 			if _room._enemies[prone].kind == _room.KNIGHT:
 				return "LMB   Hammer stake through armour"
@@ -171,6 +178,10 @@ func command(guest: Dictionary, action: StringName, held: bool, axis: Vector2) -
 	if index < 0:
 		return grab
 	var enemy = _room._enemies[index]
+	# Let a loaded bolt fly even inside the normal automatic stake range.
+	# Auto explicitly requests a ground finisher and can conserve ammunition.
+	if action in [&"yard_attack", &"yard_main_attack"] and _can_shoot_body(hero, enemy):
+		return false
 	if not grab and enemy.downed_time > 0.0:
 		return _stake(hero, enemy, index)
 	var kind := &"lift"

@@ -3,6 +3,9 @@ extends RefCounted
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const Pack := preload("res://game/guard_backpack.gd")
 const Chasm := preload("res://game/chasm.gd")
+const Book := preload("res://game/spell_book.gd")
+# Allow room for a hit on the edge of a knight's painted shield or helmet.
+const LICH_GUARD_GAP := Book.BLAST_RADIUS + 75.0
 const NECROPOLIS := [
 	"Raven Hill", "Ivy Hollow", "Willow Graves", "Angel's Rest",
 	"Autumn Graves", "Lantern Walk", "Pale Roses", "The Last Watch",
@@ -11,7 +14,7 @@ const NECROPOLIS := [
 	"Keeper's Lodge", "Watch Post", "Sanctuary", "Infirmary",
 ]
 const LAST_VAULT := 16
-# Patrol counts include the knights. Climbers are counted separately so
+# Patrol counts include the knights and lich. Climbers are counted separately so
 # they can arrive gradually without overcrowding the entrance.
 const VAULT_PATROLS := [4, 4, 7, 8, 9]
 # Each cemetery starts with its own vista. Group adjoining views by
@@ -134,7 +137,10 @@ var knight_count: int:
 	get:
 		if not cemetery or number < 3:
 			return 0
-		return 1 if number < 5 else 2
+		return 2 if has_lich or number >= 5 else 1
+var has_lich: bool:
+	# Stable on re-entry without advancing the room's scenery or loot RNG.
+	get: return cemetery and number >= 3 and posmod(room_seed, 8) < 3
 var rift_size: int:
 	get:
 		if not cemetery or number < 2 or number == 3:
@@ -336,6 +342,8 @@ func _layout_floor() -> void:
 		_spread_patrol(rng)
 		if not indoors:
 			Chasm.place(self)
+			if has_lich:
+				_rank_lich_patrol()
 			_place_monuments(rng)
 		return
 	if scenery >= 0:
@@ -420,6 +428,18 @@ func _monument_clear(base: Rect2) -> bool:
 func _step_at(x: float, y: float, span: float, height: float) -> void:
 	barriers.append(Rect2(x - span * 0.5, y - DECK_DEPTH * 0.5, span, DECK_DEPTH))
 	platform_heights.append(height)
+
+
+func _rank_lich_patrol() -> void:
+	# Moving a pair away from a chasm can leave all three in the same bay.
+	# Trade posts with a shambler so both guards start on the party's side.
+	var minimum := maxf(enemies[0].x, enemies[1].x) + LICH_GUARD_GAP
+	for i in range(2, enemies.size()):
+		if enemies[i].x >= minimum:
+			var point := enemies[2]
+			enemies[2] = enemies[i]
+			enemies[i] = point
+			break
 
 
 func _spread_patrol(rng: RandomNumberGenerator) -> void:

@@ -186,7 +186,7 @@ func _check_friendly_fire(p: Dictionary) -> void:
 		var effects = yard._magic if facing == 1 else p.effects
 		var shooter: EmberGuard = yard.guard if facing == 1 else p.rig
 		var ally: EmberGuard = p.rig if facing == 1 else yard.guard
-		for gun in [&"pistol", &"smg", &"rifle", &"musket", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
+		for gun in [&"pistol", &"smg", &"rifle", &"musket", &"crossbow", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
 			yard.reset_training()
 			yard.opponent.position = Vector2(720, 550)
 			shooter.position = yard.opponent.position - axis * 240
@@ -200,7 +200,7 @@ func _check_friendly_fire(p: Dictionary) -> void:
 				and p.health == 100 and yard._health.player == 100,
 				"%s passes through ally to hit opponent without splash damage, facing %d" % [gun, facing])
 	group.command([1, "friendly_fire", true])
-	var hit: Dictionary = p.effects.contact_query.call(95.0, Vector2(920, 455), Vector2(700, 455), 2.5, true)
+	var hit: Dictionary = p.effects.contact_query.call(95.0, Vector2(920, 455), Vector2(700, 455), 2.5, true, &"pistol")
 	_expect(hit.target == group.PLAYER_TARGET - 1, "Re-enabling friendly fire restores teammate interception")
 	yard.reset_training()
 	yard.set_training_target(&"straw")

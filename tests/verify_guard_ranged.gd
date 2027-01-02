@@ -237,9 +237,11 @@ func _run() -> void:
 	rig.set_body_type(&"smith")
 	_check_both_hands(rig)
 	_check_musket(rig)
+	_check_crossbow(rig)
 	rig.set_body_type(&"ember_guard")
 	_check_both_hands(rig)
 	_check_musket(rig)
+	_check_crossbow(rig)
 	_check_automatics(rig)
 	_check_shotgun(rig)
 	_check_tesla(rig)
@@ -407,6 +409,27 @@ func _check_gunshots() -> void:
 	_yard._play_spell(&"smg", 1, muzzle)
 	_check(not _yard._shot_voices.any(func(voice): return voice.playing),
 		"Muting effects stops every report and suppresses new shots")
+
+
+func _check_crossbow(rig: EmberGuard) -> void:
+	_reset()
+	var bow := BOOK.GUNS.CROSSBOW
+	_check(_yard.set_loadout(bow) and rig.two_handed_item() == bow and not rig.equip_hand(&"far", &"dagger"),
+		"Crossbow leaves no free hand on %s" % rig.body_type())
+	_yard.opponent.position = rig.position + Vector2(370, 0)
+	var target := rig.to_global(PISTOL.AIM_ORIGIN) + Vector2(370, 0)
+	_yard.motion.aim_at(target)
+	_yard.tick(0.25, Vector2.ZERO, false)
+	_mouse_button(_yard.get_canvas_transform() * target, MOUSE_BUTTON_LEFT, true)
+	var fitted := true
+	for frame in 35:
+		_yard.tick(STEP, Vector2.ZERO, false)
+		for side in EmberGuard.SIDES:
+			fitted = fitted and rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < 0.05
+	_mouse_button(_yard.get_canvas_transform() * target, MOUSE_BUTTON_LEFT, false)
+	_check(fitted and _released.size() == 1 and _released[0].kind == bow and _yard.motion.ammo(&"near").loaded == 0,
+		"The trigger and forward grip stay seated through one bolt release on %s" % rig.body_type())
+	_check(_yard.snapshot().opponent_health == 100 - BOOK.BOLT.damage, "Ordinary targets take one crossbow hit")
 
 
 func _check_musket(rig: EmberGuard) -> void:

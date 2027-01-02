@@ -242,12 +242,12 @@ func _check_selection(advanced: bool) -> Dictionary:
 			_check(outfits.has(item.index) == (family in families), "Trader progression for %s" % item.label)
 	if advanced:
 		_check(seen.has_all(Pack.Supply.TYPES.keys()) and seen.has_all([&"falchion", &"rifle", &"grenade_launcher", &"flamethrower", &"hand_launcher",
-			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"forge_helmet"]),
+			&"railgun", &"sawed_off", &"crossbow", &"oak_buckler", &"griffin_shield", &"ram_shield", &"forge_helmet"]),
 			"Different houses can sell every ammo type, shields, armor, blades and firearms")
 	else:
 		_check(weapon_ids.size() == Pack.Loot.BASIC_REWARDS.size() and weapon_ids.has_all(Pack.Loot.BASIC_REWARDS)
-			and seen.has_all([&"musket", &"rifle_round"]) and not seen.has(&"rifle"),
-			"Musket and heavy rounds are for sale before the portal, alongside other early weapons")
+			and seen.has_all([&"musket", &"rifle_round", &"crossbow", &"bolt"]) and not seen.has(&"rifle"),
+			"The musket, crossbow and their ammunition are for sale before the portal")
 	return amulet_seeds
 
 
@@ -311,8 +311,8 @@ func _run() -> void:
 	for depth in range(1, 15):
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
-	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(6, 5744)
+	# This house sells a buckler, falchion, grenades and bolts for the transaction tests.
+	yard._stage.plan = Plan.new(6, 44294)
 	yard._set_room(true)
 	_check(yard._in_crypt, "Enter a street")
 	yard.guard.position = yard._stage.plan.house
@@ -370,7 +370,8 @@ func _run() -> void:
 		"The built-in outfit is never for sale")
 	var selection := shop._offers.map(func(item): return item.index)
 	_check(selection.size() == 7 and _offer(&"oak_buckler") >= 0 and _offer(&"falchion") >= 0
-		and _offer(&"grenade", &"ammo") >= 0, "The house seed selects the displayed stock")
+		and _offer(&"grenade", &"ammo") >= 0 and _offer(&"bolt", &"ammo") >= 0,
+		"The house seed selects the displayed stock")
 	for id in [&"oak_buckler", &"griffin_shield", &"ram_shield"]:
 		_check(_count(id) == 0, "No free shield at spawn")
 	for id: StringName in Pack.Supply.TYPES:

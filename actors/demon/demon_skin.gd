@@ -323,10 +323,14 @@ static func _bind_undead(rig: EmberGuard, kind: StringName) -> bool:
 		return false
 	rig.set_undead(kind)
 	var item := rig.undead.weapon
+	var lich := kind == EmberGuard.UNDEAD.Lich.ID
 	if rig.held_item_info(kind).is_empty() and not rig.register_held_item(
-			kind, item.texture, item.pivot_px, item.end_px, item.units_per_px):
+			kind, item.texture, item.pivot_px, item.end_px, item.units_per_px, &"none" if lich else &"sword"):
 		return false
 	rig.set_meta(&"demon_skin", kind)
+	if lich:
+		rig.undead.perch_on(rig.get_part(&"far_item"))
+		return rig.equip_hand(&"far", kind)
 	return rig.equip_hand(&"near", kind)
 
 
@@ -351,11 +355,12 @@ static func apply(rig: EmberGuard, kind: StringName = &"fiend") -> bool:
 		return false
 	if kind in KNIGHTS:
 		return _bind_knight(rig, kind)
-	if kind not in UNDEAD and not SKINS.has(kind):
+	var undead := kind in UNDEAD or kind == EmberGuard.UNDEAD.Lich.ID
+	if not undead and not SKINS.has(kind):
 		return false
 	if rig.body_type() == &"smith":
 		rig.set_body_type(&"ember_guard")
-	if kind in UNDEAD:
+	if undead:
 		return _bind_undead(rig, kind)
 	rig.set_undead(&"")
 	var skin: Dictionary = SKINS[kind]

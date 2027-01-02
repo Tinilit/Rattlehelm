@@ -1,11 +1,14 @@
 extends Skeleton2D
-## Five independent bind poses. Each uses the same named attack, hit and
+## Independent bind poses. Each uses the same named attack, hit and
 ## dismemberment sockets as the other actors, with its own joint positions.
 
+const Lich := preload("res://actors/undead/raven_lich.gd")
+# The lich has its own spawn roll, outside the five regular zombie skins.
 const IDS := [&"zombie_19", &"zombie_17", &"zombie_10", &"zombie_01", &"zombie_03"]
 # Proportions in ground units. "body" is width and belt-to-collar length.
 # A positive drag trails the near boot, a negative one trails the far boot.
 const FIT := {
+	Lich.ID: Lich.FIT,
 	&"zombie_19": {id = 19, body = Vector2(60, 44), arm = Vector2(28, 25), leg = Vector2(28, 28),
 		head = 45.0, hips = 13.0, hem = 37.0, lean = 12.0, drag = 0.0, pace = 1.04, reach = 60.0, carry = -60.0, claw = -3.0},
 	&"zombie_17": {id = 17, body = Vector2(49, 42), arm = Vector2(26, 25), leg = Vector2(27, 27),
@@ -31,6 +34,8 @@ var fit: Dictionary
 var parts: Dictionary
 var hands: Dictionary
 var weapon: Dictionary
+var cast_weight := 0.0
+var raven: Lich
 
 
 func _init(id: StringName, links: Array) -> void:
@@ -46,6 +51,16 @@ func _init(id: StringName, links: Array) -> void:
 	parts = _kits[id].parts
 	hands = _kits[id].hands
 	weapon = _kits[id].weapon
+
+
+func perch_on(staff: Sprite2D) -> void:
+	if not raven:
+		raven = Lich.new(_kits[kind].crow)
+		staff.add_child(raven)
+
+
+func spell_origin() -> Vector2:
+	return raven.spell_origin()
 
 
 static func _rest_joints(f: Dictionary) -> Dictionary:
@@ -106,10 +121,20 @@ static func _link(texture: Texture2D, a: Vector2, b: Vector2, length: float, wid
 	return link
 
 
+static func _hands(near: Dictionary, far: Dictionary) -> Dictionary:
+	for palm in [near, far]:
+		palm.grip_axis_offset_deg = -81.8
+		palm.grip_px = palm.end_px
+		palm.palm_center_px = palm.end_px
+	return {near = {palm = near}, far = {palm = far}}
+
+
 static func _read_kit(f: Dictionary) -> Dictionary:
-	var art := {}
-	for module in ["torso", "head", "skirt", "arm", "forearm", "hand", "reach", "thigh", "shin", "boot", "pauldron", "sword"]:
-		art[module] = load("res://content/undead/%d/%s.png" % [f.id, module])
+	var lich: bool = f.id == Lich.FIT.id
+	var art := Lich.read_sheet() if lich else {}
+	if not lich:
+		for module in ["torso", "head", "skirt", "arm", "forearm", "hand", "reach", "thigh", "shin", "boot", "pauldron", "sword"]:
+			art[module] = load("res://content/undead/%d/%s.png" % [f.id, module])
 	var torso := _link(art.torso, Vector2(0.5, 0.95), Vector2(0.5, 0.10), f.body.y, f.body.x)
 	var size: Vector2 = art.torso.get_size()
 	torso.sockets_px = {near_shoulder = size * Vector2(0.11, 0.25),
@@ -136,28 +161,38 @@ static func _read_kit(f: Dictionary) -> Dictionary:
 	shin.sole_px = ankle + Vector2(4, 10) * px
 	shin.sole_outline_px = [shin.heel_px, shin.sole_px, shin.toe_px]
 	shin.contact_outline_px.append_array(shin.sole_outline_px)
-	var cap := _module(art.pauldron, Vector2(0.54, 0.35), Vector2(0.54, 0.85), 14.0)
+	var cap := _module(art.arm if lich else art.pauldron, Vector2(0.54, 0.35), Vector2(0.54, 0.85), 14.0)
 	var parts := {torso = torso, head = head, pelvis = skirt,
 		neck = {texture = null, pivot_px = Vector2.ZERO, end_px = Vector2(2, -2), units_per_px = 1.0},
 		near_thigh = thigh, far_thigh = thigh, near_lower_leg = shin, far_lower_leg = shin,
 		near_upper_arm = arm, far_upper_arm = arm, near_forearm = forearm, far_forearm = forearm,
 		near_pauldron = cap, far_pauldron = cap}
+	if lich:
+		# The lower hood overlaps the mantle even at maximum casting lean.
+		parts.head = _module(art.head, Vector2(0.47, 0.69), Vector2(0.47, 0.09), f.head * 0.60)
+		var mantle := _module(art.arm, Vector2(0.47, 0.20), Vector2(0.47, 0.84), 34.0)
+		parts.near_pauldron = mantle
+		parts.far_pauldron = mantle
+		shin.boot_size = Vector2(33, 22)
+		var sleeve := _module(art.forearm, Vector2(0.19, 0.17), Vector2(0.78, 0.74), f.arm.y)
+		parts.near_forearm = sleeve
+		parts.far_forearm = sleeve
+		var claw := _module(art.reach, Vector2(0.11, 0.66), Vector2(0.38, 0.59), 8.0)
+		var fist := _module(art.hand, Vector2(0.17, 0.66), Vector2(0.57, 0.50), 8.0)
+		return {parts = parts, hands = _hands(claw, fist), crow = art.crow,
+			weapon = {texture = art.staff, pivot_px = Lich.STAFF_GRIP, end_px = Lich.STAFF_GRIP + Vector2.UP * 300,
+				units_per_px = Lich.STAFF_SCALE}}
 	var hand := _module(art.hand, Vector2(0.50, 0.10), Vector2(0.50, 0.57), 8.0)
 	if f.id == 10:
 		hand = _module(art.hand, Vector2(0.12, 0.57), Vector2(0.64, 0.44), 8.0)
 	var reach := _module(art.reach, Vector2(0.11, 0.56), Vector2(0.48, 0.52), 8.0)
-	for palm in [hand, reach]:
-		palm.grip_axis_offset_deg = -81.8
-		palm.grip_px = palm.end_px
-		palm.palm_center_px = palm.end_px
-	var hands := {near = {palm = hand}, far = {palm = reach}}
 	var weapon := _module(art.sword, Vector2(0.5, 0.85), Vector2(0.5, 0.01), f.reach)
 	if f.id == 10:
 		weapon = _module(art.sword, Vector2(0.5, 0.63), Vector2(0.5, 0.01), f.reach)
 	if f.id == 17:
 		hand.chain = true
 		weapon = _module(art.sword, Vector2(0.5, 0.055), Vector2(0.5, 0.96), f.reach)
-	return {parts = parts, hands = hands, weapon = weapon}
+	return {parts = parts, hands = _hands(hand, reach), weapon = weapon}
 
 
 func shamble(pose: Dictionary, phase: float, moving: bool) -> void:
@@ -180,10 +215,13 @@ func shamble(pose: Dictionary, phase: float, moving: bool) -> void:
 	var waist: Vector2 = pose.pelvis + Vector2.UP.rotated(deg_to_rad(pose.pelvis_deg)) * 10.0
 	var near := waist + Vector2(-fit.body.x * 0.39, 8 - fit.body.y).rotated(deg_to_rad(lean))
 	var far := waist + Vector2(fit.body.x * 0.39, 8 - fit.body.y).rotated(deg_to_rad(lean))
+	pose.arm_follow = Vector2.ONE
+	if raven:
+		raven.cast_pose(pose, near, far, swing, weight, cast_weight)
+		return
 	var span: float = fit.arm.x + fit.arm.y + 8.0
 	pose.near_grip = near + Vector2(span - 7.5 + swing * 2.1, 20 + weight * 4)
 	pose.far_grip = far + Vector2(span - 4.0 - swing * 1.6, fit.claw - weight * 4)
 	pose.near_weapon_deg = fit.carry + swing * 6.0
 	pose.far_hand_deg = 20.0 + swing * 8.0
 	pose.far_wrist_alignment = 0.13
-	pose.arm_follow = Vector2.ONE

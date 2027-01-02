@@ -46,10 +46,12 @@ var _paint := ShaderMaterial.new()
 var _sources := PackedVector2Array()
 var _clock := 0.0
 var _fuel := 0.0
+var _eruption := 0.0
 
 
 func setup(rows: Array[Rect2]) -> void:
 	_sources.clear()
+	_eruption = 0.0
 	visible = not rows.is_empty()
 	if not visible:
 		return
@@ -80,6 +82,11 @@ func setup(rows: Array[Rect2]) -> void:
 	advance(0.0, true)
 
 
+func erupt() -> void:
+	_eruption = 1.0
+	queue_redraw()
+
+
 func advance(delta: float, lit: bool) -> void:
 	if _sources.is_empty() or (_fuel == 0.0 and not lit):
 		return
@@ -90,6 +97,7 @@ func advance(delta: float, lit: bool) -> void:
 		_fuel = 0.0
 		return
 	_clock += delta
+	_eruption = maxf(0.0, _eruption - delta * 1.4)
 	_paint.set_shader_parameter(&"elapsed", _clock)
 	queue_redraw()
 
@@ -101,6 +109,10 @@ func _draw() -> void:
 		var point := _sources[i] + Vector2(sway, -phase * (43.0 + (i % 4) * 12.0))
 		var size := Vector2(19, 23) * (0.85 + 0.15 * sin(i + 4.5 * _clock))
 		draw_texture_rect(_ember, Rect2(point - size * 0.5, size), false, Color(1, 1, 1, sin(PI * phase)))
+		if _eruption > 0:
+			var origin := _sources[i]
+			var flash := Vector2(64, 86) * (1.4 - 0.55 * _eruption)
+			draw_texture_rect(_ember, Rect2(origin - flash, flash * 2), false, Color(1, 1, 1, _eruption * _eruption))
 
 
 static func _make_textures() -> void:

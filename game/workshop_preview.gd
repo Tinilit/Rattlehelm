@@ -111,6 +111,8 @@ func mode_label(mode: StringName) -> String:
 			return "Charge Railgun"
 		if _figure.held_item(&"near") == Motion.GUNS.MUSKET:
 			return "Musket Shot"
+		if _figure.held_item(&"near") == Motion.GUNS.CROSSBOW:
+			return "Fire Bolt"
 		if not _figure.two_handed_item().is_empty():
 			return "Rifle Burst"
 		var hand := "Main-hand" if mode == &"main_attack" else "Off-hand"

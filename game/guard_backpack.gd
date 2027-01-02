@@ -474,6 +474,8 @@ func equipment_stats(item: Dictionary) -> String:
 	if item.id == Guns.FLAMETHROWER:
 		return "%s · %d dmg · %ss · %d fuel" % [grip, Spells.FLAME_HIT.damage, interval, capacity]
 	var damage := str(Spells.projectile(item.id).damage)
+	if item.id == Guns.CROSSBOW:
+		return "%s dmg · One-shots zombies" % damage
 	if item.id == Guns.RAILGUN:
 		return "%s dmg · ×%d boss · %ss · %d cells" % [damage,
 			Spells.RAIL_BOSS_MULTIPLIER, String.num(Guns.RAIL_CHARGE).trim_suffix(".0"), Guns.RAIL_CELLS]

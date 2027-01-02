@@ -31,6 +31,7 @@ func _run() -> void:
 	_stake_window()
 	_throw()
 	_permanent()
+	_crossbow()
 	_knights()
 	_auto()
 	_coop()
@@ -163,6 +164,72 @@ func _permanent() -> void:
 	_check(arena.cleared() and arena._enemies[0].downed_time == 0, "A pooled village demon dies normally")
 
 
+func _crossbow() -> void:
+	const BOW := Encounter.Guns.CROSSBOW
+	var bolt := Encounter.Book.projectile(BOW)
+	# The village backdrop has random breakables. Keep the shot lane clear.
+	yard._props.reset(false, yard._stage.plan, [])
+	for scenario in ["standing", "fallen", "point blank"]:
+		_setup()
+		yard.guard.position = FEET - Vector2(320, 0)
+		yard.set_loadout(BOW)
+		if scenario != "standing":
+			_down()
+		if scenario == "point blank":
+			yard.guard.position = foe.rig.position - Vector2(65, 0)
+		var body := foe.rig.get_part(&"torso")
+		var aim := body.to_global(body.get_rect().get_center())
+		yard.motion.aim_at(aim)
+		yard._submit(&"yard_attack")
+		_step(45)
+		_check(arena.cleared() and arena._killed == 1 and yard.motion.ammo(&"near").loaded == 0,
+			"A single crossbow shot kills the zombie (%s)" % scenario)
+		yard.set_loadout(&"dagger")
+		yard.motion.ammunition().reset()
+	_setup()
+	var posts := PackedVector2Array()
+	for i in 5:
+		posts.append(FEET + Vector2(i * 150, 0))
+	var multiplier := arena.health_multiplier
+	arena.health_multiplier = 2.0
+	arena.start_room(yard._stage.plan.bounds, posts, [], false, Plan.new(1, 1, -1, false, &"", false, 1))
+	arena.health_multiplier = multiplier
+	var killed := {}
+	for i in posts.size():
+		var shambler := arena._enemies[i]
+		if arena.spell_hit(i, bolt, Vector2.RIGHT, BOW) and not shambler.alive() and shambler.execution == null:
+			killed[shambler.skin] = true
+	_check(killed.size() == 5 and arena.cleared() and arena._killed == 5,
+		"One bolt stakes each shambler regardless of remaining HP, without a critical dismemberment")
+	_setup()
+	_down()
+	var chest := foe.rig.get_part(&"torso")
+	var center := chest.to_global(chest.get_rect().get_center())
+	var span := Vector2(160, 0)
+	var direct := arena.spell_contact(0.0, center - span, center + span, bolt.radius, true, 1, -1, BOW)
+	var ordinary := arena.spell_contact(0.0, center - span, center + span, bolt.radius, true)
+	_check(direct.target == 0 and ordinary.target < 0 and arena.spell_hit(0, bolt, Vector2.RIGHT, BOW)
+		and not arena.spell_hit(0, bolt, Vector2.RIGHT, BOW) and arena._killed == 1 and arena.cleared(),
+		"A bolt hits the painted prone body, ignores a retired corpse and never awards a second kill")
+	var vault := Plan.new(3, 3, -1, false, &"", false, 3)
+	arena.start_room(yard._stage.plan.bounds, posts.slice(0, 3), [], false, vault)
+	arena.critical_chance = 1.0
+	for i in [0, 2]:
+		var guard := arena._enemies[i]
+		guard.health = 1
+		_check(arena.spell_hit(i, bolt, Vector2.RIGHT, BOW) and guard.downed_time == Encounter.UNDEAD_RECOVERY
+			and guard.execution == null and not arena.spell_hit(i, bolt, Vector2.RIGHT, BOW) and arena._killed == 0,
+			"A critical bolt fells %s without bypassing the stake requirement" % guard.skin)
+
+	foe = arena._enemies[2]
+	_step(45)
+	yard.guard.position = foe.rig.position - Vector2(45, 0)
+	yard._submit(&"yard_attack")
+	_step(ceili(Poses.STAKE_CONTACT / STEP) + 3)
+	_check(not foe.alive() and arena._killed == 1 and yard.motion.combat_state() == &"stake",
+		"A fallen lich can be finished with one wooden stake like a zombie")
+
+
 func _down_knight(depth: int) -> void:
 	yard.guard.position = FEET - Vector2(58, 0)
 	yard.motion.reset(1)
@@ -293,6 +360,11 @@ func _coop() -> void:
 	yard.start_coop()
 	yard.party.join(2)
 	var guest = yard.party.guests[2]
+	_setup()
+	_down()
+	var bolt := Encounter.Book.projectile(Encounter.Guns.CROSSBOW)
+	_check(arena.ally_spell_hit(guest, 0, bolt.damage, Vector2.LEFT, Encounter.Guns.CROSSBOW)
+		and not foe.alive() and arena.cleared() and arena._killed == 1, "P2's bolt finishes a zombie felled by P1")
 	_setup()
 	_down()
 	guest.rig.position = foe.rig.position + Vector2(40, 0)

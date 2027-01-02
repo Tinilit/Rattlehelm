@@ -177,7 +177,7 @@ func _run() -> void:
 
 func _check_tabs(book: Inventory.Book, touch: bool) -> void:
 	var keys := Pack.Recipes.ALL.keys()
-	_check(keys.size() == 15 and Pack.Recipes.ALL.has_all([&"grenade", &"fuel", &"emerald_staff",
+	_check(keys.size() == 16 and Pack.Recipes.ALL.has_all([&"grenade", &"fuel", &"bolt", &"emerald_staff",
 		Pack.BOMB, Pack.MOLOTOV, Pack.HASTE_POTION, Pack.TITAN_POTION]) and Pack.HOLY_WATER not in keys,
 		"The book includes both thrown explosives and both new potions, excluding holy water")
 	for i in keys.size():
@@ -230,12 +230,15 @@ func _check_filter(inv: Inventory, touch: bool) -> void:
 	_book_click(book, book.tab(1).get_center())
 	_check(book.product == Pack.POTION and book.tab(0) == first_tab, "A disabled tab ignores clicks without moving")
 	_key(KEY_RIGHT)
+	_check(book.product == &"bolt", "Iron alone enables the crossbow bolt recipe")
+	_key(KEY_RIGHT)
 	_check(book.product == &"crystal_staff", "Navigation skips missing recipes in both rows")
 	_key(KEY_LEFT)
-	_check(book.product == Pack.POTION and book.craft() and book.product == &"crystal_staff",
-		"Using the last sage switches to the remaining recipe")
+	_key(KEY_LEFT)
+	_check(book.product == Pack.POTION and book.craft() and book.product == &"bolt",
+		"Using the last sage switches to the next available recipe")
 	_key(KEY_RIGHT)
-	_check(book.product == &"crystal_staff", "Shared ingredients disable other recipes immediately")
+	_check(book.product == &"crystal_staff", "Using the sage disables the emerald staff immediately")
 	_book_click(book, book.CRAFT.get_center())
 	_check(book.product.is_empty() and not book.craft(), "The last craft clears the detail pane")
 	_book_click(book, book.FILTER.get_center())

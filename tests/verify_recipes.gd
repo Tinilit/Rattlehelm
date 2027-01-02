@@ -28,6 +28,7 @@ func _run() -> void:
 		and _bag.recipe_product(&"ruby_staff").icon != _bag.recipe_product(&"crystal_staff").icon,
 		"Both the gems and the crafted weapons have distinct artwork")
 	_check_reload(guard, ammo)
+	_check_bolts(ammo)
 	guard.free()
 	print("Recipe failures: ", _failures)
 	quit(int(_failures > 0))
@@ -174,6 +175,31 @@ func _check_reload(guard: EmberGuard, ammo: PACK.Ammo) -> void:
 		"An empty reserve cannot sell a loaded round")
 	ammo.reset()
 	_check(_bag.item_count(&"light") == 0, "Room restarts do not recreate sold ammunition")
+
+
+func _check_bolts(ammo: PACK.Ammo) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 54
+	var matches := 0
+	for roll in 100:
+		if PACK.Supply.roll(rng, 1.0, [&"crossbow"]) == &"bolt":
+			matches += 1
+	var bolts := _bag.entry(&"bolt")
+	_check(matches > 60 and bolts.count == 10 and bolts.icon != _bag.entry(&"rifle_round").icon,
+		"Crossbows favour ten-bolt drops with distinct artwork")
+	_bag.add_resource(&"ingot", 1)
+	_bag.craft(&"bolt")
+	_bag.collect(&"bolt", &"ammo", bolts.count)
+	ammo.register_gun(&"crossbow")
+	ammo.register_gun(&"crossbow")
+	_bag.arrange()
+	_check(bolts.available == 5 + bolts.count + 24 and _bag.item_at(bolts.cell) == bolts.index,
+		"Crafting, drops and the one-time crossbow allowance all use one sorted stack")
+	var before: int = bolts.available
+	ammo.consume(&"near", &"crossbow")
+	ammo.refill(&"near", &"crossbow")
+	_check(bolts.available == before - 1 and ammo.reserve(&"bolt") == bolts.available and ammo.reserve(&"rifle_round") == 0,
+		"Reloading spends exactly one loose bolt")
 
 
 func _check(condition: bool, message: String) -> void:

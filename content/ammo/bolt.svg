@@ -1,0 +1,18 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+ <defs>
+  <g id="bolt" stroke="#1c1019" stroke-linejoin="round" stroke-width="4">
+   <path d="M-5-26H5V40H-5Z" fill="#995125"/>
+   <path d="M-3-22H0V36H-3Z" fill="#ffce79" stroke="none"/>
+   <path d="M0-44L12-19L0-23L-12-19Z" fill="#615761"/>
+   <path d="M0-38V-25L-8-22Z" fill="#fff4cc" stroke="none"/>
+   <path d="M1-36L8-23L1-26Z" fill="#a2adb6" stroke="none"/>
+   <path d="M-7-23H7V-15H-7Z" fill="#c67b30" stroke-width="3"/>
+   <path d="M-5-21H1V-17H-5Z" fill="#ffe99b" stroke="none"/>
+   <path d="M-3 7L-13 19V39L-3 33ZM3 7L13 19V39L3 33Z" fill="#a21e28"/>
+   <path d="M-5 13V21L-11 26V20ZM-5 25V31L-11 35V30ZM5 13L11 20V25L5 21Z" fill="#ff7142" stroke="none"/>
+  </g>
+ </defs>
+ <use xlink:href="#bolt" transform="translate(27 45) rotate(20)"/>
+ <use xlink:href="#bolt" transform="translate(48 47) rotate(27)"/>
+ <use xlink:href="#bolt" transform="translate(66 53) rotate(35)"/>
+</svg>

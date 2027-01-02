@@ -32,6 +32,7 @@ const PISTOL_SHOT := preload("res://content/audio/pistol_shot.wav")
 const GUNSHOTS := {
 	Guns.PISTOL.ID: {clip = PISTOL_SHOT, event = &"pistol_shot", db = -8.0},
 	Guns.SMG: {clip = PISTOL_SHOT, event = &"smg_shot", db = -10.5},
+	Guns.CROSSBOW: {clip = preload("res://content/audio/crossbow.wav"), event = &"crossbow_shot", db = -5.0},
 	Guns.MUSKET: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -6.0},
 	Guns.RIFLE: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -9.0},
 	Guns.SHOTGUN: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
@@ -118,6 +119,7 @@ const LOADOUTS := {
 	EmberGuard.EMERALD_STAFF: [&"", EmberGuard.EMERALD_STAFF],
 	&"falchion_emerald_staff": [&"falchion", EmberGuard.EMERALD_STAFF],
 	Guns.MUSKET: [Guns.MUSKET, &""],
+	Guns.CROSSBOW: [Guns.CROSSBOW, &""],
 }
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
@@ -144,6 +146,7 @@ const LOADOUT_LABELS := {
 	EmberGuard.EMERALD_STAFF: "Emerald Staff",
 	&"falchion_emerald_staff": "Falchion and Emerald Staff",
 	Guns.MUSKET: Guns.ITEMS[Guns.MUSKET].label,
+	Guns.CROSSBOW: Guns.ITEMS[Guns.CROSSBOW].label,
 }
 const STAFF_ACTIONS := {
 	&"lightning": "Chain Lightning",
@@ -467,6 +470,7 @@ func start_coop(bridge = null) -> void:
 
 
 func _connect_arena(arena: CryptEncounter) -> void:
+	arena.terrain_changed.connect(func(): _stage._background.queue_redraw())
 	arena.shattered.connect(_scatter)
 	arena.obstacle_hit.connect(_props.crash)
 	arena.feedback.connect(_feedback_event)
@@ -1475,8 +1479,9 @@ func _update_tesla(delta: float, guest := {}) -> void:
 			effects.channel(muzzle, ray.end, delta, side, beam.bounces if keep else PackedVector2Array())
 
 
-func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false) -> Dictionary:
-	var hit := _world_contact(height, start, end, radius, firearm)
+func _spell_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false,
+		kind: StringName = &"") -> Dictionary:
+	var hit := _world_contact(height, start, end, radius, firearm, 1, -1, kind)
 	if party and firearm:
 		return party.trace_shot(1, hit, height, start, end, radius)
 	return hit
@@ -1495,9 +1500,9 @@ func _rail_contact(height: float, start: Vector2, end: Vector2, radius: float, h
 
 
 func _world_contact(height: float, start: Vector2, end: Vector2, radius: float, firearm := false,
-		shooter := 1, ignore_index := -1) -> Dictionary:
+		shooter := 1, ignore_index := -1, kind: StringName = &"") -> Dictionary:
 	if _in_crypt:
-		var enemy := _encounter.spell_contact(height, start, end, radius, firearm, shooter, ignore_index)
+		var enemy := _encounter.spell_contact(height, start, end, radius, firearm, shooter, ignore_index, kind)
 		var prop := _props.contact(height, start, end, radius, INF, firearm)
 		return prop if prop.fraction < enemy.fraction else enemy
 	var fraction := INF
@@ -1526,7 +1531,7 @@ func _ricochet(target: int, kind: StringName, point: Vector2, direction: Vector2
 	var reach := SpellBook.SHOTGUN_RANGE if SpellBook.is_shotgun(kind) else 540.0
 	var axis := _encounter.ricochet_direction(target, point, direction, guest.get(&"rig", guard), reach)
 	var tip := point + axis * minf(reach, Flight.ray_exit(point, axis, room, []))
-	var hit := _world_contact(0.0, point, tip, spec.radius, true, slot, target)
+	var hit := _world_contact(0.0, point, tip, spec.radius, true, slot, target, kind)
 	if hit.fraction < INF:
 		tip = point.lerp(tip, hit.fraction)
 	_feedback_event(&"armour", point, axis)
@@ -1680,6 +1685,9 @@ func _play_spell(kind: StringName, phase: int, point: Vector2) -> void:
 			return
 		sound_event.emit(&"shotgun_reload", point)
 		clip = SHOTGUN_RELOAD
+	elif kind == Guns.CROSSBOW:
+		sound_event.emit(&"bolt_impact", point)
+		clip = STAKE_SOUND
 	elif Guns.ITEMS.has(kind):
 		sound_event.emit(&"pistol_impact", point)
 		clip = PISTOL_IMPACT
@@ -2394,6 +2402,7 @@ func _set_room(crypt: bool) -> void:
 	_stage.configure(crypt)
 	if crypt:
 		_fit_smithy_set()
+		_encounter.props = _props
 		_encounter.setup(guard, motion, _stage.plan.bounds, _stage.plan.pits)
 		opponent.hide()
 		practice_target.hide()
