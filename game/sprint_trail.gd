@@ -40,7 +40,8 @@ class Echo extends Sprite2D:
 
 	func stamp(actor: EmberGuard, center: Vector2, travel: Vector2, duration: float) -> void:
 		global_position = center
-		var frame := Transform2D(0, -center).scaled(Vector2(0.5, 0.5))
+		scale = Vector2.ONE * 2.0 * actor.titan_scale
+		var frame := Transform2D(0, -center).scaled(Vector2.ONE / scale)
 		frame.origin += Vector2(SIZE) * 0.5
 		paint.layers = Feedback.capture_pose(actor, frame)
 		paint.queue_redraw()
@@ -88,7 +89,7 @@ func advance(delta: float, actor: EmberGuard, state: Dictionary) -> void:
 		var echo := Echo.new()
 		_pool.append(echo)
 		add_child(echo)
-	var center := actor.global_position - Vector2(0, 80 + state.visual_height)
+	var center := actor.global_position - Vector2(0, 80 + state.visual_height) * actor.titan_scale
 	_pool[_next].stamp(actor, center, state.plane_velocity, state.lightning_sprint_left)
 	_next = (_next + 1) % COUNT
 

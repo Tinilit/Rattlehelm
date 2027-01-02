@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
+  <!-- Blown glass, mint cordial and a swept brass wing. -->
+  <path fill="#588683" stroke="#191822" stroke-width="6" d="M35 16H61V39L79 57Q93 81 64 111Q48 122 32 111Q3 81 17 57L35 39Z"/>
+  <path fill="#b7efe3" d="M39 18H49L47 39L73 57L41 53L18 66L20 57L38 41Z"/>
+  <path fill="#074e45" stroke="#15342b" stroke-width="3" d="M18 65Q31 52 51 58T79 62Q86 87 62 107Q49 117 34 107Q16 91 18 65Z"/>
+  <path fill="#12bc77" d="M20 66L48 59L76 63Q65 98 36 105Q22 94 20 66Z"/>
+  <path fill="#9ef044" d="M18 66Q32 55 48 60T78 63Q73 71 48 67T18 71ZM32 96Q46 102 62 94Q48 109 32 96Z"/>
+  <g stroke="#29161a" stroke-width="4" stroke-linejoin="round">
+    <path fill="#c17238" d="M30 8Q48 -1 66 8V19Q48 23 30 19Z"/>
+    <path fill="#3e2422" stroke="#ffcf70" stroke-width="3" d="M33 9Q47 3 63 9Q50 15 33 9Z"/>
+    <path fill="#bc6c30" d="M28 34L34 29H62L68 34L66 42L48 48L30 42Z"/>
+    <path fill="#eba444" d="M22 89L37 65L61 64Q74 65 87 51Q87 69 70 73L78 75Q70 84 57 84L61 89Q47 94 38 89L32 98Z"/>
+  </g>
+  <path fill="#fff0a0" d="M32 13L54 16L50 19L32 17ZM33 33H56L49 38H32ZM27 89L39 68Q73 69 82 61L63 72L42 74Z"/>
+  <path fill="#a44b23" d="M44 77L67 73L59 78L40 81ZM38 84L55 82L51 86Z"/>
+  <path fill="#fffde3" d="M34 13L42 14L38 18L33 17ZM39 23H44L42 28H39ZM22 59L35 46L41 49L27 59ZM19 67L25 64L23 78L19 75ZM49 110L65 100Q58 111 49 110Z"/>
+</svg>

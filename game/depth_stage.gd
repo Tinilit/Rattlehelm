@@ -85,11 +85,11 @@ func configure(enabled: bool) -> void:
 	well.position = plan.well
 	well.visible = not plan.well.is_zero_approx()
 	well.spent = plan.well_spent
-	merchant.visible = plan.merchant
+	merchant.configure(plan.merchant, plan.church)
 	display.configure(plan)
-	marker.place(plan.house, plan.merchant_house, plan.watchman_house, plan.herbalist_house, plan.smithy_house)
-	if plan.cemetery:
-		# Hang the coin on the door below the controls and light the approach.
+	marker.place(plan.house, plan.merchant_house, plan.watchman_house, plan.herbalist_house, plan.smithy_house, plan.church_house)
+	if plan.cemetery or plan.church_house:
+		# Hang the medallion below the controls and light the approach.
 		marker.position.y += 40
 	marker.visible = not plan.house.is_zero_approx() and (not plan.house_cleared or plan.merchant_house or plan.special_house)
 	marker.unlocked = false

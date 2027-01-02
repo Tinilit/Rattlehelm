@@ -1,6 +1,7 @@
 extends RefCounted
 ## One seeded street. Depth zero is a side trip into a house, never a new street.
 const Loot := preload("res://actors/ember_guard/guard_loot.gd")
+const Pack := preload("res://game/guard_backpack.gd")
 const Chasm := preload("res://game/chasm.gd")
 const NECROPOLIS := [
 	"Raven Hill", "Gravekeeper's Walk", "Willow Mere", "Angel's Rest",
@@ -23,11 +24,12 @@ const BURIAL_WALLS := [
 ]
 # One playable entrance per refuge. The centre is measured from the
 # left edge of its painting as a fraction of the full panorama width.
+const SANCTUARY := 19
 const REFUGES := {
-	2: {"panel": 2, "centre": 0.315}, # Keeper's cottage
-	6: {"panel": 6, "centre": 0.500}, # Chapel doors
-	10: {"panel": 23, "centre": 0.507}, # Dry passage beside the flooded crypt
-	14: {"panel": 14, "centre": 0.397}, # Gate under the roots
+	2: {"panel": 2, "centre": 0.315, "interior": 17}, # Keeper's cottage
+	6: {"panel": 6, "centre": 0.500, "interior": SANCTUARY}, # Chapel doors
+	10: {"panel": 23, "centre": 0.507, "interior": 18}, # Dry passage beside the flooded crypt
+	14: {"panel": 14, "centre": 0.397, "interior": 20}, # Gate under the roots
 }
 const PORTAL_STREET := 5
 const SECOND_PORTAL := 10
@@ -108,6 +110,7 @@ var house := Vector2.ZERO
 var house_cleared := false
 var searches_taken := 0
 var merchant := false
+var church := false
 var amulet_sold := false
 var herbalist := false
 var watchman := false
@@ -134,6 +137,8 @@ var patrol_size: int:
 		return boss_count + brute_count + summoner_count + 4 + mini(2, number % 5)
 var merchant_house: bool:
 	get: return REFUGES.has(painting_id) if cemetery else number % 4 == 2
+var church_house: bool:
+	get: return painting_id == 6 if cemetery else number == 7
 var watchman_house: bool:
 	# The opening rack belongs to the guild. Keep later visits on 9, 17, ...
 	get: return not cemetery and number > 1 and number % 8 == 1
@@ -143,7 +148,7 @@ var herbalist_house: bool:
 	get: return not cemetery and number == PORTAL_STREET
 var special_house: bool:
 	# Extra doors on odd streets preserve the trader and patrol visits.
-	get: return watchman_house or smithy_house or herbalist_house
+	get: return watchman_house or smithy_house or herbalist_house or church_house
 var indoors: bool:
 	get: return number == 0
 var combat_floor: bool:
@@ -160,17 +165,22 @@ func special_plan() -> RefCounted:
 	if _special_plan == null:
 		var kind := &"herbalist"
 		var district := 0
-		if watchman_house:
+		if church_house:
+			kind = &"church"
+		elif watchman_house:
 			kind = &"watchman"
 			district = WATCHMAN_DISTRICT
 		elif smithy_house:
 			kind = &"smithy"
 			district = 2
-		_special_plan = get_script().new(0, room_seed, district, false, kind)
+		var refuge: int = REFUGES[painting_id].interior if cemetery else 0
+		_special_plan = get_script().new(0, room_seed, district, false, kind, false, refuge)
 	return _special_plan
 
 
 func location_name() -> String:
+	if church:
+		return "Church"
 	if cemetery:
 		return NECROPOLIS[painting_id - 1]
 	if merchant:
@@ -192,7 +202,8 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	number = index
 	cemetery = burial_site > 0
 	painting_id = burial_site
-	merchant = indoors and shop
+	church = indoors and kind == &"church"
+	merchant = indoors and (shop or church)
 	herbalist = indoors and not shop and kind == &"herbalist"
 	watchman = indoors and not shop and kind == &"watchman"
 	smithy = indoors and not shop and kind == &"smithy"
@@ -231,6 +242,8 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	exit = Vector2(width * 0.5 if indoors else width - BAY / 2.0, 530)
 	if indoors:
 		if merchant:
+			if church:
+				stand_items.append(Pack.HOLY_WATER)
 			return
 		if herbalist:
 			var staves := EmberGuard.STAFFS.keys()

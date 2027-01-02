@@ -2,6 +2,7 @@ extends Node
 ## The host owns movement, weapon timing, the shared bag and damage.
 
 const Doors := preload("res://game/party_doors.gd")
+const Rescue := preload("res://game/party_rescue.gd")
 const Menus := preload("res://game/party_menus.gd")
 const Controls := preload("res://game/party_controls.gd")
 const PartyAuto := preload("res://game/party_autoplay.gd")
@@ -38,6 +39,7 @@ var yard
 var bridge
 var menus: Menus
 var doors: Doors
+var rescue: Rescue
 var controls: Controls
 var guests := {}
 var friendly_fire := true
@@ -62,6 +64,7 @@ func setup(game, browser = null) -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	bridge = browser
 	doors = Doors.new(self)
+	rescue = Rescue.new(self)
 	menus = Menus.new(self)
 	controls = Controls.new(self)
 	_host = {slot = 1, rig = yard.guard, motion = yard.motion, serial = -1, touched = {}}
@@ -136,6 +139,7 @@ func join(slot: int) -> void:
 func leave(slot: int) -> void:
 	if not guests.has(slot):
 		return
+	rescue.leave(slot)
 	var hero: Dictionary = guests[slot]
 	doors.ready.clear()
 	menus.leave(slot)
@@ -161,6 +165,7 @@ func _exit_tree() -> void:
 
 func relocate(restart := false) -> void:
 	_previous_center = INF
+	rescue.clear()
 	doors.ready.clear()
 	_sync_arena()
 	for hero in guests.values():
@@ -259,6 +264,10 @@ func toggle_auto(hero: Dictionary) -> void:
 
 func use_potion(hero: Dictionary, automatic := false) -> bool:
 	var pack: Backpack = hero.pack
+	if pack.quick_item in Backpack.THROWABLES:
+		return not automatic and yard._throws.toss(hero)
+	if pack.quick_item in Backpack.BUFF_POTIONS:
+		return not automatic and yard._request_tonic(hero)
 	if automatic and pack.quick_item == Backpack.MANA_POTION and not yard.knows_lightning and hero.rig.staff_spell().is_empty():
 		return false
 	if pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana, automatic) <= 0:
@@ -270,6 +279,9 @@ func _sip(hero: Dictionary) -> void:
 	var pack: Backpack = hero.pack
 	var item := pack.quick_item
 	if hero.motion.drink_item() != item:
+		return
+	if item in Backpack.BUFF_POTIONS:
+		yard._drink_tonic(pack, hero.motion)
 		return
 	var mana := item == Backpack.MANA_POTION
 	var amount := pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana)
@@ -348,12 +360,14 @@ func _vitals(hero: Dictionary) -> Dictionary:
 	var leader: bool = hero.slot == 1
 	var rig: EmberGuard = hero.rig
 	var motion: Motion = hero.motion
+	var supplies: Backpack = yard.inventory.pack if leader else hero.pack
 	var stats := {
 		friendlyFire = friendly_fire,
 		slot = hero.slot, hp = yard._health.player if leader else hero.health, maxHp = yard.MAX_HEALTH,
 		mana = yard.mana if leader else hero.mana, maxMana = yard.max_mana() if leader else hero.max_mana,
 		gold = yard._gold,
-		quick = yard.inventory.pack.quick_count() if leader else hero.pack.quick_count(),
+		quick = supplies.quick_count(),
+		quickName = supplies.entry(supplies.quick_item).get(&"label", ""),
 		ammo = "", cost = "",
 	}
 	var spell := rig.staff_spell()
@@ -381,6 +395,13 @@ func _vitals(hero: Dictionary) -> Dictionary:
 		stats.hint = yard.interaction_hint(hero)
 		stats.auto = hero.auto != null
 		stats.running = hero.running
+		var buffs := PackedStringArray()
+		if motion.haste_left > 0:
+			buffs.append("3× Speed %ds" % ceili(motion.haste_left))
+		if motion.titan_left > 0:
+			buffs.append("Titan %ds" % ceili(motion.titan_left))
+		if not buffs.is_empty():
+			stats.status = " · ".join(buffs)
 	return stats
 
 
@@ -408,26 +429,6 @@ func has_fallen_guest() -> bool:
 		if hero.health <= 0:
 			return true
 	return false
-
-
-func revive_fallen() -> void:
-	# A guest can clear the last wave while P1 is down. Regroup there
-	# before placing the other fallen players relative to the leader.
-	if yard._health.player <= 0:
-		for hero in guests.values():
-			if hero.health > 0:
-				yard.guard.position = yard._floor.move(hero.rig.position + Vector2(-65, 8), Vector2.ZERO)
-				yard.motion.reset(hero.motion.facing())
-				yard.guard.reset_physics_interpolation()
-				yard._health.player = yard.MAX_HEALTH
-				yard.refill_mana()
-				_arena.update_player_health(yard.MAX_HEALTH)
-				break
-	for hero in guests.values():
-		if hero.health <= 0:
-			hero.health = yard.MAX_HEALTH
-			hero.mana = hero.max_mana
-			_spawn(hero)
 
 
 func advance(delta: float) -> void:
@@ -680,7 +681,7 @@ func _swing(side: StringName, serial: int, previous: PackedVector2Array, current
 	if hero.slot == 1:
 		return
 	if yard._in_crypt:
-		yard._props.sweep(hero.rig.global_position, previous, current)
+		yard._props.weapon_sweep(hero.rig, previous, current, hero.slot)
 		var hit: Vector2 = _arena.ally_sweep(hero, side, serial, previous, current)
 		if hit.is_finite():
 			if attack == &"kick":
@@ -760,11 +761,11 @@ func shot_friend(target: int, kind: StringName, point: Vector2, direction: Vecto
 	return true
 
 
-func blast(point: Vector2, target: int, shooter := 1) -> void:
+func blast(point: Vector2, target: int, shooter := 1, radius := Grenade.Book.BLAST_RADIUS, power: int = Grenade.Book.GRENADE.damage) -> void:
 	for hero in friendly_targets(shooter):
 		var chest: Sprite2D = hero.rig.get_part(&"torso")
 		var center := chest.to_global(chest.get_rect().get_center())
-		_friendly(hero, Grenade.damage(center.distance_to(point), target == PLAYER_TARGET - hero.slot), point)
+		_friendly(hero, Grenade.damage(center.distance_to(point), target == PLAYER_TARGET - hero.slot, radius, power), point)
 
 
 func flame(kind: StringName, source: Vector2, axis: Vector2, reach: float, shooter := 1) -> void:
@@ -791,6 +792,11 @@ func _friendly(other: Dictionary, raw: int, source: Vector2) -> bool:
 
 
 func _hurt(rig: EmberGuard, kind: StringName, direction: Vector2, amount: int, _fatal: bool) -> void:
+	if amount > 0:
+		for hero in guests.values():
+			if hero.rig == rig:
+				rescue.interrupt(hero.slot)
+				break
 	yard._show_damage(rig, amount)
 	if kind != &"chasm":
 		yard._feedback_event(&"blood", rig.global_position - Vector2(0, 94), direction)

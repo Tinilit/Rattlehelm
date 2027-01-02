@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
+  <!-- Thick violet crystal, hammered collar and horned helm seal. -->
+  <path fill="#70618a" stroke="#1a111e" stroke-width="6" stroke-linejoin="round" d="M31 16H65V39L89 52L86 99L72 115H24L10 99L7 52L31 39Z"/>
+  <path fill="#d6c1e2" d="M35 18H48L43 41L78 54L44 53L11 65L11 54L35 40Z"/>
+  <path fill="#571f75" stroke="#38173b" stroke-width="3" d="M13 65Q29 53 52 60T83 61L81 97L68 110H27L15 97Z"/>
+  <path fill="#a140bd" d="M15 64L43 60L74 65L68 94L53 105L29 104L18 93Z"/>
+  <path fill="#ef76f0" d="M13 64Q28 55 50 61T83 62Q74 73 52 67T13 69ZM23 95L36 103L57 107L30 106Z"/>
+  <path fill="#fae1ff" d="M14 56L31 45L36 48L22 56ZM14 67L21 63L19 81L15 86ZM69 102L77 88V97Z"/>
+  <g stroke="#291420" stroke-width="4" stroke-linejoin="round">
+    <path fill="#ab572b" d="M24 9Q48 -3 72 9L70 20Q48 26 26 20Z"/>
+    <path fill="#412121" stroke="#ffc262" stroke-width="3" d="M28 9Q48 3 68 9Q48 15 28 9Z"/>
+    <path fill="#af5a28" d="M26 34L31 29H65L70 34L68 43L48 50L28 43Z"/>
+    <path fill="#eead53" d="M31 73Q13 59 17 41L37 60L48 53L59 60L79 41Q83 59 65 73L68 91L54 100L48 88L42 100L28 91Z"/>
+  </g>
+  <path fill="#fff1ac" d="M29 14L55 16L51 20L29 18ZM31 33H61L47 39H31ZM20 48L37 64L32 67ZM36 66L47 57L59 66L53 65L47 83L45 64ZM73 53L64 68L60 65Z"/>
+  <path fill="#4a202b" d="M32 72L44 77L44 84L39 81L36 91ZM64 72L52 77L52 84L57 81L60 91Z"/>
+  <path fill="#fff9ea" d="M33 14L40 15L37 19L32 18ZM36 24H41V28H36ZM48 58L50 63L46 67L44 62Z"/>
+</svg>

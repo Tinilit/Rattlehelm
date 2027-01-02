@@ -508,8 +508,9 @@ func _details() -> void:
 		return
 	var item := pack.items[_selected]
 	if item.slot == &"consumable":
-		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
-		_label(_description(item),Vector2(596,585),15,MUTED)
+		_label(item.label,Vector2(596,548),21,Grid.name_color(item.id,GOLD),0,SERIF)
+		draw_multiline_string(SANS, Vector2(596,573), Backpack.consumable_details(item.id),
+			HORIZONTAL_ALIGNMENT_LEFT, 260, 15, 2, MUTED)
 		_button(MAIN,"Clear Q" if pack.quick_item == item.id else "Set Q",true)
 		return
 	if item.slot == &"resource":
@@ -763,10 +764,13 @@ func _draw_touch() -> void:
 	if selected.grade:
 		_label(Grid.grade_label(selected), Vector2(548, 581), 21, Grid.GRADE_COLORS[selected.grade])
 	_label(selected.label, Vector2(548, 622 if selected.grade else 604), 28, Grid.name_color(selected.id, GOLD), 0, SERIF)
-	_label(_description(selected), Vector2(548, 661 if selected.grade else 646), 22, MUTED)
 	if selected.slot == &"consumable":
+		draw_multiline_string(SANS, Vector2(548,636), Backpack.consumable_details(selected.id),
+			HORIZONTAL_ALIGNMENT_LEFT, 340, 20, 2, MUTED)
 		_touch_button(TOUCH_MAIN,"Clear Q" if pack.quick_item == selected.id else "Set Q",true)
-	elif selected.slot == &"resource":
+		return
+	_label(_description(selected), Vector2(548, 661 if selected.grade else 646), 22, MUTED)
+	if selected.slot == &"resource":
 		_label("×%d" % selected.available, Vector2(887,625),25,PAPER,353)
 	elif selected.slot == &"ammo":
 		_label(selected.fits, Vector2(887, 625), 21, PAPER, 353)

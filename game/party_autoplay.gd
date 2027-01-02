@@ -78,7 +78,7 @@ func _decide() -> void:
 	if _motion.combat_state() == &"grounded":
 		_motion.request_get_up()
 		return
-	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dead"]:
+	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"revive", &"finisher", &"dash", &"dead"]:
 		return
 	var leader_slot: int = _party.doors.leader_slot()
 	var leader: Vector2 = _yard.guard.position if leader_slot == 1 else _rig.position
@@ -89,6 +89,15 @@ func _decide() -> void:
 	if _yard._in_crypt and door.is_empty():
 		foes = _yard._encounter.combat_targets(_hero.slot)
 	_target = -1
+	if door.is_empty() and _yard._player_down():
+		var goal: Vector2 = _party.rescue.auto_goal(_hero.slot, foes)
+		if goal.is_finite():
+			_motion.cancel_triggers()
+			_motion.clear_aim()
+			_party.end_palm(_hero)
+			if not _party.rescue.begin(_hero.slot):
+				_go(goal)
+			return
 	var best := INF
 	for id in foes:
 		var distance := ((foes[id] - _rig.position) / Route.PROJECTION).length()
@@ -120,6 +129,8 @@ func _decide() -> void:
 		if _motion.request_cast(&"renewal"):
 			return
 	if _target >= 0:
+		if _yard._throws.auto_use(_hero, foes, _target):
+			return
 		_fight(foes)
 		return
 	if _motion.drink_item().is_empty():

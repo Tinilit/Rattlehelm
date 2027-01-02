@@ -130,13 +130,15 @@ func _run() -> void:
 			yard.guard.position = plan.house
 			guest.rig.position = plan.house
 			_check(stage.marker.visible and stage.marker.position.x == plan.house.x
-				and yard.interaction_hint(guest) == "Visit trader"
+				and yard.interaction_hint(guest) == ("Enter church" if plan.number == 6 else "Visit trader")
 				and yard.request_interaction() and yard.guest_interact(guest),
 				"Both players can use F at the marked doorway in %s" % plan.location_name())
 			var house = yard._stage.plan
 			passages[house.painting_id] = true
 			_check(house.cemetery and house.merchant and yard._encounter.cleared()
 				and house.pits.is_empty() and yard._stage.merchant.visible, "Warm, safe shop for %s" % plan.location_name())
+			if n == 6:
+				_check_church(plan, guest)
 			yard.guard.position = house.exit
 			guest.rig.position = house.exit
 			_check(yard.request_interaction() and yard.guest_interact(guest) and yard._stage.plan == plan
@@ -167,6 +169,31 @@ func _run() -> void:
 	yard.queue_free()
 	await process_frame
 	quit(int(failures > 0))
+
+
+func _check_church(street: Plan, guest: Dictionary) -> void:
+	var village := Plan.new(7, 113)
+	_check(village.church_house and not village.house.is_zero_approx() and village.special_plan().church,
+		"The village has its own accessible church without replacing a specialist")
+	var room: Plan = yard._stage.plan
+	_check(room.church and room.painting_id == Plan.SANCTUARY and yard._stage.merchant.figure.priest,
+		"The chapel leads to the priest and the stained-glass sanctuary")
+	var flask: Dictionary = guest.pack.entry(&"holy_water")
+	var initial: int = flask.stock
+	yard.guard.position = yard._stage.display.approach(-1)
+	_check(yard.request_interaction() and flask.stock == initial, "The altar waits for the kneeling animation")
+	_step(100)
+	_check(flask.stock == initial + 1 and street.special_plan().stand_items.is_empty()
+		and not yard.request_interaction(), "One shared holy water pickup per church survives re-entry")
+	guest.rig.position = yard._stage.merchant.position + Vector2(-88, 30)
+	yard._gold = 24
+	_check(yard.guest_interact(guest), "A guest can trade with the priest")
+	var shop = yard.party.menus.trade
+	if is_instance_valid(shop):
+		_check(shop._offers[0].id == &"holy_water" and shop.transact() and shop.transact()
+			and not shop.transact() and yard._gold == 0 and flask.stock == initial + 3,
+			"Additional holy water stacks for the whole party and costs twelve gold per vial")
+		shop.close()
 
 
 func _check_refuges() -> void:

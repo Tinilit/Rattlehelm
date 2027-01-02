@@ -9,6 +9,14 @@ const CYCLE := 8.4
 static var _surface: PlaneMesh
 var _time := 0.0
 var _skin := ShaderMaterial.new()
+var priest := false:
+	set(value):
+		if priest == value:
+			return
+		priest = value
+		name = "Priest" if priest else "Havel"
+		texture = load("res://content/rooms/town/priest.png") if priest else ART
+		_skin.set_shader_parameter(&"priest", priest)
 
 
 func _init() -> void:

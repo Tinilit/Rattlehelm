@@ -98,8 +98,15 @@ func resume() -> void:
 
 
 func _decide() -> void:
-	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"finisher", &"dash", &"dying", &"dead"]:
+	if _motion.is_jumping() or _motion.combat_state() in [&"loot", &"revive", &"finisher", &"dash", &"dying", &"dead"]:
 		return
+	if _yard.party and _yard.party.has_fallen_guest():
+		var goal: Vector2 = _yard.party.rescue.auto_goal(1, _arena.combat_targets(1) if _yard._in_crypt else {})
+		if goal.is_finite():
+			_release()
+			if not _yard.party.rescue.begin(1):
+				_go(goal)
+			return
 	# Drinking occupies both hands, but still plan a route on this tick.
 	var can_drink: bool = _motion.drink_item().is_empty() and _yard._potion_amount(true) > 0
 	if not _yard._in_crypt:
@@ -133,6 +140,8 @@ func _decide() -> void:
 		_follow_up = Vector2.ZERO
 		if not _arena.grapple.command({}, &"kick", false, Vector2.ZERO):
 			_go(body)
+		return
+	if _yard._throws.auto_use({}, foes, nearest):
 		return
 	if not engaged and can_drink:
 		_yard.request_consumable()

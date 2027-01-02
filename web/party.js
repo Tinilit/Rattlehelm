@@ -124,7 +124,8 @@
         $("hero-slot").style.color = colours[stats.slot];
         line("hero-slot", "P" + stats.slot);
         line("gear", stats.gear.replace(/ {4,}/g, " · "));
-        line("supplies", stats.gold + " gold  ·  Q ×" + stats.quick);
+        const quickName = stats.quick && stats.quickName ? " " + stats.quickName : "";
+        line("supplies", stats.gold + " gold  ·  Q" + quickName + " ×" + stats.quick);
         meter("hp", stats.hp, stats.maxHp);
         meter("mp", stats.mana, stats.maxMana);
         line("cost", stats.cost);

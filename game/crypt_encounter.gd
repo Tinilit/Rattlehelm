@@ -58,7 +58,8 @@ const KNIGHT_WARD_DURATION := 5.0
 const KNIGHT_WARD_RECOVERY := 7.0
 const RICOCHET_PLAYER_SCALE := 0.25
 const UNDEAD_RECOVERY := 10.0
-enum ImpactMode { NORMAL, KICK, FINISH }
+enum ImpactMode { NORMAL, KICK, FINISH, TITAN }
+const TITAN_PUSH := 900.0
 const GATE_LORDS := [&"kragmol", &"velzar", &"gornox"]
 const ESCORTS := [BRUTE, BRUTE, BOSS, BRUTE, BRUTE]
 const BURST_SIZE := 6 # Five swordsmen and their escort.
@@ -1982,11 +1983,15 @@ func _player_hit(hero: Hero, index: int, reaction: StringName, direction: Vector
 		return _execute(index, direction, hero.stats.get(&"slot", 1))
 	var light_target := enemy.kind not in [BOSS, BRUTE]
 	var melee := not melee_hand.is_empty()
-	var kick := melee and light_target and not hero.motion.kick_direction().is_zero_approx()
-	var landed := _hit(index, reaction, direction, damage, pause, point, critical, blocked,
-		ImpactMode.KICK if kick else ImpactMode.NORMAL)
-	if landed and melee and light_target and not blocked and enemy.health > 0 and hero.motion.attack_name() != &"kick":
-		var speed: float = 260.0 * RESISTANCE[enemy.kind] * knockback_multiplier
+	var blade := melee and not blocked and hero.motion.attack_name() != &"kick"
+	var mode := ImpactMode.NORMAL
+	if melee and light_target and not hero.motion.kick_direction().is_zero_approx():
+		mode = ImpactMode.KICK
+	elif blade and hero.rig.titan_active:
+		mode = ImpactMode.TITAN
+	var landed := _hit(index, reaction, direction, damage, pause, point, critical, blocked, mode)
+	if landed and blade and light_target and enemy.health > 0:
+		var speed: float = (TITAN_PUSH if mode == ImpactMode.TITAN else 260.0) * RESISTANCE[enemy.kind] * knockback_multiplier
 		if enemy.motion.relaunch(direction, speed, pause):
 			enemy.propel(MAX_TRANSFERS, true)
 	if landed and enemy.gate_lord and not melee_hand.is_empty():
@@ -2078,6 +2083,12 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 	if previous.size() != 2 or current.size() != 2:
 		return Vector2.INF
 	var swing_bounds := Rect2(previous[0], Vector2.ZERO).expand(previous[1]).expand(current[0]).expand(current[1])
+	var project := Transform2D.IDENTITY
+	if hero.rig.titan_scale > 1.0:
+		project = Combat.titan_projection(hero.rig)
+		swing_bounds = swing_bounds.merge(project * swing_bounds)
+		if hero.rig.two_handed_item() == &"greatsword":
+			swing_bounds = swing_bounds.expand(Vector2(hero.rig.global_position.x, swing_bounds.position.y))
 	swing_bounds = swing_bounds.grow_individual(0, Combat.PLAYER_LANE_REACH, 0, Combat.PLAYER_LANE_REACH)
 	var first := Vector2.INF
 	var attack: StringName = hero.motion.attack_name()
@@ -2085,6 +2096,8 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 	var damage := Combat.melee_damage(effect.kind, effect.scale)
 	if _lord != null:
 		first = _lord.targets.sweep(hero, serial, previous, current, damage)
+		if hero.rig.titan_scale > 1.0 and not first.is_finite():
+			first = _lord.targets.sweep(hero, serial, project * previous, project * current, damage)
 	var stop: float = pause if pause > 0 else effect.pause
 	for index in _enemies.size():
 		var enemy := _enemies[index]
@@ -2355,7 +2368,28 @@ func flame_contacts(source: Vector2, axis: Vector2, reach: float) -> PackedInt32
 	return contacts
 
 
-func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
+# Bottles land on the floor. Resolve by feet even for a prone or towering
+# foe. Holy water can end the resurrection timer of a fallen knight.
+func ground_splash(feet: Vector2, radius: float, item: StringName, power: int) -> void:
+	if not _active:
+		return
+	for i in _enemies.size():
+		var enemy := _enemies[i]
+		if not enemy.alive() or enemy.climb != null or _reserved.has(i):
+			continue
+		var offset := enemy.rig.position - feet
+		if (offset / Vector2(1.0, 0.58)).length_squared() > radius * radius:
+			continue
+		var direction := Vector2(1 if offset.x >= 0 else -1, 0.2 * signf(offset.y)).normalized()
+		var point := enemy.rig.get_part(&"torso").global_position
+		if item == &"holy_water":
+			if enemy.kind == KNIGHT or enemy.rig.is_undead():
+				_finishing_hit(i, &"knockdown", direction, power, 0.0, point)
+		elif enemy.health > 0:
+			_hit(i, &"knockdown" if item == &"barrel" else &"hit_reaction", direction, power, 0.0, point)
+
+
+func detonate(origin: Vector2, direct_target: int, shooter := 1, radius := Grenade.Book.BLAST_RADIUS, power: int = Grenade.Book.GRENADE.damage) -> void:
 	if not _active:
 		return
 	var hero: Hero
@@ -2366,14 +2400,14 @@ func detonate(origin: Vector2, direct_target: int, shooter := 1) -> void:
 	if hero == null:
 		return
 	if _lord != null:
-		_lord.targets.detonate(hero, origin, direct_target)
+		_lord.targets.detonate(hero, origin, direct_target, radius, power)
 	for i in _enemies.size():
 		var enemy := _enemies[i]
 		if not enemy.alive() or _reserved.has(i):
 			continue
 		var point := enemy.rig.get_part(&"torso").global_position if enemy.downed_time > 0 else aim_point(i)
 		var offset := point - origin
-		var amount := Grenade.damage(offset.length(), direct_target == i)
+		var amount := Grenade.damage(offset.length(), direct_target == i, radius, power)
 		if amount <= 0 or (enemy.kind == SUMMONER and _ward_blocks(enemy, hero.rig)):
 			continue
 		var critical := _critical(enemy, amount, hero)
@@ -2480,6 +2514,13 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		damage = _lord.incoming(damage)
 	if mode == ImpactMode.KICK:
 		reaction = &"airborne_knockback"
+	elif mode == ImpactMode.TITAN:
+		# Heavies slide under a light cut and keep their committed moves.
+		# Smaller foes take the full launch, even at zero HP.
+		if enemy.kind not in [BRUTE, BOSS]:
+			reaction = &"airborne_knockback"
+		elif reaction in [&"hit_reaction", &"stagger"]:
+			reaction = &"ground_knockback"
 	var profile := Damage.preset(reaction)
 	if enemy.health <= 0 and not (finishing and enemy.downed_time > 0.0):
 		return false
@@ -2493,6 +2534,11 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 	if mode == ImpactMode.KICK:
 		profile.vertical_impulse = 230.0
 		profile.launch_delay = 0.0
+	elif mode == ImpactMode.TITAN:
+		profile.knockback_velocity = TITAN_PUSH
+		if enemy.kind not in [BRUTE, BOSS]:
+			profile.vertical_impulse = 295.0
+			profile.launch_delay = 0.0
 	profile.knockback_velocity *= RESISTANCE[enemy.kind] * knockback_multiplier
 	profile.hitstop_duration = pause
 	return _apply_impact(index, profile, direction, damage, point, critical, blocked, MAX_TRANSFERS, finishing)

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
+  <!-- Tarred rag and two tongues of flame. -->
+  <path fill="#fc5b1b" stroke="#35181a" stroke-width="4" stroke-linejoin="round" d="M43 42Q48 30 44 21Q55 22 57 26Q51 13 71 2Q66 13 76 23L81 14Q94 33 77 44L54 45Z"/>
+  <path fill="#ffaf26" d="M50 41Q57 34 50 27L61 31Q58 19 65 13Q66 24 76 30L81 23Q85 38 70 42Z"/>
+  <path fill="#fffabc" d="M56 42L64 34L65 24Q76 35 69 41Z"/>
+  <g transform="rotate(19 44 74)" stroke-linejoin="round">
+    <path fill="#dab272" stroke="#241820" stroke-width="4" d="M33 41L36 26L52 21L63 28L52 30L56 44Z"/>
+    <path fill="#8d4720" d="M42 25L50 22L45 39L39 40Z"/>
+    <path fill="#643021" stroke="#21151a" stroke-width="5" d="M33 39H56V54Q74 58 74 69V109Q44 121 15 109V68Q17 58 33 54Z"/>
+    <path fill="#d05c1e" d="M38 41H48V56L66 66L62 108L20 106L19 68L38 56Z"/>
+    <path fill="#ffb034" d="M22 64L38 54L40 42L44 45L42 57ZM19 102H60L53 109H26Z"/>
+    <path fill="#c07931" stroke="#261820" stroke-width="4" d="M29 32H60V43Q45 47 29 43Z"/>
+    <path fill="#fff1ad" d="M32 34H53L45 39H32ZM25 64L35 60L32 66L23 69Z"/>
+    <path fill="#802927" stroke="#32161c" stroke-width="4" d="M15 68Q43 73 74 68V97Q43 103 15 97Z"/>
+    <path fill="#e65d38" d="M18 71L39 74L25 96L18 95ZM51 86L69 71L70 85L58 96Z"/>
+    <path fill="#ffbf52" stroke="#541b1c" stroke-width="3" d="M30 89Q28 82 35 77L39 82Q41 76 38 65Q51 70 53 81L58 76Q67 95 47 101Q35 102 30 89Z"/>
+    <path fill="#fffad1" d="M38 92Q43 88 45 78Q54 87 50 95L44 98Z"/>
+    <path fill="#ffde8a" d="M18 80L25 77L23 92L18 94ZM65 109L69 99L71 106Z"/>
+  </g>
+</svg>

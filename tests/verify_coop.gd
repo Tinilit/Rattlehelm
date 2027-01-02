@@ -154,6 +154,7 @@ func _run() -> void:
 	_expect(pistols > 0 and replacement.pack.owned_count(&"pistol") == pistols
 		and replacement.pack.item_count(&"light") == rounds, "Rejoining sees the existing guns and reserve")
 	_check_wipe(replacement)
+	_check_rescue_safety(replacement)
 	await _check_breath_audio()
 	# Allow the dummy mixer to release the just-stopped WAV.
 	await create_timer(0.18).timeout
@@ -221,8 +222,16 @@ func _check_revival(p: Dictionary) -> void:
 	_expect(p.health == 0 and p.mana == 4, "A fallen guest waits past five seconds while a demon lives")
 	arena.trap_hit(0, 1000)
 	_step(1)
-	_expect(p.health == 100 and p.mana == 180 and p.motion.ammo(&"near") == magazine,
-		"Room clear restores the fallen guest to amulet capacity without minting rounds")
+	_expect(p.health == 0 and p.mana == 4, "Clearing a room does not heal a fallen player")
+	yard.guard.position = p.rig.position + Vector2(64, 0)
+	_expect("Revive P2" in group.rescue.hint(1) and yard.request_interaction(),
+		"The host starts helping P2 with the contextual action")
+	_step(179)
+	_expect(p.health == 0 and yard.motion.combat_state() == &"revive", "Revival takes three full seconds")
+	_step(1)
+	_expect(p.health == 33 and p.mana == 4 and p.motion.ammo(&"near") == magazine,
+		"The patient rises at one third HP without gaining mana or ammunition")
+	_step(60)
 	arena.wave_min = 1
 	arena.wave_max = 1
 	arena.start_portal_room(floor_rect)
@@ -240,11 +249,59 @@ func _check_revival(p: Dictionary) -> void:
 		"Portal intermissions do not revive P1 or P3")
 	_step(40)
 	arena.trap_hit(arena.progress().boss_index, 1000)
-	_step(1)
-	_expect(yard._health.player == 100 and arena._player_health == 100 and yard.mana == 180
-		and other.health == 100 and other.mana == 90 and p.mana == 29 and yard.motion.can_switch_stance(),
-		"The surviving guest revives P1 and P3 on boss defeat and keeps their own mana")
+	_step(60)
+	_expect(yard._health.player == 0 and other.health == 0, "Boss defeat grants no revival")
+	for patient in [group._host, other]:
+		p.rig.position = patient.rig.position
+		group.command([2, "action", "interact"])
+		_step(180)
+		_expect((yard._health.player if patient.slot == 1 else other.health) == 33,
+			"Remote F revives P%d at one third HP" % patient.slot)
+	_expect(arena._player_health == 33 and yard.mana == 1 and other.mana == 3 and p.mana == 29,
+		"Remote actions update the encounter and leave each player's mana untouched")
 	group.leave(3)
+
+
+func _check_rescue_safety(p: Dictionary) -> void:
+	var arena = yard._encounter
+	var gap := Rect2(530, 632, 216, 72)
+	yard._stage.plan.pits.assign([gap])
+	arena.start_room(yard._stage.plan.bounds, [Vector2(1040, 560)], yard._stage.plan.pits)
+	# The distant demon must not chase us into the pit and clear the room.
+	arena._enemies[0].stun = 10.0
+	p.health = 15
+	p.mana = 6
+	p.motion.reset(-1)
+	p.rig.position = Vector2(432, 640)
+	yard.guard.position = Vector2(371, 640)
+	_step(4)
+	p.rig.position = gap.get_center()
+	_step(3)
+	_expect(p.health == 0 and p.motion.descent.active and not group.rescue.target(1),
+		"P2 cannot be revived during a lethal fall")
+	_step(50)
+	_expect(not gap.has_point(p.rig.position) and group.rescue.target(1) == 2,
+		"P2 is reachable on the bank after a fatal descent")
+	group.join(3)
+	var third: Dictionary = group.guests[3]
+	third.rig.position = p.rig.position
+	group.command([3, "action", "interact"])
+	_step(12)
+	_expect(group.rescue.progress(2) > 0 and not group.rescue.begin(1), "One helper per patient")
+	group.leave(3)
+	_expect(group.rescue.progress(2) == 0 and yard.request_interaction(),
+		"A disconnect releases the patient immediately")
+	_step(45)
+	_expect(arena.trap_hit(-1, 5) and group.rescue.progress(2) == 0 and p.health == 0,
+		"Damage interrupts a rescue without granting health")
+	_step(56)
+	yard.set_autoplay(true)
+	_step(185)
+	yard.set_autoplay(false)
+	_expect(p.health == 33 and p.mana == 6 and not arena.cleared() and not gap.has_point(yard.guard.position),
+		"Host Auto can finish a full rescue safely by a pit while an enemy lives")
+	yard._stage.plan.pits.clear()
+	arena.start_room(yard._stage.plan.bounds, [])
 
 
 func _check_wipe(p: Dictionary) -> void:

@@ -13,6 +13,8 @@ const SIZE := 0.23
 const FLASKS := {
 	&"healing_potion": preload("res://actors/ember_guard/art/props/healing-potion.svg"),
 	&"mana_potion": preload("res://actors/ember_guard/art/props/mana-potion.svg"),
+	&"haste_potion": preload("res://actors/ember_guard/art/props/haste-potion.svg"),
+	&"titan_potion": preload("res://actors/ember_guard/art/props/titan-potion.svg"),
 }
 
 

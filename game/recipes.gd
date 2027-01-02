@@ -15,7 +15,7 @@ const ALL := {
 		ingredients = {&"mint": 1, &"sage": 1},
 	},
 	&"light": {
-		description = "Ammunition for the Ember Pistol and SMG.",
+		description = "For the Ember Pistol and SMG.",
 		count = 12,
 		ingredients = {&"casings": 6, &"powder": 1},
 	},
@@ -25,17 +25,17 @@ const ALL := {
 		ingredients = {&"casings": 3, &"powder": 1, &"ingot": 1},
 	},
 	&"shell": {
-		description = "Shells for the Ember Shotgun and Sawed-Off.",
+		description = "Shells for the Ember Shotgun\nand Sawed-Off.",
 		count = 4,
 		ingredients = {&"casings": 2, &"powder": 2},
 	},
 	&"battery": {
-		description = "Power cells for the Tesla Gun and Railgun.",
+		description = "For the Tesla Gun and Railgun.",
 		count = 8,
 		ingredients = {&"ingot": 1, &"mint": 1},
 	},
 	&"grenade": {
-		description = "Explosive rounds for both launchers.",
+		description = "Grenades for both launchers.",
 		count = 8,
 		ingredients = {&"ingot": 1, &"powder": 2, &"casings": 4},
 	},
@@ -43,6 +43,26 @@ const ALL := {
 		description = "Fuel for the Flamethrower.",
 		count = 50,
 		ingredients = {&"powder": 1, &"yarrow": 1},
+	},
+	&"bomb": {
+		description = "Throw to blast nearby foes for\nup to 100 damage.",
+		count = 1,
+		ingredients = {&"ingot": 1, &"powder": 2},
+	},
+	&"molotov": {
+		description = "Burn the ground for 5s.\nDeal 15 damage every 0.5s.",
+		count = 1,
+		ingredients = {&"powder": 1, &"yarrow": 1},
+	},
+	&"haste_potion": {
+		description = "Triple movement speed for 30s.",
+		count = 1,
+		ingredients = {&"mint": 2, &"sage": 1, &"yarrow": 1},
+	},
+	&"titan_potion": {
+		description = "30s · 2× size & melee, +25% crit\nKnockback, ½ damage taken.",
+		count = 1,
+		ingredients = {&"ruby": 1, &"crystal": 1, &"yarrow": 3},
 	},
 	&"ruby_staff": {
 		description = "Off-hand fire breath.\n%d × %d pulses for %d mana." % [Spells.BREATH_DAMAGE, Spells.BREATH_PULSES, Spells.BREATH_COST],

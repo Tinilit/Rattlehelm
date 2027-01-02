@@ -117,6 +117,6 @@ func scorch(contacts: PackedInt32Array, source: Vector2, axis: Vector2, reach: f
 			contacts.append(id)
 
 
-func detonate(hero, point: Vector2, direct: int) -> void:
+func detonate(hero, point: Vector2, direct: int, radius := Grenade.Book.BLAST_RADIUS, power: int = Grenade.Book.GRENADE.damage) -> void:
 	for id in nodes.keys():
-		hit(id, hero, Grenade.damage(point.distance_to(nodes[id].center), direct == id))
+		hit(id, hero, Grenade.damage(point.distance_to(nodes[id].center), direct == id, radius, power))

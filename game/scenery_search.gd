@@ -75,6 +75,11 @@ func configure(plan: Plan) -> void:
 	_highlight = -1
 	if plan == null:
 		_sites = PackedVector2Array(GuildHall.SITES)
+	elif plan.church:
+		# The altar and priest each have their own interaction on F.
+		_sites.clear()
+	elif plan.church_house and not plan.cemetery:
+		_sites = PackedVector2Array([Vector2(plan.house.x - 162, 431), Vector2(plan.house.x + 155, 436)])
 	elif plan.cemetery:
 		if plan.indoors:
 			# Leave the door and the shopkeeper free for their own F interactions.

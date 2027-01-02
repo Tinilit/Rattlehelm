@@ -42,13 +42,13 @@ Choose **Co-op** to host a room and use **Copy invite** to send a private link t
 If a friend sees **Room not found** or the host sees **Reconnecting…**, use **Direct**. The host sends a one-use link and keeps the dialog open. The friend clicks **Join party**, then **Copy reply** and sends the code back. The host pastes it and clicks **Connect** within three minutes. Create a separate link for each friend. Both codes can contain IP addresses, so share them privately with trusted friends only.
 
 - **Recognize your party.** P1 has swept-back hair and a handlebar moustache, P2 tousled auburn hair with a pointed beard and trimmed moustache, P3 long silver hair and a full beard, and P4 a blond crop with a boxed beard and imperial moustache. The Workshop can change these starting looks.
-- **Move together.** The camera follows the group. P1 and every manually controlled guest press **F**, use **RT** or tap the prompt at the **same entrance** in any order. Guests on **Auto** walk to P1’s chosen door and confirm on arrival. At a forward passage only living players need to confirm. A fallen player travels with the group and revives after the next clear. If P1 falls, Auto guests follow the living player who confirms the passage. Walking away cancels your confirmation. If P1 walks away, Auto guests resume following P1.
+- **Move together.** The camera follows the group. P1 and every manually controlled guest press **F**, use **RT** or tap the prompt at the **same entrance** in any order. Guests on **Auto** walk to P1’s chosen door and confirm on arrival. At a forward passage only living players need to confirm. Fallen players travel with the group and still need help at the next entrance. If P1 falls, Auto guests follow the living player who confirms the passage. Walking away cancels your confirmation. If P1 walks away, Auto guests resume following P1.
 - **F** also lets each guard search, open chests, take gear from racks and altars, use wells and visit Havel. Walk over coins and loose rounds to collect them.
 - **Share the loot.** Everyone uses the [same backpack](#shared-bag) and gold balance. A new arrival gets a dagger and immediate access to the party’s supplies. Changing rooms or reviving keeps acquired gear. The lightning book teaches the whole party and a well restores full HP and mana to every living player.
 - **Check your player number at the top left.** Your HUD shows your HP, mana and loaded magazines alongside the party’s loose ammunition for your guns.
 - **Tab** opens the shared bag, **J** opens recipes and **I** opens the nearby Workshop. Use **F** at Havel’s counter. These menus pause play for everyone. The player who visits Havel buys and sells for the party.
 - **Friendly fire** starts on at 25% base damage before armor. The host can toggle **Friendly fire** (**FF** on small screens) beside **Copy invite**. With it off, shots and grenades pass through teammates. Blades, explosions and the flamethrower cannot hurt them either. Everyone sees the same setting, including late arrivals. It lasts until the host closes the session.
-- **Stay together.** Spells never auto-target allies. Segmented HP and mana bars appear above each guard. Fallen players rejoin the survivors at full HP and mana when the room is clear. An empty interval between portal waves does not count. If everyone dies, the party starts a fresh run in the guild with the same connection and looks. Solo death starts a fresh run too.
+- **Stay together.** Spells never auto-target allies. Segmented HP and mana bars appear above each guard. Approach a fallen teammate and press **F**, use **RT** or tap **Revive**. You can help during a fight. Your guard performs chest compressions or rescue breaths for three seconds, then your ally gets up with 33 HP and their remaining mana. Taking damage interrupts the rescue. Auto helps when nearby threats are gone. Clearing a room leaves teammates down until someone helps them. If everyone dies, the party starts a fresh run in the guild with the same connection and looks. Solo death starts a fresh run too.
 
 ### Guest controls
 
@@ -94,13 +94,13 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Block with an equipped shield | Hold right click (left click with staff) | Hold X (A with staff) |
 | Thrust with a compatible weapon | Middle click | Y |
-| Lift a nearby regular enemy, standing or prone | E in combat | — |
-| Throw a captive at the ground under the cursor | E again or left click | A |
+| Lift a barrel or a nearby regular enemy, standing or prone | E in combat | — |
+| Throw a captive or a barrel at the ground under the cursor | E again or left click | A |
 | Keep kicking a prone enemy | Hold left click | Hold A |
 | Kneel to stake a fallen zombie or hammer a stake through a knight’s armor | Left click | A |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
-| Use the assigned consumable | Q or tap the flask | — |
+| Drink or throw the assigned consumable | Q or tap the quick slot | — |
 | Open or close the recipe book | J or **Recipes** in the inventory | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
@@ -167,18 +167,30 @@ During a boss fight, running out of shots and usable reserves for a gun brings a
 
 Hold a **Tesla Gun** trigger to lock onto the nearest enemy anywhere in the room. The arc jumps up to five times between enemies within 135 ground units of one another. It favors fresh targets and can return to earlier ones. Each pulse deals 8 base damage per enemy on first contact and 2 on each return. Hits refresh a half-second stun unless a ward or a protected boss action prevents it. One pulse uses one cell every 0.2 seconds, including all jumps. The arc retargets as you move, even if your cursor points away. With two guns you can release each trigger independently. Find the Tesla Gun in **V → Loadout** or equip it in either hand in the Workshop.
 
-### Potions and recipes
+### Throwables, potions and recipes
 
-Each player’s **Q** slot starts set to healing potions. It shows the number of bottles in the backpack. Choose a stack in the inventory and use **Set Q** or **Clear Q** to change the shortcut. It remembers the potion type even when the stack runs out. Press **Q** or tap the flask while standing, walking or running. A red potion fills your HP bar. A blue potion fills your mana bar, including the extra capacity from the Mana Amulet.
+Each player’s **Q** slot starts set to healing potions. It shows the number of items left in that stack. Choose a stack in the inventory and use **Set Q** or **Clear Q** to change the shortcut. It remembers the item type even when the stack runs out. Press **Q** or tap the slot while standing, walking or running. A red potion fills your HP bar. A blue potion fills your mana bar, including the extra capacity from the Mana Amulet.
 
 The guard drinks once during the one-second animation. A hit or a change of quick item before the sip at 0.5 seconds saves the potion. A full health or mana meter also prevents spending the corresponding bottle. Autoplay looks for a safe opening at 60% HP or below, or at two thirds of maximum mana or below when a spell is available.
 
-Press **J** to open recipes directly, or open **Tab** and choose **Recipe book** (**Recipes** on touch). The book replaces the character and worn equipment on the left. The backpack keeps its layout, selected item and current page. Choose a recipe from two rows of illustrated tabs. Check **Have materials** or press **F** in the open book to dim and disable recipes with missing ingredients. After each craft the book checks the remaining supplies and skips unavailable recipes. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **F** or **RT** to gather materials. You can craft whenever your character is alive and on solid ground, including during combat, portal waves and boss fights. In co-op, recipes use the party’s ingredients and put the result in the shared bag.
+Select a throwable with **Set Q**, aim at an enemy or a spot on the ground, then press **Q**. A throw spends one item when it leaves the hand. A hit during the windup saves it. In co-op each guard can select a different quick item from the shared supply.
+
+- **Bomb** deals up to 100 base damage in a radius of 175.
+- **Molotov** ignites the ground for five seconds. Enemies in the flames take 15 damage every half second.
+- **Holy water** deals 120 damage to undead and banishes fallen zombies and knights. Enter the church on village street 7 or in Chapel Close, room 6 of the cemetery. Press **F** to take one free bottle from the altar per party. Father Elias sells more for 12 gold apiece.
+- **Haste** gives the lightning staff’s triple movement speed for 30 seconds.
+- **Titan** doubles your size and melee weapon damage, launches enemies, halves incoming damage and adds 25 percentage points to your critical chance for 30 seconds. Haste and Titan can run together. Each affects the guard who drank it.
+
+Press **J** to open recipes directly, or open **Tab** and choose **Recipe book** (**Recipes** on touch). The book replaces the character and worn equipment on the left. The backpack keeps its layout, selected item and current page. Choose a recipe from the illustrated tabs. Check **Have materials** or press **F** in the open book to dim and disable recipes with missing ingredients. After each craft the book checks the remaining supplies and skips unavailable recipes. Each ingredient shows **held / needed**, so 6/6 casings and 0/1 gunpowder means you still need one gunpowder. Search sparkling scenery with **F** or **RT** to gather materials. You can craft whenever your character is alive and on solid ground, including during combat, portal waves and boss fights. In co-op, recipes use the party’s ingredients and put the result in the shared bag.
 
 | Recipe | Yield | Cost per batch |
 | --- | ---: | --- |
 | Healing potion | 1 | 1 sage, 1 yarrow |
 | Mana potion | 1 | 1 mint, 1 sage |
+| Bomb | 1 | 1 iron ingot, 2 gunpowder |
+| Molotov | 1 | 1 gunpowder, 1 yarrow |
+| Haste potion | 1 | 2 mint, 1 sage, 1 yarrow |
+| Titan potion | 1 | 1 ruby, 1 crystal, 3 yarrow |
 | Light rounds | 12 | 6 brass casings, 1 gunpowder |
 | Rifle rounds | 6 | 3 brass casings, 1 gunpowder, 1 iron ingot |
 | Shotgun shells | 4 | 2 brass casings, 2 gunpowder |
@@ -270,6 +282,8 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 
 After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Looted or purchased armor automatically replaces a weaker piece in that slot. The old item returns to the backpack unless it is part of the default outfit. Equal or weaker items stay in the backpack. These chests favor missing armor and stay looted when you return.
 
+Press **E** beside a barrel to lift it overhead. Move, aim and press **E** or left click to throw it. A regular barrel knocks foes down for 38 damage. About 30% of barrels are red powder kegs with a skull. They explode on impact or when damaged, including by another blast. The [powder blast](content/audio/POWDER.md) reaches 215 units and deals up to 125 base damage. The grenade launcher reaches 165 and deals up to 92.
+
 Break wooden barrels for a **65%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **90%** chance to add ammunition directly to the backpack. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
 Multiple demons can attack together or circle behind you. Push them into each other, the walls, barrels and urns. Blades, bullets and magic can also break the props. Each barrel, crate and urn drops **10 gold** once. Walk or run over the pile to pick it up. The party keeps its gold across room changes and room restarts until the next run. A single swing can damage several demons and break props. Only the first contact briefly pauses the swing. If you are already running, you keep full speed through the swing and impact.
@@ -344,7 +358,7 @@ All firearms can begin or continue firing in a jump or double jump. The guard ke
 | T | Switch between straw and the sparring guard |
 | Y / O | Apply the selected hit to the sparring guard / the player |
 | U | Reverse the direction of direct hits |
-| H / Backspace | Heal living combatants in place / reset the training session and revive |
+| H / Backspace | Heal living combatants in place / reset training when the party is alive |
 | B / N / M | Toggle hitboxes / skeleton / combat effects and sound |
 | P | Cycle simulation speed between 100%, 50% and 25% |
 
@@ -409,6 +423,8 @@ godot --headless --path . --script tests/verify_trade.gd
 godot --headless --path . --script tests/verify_recipes.gd
 godot --headless --path . --script tests/verify_crafting.gd
 godot --headless --path . --script tests/verify_potion_use.gd
+godot --headless --path . --script tests/verify_throwables.gd
+godot --headless --path . --script tests/verify_titan_melee.gd
 godot --headless --path . --script tests/verify_drinking.gd
 godot --headless --path . --script tests/verify_player_actions.gd
 godot --headless --path . --script tests/verify_dynamic_combat.gd

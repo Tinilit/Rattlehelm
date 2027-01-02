@@ -30,10 +30,9 @@ const SOUNDS := {
 	&"wood": [295, 0.30, 0.86, -223, 0.9],
 	&"ceramic": [1160, 0.35, 0.45, -460, 0.6],
 	&"fire": [93, 0.36, 0.7, -58, 0.89],
-	&"explosion": [152, 0.78, 0.61, -131, 1.55],
 	&"lightning": [221, 0.24, 0.88, 490, 0.55],
 }
-static var _clips: Dictionary = {}
+static var _clips: Dictionary = {&"explosion": preload("res://content/audio/powder_blast.wav")}
 
 class Fleck:
 	var position: Vector2

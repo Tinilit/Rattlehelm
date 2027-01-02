@@ -795,6 +795,18 @@ func pistol_direction(side: StringName = &"near") -> Vector2:
 	return _sprites[_side_id(side, "item")].global_transform.x.normalized()
 
 
+var titan_scale := 1.0
+var titan_active := false
+
+
+func set_titan_scale(factor: float) -> void:
+	if factor != titan_scale:
+		# Scale from the feet without resetting the facing, outfit or any
+		# scale applied by the scene. The grip sockets grow with the rig.
+		transform = transform.scaled_local(Vector2.ONE * (factor / titan_scale))
+		titan_scale = factor
+
+
 func set_facing(direction: int) -> void:
 	if direction == 0 or signi(direction) == _facing:
 		return
@@ -1082,7 +1094,8 @@ func mana_multiplier() -> int:
 
 
 func critical_rate(base := BASE_CRIT) -> float:
-	return MEDALLION_CRIT if _amulet_id == CRIT_MEDALLION and base > 0 and base < 1 else base
+	var chance := MEDALLION_CRIT if _amulet_id == CRIT_MEDALLION and base > 0 and base < 1 else base
+	return minf(1.0, chance + 0.25) if titan_active else chance
 
 
 func equip_amulet(id: StringName) -> bool:

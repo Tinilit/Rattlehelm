@@ -20,6 +20,7 @@ func _run() -> void:
 	_bag.bind(guard, ammo)
 	_check_quick_slot()
 	_check_batches(ammo)
+	_check_supplies()
 	_check_staff(guard, &"ruby_staff", &"ruby")
 	_check_staff(guard, &"crystal_staff", &"crystal")
 	_check_staff(guard, &"emerald_staff", &"sage")
@@ -54,6 +55,8 @@ func _check_quick_slot() -> void:
 func _check_batches(ammo: PACK.Ammo) -> void:
 	var size := _bag.items.size()
 	for id: StringName in PACK.Supply.TYPES.keys() + PACK.CONSUMABLES.keys():
+		if id == PACK.HOLY_WATER:
+			continue
 		var row := _bag.recipe_product(id)
 		var recipe: Dictionary = PACK.Recipes.ALL[id]
 		_check(row.icon is Texture2D and not recipe.description.is_empty()
@@ -76,8 +79,27 @@ func _check_batches(ammo: PACK.Ammo) -> void:
 		elif id == PACK.MANA_POTION:
 			_check(recipe.ingredients == {&"mint": 1, &"sage": 1} and recipe.count == 1 and row.description.contains("all mana")
 				and _bag.quick_item == PACK.POTION, "Craft mana potions without overriding the chosen bottle")
-		else:
+		elif row.slot == &"ammo":
 			_check(ammo.reserve(id) == row.available, "%s goes directly into shared reserves" % id)
+
+
+func _check_supplies() -> void:
+	_check(not PACK.Recipes.ALL.has(PACK.HOLY_WATER) and not _bag.craft(PACK.HOLY_WATER),
+		"Holy water must come from the priest")
+	_bag.collect(PACK.HOLY_WATER, &"consumable")
+	_bag.collect(PACK.HOLY_WATER, &"consumable")
+	var icons := {}
+	for id: StringName in PACK.THROWABLES + PACK.BUFF_POTIONS:
+		var item := _bag.entry(id)
+		_check(item.slot == &"consumable" and item.icon is Texture2D and not icons.has(item.icon)
+			and not PACK.consumable_details(id).is_empty(), "%s has its own icon and details" % id)
+		icons[item.icon] = true
+		_check(_bag.select_consumable(item.index) and _bag.quick_count() == 2
+			and _bag.consume_quick() and _bag.quick_count() == 1 and item.stock == 1,
+			"Q spends one %s from the selected stack" % id)
+		_check(EmberGuard.DRINK.FLASKS.has(id) == (id in PACK.BUFF_POTIONS),
+			"Only drinkable potions use a flask at the lips")
+	_check(_bag.select_consumable(_bag.entry(PACK.POTION).index), "Restore healing on Q")
 
 
 func _check_staff(guard: EmberGuard, id: StringName, gem: StringName) -> void:

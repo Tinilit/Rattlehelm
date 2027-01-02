@@ -34,7 +34,7 @@ func _run() -> void:
 		for facing in [-1, 1]:
 			motion.defer_paint = facing == -1
 			motion.reset(facing)
-			for potion: StringName in [&"healing_potion", &"mana_potion"]:
+			for potion: StringName in Drink.FLASKS:
 				_check_drink(motion, rig, near, far, potion)
 	_check_mobile_drink(motion, rig)
 	_check_interruptions(motion, rig)
@@ -54,7 +54,7 @@ func _check_drink(motion: Motion, rig: EmberGuard, near: StringName, far: String
 	motion.flush_paint()
 	_expect(_sips == before, "No early sip %s" % label)
 	var bottle := rig.get_part(&"near_hand").get_node(^"DrinkFlask") as Sprite2D
-	var art := "mana-potion.svg" if potion == &"mana_potion" else "healing-potion.svg"
+	var art := String(potion).replace("_", "-") + ".svg"
 	_expect(bottle.texture.resource_path.get_file() == art and motion.drink_item() == potion,
 		"Draw the selected bottle %s" % label)
 	_expect(bottle.visible and not rig.get_part(&"near_item").visible and not rig.get_part(&"far_item").visible

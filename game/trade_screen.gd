@@ -36,6 +36,7 @@ var _pack: Pack
 var _house: Plan
 var _offers: Array[Dictionary] = []
 var _goods := Pack.new()
+var _portrait := Merchant.Idle.new()
 var _page := 0
 var _bag_page := 0
 var _selected := -1
@@ -65,11 +66,10 @@ func _ready() -> void:
 	frame.clip_contents = true
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(frame)
-	var portrait := Merchant.Idle.new()
-	portrait.name = "Havel"
-	portrait.scale = Vector2.ONE * 0.13
-	portrait.position = Vector2(30, 94)
-	frame.add_child(portrait)
+	_portrait.name = "Havel"
+	_portrait.scale = Vector2.ONE * 0.13
+	_portrait.position = Vector2(30, 94)
+	frame.add_child(_portrait)
 
 
 # Sample the catalogue, never the player's duplicates or current stock.
@@ -122,7 +122,11 @@ func open(pack: Pack, coins: int, house: Plan) -> void:
 	_pointer = get_local_mouse_position()
 	show()
 	get_tree().paused = true
-	_offers = stock(pack, house.room_seed, house.amulet_sold)
+	_portrait.priest = house.church
+	if house.church:
+		_offers.assign([pack.entry(Pack.HOLY_WATER), pack.entry(Pack.POTION), pack.entry(Pack.MANA_POTION)])
+	else:
+		_offers = stock(pack, house.room_seed, house.amulet_sold)
 	_goods.items.clear()
 	_goods.quick_item = &""
 	for offer in _offers:
@@ -497,10 +501,10 @@ func _details(bag: bool) -> void:
 
 
 func _shop() -> void:
-	_frame(LEFT,Color("183c34"))
-	_text("Havel",135,73,32,GOLD,-1,SERIF)
-	_text("Arms & supplies",136,99,18)
-	_text("Merchant’s goods",52,151,21,GOLD,-1,SERIF)
+	_frame(LEFT,Color("302443") if _house.church else Color("183c34"))
+	_text("Father Elias" if _house.church else "Havel",135,73,32,GOLD,-1,SERIF)
+	_text("Village priest" if _house.church else "Arms & supplies",136,99,18)
+	_text("Holy water & potions" if _house.church else "Merchant’s goods",52,151,21,GOLD,-1,SERIF)
 	_pages(_page,_goods.pages(),PREV,NEXT)
 	Grid.draw(self,_goods,STORE,_page,_selected,_pointer)
 	for i in range(_offers.size(), _goods.items.size()):

@@ -28,6 +28,8 @@ static func grade_marker(canvas: CanvasItem, item: Dictionary, rect: Rect2, exte
 
 
 static func name_color(id: StringName, fallback: Color, parchment := false) -> Color:
+	if id == Pack.TITAN_POTION:
+		return Color("532967") if parchment else Color("dfacff")
 	if id not in EmberGuard.STAFFS:
 		return fallback
 	return Color("175f32") if parchment else STAFF_GREEN

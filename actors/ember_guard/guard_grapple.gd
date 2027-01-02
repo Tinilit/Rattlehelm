@@ -24,9 +24,27 @@ static func sample(base: Dictionary, kind: StringName, time: float) -> Dictionar
 	pose.far_empty_style = &"closed"
 	if kind in KICKS:
 		_kick(pose, kind == &"stomp", time)
+	elif kind == &"throw" and base.get(&"toss", false):
+		_pitch(pose, time)
 	else:
 		_lift(pose, kind == &"throw", time)
 	return pose
+
+
+static func _pitch(pose: Dictionary, time: float) -> void:
+	var wind := smoothstep(0, 0.095, time)
+	var drive := smoothstep(0.09, RELEASE + 0.035, time)
+	var follow := smoothstep(RELEASE, 0.27, time)
+	var weight := 1.0 - smoothstep(0.26, RECOVER, time)
+	var hand := Vector2(-42, -130).lerp(Vector2(67, -118), drive)
+	hand.y += -22.0 * sin(PI * drive) + 57.0 * follow
+	pose.near_grip = pose.near_grip.lerp(hand, wind * weight)
+	pose.far_grip += Vector2(22 - 38 * drive, -19) * wind * weight
+	pose.near_arm_bend = -1.0
+	pose.near_hand_deg = lerpf(-105, 25, drive) * wind * weight
+	pose.torso_deg += (-10 * wind + 32 * drive) * weight
+	pose.head_deg += 9.0 * drive * weight
+	pose.expression = &"effort" if time < 0.28 else &"neutral"
 
 
 static func _lift(pose: Dictionary, releasing: bool, time: float) -> void:
@@ -47,6 +65,8 @@ static func _lift(pose: Dictionary, releasing: bool, time: float) -> void:
 	var breath := 1.3 * sin(maxf(time - OVERHEAD, 0.0) * 4.5)
 	# Arc both hands out in front of the face before locking out overhead.
 	var center := Vector2(50, -19).lerp(Vector2(-2, -155 + breath), heave)
+	if pose.get(&"barrel", false):
+		center.y -= 23.0 * heave
 	center.x += 38.0 * sin(PI * heave) - 16.0 * windup
 	center = center.lerp(Vector2(62, -108), drive)
 	var spread := lerpf(12, 29, heave) - 20.0 * drive

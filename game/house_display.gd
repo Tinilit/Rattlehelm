@@ -24,7 +24,7 @@ var _time := 0.0
 
 func configure(plan: Plan) -> void:
 	_plan = plan
-	visible = plan.watchman or plan.herbalist or plan.smithy
+	visible = plan.watchman or plan.herbalist or plan.smithy or plan.church
 	if _stand != null:
 		_stand.visible = plan.smithy
 	if not visible:
@@ -38,7 +38,7 @@ func configure(plan: Plan) -> void:
 			add_child(_stand)
 		_stand.family = &"" if plan.stand_items.is_empty() else plan.stand_items[0]
 	else:
-		position = Vector2(250 if plan.watchman else 792, 483)
+		position = Vector2(220 if plan.church else (250 if plan.watchman else 792), 483)
 		_base = load("res://content/witch/weapon-rack.svg" if plan.watchman else "res://content/witch/altar.svg")
 	queue_redraw()
 
@@ -85,6 +85,13 @@ func _draw() -> void:
 	if _base == null:
 		return
 	draw_texture_rect(_base, Rect2(-FEET, SIZE), false)
+	if _plan.church:
+		if not _plan.stand_items.is_empty():
+			var flask: Texture2D = Plan.Pack.CONSUMABLES[Plan.Pack.HOLY_WATER].icon
+			draw_texture_rect(AURA, Rect2(-55, -171, 110, 110), false, Color("76ebffa3"))
+			draw_texture_rect(flask, Rect2(-20, -139, 40, 50), false)
+			_glint(Vector2(8, -140), Color("80ebff"))
+		return
 	for id in _plan.stand_items:
 		var spec: Dictionary = Loot.GRIP_ART.SHIELDS[id] if Loot.GRIP_ART.SHIELDS.has(id) else Loot.item(id)
 		var slot: Array = RACK.get(id, [Vector2(128, 55), 158.0, -0.035])

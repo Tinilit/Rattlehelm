@@ -28,6 +28,7 @@ const COURSES := [
 ]
 var _plan: Plan
 var _art: Texture2D
+var _chapel: Texture2D
 var _wings: Array[Texture2D] = []
 var _ground: Texture2D
 var _light := GradientTexture2D.new()
@@ -65,13 +66,14 @@ func setup(plan: Plan) -> void:
 	_plan = plan
 	_wings.clear()
 	_art = null
+	_chapel = null
 	_burial = null
 	_ground = null
 	queue_redraw()
 	if plan == null:
 		return
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	if plan.cemetery:
+	if plan.cemetery or plan.church:
 		_burial = Burial.new(plan)
 		return
 	var folder := "homes/" if plan.indoors else "streets/"
@@ -81,6 +83,8 @@ func setup(plan: Plan) -> void:
 	if plan.indoors:
 		_ground = load("res://content/rooms/town/details/boards.png")
 		return
+	if plan.church_house:
+		_chapel = load("res://content/contracts/views6.png")
 	_ground = load("res://content/rooms/town/details/lane.png")
 	# One building west of the shop, then only the buildings we need to
 	# reach the east gate. Keep the order stable without drawing combat RNG.
@@ -112,6 +116,16 @@ func _street() -> void:
 	_facade(_wings[0], x - FRONT.x, side)
 	_alley(x, tint, false)
 	_facade(_art, shop.position.x, tint)
+	if _chapel:
+		# Keep the neighbouring town facades, cropping the cemetery and
+		# sky from the chapel painting. Stone jambs close off both seams.
+		var x_door := shop.get_center().x
+		draw_texture_rect_region(_chapel, Rect2(x_door - 272, shop.position.y, 544, FRONT.y),
+			Rect2(342, 107, 1088, 736), Color("dac8c4"))
+		for edge in [-1, 1]:
+			draw_texture_rect_region(ANNEX, Rect2(x_door + 272 * edge - 18, shop.position.y, 36, FRONT.y),
+				Rect2(0, 0, 132, 1254), tint)
+			draw_texture_rect(_light, Rect2(x_door + edge * 150 - 104, CURB - 10, 208, 116), false, Color("ffa53944"))
 	x = shop.end.x
 	for i in range(1, _wings.size()):
 		_facade(_wings[i], x, side)
@@ -198,7 +212,7 @@ func _frame_room() -> void:
 		var skirting := PackedVector2Array([Vector2(-144, end - 7), Vector2(-3, 446), Vector2(JAMB, 468), Vector2(-83, end)])
 		var grain := PackedVector2Array([Vector2(0.08,0.68), Vector2(0.23,0.68),
 			Vector2(0.23,0.714), Vector2(0.08,0.714)])
-		draw_polygon(skirting, PackedColorArray([Color("493343")]), grain, _ground)
+		draw_polygon(skirting, PackedColorArray([Color("493343")]), grain, _ground if _ground else ANNEX)
 	draw_set_transform(Vector2.ZERO)
 
 

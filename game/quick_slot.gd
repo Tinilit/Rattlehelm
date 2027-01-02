@@ -26,7 +26,7 @@ func refresh(pack: Pack, left: float) -> void:
 		offset_left = left
 		offset_right = left+94
 	var count := pack.quick_count()
-	var description: String = pack.entry(pack.quick_item).description if not pack.quick_item.is_empty() else ""
+	var description := Pack.consumable_details(pack.quick_item) if not pack.quick_item.is_empty() else ""
 	if pack.quick_item == _id and _count == count and _description == description:
 		return
 	_id = pack.quick_item

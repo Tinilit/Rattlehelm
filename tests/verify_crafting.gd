@@ -175,8 +175,9 @@ func _run() -> void:
 
 func _check_tabs(book: Inventory.Book, touch: bool) -> void:
 	var keys := Pack.Recipes.ALL.keys()
-	_check(keys.size() == 11 and &"grenade" in keys and &"fuel" in keys and &"emerald_staff" in keys,
-		"The book includes grenades, fuel and the Emerald Staff")
+	_check(keys.size() == 15 and Pack.Recipes.ALL.has_all([&"grenade", &"fuel", &"emerald_staff",
+		Pack.BOMB, Pack.MOLOTOV, Pack.HASTE_POTION, Pack.TITAN_POTION]) and Pack.HOLY_WATER not in keys,
+		"The book includes both thrown explosives and both new potions, excluding holy water")
 	for i in keys.size():
 		var tab := book.tab(i)
 		var overlaps := tab.intersects(book.FILTER)
@@ -187,6 +188,12 @@ func _check_tabs(book: Inventory.Book, touch: bool) -> void:
 			and not overlaps and shortest >= (44 if touch else 40), "Visible and distinct recipe tab %s" % keys[i])
 		_book_click(book, tab.get_center())
 		_check(book.product == keys[i], "Select %s through the viewport" % keys[i])
+		var recipe: Dictionary = Pack.Recipes.ALL[keys[i]]
+		var lines: PackedStringArray = recipe.description.split("\n")
+		_check(lines.size() <= 2 and recipe.ingredients.size() <= 3, "Recipe fits on one page")
+		for line in lines:
+			_check(Inventory.Book.SANS.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 245,
+				"Description fits the parchment for %s" % keys[i])
 
 
 func _book_click(book: Inventory.Book, point: Vector2) -> void:

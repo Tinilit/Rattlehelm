@@ -36,6 +36,13 @@ static func guard_contact(source: EmberGuard, target: EmberGuard, previous: Pack
 	return Sweep.guard_contact(target, previous, current)
 
 
+# A Titan can cut down at a shorter target without gaining any more reach
+# along the street. The rig grows around its boots, even on a translated stage.
+static func titan_projection(source: EmberGuard) -> Transform2D:
+	var ratio := 1.0 / source.titan_scale
+	return Transform2D(Vector2.RIGHT, Vector2.DOWN * ratio, Vector2.DOWN * source.global_position.y * (1.0 - ratio))
+
+
 static func player_contact(source: EmberGuard, target: EmberGuard, previous: PackedVector2Array,
 		current: PackedVector2Array) -> Vector2:
 	var depth := target.global_position.y - source.global_position.y
@@ -44,11 +51,23 @@ static func player_contact(source: EmberGuard, target: EmberGuard, previous: Pac
 	# Prefer actual blade overlap. For a cut across the street, project
 	# the same sweep into the target's lane without extending its reach.
 	var point := Sweep.guard_contact(target, previous, current)
-	if point.is_finite() or is_zero_approx(depth):
-		return point
-	var offset := Vector2(0, depth)
-	return Sweep.guard_contact(target, PackedVector2Array([previous[0] + offset, previous[1] + offset]),
-		PackedVector2Array([current[0] + offset, current[1] + offset]))
+	if not point.is_finite() and not is_zero_approx(depth):
+		var offset := Vector2(0, depth)
+		point = Sweep.guard_contact(target, PackedVector2Array([previous[0] + offset, previous[1] + offset]),
+			PackedVector2Array([current[0] + offset, current[1] + offset]))
+	if not point.is_finite() and source.titan_scale > 1.0:
+		var project := titan_projection(source)
+		project.origin.y += depth
+		var start := project * previous
+		var end := project * current
+		if source.two_handed_item() == &"greatsword":
+			# The heavy cut starts beyond a nearby foe when both arms grow.
+			# Pull the hilt back to its normal reach, keeping the full tip.
+			var x := source.global_position.x
+			start[0].x = x + (start[0].x - x) / source.titan_scale
+			end[0].x = x + (end[0].x - x) / source.titan_scale
+		point = Sweep.guard_contact(target, start, end)
+	return point
 
 
 static func attack_effect(actor: EmberGuard, side: StringName, attack: StringName, fallback: StringName) -> Dictionary:
@@ -69,6 +88,9 @@ static func attack_effect(actor: EmberGuard, side: StringName, attack: StringNam
 				kind = &"ground_knockback"
 			_:
 				kind = ATTACK_REACTIONS.get(attack, &"stagger")
+	if actor.titan_active:
+		# Double the actual integer damage, including the dagger's rounding.
+		scale = 2.0 * melee_damage(kind, scale) / DAMAGE_BY_REACTION.get(kind, 1)
 	return {&"kind": kind, &"scale": scale, &"pause": actor.held_strike_pause(side)}
 
 
@@ -85,7 +107,8 @@ static func apply_hit(receiver: Motion, health: int, kind: StringName, direction
 static func mitigated(receiver: Motion, damage: int, blocked: bool) -> int:
 	var protection := receiver.protection(blocked)
 	# A partial block cannot round a small hit away completely.
-	return 0 if protection >= 100 else maxi(1, roundi(damage * (100 - protection) * 0.01))
+	var amount := 0 if protection >= 100 else maxi(1, roundi(damage * (100 - protection) * 0.01))
+	return ceili(amount * 0.5) if receiver.titan_left > 0 else amount
 
 
 static func apply_damage(receiver: Motion, health: int, kind: StringName, direction: Vector2,

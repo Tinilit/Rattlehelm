@@ -1,9 +1,11 @@
 extends RefCounted
 ## Static set dressing is sorted with the actors. A break immediately retires
 ## both the target and its floor footprint. Fragments are effects only.
+signal powder_ignited(at: Vector2, shooter: int)
 signal ammo_collected(kind: StringName, count: int)
 signal broken(material: StringName, at: Vector2, direction: Vector2)
 
+const Combat := preload("res://game/combat_contact.gd")
 const Flame := preload("res://game/flame_stream.gd")
 const Sweep := preload("res://game/blade_sweep.gd")
 const Flight := preload("res://game/ranged_trajectory.gd")
@@ -13,12 +15,13 @@ const GoldPile := preload("res://game/gold_pile.gd")
 const Search := preload("res://game/scenery_search.gd")
 const CRATE := preload("res://content/rooms/watch_gate/crate.png")
 const CASK := preload("res://content/rooms/watch_gate/cask.svg")
+const POWDER := preload("res://content/rooms/watch_gate/powder-keg.svg")
 const URN := preload("res://content/rooms/watch_gate/reliquary.png")
 const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
 const HALF_SIZE := Vector2(32, 13)
 # Model sizes are relative to the authored half-resolution hit silhouettes.
 # The same factor drives drawing, movement and projectile collision.
-const SIZE := {CASK: 0.86, URN: 0.74, CRATE: 0.78}
+const SIZE := {CASK: 0.86, POWDER: 0.86, URN: 0.74, CRATE: 0.78}
 const HEIGHT := 123.0
 const HITBOX := Rect2(-33, -HEIGHT, 66, HEIGHT)
 # Painted bodies relative to the floor anchor, excluding the ground shadows.
@@ -115,6 +118,10 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 		var item := _items[i]
 		item.visible = enabled and i < placement.size()
 		if item.visible:
+			if item.texture in [CASK, POWDER]:
+				# Stable on backtracking. Do not consume the loot or room RNG.
+				var roll := posmod(hash(Vector3i(plan.room_seed, i, 714)), 10)
+				item.texture = POWDER if roll < 3 else CASK
 			item.position = placement[i]
 			item.reset_physics_interpolation()
 		item.modulate = Color.WHITE
@@ -242,7 +249,15 @@ func footprints() -> Array[Rect2]:
 	return boxes
 
 
-func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2Array) -> bool:
+func weapon_sweep(actor: EmberGuard, previous: PackedVector2Array, current: PackedVector2Array, shooter := 1) -> bool:
+	var hit := sweep(actor.global_position, previous, current, shooter)
+	if actor.titan_scale > 1.0:
+		var project := Combat.titan_projection(actor)
+		hit = sweep(actor.global_position, project * previous, project * current, shooter) or hit
+	return hit
+
+
+func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2Array, shooter := 1) -> bool:
 	var hit := false
 	for i in _items.size():
 		var item := _items[i]
@@ -252,7 +267,7 @@ func sweep(origin: Vector2, previous: PackedVector2Array, current: PackedVector2
 		var factor: float = SIZE[item.texture]
 		for h: float in [34.0, 66.0, 90.0]:
 			if Sweep.circle_intersects(item.global_position - Vector2(0, h * factor), 34.0 * factor, previous, current):
-				hit = break_object(i, offset.normalized()) or hit
+				hit = break_object(i, offset.normalized(), shooter) or hit
 				break
 	return hit
 
@@ -287,7 +302,7 @@ func contact(height: float, start: Vector2, end: Vector2, radius: float,
 		var span := Vector2(0, 1) if firearm else Flight.depth_span(start, lane_end, height, origin.y, 28.0)
 		if span.x > span.y:
 			continue
-		var zones: Array = SHOT_ZONES[item.texture] if firearm else SPELL_ZONES
+		var zones: Array = SHOT_ZONES[CASK if item.texture == POWDER else item.texture] if firearm else SPELL_ZONES
 		var factor: float = SIZE[item.texture]
 		for zone: Rect2 in zones:
 			var scaled := Rect2(zone.position * factor, zone.size * factor)
@@ -300,22 +315,22 @@ func contact(height: float, start: Vector2, end: Vector2, radius: float,
 	return {&"fraction": best, &"target": target}
 
 
-func scorch(origin: Vector2, axis: Vector2, reach: float) -> void:
+func scorch(origin: Vector2, axis: Vector2, reach: float, shooter := 1) -> void:
 	for i in _items.size():
 		if not _items[i].visible:
 			continue
 		var factor: float = SIZE[_items[i].texture]
 		for height: float in [30.0, 91.0]:
 			if Flame.covers(_items[i].global_position - Vector2(0, height * factor), 33.0 * factor, origin, axis, reach):
-				break_object(i, axis)
+				break_object(i, axis, shooter)
 				break
 
 
-func blast(origin: Vector2, radius: float, target: int) -> void:
+func blast(origin: Vector2, radius: float, target: int, shooter := 1) -> void:
 	for i in _items.size():
 		var offset: Vector2 = _items[i].global_position + HITBOX.get_center() * SIZE[_items[i].texture] - origin
 		if target == -1 - i or offset.length_squared() <= radius * radius:
-			break_object(i, offset.normalized())
+			break_object(i, offset.normalized(), shooter)
 
 
 func crash(point: Vector2, direction: Vector2) -> void:
@@ -325,14 +340,43 @@ func crash(point: Vector2, direction: Vector2) -> void:
 			return
 
 
-func break_object(index: int, direction: Vector2) -> bool:
+func nearest_barrel(feet: Vector2) -> int:
+	var best := 1.0
+	var result := -1
+	for i in _items.size():
+		var item := _items[i]
+		if item.visible and item.texture in [CASK, POWDER]:
+			var distance := ((feet - item.position) / Vector2(94, 47)).length_squared()
+			if distance <= best:
+				best = distance
+				result = i
+	return result
+
+
+func take_barrel(index: int) -> Sprite2D:
+	var item := _items[index]
+	item.hide()
+	return item
+
+
+func land_barrel(index: int, feet: Vector2, direction: Vector2, shooter: int) -> void:
+	var item := _items[index]
+	item.position = feet
+	item.show()
+	break_object(index, direction, shooter)
+
+
+func break_object(index: int, direction: Vector2, shooter := 1) -> bool:
 	if index < 0 or index >= _items.size() or not _items[index].visible:
 		return false
 	var item := _items[index]
 	item.hide()
 	if (_collected_gold & (1 << index)) == 0:
+		_gold[index].position = item.position
 		_gold[index].drop()
 	if _barrel_rewards.has(index):
 		_drops[index].drop(_barrel_rewards[index], item.position)
 	broken.emit(&"ceramic" if item.texture == URN else &"wood", item.global_position - Vector2(0, 62 * SIZE[item.texture]), direction)
+	if item.texture == POWDER:
+		powder_ignited.emit(item.global_position - Vector2(0, 56), shooter)
 	return true

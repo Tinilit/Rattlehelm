@@ -14,15 +14,33 @@ const Guns := Spells.GUNS
 enum Grade { NONE, COMMON, FINE, RARE, EPIC }
 const POTION := &"healing_potion"
 const MANA_POTION := &"mana_potion"
+const BOMB := &"bomb"
+const MOLOTOV := &"molotov"
+const HOLY_WATER := &"holy_water"
+const HASTE_POTION := &"haste_potion"
+const TITAN_POTION := &"titan_potion"
+const THROWABLES := [BOMB, MOLOTOV, HOLY_WATER]
+const BUFF_POTIONS := [HASTE_POTION, TITAN_POTION]
 const SHIELD_STATS := "+%d%% armor · +%d%% block" % [EmberGuard.SHIELD_ARMOR, EmberGuard.SHIELD_BLOCK]
 const MANA_AMULET := EmberGuard.MANA_AMULET
 const CONSUMABLES := {
 	POTION: {label = "Healing potion",
 		description = Recipes.ALL[POTION].description,
-		icon = preload("res://actors/ember_guard/art/props/healing-potion.svg")},
+		icon = EmberGuard.DRINK.FLASKS[POTION]},
 	MANA_POTION: {label = "Mana potion",
 		description = Recipes.ALL[MANA_POTION].description,
-		icon = preload("res://actors/ember_guard/art/props/mana-potion.svg")},
+		icon = EmberGuard.DRINK.FLASKS[MANA_POTION]},
+	BOMB: {label = "Bomb", description = "Blast for up to 100 damage.",
+		icon = preload("res://actors/ember_guard/art/props/bomb.svg")},
+	MOLOTOV: {label = "Molotov", description = "Burn the ground for 5s.",
+		icon = preload("res://actors/ember_guard/art/props/molotov.svg")},
+	HOLY_WATER: {label = "Holy water", description = "Deal 120 damage to undead.",
+		details = "Hit undead for 120 damage.\nBanish fallen undead.",
+		icon = preload("res://actors/ember_guard/art/props/holy-water.svg")},
+	HASTE_POTION: {label = "Haste potion", description = Recipes.ALL[HASTE_POTION].description,
+		icon = EmberGuard.DRINK.FLASKS[HASTE_POTION]},
+	TITAN_POTION: {label = "Titan potion", description = "2× melee, ½ damage for 30s.",
+		icon = EmberGuard.DRINK.FLASKS[TITAN_POTION]},
 }
 const MATERIALS := {
 	&"ingot": {label = "Iron ingot", value = 5, icon = preload("res://content/salvage/ingot.svg")},
@@ -213,6 +231,12 @@ func select_consumable(index: int) -> bool:
 
 func quick_count() -> int:
 	return item_count(quick_item) if CONSUMABLES.has(quick_item) else 0
+
+
+# The shop uses the short description. The inventory and Q slot can show
+# the same two lines of effect details as the recipe, even for a bought item.
+static func consumable_details(id: StringName) -> String:
+	return Recipes.ALL[id].description if Recipes.ALL.has(id) else CONSUMABLES[id].details
 
 
 # Recheck at the sip so an amulet swap or an ally's heal is reflected immediately.

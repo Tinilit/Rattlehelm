@@ -81,9 +81,11 @@ func _run() -> void:
 	arena.start_room(yard._stage.plan.bounds, [Vector2(860, 610)])
 	arena.trap_hit(0, 1000)
 	_step(1)
-	_check(yard._health.player == 100 and yard.mana == yard.max_mana() and fallen.health == 100
-		and fallen.mana == fallen.max_mana and yard.motion.can_switch_stance() and fallen.motion.can_switch_stance(),
-		"A genuine clear restores the host and guest together")
+	_check(yard._health.player == 0 and fallen.health == 0, "The clear leaves both patients down")
+	_step(540)
+	_check(yard._health.player == 33 and yard.mana == 7 and fallen.health == 33
+		and fallen.mana == 5 and yard.motion.can_switch_stance() and fallen.motion.can_switch_stance(),
+		"Auto reaches and aids each patient separately after the transfer")
 
 	party.leave(4)
 	party.leave(3)
@@ -101,6 +103,9 @@ func _run() -> void:
 	arena.start_room(yard._stage.plan.bounds, [Vector2(860, 610)])
 	arena.trap_hit(0, 1000)
 	_step(1)
+	yard.guard.position = manual.rig.position
+	_check(yard.request_interaction(), "P1 can help P2 at the new entrance")
+	_step(230)
 	arena.start_room(yard._stage.plan.bounds, [Vector2(1220, 610)])
 	arena.trap_hit(-1, 1000)
 	party.toggle_auto(manual)

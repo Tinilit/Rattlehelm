@@ -25,7 +25,7 @@ var _paving: Texture2D
 
 func _init(plan) -> void:
 	if plan.indoors:
-		variant = (plan.painting_id - 1) % 4
+		variant = 2 if plan.church else (plan.painting_id - 1) % 4
 		wall = load("res://content/contracts/views17.png")
 		return
 	ground = (plan.painting_id - 1) / 4

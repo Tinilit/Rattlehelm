@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
+  <!-- Sunburst stopper and a pale faceted reliquary. -->
+  <g stroke="#291c27" stroke-linejoin="round">
+    <circle cx="48" cy="18" r="15" stroke-width="5" fill="#e2a448"/>
+    <circle cx="48" cy="18" r="7" stroke-width="3" fill="#3b5c75"/>
+    <path fill="#6296b1" stroke-width="5" d="M35 26H61V44L85 59L80 94L48 116L16 94L11 59L35 44Z"/>
+    <path fill="#9b4e22" stroke-width="4" d="M28 26H68L64 39H32Z"/>
+    <path fill="#e7a44e" stroke-width="4" d="M13 57L31 40Q48 44 65 40L83 57L71 64L48 51L25 64Z"/>
+  </g>
+  <path fill="#fff0af" d="M37 14Q43 2 59 12L47 9ZM32 28H56L51 34H34ZM19 56L32 44L45 46L32 48Z"/>
+  <path fill="#c8f7ff" d="M16 61L30 64L48 53L76 63L69 90L48 110L21 91Z"/>
+  <path fill="#4fd9f6" d="M18 73Q32 66 48 71T77 70L75 92L48 110L22 92Z"/>
+  <path fill="#2186c0" d="M22 90Q47 97 74 77L73 92L48 108Z"/>
+  <path fill="#f8fbff" d="M17 63L26 63L31 87L22 82ZM71 62L79 61L76 70L72 73ZM46 102L62 95L48 107Z"/>
+  <path fill="#ffcf68" stroke="#6a3a25" stroke-width="4" stroke-linejoin="round" d="M41 54H55L53 66L65 64V78L53 76L55 92L48 99L41 92L43 76L31 78V64L43 66Z"/>
+  <path fill="#fff6d8" d="M43 56H52L48 72L33 74L34 67L45 69ZM45 76L49 74L46 93Z"/>
+  <path fill="#fffce1" stroke="#b87429" stroke-width="1.5" d="M80 19L83 30L94 33L83 36L80 47L77 36L66 33L77 30ZM12 38L14 44L20 46L14 48L12 54L10 48L4 46L10 44Z"/>
+</svg>

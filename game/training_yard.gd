@@ -51,6 +51,7 @@ const GuildHall := preload("res://game/guild_hall.gd")
 const AmmoDrop := preload("res://game/ammo_drop.gd")
 const BlastRemains := preload("res://game/blast_remains.gd")
 const Grenade := preload("res://game/grenade.gd")
+const Throws := preload("res://game/throwables.gd")
 const Props := preload("res://game/arena_props.gd")
 const CryptEncounter := preload("res://game/crypt_encounter.gd")
 const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
@@ -288,6 +289,7 @@ var _shot_random := RandomNumberGenerator.new()
 var _recent_reports: Array[int] = []
 var _loot_popups := LootPopups.new()
 var _props := Props.new()
+var _throws := Throws.new()
 var _supply_check := 0.0
 var _inputs: Array[Dictionary] = []
 var _shake_age := INF
@@ -348,6 +350,7 @@ func _ready() -> void:
 	add_child(_sprint_trail)
 	add_child(_loot_popups)
 	_props.setup(self)
+	_throws.setup(self)
 	_props.broken.connect(_on_prop_broken)
 	_props.ammo_collected.connect(_collect_ammo)
 	_magic.contact_query = _spell_contact
@@ -771,7 +774,7 @@ func _try_command(action: StringName, item: StringName, axis: Vector2, held: boo
 	# Discard attacks during guard instead of buffering one for button-up.
 	if controller.is_blocking() and action != &"dash":
 		return true
-	if _encounter.grapple.command(guest, action, held, axis):
+	if _throws.command(guest, action, axis) or _encounter.grapple.command(guest, action, held, axis):
 		return true
 	match action:
 		&"dash":
@@ -872,6 +875,7 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	_stream.advance(delta, guard)
 	if not _stage.falling:
 		motion.advance_2d(delta, axis, running, _floor, _tesla_aim(guard, motion, 1))
+	_throws.advance(delta)
 	_magic.rail_charge(guard, motion)
 	var state := motion.snapshot()
 	if _in_crypt:
@@ -920,9 +924,11 @@ func tick(delta: float, move_axis: Variant, running: bool) -> void:
 	if not _stream.visible and _burner.playing:
 		_burner.stop()
 	_update_tesla(delta)
+	if party and _player_down():
+		party.rescue.advance()
 	if _player_down() and _resolve_defeat():
 		state = motion.snapshot()
-	if _in_crypt and _stage.plan.finale and _room_cleared() and _health.player > 0 and not _stage.falling:
+	if _in_crypt and _stage.plan.finale and _room_cleared() and not _player_down() and not _stage.falling:
 		_begin_victory()
 		return
 	_update_effects(delta, state)
@@ -945,7 +951,29 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 func request_consumable() -> bool:
 	if inventory.visible or trade.visible or equipment_stand.is_open() or _menu_navigation or _stage.falling:
 		return false
+	if inventory.pack.quick_item in Inventory.Backpack.THROWABLES:
+		return _throws.toss({})
+	if inventory.pack.quick_item in Inventory.Backpack.BUFF_POTIONS:
+		return _request_tonic({})
 	return _potion_amount() > 0 and motion.request_drink(inventory.pack.quick_item)
+
+
+func _tonic_available(pack: Inventory.Backpack, controller: Motion) -> bool:
+	if pack.quick_count() <= 0:
+		return false
+	return controller.haste_left <= 0 if pack.quick_item == pack.HASTE_POTION else controller.titan_left <= 0
+
+
+func _request_tonic(guest: Dictionary) -> bool:
+	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
+	var controller: Motion = guest.get(&"motion", motion)
+	return crafting_allowed(guest) and _tonic_available(pack, controller) and controller.request_drink(pack.quick_item)
+
+
+func _drink_tonic(pack: Inventory.Backpack, controller: Motion) -> void:
+	var item := pack.quick_item
+	if _tonic_available(pack, controller) and pack.consume_quick():
+		controller.apply_tonic(item)
 
 
 func _potion_amount(automatic := false) -> int:
@@ -960,6 +988,9 @@ func _on_potion_drunk() -> void:
 	var pack := inventory.pack
 	var item := motion.drink_item()
 	if item != pack.quick_item:
+		return
+	if item in pack.BUFF_POTIONS:
+		_drink_tonic(pack, motion)
 		return
 	var amount := _potion_amount()
 	if amount <= 0 or not pack.consume_quick():
@@ -1179,7 +1210,7 @@ func _fire_cone(kind: StringName, source: Vector2, axis: Vector2, reach: float, 
 	if _in_crypt:
 		for id in _encounter.flame_contacts(source, axis, reach):
 			_on_spell_struck(id, kind, _encounter.aim_point(id), axis, {}, false, false, guest)
-		_props.scorch(source, axis, reach)
+		_props.scorch(source, axis, reach, guest.get(&"slot", 1))
 		return
 	if _training_target == &"straw":
 		var center := practice_target.contact_center()
@@ -1521,7 +1552,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		spec.reaction = &"knockdown"
 	if _in_crypt:
 		if target < 0:
-			if not _props.break_object(-target - 1, direction):
+			if not _props.break_object(-target - 1, direction, guest.get(&"slot", 1)):
 				return false
 		elif not guest.is_empty():
 			if not _encounter.ally_spell_hit(guest, target, spec.damage, direction, kind, chained, shell_rolls):
@@ -1570,18 +1601,18 @@ func _clear_remains() -> void:
 	_remains.clear()
 
 
-func _on_detonation(point: Vector2, target: int, shooter := 1) -> void:
+func _on_detonation(point: Vector2, target: int, shooter := 1, radius := Grenade.Book.BLAST_RADIUS, power: int = Grenade.Book.GRENADE.damage) -> void:
 	if party:
-		party.blast(point, target, shooter)
+		party.blast(point, target, shooter, radius, power)
 	_feedback_event(&"explosion", point, Vector2.UP)
 	if _in_crypt:
-		_encounter.detonate(point, target, shooter)
-		_props.blast(point, SpellBook.BLAST_RADIUS, target)
+		_encounter.detonate(point, target, shooter, radius, power)
+		_props.blast(point, radius, target, shooter)
 		return
 	var straw := _training_target == &"straw"
 	var chest := opponent.get_part(&"torso")
 	var center := practice_target.contact_center() if straw else chest.to_global(chest.get_rect().get_center())
-	var damage := Grenade.damage(center.distance_to(point), target == 0)
+	var damage := Grenade.damage(center.distance_to(point), target == 0, radius, power)
 	if damage == 0:
 		return
 	if straw:
@@ -1779,6 +1810,7 @@ func _update_loot_context(delta: float, ready: bool) -> void:
 		searcher != guard or (_autoplay == null and _health.player > 0)))
 	if box != null:
 		box.update_context(opener.global_position, show_controls and opener == guard and _autoplay == null and ready
+			and (not party or not party.rescue.target(1))
 			and not equipment_stand.is_open() and not _menu_navigation and _reachable_chest(guard) != null,
 			_last_input_was_gamepad)
 
@@ -1853,6 +1885,10 @@ func _take_display_loot(guest := {}) -> void:
 	_fit_smithy_set()
 	# Leave both hands as chosen by the player, including on autoplay.
 	for id in _stage.display.take():
+		if _stage.plan.church:
+			pack.collect(id, &"consumable")
+			_item_popup(pack.entry(id), 1, LootPopups.PAPER, actor)
+			continue
 		if _stage.plan.smithy:
 			var helmet := EmberGuard.HELMET_EQUIPMENT.for_armor(id)
 			pack.collect(id, &"armor")
@@ -1939,6 +1975,8 @@ func request_interaction(guest := {}) -> bool:
 		return false
 	if trade.visible or inventory.visible or guest.get(&"health", _health.player) <= 0 or equipment_stand.is_open() or _menu_navigation:
 		return false
+	if party and party.rescue.begin(guest.get(&"slot", 1)):
+		return true
 	if request_chest(guest):
 		return true
 	var actor: EmberGuard = guest.get(&"rig", guard)
@@ -2054,7 +2092,7 @@ func _enter_house() -> void:
 		_stage.plan = street.special_plan()
 	elif street.merchant_house:
 		if _shop_plan == null:
-			var refuge := 17 + street.number / 4 if street.cemetery else 0
+			var refuge: int = Stage.Plan.REFUGES[street.painting_id].interior if street.cemetery else 0
 			_shop_plan = Stage.Plan.new(0, street.room_seed, street.scenery, true, &"", true, refuge)
 		_stage.plan = _shop_plan
 	else:
@@ -2115,6 +2153,7 @@ func _next_room() -> void:
 
 
 func _reset_room_props(enabled: bool) -> void:
+	_throws.clear()
 	var equipped := [guard.held_item(&"near"), guard.held_item(&"far")]
 	if party:
 		for hero in party.guests.values():
@@ -2149,13 +2188,11 @@ func _resolve_defeat() -> bool:
 					return false
 		_new_run()
 		return true
-	if not _room_cleared():
-		return false
-	party.revive_fallen()
-	return true
+	return false
 
 
 func _reset_player(actor: EmberGuard, controller: Motion) -> void:
+	controller.clear_tonics()
 	controller.cheats_enabled = false
 	actor.equip_armor(&"")
 	actor.equip_leg_set(&"")
@@ -2294,6 +2331,7 @@ func _new_run() -> void:
 	_reset_player(guard, motion)
 	if party:
 		for hero in party.guests.values():
+			hero.health = MAX_HEALTH
 			_reset_player(hero.rig, hero.motion)
 	inventory.pack.start_run()
 	if party:
@@ -2415,6 +2453,9 @@ func _near_passage(actor: EmberGuard = guard) -> bool:
 func interaction_hint(hero: Dictionary) -> String:
 	if hero.health <= 0 or hero.motion.descent.active or not hero.motion.can_switch_stance() or equipment_stand.is_open():
 		return ""
+	var rescue := party.rescue.hint(hero.slot) if party else ""
+	if not rescue.is_empty():
+		return rescue
 	var actor: EmberGuard = hero.rig
 	if _reachable_chest(actor) != null:
 		return "Open chest"
@@ -2426,6 +2467,8 @@ func _interaction_label(actor: EmberGuard) -> String:
 		return "Guild contracts"
 	var manual := actor != guard or _autoplay == null or (party != null and not party.guests.is_empty())
 	if manual and _near_display(actor):
+		if _stage.plan.church:
+			return "Take holy water"
 		if _stage.plan.smithy:
 			return "Take " + actor.armor_info(_stage.plan.stand_items[0]).label + " set"
 		return "Take weapons" if _stage.plan.watchman else "Take " + actor.held_item_info(_stage.plan.stand_items[0]).label
@@ -2435,6 +2478,8 @@ func _interaction_label(actor: EmberGuard) -> String:
 		if _near_house(actor):
 			if not _in_crypt:
 				return "Enter Watchman's Hut"
+			if _stage.plan.church_house:
+				return "Enter church"
 			if _stage.plan.merchant_house:
 				return "Visit trader"
 			if _stage.plan.special_house:
@@ -2449,7 +2494,9 @@ func _interaction_label(actor: EmberGuard) -> String:
 		return "Return to the Guild"
 	if manual and _props.search.nearby(actor.position):
 		return "Search"
-	return "Trade" if _can_trade(actor) else ""
+	if _can_trade(actor):
+		return "Trade with priest" if _stage.plan.church else "Trade"
+	return ""
 
 
 func _set_room_detail(detail := "") -> void:
@@ -2470,10 +2517,11 @@ func _refresh_passage() -> void:
 	_quick_slot.visible = show_controls and _health.player > 0 and not _stage.falling and not equipment_stand.is_open()
 	if _quick_slot.visible:
 		_quick_slot.refresh(inventory.pack,25.0 if _inventory_button == null else _inventory_button.offset_right+16)
-	var label := _interaction_label(guard)
+	var rescue := party.rescue.hint(1) if party else ""
+	var label := _interaction_label(guard) if rescue.is_empty() else rescue
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
 		and _health.player > 0 and _can_equip() and not label.is_empty() \
-		and _reachable_chest(guard) == null
+		and (not rescue.is_empty() or _reachable_chest(guard) == null)
 	var key := "RT" if _last_input_was_gamepad else "F"
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	Inventory.Grid.highlight_staff(_passage, _near_display() and _stage.plan.herbalist)
@@ -2528,20 +2576,22 @@ func _refresh_passage() -> void:
 		title = "%02d   %s   ·   %s" % [_stage.plan.number, _stage.plan.location_name(),
 			"Exit open" if _encounter.cleared() else "%d left" % (wave.total - wave.killed)]
 	_room_status.text = title
-	if _encounter.cleared() and playing:
+	if _player_down():
+		_set_room_detail("Help a fallen ally · %s" % key if playing else "New run")
+	elif _encounter.cleared() and playing:
 		var destination := "Return outside" if _stage.plan.indoors else "East passage"
 		if _stage.marker.visible:
 			destination = "Trader available" if _stage.plan.merchant_house else "House available"
 			if _stage.plan.special_house:
 				destination = _stage.plan.special_plan().location_name()
+		elif _stage.plan.church:
+			destination = "Priest →" if _stage.plan.stand_items.is_empty() else "← Holy water   ·   Priest →"
 		elif not _stage.plan.stand_items.is_empty():
 			if _stage.plan.smithy:
 				destination = "Armor stand →"
 			else:
 				destination = "← Weapon rack" if _stage.plan.watchman else "Altar →"
 		_set_room_detail(destination)
-	elif _player_down():
-		_set_room_detail("Clear room to revive" if playing else "New run")
 	elif wave.wave_number > 0:
 		var waves := CryptEncounter.ESCORTS.size()
 		if wave.wave_number < waves:
@@ -2552,10 +2602,14 @@ func _refresh_passage() -> void:
 			_set_room_detail("Final wave · %d left" % (wave.total - wave.killed))
 	else:
 		var hint := _encounter.grapple.hint() if _auto_button == null and not _last_input_was_gamepad else ""
+		if hint.is_empty() and _auto_button == null and not _last_input_was_gamepad and _props.nearest_barrel(guard.position) >= 0:
+			hint = "E   Lift barrel"
 		_set_room_detail(hint if not hint.is_empty() or _auto_button != null else "%s Restart" % restart)
 
 
 func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool) -> void:
+	if party and amount > 0:
+		party.rescue.interrupt(1)
 	_health[&"player"] -= amount
 	_show_damage(guard, amount)
 	if kind == &"block":
@@ -2768,6 +2822,8 @@ func request_training_get_up(target: StringName = &"opponent") -> bool:
 func reset_training(target: StringName = &"both") -> bool:
 	if _in_crypt:
 		return target != &"opponent" and restart_encounter()
+	if party and not party.guests.is_empty() and _player_down() and target != &"opponent":
+		return false
 	if target != &"both" and target not in COMBATANTS:
 		return false
 	if target != &"player" and _opponent_shattered:
@@ -2986,7 +3042,7 @@ func _on_strike_sampled(side: StringName, attack_id: int, previous: PackedVector
 	if _in_crypt:
 		# A single arc can reach new targets on successive samples. Each
 		# target still reacts once, but the attacker freezes only once.
-		var prop_hit := _props.sweep(guard.global_position, previous, current)
+		var prop_hit := _props.weapon_sweep(guard, previous, current)
 		var crypt_hit := _encounter.player_sweep(side, attack_id, previous, current, pause)
 		if not _swing_paused and (prop_hit or crypt_hit.is_finite()):
 			_swing_paused = true
@@ -3340,6 +3396,8 @@ func _refresh_training_state(state: Dictionary) -> void:
 		status = action
 	if state.lightning_sprint_left > 0.0:
 		status += "    3× Speed %.1fs" % (ceilf(state.lightning_sprint_left * 10.0) / 10.0)
+	if state.titan_left > 0.0:
+		status += "    Titan %.1fs" % state.titan_left
 	if motion.cheats_enabled:
 		status = "L · Cheats ON    " + status
 	if _training_state.text != status:

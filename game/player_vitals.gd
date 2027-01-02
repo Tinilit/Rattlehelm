@@ -29,14 +29,18 @@ func _draw() -> void:
 
 
 func _display(rig: EmberGuard, motion, slot: int, health: int, mana: int, capacity: int, taken: Array[Rect2]) -> void:
-	if health <= 0 or motion.descent.active or not rig.is_visible_in_tree():
+	if motion.descent.active or not rig.is_visible_in_tree():
+		return
+	if health <= 0:
+		if yard.party and not yard.party.guests.is_empty() and motion.combat_state() == &"dead":
+			_patient(rig, slot, taken)
 		return
 	var pos := to_local(Vitals.head_top(rig)).round() - Vector2(35, 24)
 	# Keep the strips above the captive during the overhead hold.
 	if motion.combat_state() == &"lift":
-		pos.y -= 78.0 * smoothstep(0.15, 0.43, motion.brawl_time())
+		pos.y -= yard._throws.overhead(slot) * smoothstep(0.15, 0.43, motion.brawl_time())
 	elif motion.combat_state() == &"throw":
-		pos.y -= 78.0 * (1.0 - smoothstep(0.12, 0.35, motion.brawl_time()))
+		pos.y -= yard._throws.overhead(slot) * (1.0 - smoothstep(0.12, 0.35, motion.brawl_time()))
 	# Keep two players on the same lane legible when they cross.
 	var ready: bool = slot != 0 and yard.party.doors.ready.has(slot)
 	var bounds := Rect2(pos - Vector2(25, 2), Vector2(99, 18))
@@ -56,6 +60,24 @@ func _display(rig: EmberGuard, motion, slot: int, health: int, mana: int, capaci
 		draw_string(Meter.FONT, pos + Vector2(-19, 11), "P%d" % slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COLOURS[slot-1])
 	_row(pos, float(health) / yard.MAX_HEALTH, Meter.HEALTH)
 	_row(pos + Vector2(0, 8), float(mana) / capacity, Meter.MANA)
+
+
+func _patient(rig: EmberGuard, slot: int, taken: Array[Rect2]) -> void:
+	var rect := Rect2(to_local(rig.global_position).round() - Vector2(22, 91), Vector2(44, 20))
+	for i in taken.size():
+		if not taken.any(func(other: Rect2) -> bool: return other.intersects(rect)):
+			break
+		rect.position.y -= rect.size.y + 1
+	taken.append(rect)
+	draw_rect(rect, INK)
+	var pos := rect.position
+	draw_string(Meter.FONT, pos + Vector2(4, 14), "P%d" % slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COLOURS[slot-1])
+	var ratio: float = yard.party.rescue.progress(slot)
+	var tint := Color("9aeaab") if ratio > 0 else Color("ffbd60")
+	draw_rect(Rect2(pos + Vector2(28, 7), Vector2(11, 3)), tint)
+	draw_rect(Rect2(pos + Vector2(32, 3), Vector2(3, 11)), tint)
+	if ratio > 0:
+		draw_rect(Rect2(pos + Vector2(1, 16), Vector2(42 * ratio, 3)), tint)
 
 
 func _row(pos: Vector2, ratio: float, palette: Array) -> void:

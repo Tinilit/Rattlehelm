@@ -29,6 +29,7 @@ const Chasm := preload("res://game/chasm.gd")
 const DRINK := preload("res://actors/ember_guard/guard_drink.gd")
 const CRAFT := preload("res://actors/ember_guard/guard_craft.gd")
 const LOOT := preload("res://actors/ember_guard/guard_loot.gd")
+const REVIVE := preload("res://actors/ember_guard/guard_revive.gd")
 const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const SUMMON_RELEASE := CAST.SUMMON_RELEASE
 const SUMMON_DURATION := CAST.SUMMON_DURATION
@@ -104,6 +105,9 @@ var movement_multiplier := 1.0
 # A tether pins the feet while leaving both weapon hands usable.
 var rooted := false
 var _lightning_sprint_left := 0.0
+const TONIC_TIME := 30.0
+var haste_left := 0.0
+var titan_left := 0.0
 # Crowds may sample locomotion less often without skipping attack boundaries.
 var simulation_step := STEP
 # The arena can coalesce visual samples. Collision-critical samples always
@@ -636,6 +640,38 @@ func _step_finisher(step: float) -> void:
 		_change_state(&"idle", 0.065)
 
 
+func apply_tonic(item: StringName) -> void:
+	if item == &"haste_potion":
+		haste_left = TONIC_TIME
+	elif item == &"titan_potion":
+		titan_left = TONIC_TIME
+		_rig.titan_active = true
+
+
+func clear_tonics() -> void:
+	haste_left = 0.0
+	titan_left = 0.0
+	_rig.titan_active = false
+	_rig.set_titan_scale(1.0)
+
+
+func _tick_tonics(delta: float) -> void:
+	if haste_left > 0.0:
+		haste_left = maxf(0.0, haste_left - delta)
+		if haste_left <= EPSILON:
+			haste_left = 0.0
+			if _lightning_sprint_left <= 0.0:
+				_limit_sprint()
+	if titan_left > 0.0:
+		titan_left = maxf(0.0, titan_left - delta)
+		if titan_left <= EPSILON:
+			titan_left = 0.0
+			_rig.titan_active = false
+			_rig.set_titan_scale(1.0)
+			return
+		_rig.set_titan_scale(move_toward(_rig.titan_scale, 1.0 + smoothstep(0.0, 0.25, titan_left), delta * 6.5))
+
+
 func charge_lightning_sprint() -> void:
 	if _player and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF:
 		_lightning_sprint_left = LIGHTNING_SPRINT_DURATION
@@ -645,6 +681,11 @@ func clear_lightning_sprint() -> void:
 	if _lightning_sprint_left <= 0.0:
 		return
 	_lightning_sprint_left = 0.0
+	if haste_left <= 0.0:
+		_limit_sprint()
+
+
+func _limit_sprint() -> void:
 	# An airborne player must not carry the bonus past the end of the spell.
 	var limit := LOCOMOTION.RUN_SPEED * movement_multiplier
 	_speed = minf(_speed, limit)
@@ -661,7 +702,7 @@ func _tick_lightning_sprint(delta: float) -> void:
 
 
 func _lightning_sprint_active() -> bool:
-	return _lightning_sprint_left > 0.0 and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF
+	return haste_left > 0.0 or (_lightning_sprint_left > 0.0 and _rig.held_item(&"far") == EmberGuard.CRYSTAL_STAFF)
 
 
 func _travel_speed(running: bool) -> float:
@@ -792,6 +833,20 @@ func begin_brawl(kind: StringName, direction: int) -> bool:
 	_face(direction)
 	_stance = COMBAT_STANCE
 	_start_prop_action(kind, 0.055 if kind != &"throw" else 0.0)
+	return true
+
+
+func begin_barrel(direction: int, throwing := false) -> bool:
+	if not begin_brawl(&"throw" if throwing else &"lift", direction):
+		return false
+	_prop_pose.barrel = true
+	return true
+
+
+func begin_toss(direction: int) -> bool:
+	if _state in GRAPPLE.MOVES or _state == &"drink" or not begin_brawl(&"throw", direction):
+		return false
+	_prop_pose.toss = true
 	return true
 
 
@@ -958,7 +1013,45 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 
 
 func _looting() -> bool:
-	return _loot_spot.is_finite() or _state == &"loot"
+	return _loot_spot.is_finite() or _state in [&"loot", &"revive"]
+
+
+func begin_revive(direction: int, contact: Vector2, stride: Vector2, breath: bool) -> bool:
+	if not _player or not can_switch_stance() or descent.active or rooted:
+		return false
+	_face(direction)
+	_block_held = false
+	_start_prop_action(&"revive", 0.08)
+	_prop_pose.rescue_contact = contact
+	_prop_pose.rescue_stride = stride
+	_prop_pose.rescue_breath = breath
+	return true
+
+
+func _step_revive(step: float, bounds: Vector2, area: WALKABLE_AREA) -> void:
+	var before := smoothstep(0.0, REVIVE.STEP, _state_time)
+	_state_time += step
+	if before < 1.0:
+		var progress := smoothstep(0.0, REVIVE.STEP, _state_time) - before
+		_move_on_plane(_prop_pose.rescue_stride * progress, bounds, area)
+	var point := _rig.to_local(_prop_pose.rescue_contact)
+	point.y += _platform_height / _body_scale()
+	_apply_pose(REVIVE.sample(_prop_pose, _state_time, point), step)
+
+
+func revive_progress() -> float:
+	return clampf((_state_time + EPSILON) / REVIVE.DURATION, 0, 1) if _state == &"revive" else 0.0
+
+
+func end_revive() -> void:
+	if _state == &"revive":
+		_resume_gait()
+
+
+func rise_after_revive() -> void:
+	_clear_reaction()
+	_damage = GuardDamageProfile.preset(&"knockdown")
+	_enter_reaction(&"get_up", 0.11)
 
 
 func _start_prop_action(state: StringName, gather: float) -> void:
@@ -1526,6 +1619,7 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 	_damage = profile.duplicate() as GuardDamageProfile
 	_fatal = fatal and recover_after <= 0.0
 	if fatal:
+		clear_tonics()
 		clear_lightning_sprint()
 	_impulse_direction = impulse_direction.normalized()
 	_reaction_time = 0.0
@@ -1719,7 +1813,8 @@ func snapshot() -> Dictionary:
 		and (jumping or _state == &"run" or _moving_action) \
 		and (_plane_velocity / GROUND_PROJECTION).length() > LOCOMOTION.RUN_SPEED * movement_multiplier * _body_scale() + EPSILON
 	return {
-		&"sprinting": sprinting, &"lightning_sprint_left": _lightning_sprint_left,
+		&"sprinting": sprinting, &"lightning_sprint_left": maxf(_lightning_sprint_left, haste_left),
+		&"titan_left": titan_left,
 		&"state": _state, &"phase": phase, &"locomotion_state": locomotion, &"blocking": is_blocking(),
 		&"attacking": attacking, &"airborne_attack": _air_attack,
 		&"stance": _stance, &"stance_transitioning": _is_stance_transitioning(),
@@ -1763,6 +1858,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 		_in_place = in_place
 		_clear_foot_locks()
 	_cast_cooldown = maxf(0.0, _cast_cooldown - delta)
+	if haste_left > 0.0 or titan_left > 0.0:
+		_tick_tonics(delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	if _lightning_sprint_left > 0.0 and _rig.held_item(&"far") != EmberGuard.CRYSTAL_STAFF:
 		clear_lightning_sprint()
@@ -1875,6 +1972,8 @@ func _advance(delta: float, move_axis: Vector2, running: bool, bounds: Vector2,
 			_approach_loot(step, bounds, area)
 		elif _state in GRAPPLE.MOVES:
 			_step_brawl(step, axis, bounds, area)
+		elif _state == &"revive":
+			_step_revive(step, bounds, area)
 		elif _state in [&"craft", &"drink"]:
 			_step_prop_action(step, axis, running, bounds, area)
 		elif _state == &"summon":
@@ -2933,7 +3032,7 @@ func _plane_destination(displacement: Vector2, bounds: Vector2, area: WALKABLE_A
 
 
 func _body_scale() -> float:
-	return maxf(absf(_rig.transform.x.x), EPSILON)
+	return maxf(absf(_rig.transform.x.x) / _rig.titan_scale, EPSILON)
 
 
 func _match_gait_phase(running: bool) -> void:
