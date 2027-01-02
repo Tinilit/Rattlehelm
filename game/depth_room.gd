@@ -69,8 +69,6 @@ const SINGLES := {
 	29: [8, 10, 16, 19], 30: [10, 19], 31: [3, 10, 12], 32: [3, 12],
 	33: [7, 15, 18], 34: [12, 15], 35: [5, 9, 17], 36: [2, 14],
 	37: [2, 11], 38: [2, 12], 39: [2, 20], 40: [2, 20],
-	41: [5, 18], 42: [5, 9], 43: [9, 16], 44: [5, 16],
-	45: [7, 18], 46: [7, 16], 47: [5, 18], 48: [16, 18],
 }
 # The landing area follows the painted top in both ground axes.
 const DECK_DEPTH := 46.0
@@ -103,6 +101,7 @@ var finale: bool:
 var through_passage: bool:
 	get: return not indoors and not finale
 var pits: Array[Rect2] = []
+var monuments: Array[Rect2] = []
 var spikes: Array[Rect2] = []
 var props := PackedVector2Array()
 var chest_position := Vector2.ZERO
@@ -317,8 +316,6 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 	if number == 1 or rng.randf() < CHEST_CHANCE:
 		_place_chest(rng)
 	_layout_floor()
-	if cemetery:
-		Chasm.place(self)
 
 
 func _layout_burial_wall() -> void:
@@ -339,8 +336,12 @@ func _layout_floor() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(room_seed, 847))
 	if cemetery:
-		platform_id = [41, 44, 43, 41, 42, 47, 46, 42, 45, 46, 46, 45, 48, 43, 47, 48][number - 1]
-	elif scenery >= 0:
+		_spread_patrol(rng)
+		if not indoors:
+			Chasm.place(self)
+			_place_monuments(rng)
+		return
+	if scenery >= 0:
 		platform_id = WORKSHOPS[DISTRICTS[scenery].id] + int(indoors)
 	elif indoors:
 		platform_id = 26 # Hearth Hall has a woodpile.
@@ -356,8 +357,8 @@ func _layout_floor() -> void:
 		var y := rng.randi_range(701, 753)
 		# Spools, drums and upright barrels are narrower than the carts
 		# and tables. Their visible rim overhangs the footing on both sides.
-		var low := 62 if platform_id in [22, 28, 32, 35, 37, 38, 39, 40, 46, 47, 48] else 84
-		var high := 118 if platform_id in [23, 24, 28, 31, 33, 35, 36, 41, 43, 45, 46, 47, 48] else 140
+		var low := 62 if platform_id in [22, 28, 32, 35, 37, 38, 39, 40] else 84
+		var high := 118 if platform_id in [23, 24, 28, 31, 33, 35, 36] else 140
 		if roll < 60 and rng.randf() < 0.5:
 			var pool: Array = SINGLES[platform_id]
 			platform_id = pool[rng.randi_range(0, pool.size() - 1)]
@@ -375,6 +376,48 @@ func _layout_floor() -> void:
 			_step_at(center - high * 0.5 - 19, y, low, LOW_STEP)
 			_step_at(center + low * 0.5 + 19, y, high, UPPER_DECK)
 	_spread_patrol(rng)
+
+
+func _place_monuments(rng: RandomNumberGenerator) -> void:
+	# Leave the middle lane and the first stretch of searchable wall open.
+	# Scan both sides of the street after the last patrol has moved off the pits.
+	var count := 2 if bays >= 9 and rng.randf() < 0.45 else 1
+	var left := 220
+	var span := width - 360 - left
+	var start := rng.randi_range(590 - left, span - 1)
+	var front := rng.randf() < 0.5
+	for offset in range(0, span, 42):
+		var x := left + (start + offset) % span
+		if not _clear_of_landmarks(Vector2(x, 0)) or absf(x - chest_position.x) < 160:
+			continue
+		if not monuments.is_empty() and absf(x - monuments[0].get_center().x) < 870:
+			continue
+		for near_side in [front, not front]:
+			if not near_side and x < 930:
+				continue
+			var y := rng.randi_range(740, 790) if near_side else rng.randi_range(534, 562)
+			var base := Rect2(x - 34, y - 14, 68, 28)
+			if not _monument_clear(base):
+				continue
+			monuments.append(base)
+			if monuments.size() == count:
+				return
+			front = not near_side
+			break
+
+
+func _monument_clear(base: Rect2) -> bool:
+	# Allow room for the whole carving, the run-up and the climbers on both banks.
+	for pit in pits:
+		if base.grow(152).intersects(pit):
+			return false
+	for site in props:
+		if base.grow_individual(90, 190, 90, 95).has_point(site):
+			return false
+	for enemy in enemies:
+		if base.grow_individual(64, 156, 64, 156).has_point(enemy):
+			return false
+	return true
 
 
 func _step_at(x: float, y: float, span: float, height: float) -> void:

@@ -91,12 +91,15 @@ func _run() -> void:
 	_check(not yard._stage.falling and yard._health.player == 52, "Landing beyond the rim is safe")
 	_crossings(hero)
 	_horde(hero)
+	_memorials()
 	yard.free()
 	quit(int(failures > 0))
 
 
 func _layout() -> void:
 	var valid := true
+	var monuments_clear := true
+	var pairs := 0
 	var required := 0
 	var bends := {}
 	var shapes := {}
@@ -110,6 +113,9 @@ func _layout() -> void:
 		for n in range(1, Plan.LAST_VAULT + 1):
 			var plan := Plan.new(n, seed_id, -1, false, &"", true, n)
 			var same := Plan.new(n, seed_id, -1, false, &"", true, n)
+			monuments_clear = monuments_clear and plan.monuments == same.monuments and _clear_bases(plan)
+			if plan.monuments.size() == 2:
+				pairs += 1
 			rift.select(plan, plan.pits)
 			var expected: int = wave_sizes[n - 1] if n <= 5 else 10
 			valid = valid and rift.count == expected and rift.rows.is_empty() == (expected == 0)
@@ -124,7 +130,8 @@ func _layout() -> void:
 						for tile in plan.pits:
 							valid = valid and not tile.grow(22).has_point(landing)
 			valid = valid and plan.pits == same.pits and (plan.pits.is_empty() if n == 1 else plan.pits.size() >= 3)
-			valid = valid and Plan.new(n, seed_id).pits.is_empty()
+			var village := Plan.new(n, seed_id)
+			valid = valid and village.pits.is_empty() and village.monuments.is_empty()
 			if plan.pits.is_empty():
 				continue
 			if plan.pits.front().position.y < plan.bounds.position.y + 7:
@@ -156,16 +163,37 @@ func _layout() -> void:
 				last = gap
 				for spawn in plan.enemies:
 					valid = valid and not gap.grow(34).has_point(spawn)
-				for barrier in plan.barriers:
-					valid = valid and not barrier.grow(80).intersects(gap)
+				for base in plan.monuments:
+					monuments_clear = monuments_clear and not base.grow(150).intersects(gap)
 				for prop in plan.props:
 					valid = valid and not gap.grow(48).has_point(prop)
 				for item in [plan.chest_position, plan.house, plan.well]:
 					valid = valid and not gap.grow(60).has_point(item)
+	_check(monuments_clear and pairs > 0, "Seeded monuments replace decks and leave patrols, graves, loot and banks clear")
 	_check(valid and bends.size() >= 3 and required in range(270, 740),
 		"Connected rows leave a narrow crossing, clear banks and safe spawns even in full-depth rifts")
 	_check(widths.size() == 3 and shapes.size() >= 20 and area >= openings * 14.0 * TILE * ROW,
 		"Distinct layouts span two to four tiles per row and average at least fourteen tiles per opening")
+
+
+func _clear_bases(plan: Plan) -> bool:
+	if plan.platform_id != 0 or not plan.barriers.is_empty() or not plan.platform_heights.is_empty():
+		return false
+	if plan.monuments.size() not in [1, 2]:
+		return false
+	for base in plan.monuments:
+		if not plan.bounds.encloses(base) or base.size != Vector2(68, 28):
+			return false
+		for spawn in plan.enemies:
+			if base.grow(54).has_point(spawn):
+				return false
+		for prop in plan.props:
+			if base.grow(85).has_point(prop):
+				return false
+		for point in [plan.house, plan.well, plan.chest_position, plan.entry, plan.exit]:
+			if base.grow(120).has_point(point):
+				return false
+	return true
 
 
 func _crossings(hero: Dictionary) -> void:
@@ -250,6 +278,54 @@ func _horde(guest: Dictionary) -> void:
 	arena.start_room(plan.bounds, [P1])
 	_check(not rift.mist.visible and arena._enemies[0].climb == null and arena._enemies[0].rig.clip_children
 		== CanvasItem.CLIP_CHILDREN_DISABLED, "Leaving mid-climb clears the fog and the reused actor's mask")
+
+
+func _memorials() -> void:
+	var plan := Plan.new(2, 37, -1, false, &"", false, 2)
+	yard._stage._upcoming = plan
+	yard._next_room()
+	var props = yard._props
+	var base := plan.monuments[0]
+	var statue: Sprite2D = props._monuments[0]
+	var floor_area: GuardWalkableArea = yard._floor
+	_check(statue.visible and statue.position == base.get_center() and yard._room_obstacles().has(base)
+		and not props.footprints().has(base), "A solid monument stays out of Auto's list of breakable loot")
+	yard.guard.position = base.get_center() - Vector2(74, 0)
+	yard.motion.reset(1)
+	var twice: bool = yard.motion.request_jump(Vector2.RIGHT, true)
+	for frame in 100:
+		if frame == 20:
+			twice = twice and yard.motion.request_jump(Vector2.RIGHT, true)
+		yard.motion.advance_2d(STEP, Vector2.RIGHT, true, floor_area)
+	_check(twice and yard.guard.position.x < base.position.x and yard.motion.visual_height() == 0
+		and floor_area.landing_at(base.get_center(), 250).z == 0, "A double jump cannot cross or perch on stone statuary")
+	props.blast(statue.global_position, 60, -100)
+	_check(statue.visible and yard._room_obstacles().has(base), "Explosions leave a permanent monument intact")
+	var grave: Sprite2D = props._items[1]
+	var p := grave.global_position
+	var hit: Dictionary = props.contact(60, p - Vector2(85, 60), p, 2, INF, true)
+	_check(grave.texture == props.STONE and hit.target == -2 and props.nearest_barrel(grave.position) == -1,
+		"Headstones have a projectile silhouette and cannot be thrown")
+	var breaks: Array[StringName] = []
+	var record := func(kind, _at, _dir): breaks.append(kind)
+	props.broken.connect(record)
+	var before := PackedVector2Array([p - Vector2(46, 70), p - Vector2(9, 70)])
+	var after := PackedVector2Array([p - Vector2(46, 47), p + Vector2(12, -47)])
+	props.sweep(p - Vector2(62, 0), before, after, 2)
+	props.sweep(p - Vector2(62, 0), before, after, 1)
+	props.broken.disconnect(record)
+	_check(not grave.visible and breaks == [&"stone"] and props._gold[1].visible
+		and not is_finite(props.contact(60, p - Vector2(85, 60), p, 2, INF, true).fraction),
+		"Co-op sweeps shatter the headstone once and remove it from shot tests")
+	yard._enter_house()
+	_check(not statue.visible and not yard._room_obstacles().has(base), "No memorials inside the refuge")
+	yard._leave_house()
+	_check(statue.visible and not grave.visible and yard._room_obstacles().has(base)
+		and yard._floor.contains(grave.position), "The statue returns and the shattered headstone leaves open floor")
+	yard._stage._upcoming = Plan.new(1, 37)
+	yard._next_room()
+	_check(not statue.visible and grave.texture == props.URN and not grave.region_enabled and not grave.shade.visible,
+		"Reused village sprites regain their original shape without a stone shadow")
 
 
 func _jump_across(gap: Rect2, twice: bool) -> bool:

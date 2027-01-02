@@ -21,7 +21,9 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Ground fighting.** Press **E** next to a standing or downed regular enemy. Aim with the mouse and press **E** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold left click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
 
-**Platforms.** Watch the shadow under your boots. Use a single jump for a low step. To reach the highest platform straight from the ground, jump again near the top of your first jump.
+**Village platforms.** Watch the shadow under your boots. Use a single jump for a low step. To reach the highest platform straight from the ground, jump again near the top of your first jump.
+
+**Cemetery stonework.** A single hit shatters a cracked headstone and frees the space it occupied. Pick up the gold by walking over it. The taller angel, obelisk, knight and raven monuments withstand explosions and block even a double jump. Walk around their bases.
 
 **Chasms.** In the second contract, connected tiles form broad hollows, hooks and winding faults. Some span the full depth of the road. A running jump clears a two-tile neck. To cross the widest sections, jump again just after the peak. Zombies and Auto look for narrower crossings. Throw a zombie into a chasm to finish it. A guard who falls takes 24 base damage and returns to their own last safe footing.
 

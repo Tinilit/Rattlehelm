@@ -1767,6 +1767,7 @@ func _room_obstacles() -> Array[Rect2]:
 	var solids := _props.footprints()
 	if _in_crypt:
 		solids.append_array(_stage.plan.barriers)
+		solids.append_array(_stage.plan.monuments)
 	if _stage.room_chest != null and _stage.room_chest.landed():
 		solids.append(global_transform.affine_inverse() * _stage.room_chest.footprint())
 	return solids
@@ -3541,7 +3542,7 @@ func _feedback_event(kind: StringName, point: Vector2, direction: Vector2) -> vo
 		&"explosion": weight = 2.8
 		&"execution": weight = 3.2
 		&"heavy", &"fire", &"lightning": weight = 1.8
-		&"wall", &"collision", &"wood", &"ceramic": weight = 1.15
+		&"wall", &"collision", &"wood", &"ceramic", &"stone": weight = 1.15
 		&"light", &"blood": weight = 0.85
 		&"bullet": weight = 0.55
 	if weight <= 0:

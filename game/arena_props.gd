@@ -17,11 +17,22 @@ const CRATE := preload("res://content/rooms/watch_gate/crate.png")
 const CASK := preload("res://content/rooms/watch_gate/cask.svg")
 const POWDER := preload("res://content/rooms/watch_gate/powder-keg.svg")
 const URN := preload("res://content/rooms/watch_gate/reliquary.png")
+const STONE := preload("res://content/contracts/memorials.png")
+const SHADOW := preload("res://actors/demon/art/aura.png")
+const CONTAINERS := [CASK, URN, CRATE, URN]
+# Upper row: cracked headstones. Lower row: permanent stone monuments.
+const CARVINGS := [
+	Rect2(74, 70, 256, 345), Rect2(455, 51, 242, 365),
+	Rect2(827, 40, 262, 379), Rect2(1208, 97, 267, 318),
+	Rect2(52, 514, 277, 471), Rect2(438, 504, 267, 483),
+	Rect2(824, 500, 270, 487), Rect2(1223, 504, 248, 483),
+]
+const CARVING_HEIGHTS := [99, 103, 106, 92, 156, 164, 162, 152]
 const PLACEMENT := [Vector2(295, 499), Vector2(468, 622), Vector2(1116, 514), Vector2(1020, 618)]
 const HALF_SIZE := Vector2(32, 13)
 # Model sizes are relative to the authored half-resolution hit silhouettes.
 # The same factor drives drawing, movement and projectile collision.
-const SIZE := {CASK: 0.86, POWDER: 0.86, URN: 0.74, CRATE: 0.78}
+const SIZE := {CASK: 0.86, POWDER: 0.86, URN: 0.74, CRATE: 0.78, STONE: 0.82}
 const HEIGHT := 123.0
 const HITBOX := Rect2(-33, -HEIGHT, 66, HEIGHT)
 # Painted bodies relative to the floor anchor, excluding the ground shadows.
@@ -30,12 +41,46 @@ const SHOT_ZONES := {
 	CASK: [Rect2(-44, -93, 88, 65), Rect2(-39, -115, 78, 110), Rect2(-26, -123, 52, 123)],
 	URN: [Rect2(-39, -79, 78, 42), Rect2(-33, -95, 66, 69), Rect2(-25, -125, 50, 124)],
 	CRATE: [Rect2(-45, -101, 76, 101), Rect2(-29, -118, 73, 105)],
+	STONE: [Rect2(-35, -94, 70, 94), Rect2(-22, -118, 44, 118), Rect2(-43, -15, 86, 15)],
 }
 const SPELL_ZONES := [HITBOX]
 
+
+class Prop extends Sprite2D:
+	var shade: Sprite2D
+
+	func container(art: Texture2D) -> void:
+		region_enabled = false
+		texture = art
+		texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		scale = Vector2.ONE * 0.5 * SIZE[art]
+		offset = Vector2(0, -116)
+		if shade:
+			shade.hide()
+
+	func stone(cell: int) -> void:
+		texture = STONE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		region_enabled = true
+		region_filter_clip_enabled = true
+		region_rect = CARVINGS[cell]
+		scale = Vector2.ONE * CARVING_HEIGHTS[cell] / region_rect.size.y
+		offset = Vector2(0, -0.5 * region_rect.size.y + 15)
+		if not shade:
+			shade = Sprite2D.new()
+			shade.texture = SHADOW
+			shade.show_behind_parent = true
+			shade.modulate = Color("100c1ce8")
+			add_child(shade)
+		shade.scale = Vector2(1.7, 0.37) * region_rect.size.x / SHADOW.get_size()
+		shade.show()
+
+
 var search := Search.new()
 var _room: Node2D
-var _items: Array[Sprite2D] = []
+var _items: Array[Prop] = []
+# Kept outside the loot and targeting lists, including Auto's breakable search.
+var _monuments: Array[Prop] = []
 var _gold: Dictionary[int, GoldPile] = {}
 var _gold_owner: Dictionary[int, int] = {}
 var _drops: Dictionary[int, AmmoDrop] = {}
@@ -55,11 +100,8 @@ func setup(room: Node2D) -> void:
 
 func _grow(count: int) -> void:
 	for index in range(_items.size(), count):
-		var sprite := Sprite2D.new()
-		sprite.texture = [CASK, URN, CRATE, URN][index % 4]
-		sprite.scale = Vector2.ONE * 0.5 * SIZE[sprite.texture]
-		sprite.offset = Vector2(0, -116)
-		sprite.position = Vector2.ZERO
+		var sprite := Prop.new()
+		sprite.container(CONTAINERS[index % 4])
 		sprite.hide()
 		_room.add_child(sprite)
 		_items.append(sprite)
@@ -85,7 +127,7 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 	# rounds and gold exactly where the player left them on the street.
 	if plan.indoors:
 		if not _indoors:
-			for nodes: Array in [_items, _drops.values(), _gold.values()]:
+			for nodes: Array in [_items, _monuments, _drops.values(), _gold.values()]:
 				for node: Node2D in nodes:
 					if node.visible:
 						_parked.append(node)
@@ -100,6 +142,20 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 		return
 	var placement := PackedVector2Array(PLACEMENT) if plan.has_portal else plan.props
 	_grow(placement.size())
+	for monument in _monuments:
+		monument.hide()
+	if enabled:
+		for i in plan.monuments.size():
+			if i == _monuments.size():
+				var sprite := Prop.new()
+				_room.add_child(sprite)
+				_monuments.append(sprite)
+			var monument := _monuments[i]
+			monument.stone(4 + posmod(plan.room_seed + i, 4))
+			monument.position = plan.monuments[i].get_center()
+			monument.modulate = Color.WHITE
+			monument.reset_physics_interpolation()
+			monument.show()
 	# Returning through the west door must not reroll or duplicate supplies.
 	if enabled and plan != _plan:
 		_plan = plan
@@ -118,10 +174,15 @@ func reset(enabled: bool, plan: Plan, equipped: Array) -> void:
 		var item := _items[i]
 		item.visible = enabled and i < placement.size()
 		if item.visible:
-			if item.texture in [CASK, POWDER]:
+			var art: Texture2D = CONTAINERS[i % 4]
+			if art == CASK:
 				# Stable on backtracking. Do not consume the loot or room RNG.
 				var roll := posmod(hash(Vector3i(plan.room_seed, i, 714)), 10)
-				item.texture = POWDER if roll < 3 else CASK
+				item.container(POWDER if roll < 3 else CASK)
+			elif plan.cemetery:
+				item.stone(posmod(plan.room_seed + i - i / 4, 4))
+			else:
+				item.container(art)
 			item.position = placement[i]
 			item.reset_physics_interpolation()
 		item.modulate = Color.WHITE
@@ -233,11 +294,17 @@ func gold_piles() -> int:
 
 func update_visibility(player: Vector2) -> void:
 	for item in _items:
-		if not item.visible:
-			continue
-		var offset := item.position - player
-		var overlap := (1.0 - smoothstep(18.0, 66.0, absf(offset.x))) * (1.0 - smoothstep(35.0, HEIGHT * SIZE[item.texture], offset.y))
-		item.modulate.a = 1.0 - 0.65 * overlap if offset.y > 0 else 1.0
+		if item.visible:
+			_fade(item, player, HEIGHT * SIZE[item.texture])
+	for monument in _monuments:
+		if monument.visible:
+			_fade(monument, player, monument.region_rect.size.y * monument.scale.y)
+
+
+func _fade(item: Prop, player: Vector2, height: float) -> void:
+	var offset := item.position - player
+	var overlap := (1.0 - smoothstep(18.0, 66.0, absf(offset.x))) * (1.0 - smoothstep(35.0, height, offset.y))
+	item.modulate.a = 1.0 - 0.65 * overlap if offset.y > 0 else 1.0
 
 
 func footprints() -> Array[Rect2]:
@@ -376,7 +443,12 @@ func break_object(index: int, direction: Vector2, shooter := 1) -> bool:
 		_gold[index].drop()
 	if _barrel_rewards.has(index):
 		_drops[index].drop(_barrel_rewards[index], item.position)
-	broken.emit(&"ceramic" if item.texture == URN else &"wood", item.global_position - Vector2(0, 62 * SIZE[item.texture]), direction)
+	var material := &"wood"
+	if item.texture == STONE:
+		material = &"stone"
+	elif item.texture == URN:
+		material = &"ceramic"
+	broken.emit(material, item.global_position - Vector2(0, 62 * SIZE[item.texture]), direction)
 	if item.texture == POWDER:
 		powder_ignited.emit(item.global_position - Vector2(0, 56), shooter)
 	return true

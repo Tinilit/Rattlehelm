@@ -12,6 +12,7 @@ const PALETTE := {
 	&"armour": [Color("ff991b"), Color("fffbd8")],
 	&"dust": [Color("ab8470"), Color("e1bc99")],
 	&"ceramic": [Color("d46c34"), Color("307080"), Color("ffcc82")],
+	&"stone": [Color("53546b"), Color("777e95"), Color("a4a7bb"), Color("c4c2b7")],
 	&"wood": [Color("aa5730"), Color("eeb46a"), Color("60362a")],
 	&"lightning": [Color("80d6ff"), Color("fffaff")],
 	&"fire": [Color("ff5726"), Color("fff579")],
@@ -29,6 +30,7 @@ const SOUNDS := {
 	&"spawn": [54, 0.54, 0.53, 157, 0.81],
 	&"wood": [295, 0.30, 0.86, -223, 0.9],
 	&"ceramic": [1160, 0.35, 0.45, -460, 0.6],
+	&"stone": [215, 0.33, 0.79, -146, 0.95],
 	&"fire": [93, 0.36, 0.7, -58, 0.89],
 	&"lightning": [221, 0.24, 0.88, 490, 0.55],
 }
@@ -105,6 +107,10 @@ func _synthesize(kind: StringName, spec: Array) -> AudioStreamWAV:
 			gain *= 3.0 * sin(t * PI)
 		elif kind == &"wood" or kind == &"ceramic":
 			gain *= 0.7 + 0.3 * cos(t * (27 + 43 * t))
+		elif kind == &"stone":
+			# A low crack followed by chips striking the paving in quick succession.
+			var chips := maxf(0.0, cos(t * (49.0 + 57.0 * t)))
+			gain *= 0.31 + 0.85 * chips * chips
 		noise = lerpf(noise, _random.randf_range(-1, 1), 0.96 if bright else 0.24)
 		phase += TAU * (float(spec[0]) + float(spec[3]) * sqrt(t)) / clip.mix_rate
 		var tone := 0.7 * sin(phase) + 0.3 * sin(phase * (2.66 if bright else 1.43))
@@ -165,6 +171,9 @@ func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
 		&"wood", &"ceramic":
 			_emit(kind, center, direction, 24)
 			_emit(&"dust", center, Vector2.UP, 12)
+		&"stone":
+			_emit(kind, center, direction, 18)
+			_emit(&"dust", center, Vector2.UP, 9)
 		&"lightning", &"fire":
 			_emit(kind, center, Vector2.ZERO, 20)
 		_:
@@ -174,7 +183,7 @@ func burst(kind: StringName, point: Vector2, direction: Vector2) -> void:
 
 func _emit(kind: StringName, at: Vector2, axis: Vector2, count: int) -> void:
 	var colors: Array = PALETTE[kind]
-	var debris := kind in [&"wood", &"ceramic"]
+	var debris := kind in [&"wood", &"ceramic", &"stone"]
 	var dust := kind == &"dust"
 	var impulse := axis.normalized() * 0.68
 	for i in mini(count, MAX_FLECKS - _live.size()):
@@ -189,6 +198,9 @@ func _emit(kind: StringName, at: Vector2, axis: Vector2, count: int) -> void:
 		f.duration = _random.randf_range(0.13, 0.31) * (1.85 if debris else 1.0)
 		if dust:
 			f.velocity = Vector2(f.velocity.x * 0.4, -absf(f.velocity.y) * 0.25)
+		elif kind == &"stone":
+			f.velocity *= 0.66
+			f.size *= 1.25
 		f.left = f.duration
 		_live.append(f)
 
@@ -293,13 +305,16 @@ func _draw_flecks() -> void:
 				_uv[i + 2] = Vector2.ONE
 				_uv[i + 3] = Vector2.DOWN
 				color.a = 0.52 * fade
-			&"wood", &"ceramic":
+			&"wood", &"ceramic", &"stone":
 				var axis := Vector2.from_angle(f.left * 18.0) * f.size
 				var across := axis.orthogonal() * (0.28 if f.material == &"wood" else 0.6)
 				_points[i] = pos - axis
 				_points[i + 1] = pos + across
 				_points[i + 2] = pos + axis
 				_points[i + 3] = pos - across
+				if f.material == &"stone":
+					_points[i + 1] += axis * 0.48
+					_points[i + 3] -= axis * 0.30 + across * 0.45
 				for j in 4:
 					_uv[i + j] = Vector2(0.5, 0.5)
 			_:
@@ -318,6 +333,9 @@ func _draw_flecks() -> void:
 				_uv[i + 3] = Vector2(0.67, 0)
 		for j in 4:
 			_colors[i + j] = color
+		if f.material == &"stone":
+			_colors[i + 1] = color.lightened(0.33)
+			_colors[i + 3] = color.darkened(0.5)
 		i += 4
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices.slice(0, _live.size() * 6),
 		_points, _colors, _uv, PackedInt32Array(), PackedFloat32Array(), _brush.get_rid())
