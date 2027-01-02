@@ -57,7 +57,7 @@ const NECRO_IMPACT := 1.2
 const KNIGHT_WARD_DURATION := 5.0
 const KNIGHT_WARD_RECOVERY := 7.0
 const RICOCHET_PLAYER_SCALE := 0.25
-const UNDEAD_RECOVERY := 10.0
+const UNDEAD_RECOVERY := 5.0
 enum ImpactMode { NORMAL, KICK, FINISH, TITAN }
 const TITAN_PUSH := 900.0
 const GATE_LORDS := [&"kragmol", &"velzar", &"gornox"]
@@ -86,7 +86,7 @@ const ARC_CRIT_INTERVAL := 0.6
 const BOSS_ATTACKS := [&"horizontal", &"heavy", &"reverse"]
 # A fiend survives a full greatsword hit (48) or a close shotgun blast (49).
 const BASE_HEALTH := 54
-const HEALTH := [BASE_HEALTH, 40, 88, 0, 68, 280, BASE_HEALTH * 3] # The Sovereign uses boss_health.
+const HEALTH := [BASE_HEALTH, 40, 88, 0, 68, 280, BASE_HEALTH * 9] # The Sovereign uses boss_health.
 const PACE := [1.0, 1.23, 0.83, 1.08, 1.08, 1.06, 1.23]
 const RESISTANCE := [1.0, 1.15, 0.52, 0.21, 1.0, 0.32, 0.85]
 const MAX_TRANSFERS := 2
@@ -352,10 +352,10 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 		cemetery = street.cemetery
 	_vault = street.number if cemetery and street != null else 0
 	_knight_posts.clear()
-	if _vault > 0:
+	if _vault > 0 and street.knight_count > 0:
 		_vault_seed = street.room_seed
 		_knight_posts.append(1)
-		if _vault >= 5:
+		if street.knight_count > 1:
 			_knight_posts.append(5)
 	_with_elites = with_elites and not cemetery
 	_roster.clear()
@@ -441,7 +441,7 @@ func reset() -> void:
 			_place_patrol()
 			if not _rift.rows.is_empty():
 				_rift.reset(get_parent().get_node(^"WatchCrypt"))
-				_total += Horde.COUNT
+				_total += _rift.count
 				_cleared = false
 
 
@@ -478,7 +478,7 @@ func _acquire_slot() -> int:
 	# Lifetime summon counts can grow without increasing the rig budget.
 	var capacity := max_demons if _portal_room else _room_positions.size() + SUMMON_LIMIT
 	if not _rift.rows.is_empty():
-		capacity = _room_positions.size() + Horde.COUNT
+		capacity = _room_positions.size() + _rift.count
 	if _second_portal:
 		capacity = GATE_ARMY + 2 # Velzar's mirrors are outside the portal count.
 	var pool_size := mini(_enemies.size(), capacity)
@@ -933,8 +933,8 @@ func _advance_rift(delta: float) -> void:
 		enemy.motion.reset(int(edge.z))
 		enemy.climb = Climb.new()
 		enemy.climb.start(enemy.rig, lip, landing, _rift.rows)
-	elif _rift.released < Horde.COUNT:
-		prepare_slots(mini(_room_positions.size() + Horde.COUNT, _spawned + 2))
+	elif _rift.released < _rift.count:
+		prepare_slots(mini(_room_positions.size() + _rift.count, _spawned + 2))
 
 
 func tick(delta: float) -> void:
@@ -2549,6 +2549,13 @@ func _hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 func _apply_impact(index: int, profile: Damage, direction: Vector2, damage: int, point: Vector2,
 		critical: bool, blocked: bool, transfers: int, finishing := false) -> bool:
 	var enemy := _enemies[index]
+	# A living knight slides under heavy blows. Apply this at the shared
+	# impact boundary so a collision transfers momentum under the same rule.
+	if enemy.kind == KNIGHT and damage < enemy.health and profile.causes_knockdown:
+		var slide := Damage.preset(&"ground_knockback")
+		slide.knockback_velocity = profile.knockback_velocity
+		slide.hitstop_duration = profile.hitstop_duration
+		profile = slide
 	var reaction := profile.reaction
 	if enemy.kind in [BOSS, BRUTE]:
 		# Committed axe swings absorb the reaction but still take damage.

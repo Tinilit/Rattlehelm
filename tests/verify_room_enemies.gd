@@ -716,9 +716,10 @@ func _check_cemetery() -> void:
 				seen[enemy.skin] = true
 			outfits[enemy.skin] = true
 		var total: int = _encounter.progress().spawned
-		_check(patrol and guards == (2 if depth >= 5 and total >= 6 else 1) and outfits.size() == mini(5, total - guards)
+		var expected_guards := 0 if depth < 3 else (1 if depth < 5 else 2)
+		_check(patrol and guards == expected_guards and outfits.size() == mini(5, total - guards)
 			and not _encounter.progress().portal_room,
-			"Vault %d mixes shamblers and Smith knights without portal reinforcements" % depth)
+			"Vault %d fields the expected knight count (%d) and shambler lineup without a portal" % [depth, expected_guards])
 	_check(seen.size() == 5 and knights.has_all([&"vampire_92", &"vampire_97"]),
 		"All five shambler rigs and both knight designs appear in the cemetery")
 	_check_knights()
@@ -741,8 +742,8 @@ func _check_knights() -> void:
 	_player.equip_hand(&"near", &"pistol")
 	_player.position = Vector2(500, 516)
 	# Cycle the same knight rig from steel to necro and back.
-	for run in [1, 2, 1]:
-		var room := Encounter.Street.new(1, run, -1, false, &"", false, 1)
+	for run in [3, 1, 3]:
+		var room := Encounter.Street.new(3, run, -1, false, &"", false, 3)
 		motion.reset(1)
 		_encounter.start_room(FLOOR, posts, [], false, room)
 		var guard := _encounter._enemies[1]
@@ -752,7 +753,7 @@ func _check_knights() -> void:
 			_check(blades[guard.necro_sword] == blade, "The original sword returns on the recycled Smith rig")
 		blades[guard.necro_sword] = blade
 		var start := guard.health
-		_check(start == _encounter._enemies[0].health_max * 3, "A knight has three times a standard zombie's HP")
+		_check(start == _encounter._enemies[0].health_max * 9, "A knight has nine times a standard zombie's HP")
 		var landed := _encounter.spell_hit(1, Encounter.Book.BULLET, Vector2.RIGHT, &"pistol")
 		_check(_encounter.knight_blocking(1) and not landed and guard.health == start,
 			"The raised necro shield rejects the entire shot")
@@ -773,7 +774,7 @@ func _check_knights() -> void:
 			_check(hits[guard.necro_sword] == damage, "Returning to the same vault restores the same blade")
 		hits[guard.necro_sword] = damage
 		_encounter.trap_hit(1, 1000, Vector2.RIGHT)
-		_check(guard.alive() and guard.health == 0 and guard.downed_time == 10.0 and _encounter.progress().killed == 0
+		_check(guard.alive() and guard.health == 0 and guard.downed_time == 5.0 and _encounter.progress().killed == 0
 			and guard.antimagic_time == 0.0 and not guard.ward.visible and not _encounter.knight_blocking(1),
 			"A fallen knight drops both guards and awaits a stake or revival")
 	_check(hits.has_all([false, true]) and hits[true] > hits[false], "The rare necro blade hits harder")
@@ -788,7 +789,7 @@ func _check_knights() -> void:
 	_encounter.critical_chance = saved_crit
 	motion.reset(1)
 	var gap := Rect2(400, FLOOR.position.y, 100, FLOOR.size.y)
-	_encounter.start_room(FLOOR, posts, [gap], false, Encounter.Street.new(2, 5, -1, false, &"", false, 2))
+	_encounter.start_room(FLOOR, posts, [gap], false, Encounter.Street.new(4, 5, -1, false, &"", false, 4))
 	var knight := _encounter._enemies[1]
 	var jumped := false
 	for i in 180:
@@ -830,7 +831,7 @@ func _check_shield_wear(posts: PackedVector2Array) -> void:
 		and not _encounter.spell_hit(1, Encounter.Book.SPELLS.lightning, Vector2.RIGHT, &"lightning"),
 		"The last block absorbs excess damage and leaves the knight's blade and magic ward intact")
 	var dropped := _encounter.trap_hit(1, 1000, Vector2.RIGHT) and knight.health == 0 and knight.downed_time > 0.0
-	_advance(675)
+	_advance(375)
 	_check(dropped and knight.health == knight.health_max and knight.shield_hp == 0 and not knight.rig.has_shield()
 		and not _encounter.knight_blocking(1), "Revival does not regrow the destroyed shield")
 	_encounter.start_room(FLOOR, posts, [], false, room)
@@ -846,7 +847,7 @@ func _check_knight_cover(posts: PackedVector2Array) -> void:
 	shooter.equip_hand(&"near", &"pistol")
 	var guest := {&"rig": shooter, &"motion": Motion.new(shooter), &"health": 100}
 	_encounter.set_allies([guest])
-	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(1, 1, -1, false, &"", false, 1))
+	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(3, 1, -1, false, &"", false, 3))
 	var knight := _encounter._enemies[1]
 	_advance(30)
 	_check(knight.rig.position.is_equal_approx(posts[1]) and knight.motion.facing() == 1 and knight.intent == &"block"
@@ -862,7 +863,7 @@ func _check_knight_cover(posts: PackedVector2Array) -> void:
 
 
 func _check_knight_ward(posts: PackedVector2Array) -> void:
-	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(1, 1, -1, false, &"", false, 1))
+	_encounter.start_room(FLOOR, posts, [], false, Encounter.Street.new(3, 1, -1, false, &"", false, 3))
 	var knight := _encounter._enemies[1]
 	var serial := knight.motion.attack_id()
 	_advance(47)

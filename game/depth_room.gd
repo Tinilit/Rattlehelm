@@ -11,6 +11,9 @@ const NECROPOLIS := [
 	"Keeper's Lodge", "Watch Post", "Sanctuary", "Infirmary",
 ]
 const LAST_VAULT := 16
+# Patrol counts include the knights. Climbers are counted separately so
+# they can arrive gradually without overcrowding the entrance.
+const VAULT_PATROLS := [4, 4, 7, 8, 9]
 # Each street has a distinct sequence of full-resolution paintings. The two
 # moonless graveyard walls separate open skies on the longest walks.
 const IVY := 21
@@ -130,8 +133,20 @@ var summoner_count: int:
 		if has_portal:
 			return 0
 		return (number + 1) / 5 if number > PORTAL_STREET else int(allows_elite_patrol)
+var knight_count: int:
+	get:
+		if not cemetery or number < 3:
+			return 0
+		return 1 if number < 5 else 2
+var rift_size: int:
+	get:
+		if not cemetery or number < 2 or number == 3:
+			return 0
+		return 5 if number == 2 else 10
 var patrol_size: int:
 	get:
+		if cemetery and not indoors and number <= VAULT_PATROLS.size():
+			return VAULT_PATROLS[number - 1]
 		if number <= PORTAL_STREET or has_portal:
 			return enemies.size()
 		return boss_count + brute_count + summoner_count + 4 + mini(2, number % 5)
@@ -286,7 +301,10 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 				props.append(site)
 		var patrol := 574.0 if bay == 1 else x + rng.randf_range(-12, 12)
 		var lane := rng.randf_range(497, 616)
-		if number > PORTAL_STREET:
+		if cemetery or number > PORTAL_STREET:
+			# A short patrol still covers the walk to the exit.
+			if posts < bays - 2 and bay != 1 + roundi(enemies.size() * (bays - 3.0) / (posts - 1)):
+				continue
 			# Spread pairs across the street, on opposite depth lanes.
 			if enemies.size() < posts:
 				enemies.append(Vector2(patrol, lane))

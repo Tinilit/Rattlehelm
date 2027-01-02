@@ -1,5 +1,5 @@
 extends SceneTree
-## Death credit, ten prone seconds, permanent finishers and shared party inputs.
+## Death credit, five prone seconds, permanent finishers and shared party inputs.
 const Main := preload("res://game/Main.tscn")
 const Encounter := preload("res://game/crypt_encounter.gd")
 const Plan := preload("res://game/depth_room.gd")
@@ -64,15 +64,15 @@ func _down() -> void:
 func _recovery() -> void:
 	_setup()
 	_down()
-	_check(foe.health == 0 and foe.motion.is_prone() and absf(foe.downed_time - 10.0) <= STEP
+	_check(foe.health == 0 and foe.motion.is_prone() and absf(foe.downed_time - 5.0) <= STEP
 		and not arena.cleared() and arena.living_count() == 1 and arena._killed == 0,
 		"A fallen zombie holds the door without earning a kill")
 	_check(not arena.spell_hit(0, SPELL, Vector2.RIGHT) and not arena.cleared(), "Plain attacks do not finish a resting zombie")
-	_step(593)
-	_check(foe.motion.is_prone() and foe.health == 0 and not foe.dispersed, "Still down just before ten seconds")
+	_step(293)
+	_check(foe.motion.is_prone() and foe.health == 0 and not foe.dispersed, "Still down just before five seconds")
 	_step(12)
 	_check(foe.health == foe.health_max and foe.motion.combat_state() == &"get_up"
-		and arena._killed == 0 and arena.living_count() == 1, "One full-health rise at ten seconds")
+		and arena._killed == 0 and arena.living_count() == 1, "One full-health rise at five seconds")
 	_step(58)
 	_down()
 	yard.guard.position = foe.rig.position - Vector2(45, 0)
@@ -124,7 +124,7 @@ func _throw() -> void:
 	yard.motion.aim_at(yard.to_global(foe.rig.position + Vector2(160, 0)))
 	yard._submit(&"grab")
 	_step(65)
-	_check(foe.health == 0 and foe.motion.is_prone() and foe.downed_time > 8.0 and not arena.cleared(),
+	_check(foe.health == 0 and foe.motion.is_prone() and foe.downed_time > 3.0 and not arena.cleared(),
 		"Landing on solid ground preserves the longer zombie recovery")
 	var pit := Rect2(692, 564, 160, 72)
 	_setup([pit])
@@ -168,12 +168,12 @@ func _down_knight(depth: int) -> void:
 	yard.motion.reset(1)
 	yard._inputs.clear()
 	arena.set_obstacles([])
-	var vault := Plan.new(depth, 1, -1, false, &"", false, 1)
+	var vault := Plan.new(depth, 1, -1, false, &"", false, depth)
 	arena.start_room(yard._stage.plan.bounds, [FEET + Vector2(280, 0), FEET], [], false, vault)
 	arena._finishing_hit(0, &"hit_reaction", Vector2.DOWN, 9999, 0.0, FEET)
 	foe = arena._enemies[1]
 	arena.critical_chance = 1.0
-	if depth == 1:
+	if depth == 3:
 		arena.spell_hit(1, SPELL, Vector2.RIGHT, &"pistol")
 	else:
 		foe.health = 1
@@ -183,20 +183,20 @@ func _down_knight(depth: int) -> void:
 			break
 		_step(1)
 	_check(foe.kind == Encounter.KNIGHT and foe.health == 0 and foe.motion.is_prone()
-		and absf(foe.downed_time - 10.0) <= STEP and foe.execution == null and arena._killed == 1,
+		and absf(foe.downed_time - 5.0) <= STEP and foe.execution == null and arena._killed == 1,
 		"Knight %d keeps its armour intact after a lethal critical or explosion" % depth)
 	yard.guard.position = foe.rig.position - Vector2(50, 0)
 
 
 func _knights() -> void:
-	_down_knight(1)
+	_down_knight(3)
 	arena.detonate(foe.rig.global_position, 1)
-	_step(594)
+	_step(294)
 	_check(foe.health == 0 and foe.motion.is_prone() and not arena.cleared(), "A blast cannot finish a fallen knight")
 	_step(12)
 	_check(foe.health == foe.health_max and foe.motion.combat_state() == &"get_up"
-		and arena._killed == 1, "An unstaked knight rises at ten seconds with all its health")
-	_down_knight(2)
+		and arena._killed == 1, "An unstaked knight rises at five seconds with all its health")
+	_down_knight(4)
 	var blows: Array[float] = []
 	var exhalations: Array[Vector2] = []
 	var listen_breath := func(_voice: AudioStreamPlayer2D, at: Vector2) -> void: exhalations.append(at)
@@ -314,7 +314,7 @@ func _coop() -> void:
 	_step(ceili(Poses.STAKE_TIME / STEP))
 	_check(arena.cleared() and arena._killed == 1, "Simultaneous attacks award one kill")
 	yard.party.command([2, "input", 0, 0, 0.35, 0.75, 0])
-	_down_knight(1)
+	_down_knight(3)
 	# Test simultaneous claims without the host's fallback swing
 	# interrupting the guest via deliberate friendly fire.
 	yard.party.command([1, "friendly_fire", false])

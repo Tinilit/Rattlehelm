@@ -45,6 +45,7 @@ func _run() -> void:
 	_check_heavy_target()
 	_check_transfer()
 	_check_walls()
+	_check_knight_balance()
 	_stage.free()
 	quit(1 if _failures else 0)
 
@@ -201,6 +202,55 @@ func _check_walls() -> void:
 	_advance(18)
 	_check(_arena.cleared() and enemy.health == 0 and _numbers == [5, 3] and _crits == 0,
 			"A lethal obstacle impact clears the room with no execution or extra credit")
+
+
+func _check_knight_balance() -> void:
+	var street := Encounter.Street.new(3, 12, -1, false, &"", false, 3)
+	_motion.reset(1)
+	_player.position = Vector2(320, 640)
+	_arena.set_obstacles([])
+	_arena.start_room(FLOOR, [Vector2(1070, 640), Vector2(380, 640)], [], false, street)
+	var knight := _arena._enemies[1]
+	_check(knight.kind == Encounter.KNIGHT and knight.health == 486 and knight.health_max == 486,
+			"An unscaled vampire knight starts at 486 HP")
+	_arena.grapple.command({}, &"grab", false, Vector2.ZERO)
+	_check(_motion.combat_state() != &"lift", "A living knight cannot be lifted to force a fall")
+	_arena.detonate(_arena.aim_point(1), 1, 1, 215.0, 125)
+	_check(knight.health == 361 and knight.motion.combat_state() == &"ground_knockback",
+			"A powder keg damages the knight and pushes it without a launch")
+	_advance(32)
+	_motion.apply_tonic(&"titan_potion")
+	_arena._player_hit(_arena._host, 1, &"airborne_knockback", Vector2.RIGHT, 24, 0, _arena.aim_point(1), false, &"near", false)
+	_check(knight.health == 337 and knight.motion.plane_knockback_velocity().x > 600.0
+			and knight.motion.combat_state() == &"ground_knockback", "Titan strikes retain their horizontal force")
+	_motion.clear_tonics()
+	_advance(32)
+	knight.health = 6
+	_arena._hit(1, &"knockdown", Vector2.RIGHT, 5, 0.02, _arena.aim_point(1))
+	var upright := knight.health == 1
+	for frame in 32:
+		_advance(1)
+		upright = upright and not knight.motion.is_prone() and knight.motion.visual_height() == 0.0
+	_check(upright, "One HP is enough to stay on foot through the whole hit reaction")
+	_arena.trap_hit(1, 1)
+	_advance(50)
+	_check(knight.health == 0 and knight.motion.is_prone() and knight.downed_time > 0,
+			"The last HP opens the normal stake window")
+	_player.position = knight.rig.position - Vector2(52, 0)
+	_arena.grapple.command({}, &"grab", false, Vector2.ZERO)
+	_check(_motion.combat_state() == &"lift", "Fallen knights can still be carried")
+	_arena.grapple.clear()
+
+	# Check the collision path that bypasses the weapon presets.
+	_arena.start_room(FLOOR, [Vector2(520, 640), Vector2(548, 640)], [], false, street)
+	_player.position = Vector2(290, 640)
+	_feedback.clear()
+	for enemy in _arena._enemies:
+		enemy.stun = 0.5
+	_arena.spell_hit(0, HEAVY, Vector2.RIGHT)
+	_advance(16)
+	_check(_feedback.has(&"collision") and knight.health < knight.health_max
+			and knight.motion.combat_state() == &"ground_knockback", "A launched zombie cannot topple a knight")
 
 
 func _advance(frames: int) -> void:

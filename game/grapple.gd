@@ -82,6 +82,8 @@ func _closest(actor: EmberGuard, lift: bool) -> int:
 		if enemy.downed_time > 0.0 and _being_staked(index):
 			continue
 		if lift:
+			if enemy.kind == _room.KNIGHT and enemy.health > 0:
+				continue
 			if enemy.kind == _room.BRUTE or _room.is_boss(index) or enemy.motion.visual_height() > 0.0:
 				continue
 		elif not enemy.motion.is_prone():
@@ -298,7 +300,7 @@ func _advance_stake(hero, move: Move, enemy, time: float, lost_target: bool) -> 
 		return
 	if enemy.kind == _room.KNIGHT:
 		# Pin only while the hero is actually bracing the stake. Interrupting
-		# the attempt must not start another ten-second recovery window.
+		# the attempt must not restart the recovery timer.
 		enemy.motion.hold_down(0.1)
 		while move.hammer_hits < Poses.Stake.BLOWS.size() and time >= Poses.Stake.BLOWS[move.hammer_hits]:
 			move.hammer_hits += 1

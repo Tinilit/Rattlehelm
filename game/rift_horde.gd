@@ -3,11 +3,11 @@ extends RefCounted
 ## the spawn clock: it burns until the last pair of boots is on the bank.
 
 const Mist := preload("res://game/rift_mist.gd")
-const COUNT := 10
 const RANGE := 485.0
 const STEP_OUT := 50.0
 const INTERVALS := [0.45, 1.05, 0.42, 0.55, 1.1, 0.45, 1.0, 0.42, 0.55]
 var rows: Array[Rect2] = []
+var count := 0
 var mist: Mist
 var started := false
 var released := 0
@@ -20,13 +20,15 @@ var _right := 0.0
 
 func select(street, pits: Array[Rect2]) -> void:
 	rows.clear()
-	if street == null or not street.cemetery or street.indoors or street.merchant_house or street.finale or pits.size() < 3:
+	count = 0
+	released = 0
+	landed = 0
+	started = false
+	if street == null or street.rift_size == 0 or pits.size() < 3:
 		return
+	count = street.rift_size
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(street.room_seed, 931))
-	# Introduce the encounter on Raven Hill. Leave ordinary gaps elsewhere.
-	if street.number > 1 and rng.randf() >= 0.55:
-		return
 	var first := rng.randi_range(0, pits.size() - 1)
 	while first > 0 and _joined(pits[first - 1], pits[first]):
 		first -= 1
@@ -68,8 +70,8 @@ func hide() -> void:
 
 
 func advance(delta: float, party: Array) -> bool:
-	mist.advance(delta, landed < COUNT)
-	if released == COUNT:
+	mist.advance(delta, landed < count)
+	if released >= count:
 		return false
 	if not started:
 		for hero in party:

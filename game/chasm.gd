@@ -42,7 +42,7 @@ var _elapsed := 0.0
 
 
 static func place(plan) -> void:
-	if not plan.cemetery or plan.indoors or not plan.pits.is_empty():
+	if not plan.cemetery or plan.number < 2 or not plan.pits.is_empty():
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(plan.room_seed, 6543))

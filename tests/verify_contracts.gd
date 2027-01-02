@@ -98,8 +98,8 @@ func _run() -> void:
 		var arena = yard._encounter
 		var plan = stage.plan
 		_check(yard._in_crypt and plan.cemetery and plan.number == n and not plan.has_portal
-			and plan.painting_id == n and arena.living_count() >= 4 and not plan.pits.is_empty(),
-			"Vault %d has its own scenery, a patrol and a usable pit" % n)
+			and plan.painting_id == n and arena.living_count() >= 4 and plan.pits.is_empty() == (n == 1),
+			"Vault %d has its own scenery, a patrol and the correct terrain" % n)
 		if plan.number != n:
 			break
 		for id in arena.live_positions():
@@ -125,6 +125,17 @@ func _run() -> void:
 				"Resuming through the board keeps the same tomb and patrol")
 		if plan.finale:
 			_check(stage.gate.lift == 0.0, "The Last Mausoleum cannot be bypassed")
+		if plan.merchant_house or plan.finale:
+			# Clear the outside horde before asking for the shop or the final exit.
+			yard.guard.position = arena.wave_approach(yard.guard.position)
+			for frame in 720:
+				arena.tick(1.0 / 60.0)
+				for id in arena.live_positions():
+					arena.spell_hit(id, FINISH, Vector2.RIGHT, &"pistol")
+				if arena.cleared():
+					break
+			_check(arena.cleared() and arena._rift.landed == (5 if n == 2 else 10),
+				"The full wave counts before entering the refuge or finishing the cemetery")
 		_step(65)
 		if plan.merchant_house:
 			yard.guard.position = plan.house
@@ -153,8 +164,9 @@ func _run() -> void:
 		"The cemetery fields the five zombies and two black knights, with four safe shops")
 	yard._encounter.critical_chance = crit
 	var last_x: float = yard.guard.position.x
+	var guest_last_x: float = guest.rig.position.x
 	_step(205)
-	_check(yard._victory > 0.0 and yard.guard.position.x > last_x and guest.rig.position.x > last_x,
+	_check(yard._victory > 0.0 and yard.guard.position.x > last_x and guest.rig.position.x > guest_last_x,
 		"Both heroes run to the east after the final kill")
 	_step(450)
 	_check(not yard._in_crypt and board.finished(2) and not board.finished(1) and yard._near_board(yard.guard),

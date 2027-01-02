@@ -207,7 +207,7 @@ func _boss_supply() -> void:
 func _solo_return() -> void:
 	yard.reset_training()
 	_check(yard.set_loadout(&"pistol"), "Equip a pistol for a solo return")
-	var plan := Plan.new(1, 42, -1, false, &"", false, 1)
+	var plan := Plan.new(3, 42, -1, false, &"", false, 3)
 	plan.pits.clear()
 	plan.props.clear()
 	plan.enemies = PackedVector2Array([Vector2(900, 535), Vector2(650, 535)])
@@ -245,7 +245,7 @@ func _necroshield() -> void:
 	guest.motion.reset_ammo()
 	guest.effects.clear()
 	yard._magic.clear()
-	var plan := Plan.new(1, 42, -1, false, &"", false, 1)
+	var plan := Plan.new(4, 42, -1, false, &"", false, 4)
 	plan.pits.clear()
 	# List the enemy behind the knight first. The ray must stop by distance,
 	# even if the covered target was registered before the shield.
@@ -289,6 +289,10 @@ func _necroshield() -> void:
 	yard._on_spell_struck(1, &"pistol", Vector2(598, 440), Vector2.RIGHT, {})
 	_check(knight.health == knight.health_max - Book.BULLET.damage and knight.shield_hp == 0
 		and reports.count(&"necroshield_break") == 1, "The next round hits the knight without a second shatter")
+	_check(arena.spell_hit(1, Book.RAIL, Vector2.RIGHT, Guns.RAILGUN)
+		and knight.health == 486 - Book.BULLET.damage - Book.RAIL.damage
+		and knight.downed_time == 0.0 and not knight.motion.is_prone(),
+		"The exposed knight takes full rail damage and stays upright with positive HP")
 
 	for gun: StringName in [&"pistol", Guns.SAWED_OFF]:
 		var close := gun == Guns.SAWED_OFF

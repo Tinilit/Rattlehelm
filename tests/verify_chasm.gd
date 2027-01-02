@@ -103,16 +103,19 @@ func _layout() -> void:
 	var widths := {}
 	var openings := 0
 	var area := 0.0
-	var active := 0
+	var wave_sizes := [0, 5, 0, 10, 10]
+	var patrols := [4, 4, 7, 8, 9]
 	var rift := preload("res://game/rift_horde.gd").new()
 	for seed_id in 60:
 		for n in range(1, Plan.LAST_VAULT + 1):
 			var plan := Plan.new(n, seed_id, -1, false, &"", true, n)
 			var same := Plan.new(n, seed_id, -1, false, &"", true, n)
 			rift.select(plan, plan.pits)
+			var expected: int = wave_sizes[n - 1] if n <= 5 else 10
+			valid = valid and rift.count == expected and rift.rows.is_empty() == (expected == 0)
+			if n <= 5:
+				valid = valid and plan.enemies.size() == patrols[n - 1]
 			if not rift.rows.is_empty():
-				active += 1
-				valid = valid and not plan.merchant_house and not plan.finale
 				for row in rift.rows:
 					for sign_x in [-1, 1]:
 						var x: float = (row.position.x if sign_x < 0 else row.end.x) + rift.STEP_OUT * sign_x
@@ -120,9 +123,7 @@ func _layout() -> void:
 						valid = valid and plan.bounds.has_point(landing)
 						for tile in plan.pits:
 							valid = valid and not tile.grow(22).has_point(landing)
-			else:
-				valid = valid and n != 1
-			valid = valid and plan.pits == same.pits and plan.pits.size() >= 3
+			valid = valid and plan.pits == same.pits and (plan.pits.is_empty() if n == 1 else plan.pits.size() >= 3)
 			valid = valid and Plan.new(n, seed_id).pits.is_empty()
 			if plan.pits.is_empty():
 				continue
@@ -165,7 +166,6 @@ func _layout() -> void:
 		"Connected rows leave a narrow crossing, clear banks and safe spawns even in full-depth rifts")
 	_check(widths.size() == 3 and shapes.size() >= 20 and area >= openings * 14.0 * TILE * ROW,
 		"Distinct layouts span two to four tiles per row and average at least fourteen tiles per opening")
-	_check(active in range(250, 550), "Only some cemetery streets have a glowing chasm")
 
 
 func _crossings(hero: Dictionary) -> void:
@@ -216,7 +216,7 @@ func _crossings(hero: Dictionary) -> void:
 
 func _horde(guest: Dictionary) -> void:
 	var arena: Encounter = yard._encounter
-	var plan := Plan.new(1, 10, -1, false, &"", false, 1)
+	var plan := Plan.new(5, 0, -1, false, &"", false, 5)
 	arena.set_obstacles([])
 	yard.guard.position = Vector2(100, 600)
 	guest.rig.position = yard.guard.position
