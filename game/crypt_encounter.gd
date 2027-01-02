@@ -2470,7 +2470,7 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 	# Keep the guardian's armour response. In particular, a shotgun blast
 	# must not launch him or keep restarting his get-up between abilities.
 	if _enemies[index].kind == BOSS and Guns.AMMUNITION.has(kind):
-		reaction = &"stagger" if kind == Guns.RIFLE or Book.is_shotgun(kind) else &"hit_reaction"
+		reaction = &"stagger" if kind in [Guns.RIFLE, Guns.MUSKET] or Book.is_shotgun(kind) else &"hit_reaction"
 	if enemy.kind == SUMMONER and not kind.is_empty() and spell.damage > 0 and _ward_blocks(enemy, hero.rig):
 		return false
 	var critical := false

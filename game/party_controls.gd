@@ -2,9 +2,10 @@ extends RefCounted
 ## Only the opener drives the native UI. Other pointers have access to the
 ## shared grid without changing Godot's single mouse position or focus.
 const MENU_KEYS := {
-	"Tab": KEY_TAB, "Escape": KEY_ESCAPE, "Enter": KEY_ENTER, "KeyJ": KEY_J, "KeyQ": KEY_Q,
+	"Tab": KEY_TAB, "Escape": KEY_ESCAPE, "Enter": KEY_ENTER, "KeyJ": KEY_J, "KeyE": KEY_E,
 	"ArrowUp": KEY_UP, "ArrowDown": KEY_DOWN, "ArrowLeft": KEY_LEFT, "ArrowRight": KEY_RIGHT,
-	"Space": KEY_SPACE, "KeyI": KEY_I, "KeyF": KEY_F, "KeyG": KEY_G,
+	"Space": KEY_SPACE, "KeyI": KEY_I, "KeyF": KEY_F,
+	"Digit1": KEY_1, "Digit2": KEY_2, "Digit3": KEY_3, "Digit4": KEY_4,
 }
 var party
 var yard
@@ -98,6 +99,14 @@ func action(slot: int, event: Array) -> void:
 		if op == "pointer" and event.size() == 8:
 			bag.shared_pointer(slot, _position(event), int(event[5]), bool(event[6]))
 		return
+	if op == "quick":
+		if event.size() != 4 or party.menus.owner or yard.get_tree().paused:
+			return
+		# Browser JSON numbers arrive as floats. Accept only exact indices.
+		if typeof(event[3]) not in [TYPE_INT, TYPE_FLOAT] or event[3] != int(event[3]):
+			return
+		yard.request_consumable(int(event[3]), {} if slot == 1 else party.guests[slot])
+		return
 	if slot == 1:
 		if party.menus.owner:
 			return
@@ -141,8 +150,6 @@ func action(slot: int, event: Array) -> void:
 			party.menus.request(slot, op)
 		"interact":
 			yard.guest_interact(hero)
-		"potion":
-			party.use_potion(hero)
 		"pace":
 			hero.running = not hero.running
 		"stance":

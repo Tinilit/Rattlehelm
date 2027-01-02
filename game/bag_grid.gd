@@ -63,13 +63,13 @@ static func icon(canvas: CanvasItem, item: Dictionary, rect: Rect2) -> void:
 	canvas.draw_texture_rect(texture, area, false)
 
 
-static func quick_marker(canvas: CanvasItem, box: Rect2, extent := 17) -> void:
+static func quick_marker(canvas: CanvasItem, box: Rect2, slot: int, extent := 17) -> void:
 	canvas.draw_rect(Rect2(box.position,Vector2.ONE*extent),GOLD)
-	canvas.draw_string(SANS,box.position+Vector2(0,extent*0.76),"Q",HORIZONTAL_ALIGNMENT_CENTER,extent,int(extent*0.76),INK)
+	canvas.draw_string(SANS,box.position+Vector2(0,extent*0.76),str(slot+1),HORIZONTAL_ALIGNMENT_CENTER,extent,int(extent*0.76),INK)
 
 
 static func draw(canvas: CanvasItem, pack: Pack, origin: Vector2, page: int,
-		selected: int, pointer: Vector2) -> void:
+		selected: int, pointer: Vector2, shortcuts := false) -> void:
 	var frame := Rect2(origin,Vector2(Pack.GRID)*CELL).grow(3)
 	canvas.draw_rect(frame,INK)
 	canvas.draw_rect(frame,Color("967047"),false,1)
@@ -89,8 +89,8 @@ static func draw(canvas: CanvasItem, pack: Pack, origin: Vector2, page: int,
 		canvas.draw_rect(box, GOLD if focus else Color("635143"), false, 2 if focus else 1)
 		icon(canvas,item,box)
 		grade_marker(canvas,item,box)
-		if item.id == pack.quick_item:
-			quick_marker(canvas,box)
+		if shortcuts and item.id in pack.quick_slots:
+			quick_marker(canvas, box, pack.quick_slots.find(item.id))
 		if item.available > 1 or item.slot == &"ammo":
 			var count := str(item.available)
 			var width := maxi(19, 6 + 9 * count.length())

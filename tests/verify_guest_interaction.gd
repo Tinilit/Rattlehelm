@@ -306,11 +306,24 @@ func _controls() -> void:
 	var count: int = hero.pack.quick_count()
 	var host: int = yard.inventory.pack.quick_count()
 	hero.health = 40
-	group.command([2, "action", "potion"])
-	_check(hero.motion.combat_state() == &"drink" and hero.pack.quick_count() == count,
+	group.command([2, "action", "inventory"])
+	hero.inventory._selected = hero.pack.entry(Pack.POTION).index
+	group.command([2, "action", "key", "Digit4"])
+	group.command([2, "action", "close"])
+	var host_hud: Dictionary = group._vitals(group._host)
+	var guest_hud: Dictionary = group._vitals(hero)
+	_check(host_hud.quickSlots.size() == 4 and guest_hud.quickSlots.size() == 4
+		and host_hud.quickSlots[0].id == Pack.POTION and host_hud.quickSlots[3].id == Pack.MOLOTOV
+		and guest_hud.quickSlots[3].id == Pack.POTION and guest_hud.quickSlots[0].id == Pack.MOLOTOV,
+		"P2 rebinding does not affect P1's personal HUD")
+	for invalid in [-1, 3.5, "3", 4]:
+		group.command([2, "action", "quick", invalid])
+	_check(hero.motion.combat_state() != &"drink", "Invalid guest shortcut requests are ignored")
+	group.command([2, "action", "quick", 3.0])
+	_check(hero.motion.combat_state() == &"drink" and hero.pack.quick_count(3) == count,
 		"P2 raises the bottle before using it")
 	_step(85)
-	_check(hero.health == yard.MAX_HEALTH and count == 1 and hero.pack.quick_count() == count - 1
+	_check(hero.health == yard.MAX_HEALTH and count == 1 and hero.pack.quick_count(3) == count - 1
 		and yard.inventory.pack.quick_count() == host - 1,
 		"P2 fully heals from P1's pickup and both quick slots show one fewer potion")
 	group.command([2, "action", "pace"])
@@ -322,15 +335,15 @@ func _controls() -> void:
 	_check(hero.rig.held_item(&"near") == &"dagger" and hero.rig.held_item(&"far").is_empty(),
 		"Legacy wheel and number commands cannot change even an owned weapon")
 	group.command([2, "action", "inventory"])
+	group.command([2, "action", "key", "KeyQ"])
+	_check(hero.pack.active_preset == 0, "Q does not change the guest's weapons in the inventory")
 	group.command([2, "action", "key", "KeyE"])
-	_check(hero.pack.active_preset == 0, "E does not change the guest's weapons in the inventory")
-	group.command([2, "action", "key", "KeyG"])
 	_check(hero.pack.active_preset == 1 and hero.rig.held_item(&"near").is_empty()
-		and yard.inventory.pack.active_preset == 0, "G in P2's inventory selects P2's empty second set")
+		and yard.inventory.pack.active_preset == 0, "E in P2's inventory selects P2's empty second set")
 	group.command([2, "action", "close"])
 	_check(group.equip(hero, &"greatsword"), "Set up the guest's second set")
 	group.command([2, "action", "preset"])
-	_check(hero.rig.held_item(&"near") == &"dagger", "G restores the starter set")
+	_check(hero.rig.held_item(&"near") == &"dagger", "E restores the starter set")
 	group.command([2, "action", "preset"])
 	_check(hero.rig.held_item(&"near") == &"greatsword" and hero.rig.held_item(&"far").is_empty(),
 		"The guest's two-handed weapon survives switching back and forth")

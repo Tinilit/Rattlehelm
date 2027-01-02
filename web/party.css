@@ -95,13 +95,14 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
   #friendly-fire span{display:none}
   #friendly-fire::before{content:"FF"}
 }
-#instructions{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(32rem,95vw);padding:14px;line-height:1.55;white-space:normal}
+#instructions{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(32rem,95vw);max-height:72dvh;overflow:auto;padding:14px;line-height:1.55;white-space:normal}
 #instructions div{color:#ffc57f;margin-bottom:.6em}
 #pad,#skills{position:fixed;touch-action:none;bottom:10%;font-size:12px}
 #pad{left:6%;border-radius:50%;width:min(25vw,31vh);aspect-ratio:1;background:#25161d88;border:2px solid #ffdd9166;display:grid;place-items:center}
 #pad i{border-radius:50%;width:46%;aspect-ratio:1;background:#ffc478aa;pointer-events:none}
 #skills{right:3%;display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
 #skills button{background:#311b1dd9;min-height:40px;touch-action:none}
+#skills button[data-key="KeyR"]{grid-column:span 2}
 #skills button[data-key="Attack"]{background:#983822df}
 @media(max-aspect-ratio:6/5){
   #status{
@@ -163,6 +164,20 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 #vitals b{font-weight:400;min-width:4.6em;text-align:right}
 #cost{font-size:.88em}
 #ammo{color:#ffcc7e;white-space:pre-wrap}
+#quick-slots{display:flex;gap:.38em;margin-top:.4em}
+#quick-slots button{
+  position:relative;pointer-events:auto;display:flex;align-items:start;justify-content:start;
+  width:clamp(44px,3.6em,64px);aspect-ratio:1;line-height:1;
+  background:#291b1e center / 76% 84% no-repeat;
+  box-shadow:inset 0 0 0 3px #291b1e,inset 0 0 0 4px #79502f;
+  color:#ffcd71;padding:.15em .26em;text-shadow:0 1px 2px #120d10,0 0 3px #120d10;
+}
+#quick-slots button:disabled{filter:saturate(.4);opacity:.68;outline:none;cursor:default}
+#quick-slots button[data-item=""]::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;font-size:1.45em}
+#quick-slots button:not([data-count=""])::after{
+  content:attr(data-count);position:absolute;bottom:0;right:0;
+  padding:.12em .25em;color:#ffe0a5;background:#171216f2;border-radius:3px;
+}
 #hints,#activity{color:#d3cac1;font-size:.87em;white-space:pre-wrap}
 #hints:not(:empty){border-top:1px solid #94725366;margin-top:.42em;padding-top:.35em}
 #pickup{color:#a3edbf}
@@ -175,6 +190,17 @@ progress{display:block;margin:1.3rem auto;width:68%;height:12px;accent-color:#ed
 @media(max-aspect-ratio:1/1){
   #vitals{top:max(10px,env(safe-area-inset-top));max-width:96vw;font-size:13px}
 }
+/* The shared bag starts 110 units into the 1280 × 720 playfield.
+   Reserve its left margin for each viewer's own read-only assignments. */
+#game[data-shared-bag=true] ~ #vitals{
+  top:50%;transform:translateY(-50%);left:calc(max(0px,50vw - 88.889vh) + min(.9vw,1.6vh));
+  padding:0;border:0;background:none;box-shadow:none;font-size:clamp(8px,min(1.7vw,3vh),17px)
+}
+#game[data-shared-bag=true] ~ #vitals>:not(.kit,#quick-slots),
+#game[data-shared-bag=true] ~ #vitals .kit span{display:none}
+#game[data-shared-bag=true] ~ #vitals .kit{justify-content:center}
+#game[data-shared-bag=true] ~ #vitals #quick-slots{flex-direction:column}
+#game[data-shared-bag=true] ~ #vitals #quick-slots button{width:min(5.8vw,10.3vh,72px);pointer-events:none}
 #party.leader{left:auto;right:12px;transform:none}
 .leader #instructions{left:auto;right:0;transform:none}
 @media(max-width:1050px),(pointer:coarse){

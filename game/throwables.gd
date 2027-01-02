@@ -18,6 +18,7 @@ const PROJECTION := Vector2(1, 0.58)
 class Payload:
 	var slot: int
 	var kind: StringName
+	var shortcut := -1
 	var barrel := -1
 	var texture: Texture2D
 	var position: Vector2
@@ -127,19 +128,20 @@ func command(guest: Dictionary, action: StringName, axis: Vector2) -> bool:
 	return true
 
 
-func toss(guest: Dictionary, goal := Vector2.INF) -> bool:
+func toss(guest: Dictionary, shortcut: int, goal := Vector2.INF) -> bool:
 	var slot: int = guest.get(&"slot", 1)
 	var rig: EmberGuard = guest.get(&"rig", yard.guard)
 	var motion: Motion = guest.get(&"motion", yard.motion)
 	var pack: Pack = guest.get(&"pack", yard.inventory.pack)
-	if not yard._in_crypt or _hands.has(slot) or not yard.crafting_allowed(guest) or pack.quick_count() <= 0:
+	if not yard._in_crypt or _hands.has(slot) or not yard.crafting_allowed(guest) or pack.quick_count(shortcut) <= 0:
 		return false
 	if not goal.is_finite():
 		goal = _target(rig, motion, slot, Vector2.ZERO)
 	if not motion.begin_toss(1 if goal.x >= rig.position.x else -1):
 		return false
 	var payload := Payload.new()
-	payload.kind = pack.quick_item
+	payload.shortcut = shortcut
+	payload.kind = pack.quick_slots[shortcut]
 	payload.slot = slot
 	payload.texture = Pack.CONSUMABLES[payload.kind].icon
 	payload.target = goal
@@ -152,16 +154,24 @@ func auto_use(guest: Dictionary, foes: Dictionary, nearest: int) -> bool:
 	if nearest < 0 or _auto_delay > 0:
 		return false
 	var pack: Pack = guest.get(&"pack", yard.inventory.pack)
-	if pack.quick_count() <= 0:
-		return false
 	var rig: EmberGuard = guest.get(&"rig", yard.guard)
 	var target: Vector2 = foes[nearest]
 	var distance := ((target - rig.position) / PROJECTION).length()
-	if pack.quick_item in Pack.BUFF_POTIONS and distance < 650:
-		return yard.request_consumable() if guest.is_empty() else yard.party.use_potion(guest)
-	if pack.quick_item not in Pack.THROWABLES or distance > RANGE:
-		return false
-	if pack.quick_item == Pack.HOLY_WATER:
+	for shortcut in pack.quick_slots.size():
+		var item := pack.quick_slots[shortcut]
+		if pack.quick_count(shortcut) <= 0:
+			continue
+		if item in Pack.BUFF_POTIONS and distance < 650 and yard.request_consumable(shortcut, guest):
+			return true
+		if item in Pack.THROWABLES and distance <= RANGE and _safe_throw(guest, item, target, foes):
+			if toss(guest, shortcut, target):
+				_auto_delay = 3.0
+				return true
+	return false
+
+
+func _safe_throw(guest: Dictionary, item: StringName, target: Vector2, foes: Dictionary) -> bool:
+	if item == Pack.HOLY_WATER:
 		if not yard._encounter.cemetery:
 			return false
 	else:
@@ -171,13 +181,10 @@ func auto_use(guest: Dictionary, foes: Dictionary, nearest: int) -> bool:
 				group += 1
 		if group < 2 and not yard._encounter.fighting_boss():
 			return false
-	if pack.quick_item == Pack.BOMB and yard.party:
+	if item == Pack.BOMB and yard.party:
 		for other in yard.party.friendly_targets(guest.get(&"slot", 1)):
 			if other.rig.position.distance_to(target) < BOMB_RADIUS:
 				return false
-	if not toss(guest, target):
-		return false
-	_auto_delay = 3.0
 	return true
 
 
@@ -213,7 +220,8 @@ func _carry(payload: Payload) -> bool:
 	if time >= Poses.RELEASE:
 		# Both players can start winding up with the last copy. Commit
 		# only once and only if the selected item still matches.
-		if payload.barrel < 0 and (hero.pack.quick_item != payload.kind or not hero.pack.consume_quick()):
+		if payload.barrel < 0 and (hero.pack.quick_slots[payload.shortcut] != payload.kind \
+				or not hero.pack.consume_quick(payload.shortcut)):
 			motion.end_brawl()
 			return false
 		_launch(payload)

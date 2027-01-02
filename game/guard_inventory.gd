@@ -187,7 +187,11 @@ func close() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event.is_action_pressed(&"yard_craft"):
+	var shortcut := Backpack.quick_key(event)
+	if shortcut >= 0:
+		get_viewport().set_input_as_handled()
+		_assign_quick(shortcut)
+	elif event.is_action_pressed(&"yard_craft"):
 		get_viewport().set_input_as_handled()
 		if _direct_book:
 			close()
@@ -198,10 +202,6 @@ func _input(event: InputEvent) -> void:
 	elif not book.visible and event.is_action_pressed(&"yard_preset"):
 		get_viewport().set_input_as_handled()
 		_switch_preset()
-	elif event.is_action_pressed(&"yard_consume"):
-		get_viewport().set_input_as_handled()
-		if _selected >= 0 and pack.items[_selected].slot == &"consumable":
-			_apply()
 	elif event.is_action_pressed(&"yard_inventory") or event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
@@ -262,6 +262,53 @@ func _free_hand() -> StringName:
 	return &""
 
 
+func _selected_consumable() -> bool:
+	return _selected >= 0 and _slot.is_empty() and pack.items[_selected].slot == &"consumable"
+
+
+func _quick_rect(slot: int) -> Rect2:
+	if touch_mode:
+		return Rect2(892 + 88 * slot, 566, 80, 104)
+	return Rect2(857 + 64 * slot, 546, 56, 54)
+
+
+func _quick_at(point: Vector2) -> int:
+	if _selected_consumable():
+		for i in pack.quick_slots.size():
+			if _quick_rect(i).has_point(point):
+				return i
+	return -1
+
+
+func _assign_quick(slot: int, toggle := true) -> void:
+	if not _selected_consumable() or _claimed(_selected):
+		return
+	var clear: bool = toggle and pack.items[_selected].id == pack.quick_slots[slot]
+	pack.select_consumable(-1 if clear else _selected, slot)
+	queue_redraw()
+
+
+func _draw_shortcuts(item: Dictionary) -> void:
+	# During a shared session the four choices here are neutral controls.
+	# Only the local browser displays the player's actual assignments.
+	if not touch_mode:
+		_label("Assign or clear  ·  1–4", Vector2(858,539), 14, MUTED)
+	for i in pack.quick_slots.size():
+		var rect := _quick_rect(i)
+		var id := pack.quick_slots[i]
+		var current: bool = not player_slot and id == item.id
+		var hover := not touch_mode and rect.has_point(_pointer)
+		_frame(rect, Color("703120") if current or hover else Color("342525"),
+			GOLD if current or hover else BRASS, 3 if current else 1)
+		if player_slot or id.is_empty():
+			var height := 32 if touch_mode else 23
+			_label(str(i + 1), rect.position + Vector2(0, rect.size.y / 2 + height * .33),
+				height, PAPER, int(rect.size.x), SERIF)
+		else:
+			_icon(pack.entry(id), rect.grow(-3))
+			Grid.quick_marker(self, rect, i, 25 if touch_mode else 17)
+
+
 func _apply(target: StringName = &"") -> void:
 	if _selected < 0 or (_slot.is_empty() and _claimed(_selected)):
 		return
@@ -269,8 +316,11 @@ func _apply(target: StringName = &"") -> void:
 	if item.slot == &"consumable":
 		if not target.is_empty():
 			return
-		pack.select_consumable(-1 if pack.quick_item == item.id else _selected)
-		queue_redraw()
+		var shortcut := pack.quick_slots.find(item.id)
+		if shortcut < 0:
+			shortcut = pack.quick_slots.find(&"")
+		if shortcut >= 0:
+			_assign_quick(shortcut)
 		return
 	if not _slot.is_empty():
 		if not pack.remove(_slot):
@@ -379,7 +429,11 @@ func _gui_input(event: InputEvent) -> void:
 		_page = 0
 		pack.arrange()
 		return
-	if MAIN.has_point(_pointer):
+	var shortcut := _quick_at(_pointer)
+	if shortcut >= 0:
+		_assign_quick(shortcut)
+		return
+	if MAIN.has_point(_pointer) and not _selected_consumable():
 		if not _offhand_only():
 			_apply()
 		return
@@ -405,6 +459,10 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _drop() -> void:
+	var shortcut := _quick_at(_pointer)
+	if shortcut >= 0:
+		_assign_quick(shortcut, false)
+		return
 	var target := _slot_at(_pointer)
 	if not target.is_empty():
 		if _slot.is_empty():
@@ -454,7 +512,7 @@ func _icon(item: Dictionary, rect: Rect2) -> void:
 
 func _draw_presets() -> void:
 	if not touch_mode:
-		_label("Set [G]", Vector2(590,94), 15, PAPER, 65)
+		_label("Set [E]", Vector2(590,94), 15, PAPER, 65)
 	var tabs := TOUCH_PRESETS if touch_mode else PRESETS
 	for i in tabs.size():
 		var rect: Rect2 = tabs[i]
@@ -497,7 +555,7 @@ func _paper_doll() -> void:
 
 
 func _grid() -> void:
-	Grid.draw(self,pack,GRID_ORIGIN,_page,_selected if _slot.is_empty() else -1,_pointer)
+	Grid.draw(self,pack,GRID_ORIGIN,_page,_selected if _slot.is_empty() else -1,_pointer,player_slot == 0)
 
 
 func _details() -> void:
@@ -511,7 +569,7 @@ func _details() -> void:
 		_label(item.label,Vector2(596,548),21,Grid.name_color(item.id,GOLD),0,SERIF)
 		draw_multiline_string(SANS, Vector2(596,573), Backpack.consumable_details(item.id),
 			HORIZONTAL_ALIGNMENT_LEFT, 260, 15, 2, MUTED)
-		_button(MAIN,"Clear Q" if pack.quick_item == item.id else "Set Q",true)
+		_draw_shortcuts(item)
 		return
 	if item.slot == &"resource":
 		_label(item.label,Vector2(596,556),21,GOLD,0,SERIF)
@@ -627,6 +685,8 @@ func _draw() -> void:
 	var hint := "Drag to move or equip      •      Right-click to equip or remove"
 	if player_slot:
 		hint = "Everyone can drag items in the bag      •      P%d can equip items and manage recipes" % player_slot
+	if _selected_consumable():
+		hint = "Press 1–4 or drag to a slot     •     Pick the same slot again to clear it"
 	_label(hint,Vector2(151,650),14,MUTED)
 	_label("Tab / Esc   Close",Vector2(1000,650),14,GOLD)
 	if player_slot and (_holding or not _drags.is_empty()):
@@ -657,7 +717,7 @@ func _draw_drag(player: int, item: Dictionary, point: Vector2, grab: Vector2i, f
 		draw_rect(target, Color(color, 0.25))
 		draw_rect(target, color, false, 2)
 	var box := Rect2(point - (Vector2(grab) + Vector2.ONE * 0.5) * CELL, extent).grow(-4)
-	var blocked := not valid and (not from_bag or player != player_slot or _slot_at(point).is_empty())
+	var blocked := not valid and (not from_bag or player != player_slot or (_slot_at(point).is_empty() and _quick_at(point) < 0))
 	_frame(box, Color("16131bea"), Color("e66756") if blocked else color, 2)
 	Grid.icon(self, item, box)
 	var tag := Rect2(point + Vector2(12, -32), Vector2(34, 21))
@@ -706,7 +766,10 @@ func _touch(point: Vector2) -> void:
 			return
 	if _selected < 0 or Backpack.is_base_outfit(pack.items[_selected]):
 		return
-	if TOUCH_MAIN.has_point(point) and not _offhand_only():
+	var shortcut := _quick_at(point)
+	if shortcut >= 0:
+		_assign_quick(shortcut)
+	elif TOUCH_MAIN.has_point(point) and not _offhand_only() and not _selected_consumable():
 		_apply()
 	elif TOUCH_OFF.has_point(point) and _into_offhand():
 		_apply(&"far")
@@ -751,8 +814,8 @@ func _draw_touch() -> void:
 		_frame(rect, Color("473225") if active else Color("302728"), GOLD if active else BRASS, 4 if active else 2)
 		_icon(item, rect.grow(-4))
 		Grid.grade_marker(self, item, rect, 25)
-		if item.id == pack.quick_item:
-			Grid.quick_marker(self,rect,30)
+		if not player_slot and item.id in pack.quick_slots:
+			Grid.quick_marker(self, rect, pack.quick_slots.find(item.id), 30)
 		if item.available > 1 or item.slot == &"ammo":
 			draw_rect(Rect2(rect.end - Vector2(57, 35), Vector2(54, 32)), INK)
 			_label(str(item.available), rect.end - Vector2(57, 10), 22, PAPER, 54)
@@ -767,7 +830,7 @@ func _draw_touch() -> void:
 	if selected.slot == &"consumable":
 		draw_multiline_string(SANS, Vector2(548,636), Backpack.consumable_details(selected.id),
 			HORIZONTAL_ALIGNMENT_LEFT, 340, 20, 2, MUTED)
-		_touch_button(TOUCH_MAIN,"Clear Q" if pack.quick_item == selected.id else "Set Q",true)
+		_draw_shortcuts(selected)
 		return
 	_label(_description(selected), Vector2(548, 661 if selected.grade else 646), 22, MUTED)
 	if selected.slot == &"resource":

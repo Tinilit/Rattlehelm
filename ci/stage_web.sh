@@ -2,7 +2,8 @@
 # Stage the files referenced by the custom Godot Web shell.
 set -eu
 site="${1:?expected Web export directory}"
-mkdir -p "$site/vendor"
+mkdir -p "$site/vendor" "$site/consumables"
+cp actors/ember_guard/art/props/{*-potion,bomb,molotov,holy-water}.svg "$site/consumables/"
 cp ui/fonts/*-LICENSE.txt web/{DisplaySerif,InterfaceSans}.woff2 "$site/"
 cp web/{cliff.webp,cliff-join.webp,party.css,party.js,guest.js,coop.js,direct.js} "$site/"
 cp web/vendor/{peerjs.min.js,peerjs-LICENSE.txt} "$site/vendor/"

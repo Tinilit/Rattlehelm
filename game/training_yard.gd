@@ -32,6 +32,7 @@ const PISTOL_SHOT := preload("res://content/audio/pistol_shot.wav")
 const GUNSHOTS := {
 	Guns.PISTOL.ID: {clip = PISTOL_SHOT, event = &"pistol_shot", db = -8.0},
 	Guns.SMG: {clip = PISTOL_SHOT, event = &"smg_shot", db = -10.5},
+	Guns.MUSKET: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -6.0},
 	Guns.RIFLE: {clip = preload("res://content/audio/rifle_shot.wav"), event = &"rifle_shot", db = -9.0},
 	Guns.SHOTGUN: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
 	Guns.SAWED_OFF: {clip = preload("res://content/audio/shotgun_shot.wav"), event = &"shotgun_shot", db = -8.0},
@@ -116,6 +117,7 @@ const LOADOUTS := {
 	&"far_hand_launcher": [&"", Guns.HAND_LAUNCHER],
 	EmberGuard.EMERALD_STAFF: [&"", EmberGuard.EMERALD_STAFF],
 	&"falchion_emerald_staff": [&"falchion", EmberGuard.EMERALD_STAFF],
+	Guns.MUSKET: [Guns.MUSKET, &""],
 }
 const LOADOUT_LABELS := {
 	&"near": "Main falchion", &"far": "Far falchion", &"dual": "Dual falchions",
@@ -141,6 +143,7 @@ const LOADOUT_LABELS := {
 	&"far_hand_launcher": "Off-hand launcher",
 	EmberGuard.EMERALD_STAFF: "Emerald Staff",
 	&"falchion_emerald_staff": "Falchion and Emerald Staff",
+	Guns.MUSKET: Guns.ITEMS[Guns.MUSKET].label,
 }
 const STAFF_ACTIONS := {
 	&"lightning": "Chain Lightning",
@@ -303,7 +306,7 @@ var _inventory_button: AutoButton
 var _autoplay: Autoplay
 var trade := Trade.new()
 var inventory := Inventory.new()
-var _quick_slot := QuickSlot.new()
+var _quick_slots: Array[QuickSlot] = []
 var _crafted := false
 var _gold := 0
 var _notice_time := 0.0
@@ -410,8 +413,12 @@ func _ready() -> void:
 	$Overlay.add_child(inventory)
 	inventory.bind(guard, motion.ammunition(), crafting_allowed)
 	inventory.pack.outfit_upgraded.connect(_refresh_controls)
-	$Overlay/Controls.add_child(_quick_slot)
-	_quick_slot.pressed.connect(request_consumable)
+	for i in Inventory.Backpack.QUICK_ACTIONS.size():
+		var button := QuickSlot.new()
+		button.slot = i
+		$Overlay/Controls.add_child(button)
+		button.pressed.connect(request_consumable.bind(i))
+		_quick_slots.append(button)
 	inventory.book.crafted.connect(func(_id: StringName) -> void: _crafted = true)
 	inventory.equipment_changed.connect(_manual_equipment_changed)
 	inventory.closed.connect(func() -> void:
@@ -455,6 +462,8 @@ func start_coop(bridge = null) -> void:
 		# each browser, including P1's, outside the shared picture.
 		if bridge != null:
 			$Overlay/Controls/Panel.hide()
+			for button in _quick_slots:
+				button.hide()
 
 
 func _connect_arena(arena: CryptEncounter) -> void:
@@ -596,6 +605,8 @@ func _block_action() -> StringName:
 func _input(event: InputEvent) -> void:
 	if contracts.visible or _victory > 0.0:
 		return
+	if event is InputEventKey and event.physical_keycode == KEY_G:
+		return
 	if event.is_action(&"yard_cheats", true):
 		if event.is_action_pressed(&"yard_cheats") and show_controls and _health.player > 0 \
 				and not _stage.falling and not _menu_navigation and not equipment_stand.is_open() \
@@ -687,6 +698,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 	if _stage.falling or event.is_echo() or equipment_stand.is_open() or inventory.visible:
 		return
+	var shortcut := Inventory.Backpack.quick_key(event)
+	if shortcut >= 0:
+		request_consumable(shortcut)
+		get_viewport().set_input_as_handled()
+		return
 	if _training_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -703,8 +719,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"yard_dash"):
 		if not _menu_navigation and not trade.visible:
 			_submit(&"dash", &"", direction)
-	elif event.is_action_pressed(&"yard_consume"):
-		request_consumable()
 	elif event.is_action_pressed(&"yard_jump") and not _menu_navigation:
 		request_jump(direction, _run_requested())
 	elif _in_crypt and event.is_action_pressed(&"yard_grab") and not _menu_navigation and not trade.visible:
@@ -948,52 +962,46 @@ func request_attack(attack: StringName = &"", side: StringName = &"", move_axis:
 	return not equipment_stand.is_open() and motion.request_attack(attack, side, move_axis)
 
 
-func request_consumable() -> bool:
-	if inventory.visible or trade.visible or equipment_stand.is_open() or _menu_navigation or _stage.falling:
+func request_consumable(slot := 0, guest := {}) -> bool:
+	if inventory.visible or trade.visible or equipment_stand.is_open() or _menu_navigation or get_tree().paused:
 		return false
-	if inventory.pack.quick_item in Inventory.Backpack.THROWABLES:
-		return _throws.toss({})
-	if inventory.pack.quick_item in Inventory.Backpack.BUFF_POTIONS:
-		return _request_tonic({})
-	return _potion_amount() > 0 and motion.request_drink(inventory.pack.quick_item)
-
-
-func _tonic_available(pack: Inventory.Backpack, controller: Motion) -> bool:
-	if pack.quick_count() <= 0:
-		return false
-	return controller.haste_left <= 0 if pack.quick_item == pack.HASTE_POTION else controller.titan_left <= 0
-
-
-func _request_tonic(guest: Dictionary) -> bool:
 	var pack: Inventory.Backpack = guest.get(&"pack", inventory.pack)
+	if not crafting_allowed(guest) or pack.quick_count(slot) <= 0:
+		return false
+	var item := pack.quick_slots[slot]
+	if item in Inventory.Backpack.THROWABLES:
+		return _throws.toss(guest, slot)
 	var controller: Motion = guest.get(&"motion", motion)
-	return crafting_allowed(guest) and _tonic_available(pack, controller) and controller.request_drink(pack.quick_item)
+	if item in Inventory.Backpack.BUFF_POTIONS:
+		if not _tonic_available(item, controller):
+			return false
+	elif pack.potion_amount(guest.get(&"health", _health.player), MAX_HEALTH,
+			guest.get(&"mana", mana), guest.get(&"max_mana", max_mana()), slot) <= 0:
+		return false
+	return controller.request_drink(item, slot)
+
+
+func _tonic_available(item: StringName, controller: Motion) -> bool:
+	return controller.haste_left <= 0 if item == Inventory.Backpack.HASTE_POTION else controller.titan_left <= 0
 
 
 func _drink_tonic(pack: Inventory.Backpack, controller: Motion) -> void:
-	var item := pack.quick_item
-	if _tonic_available(pack, controller) and pack.consume_quick():
+	var item := controller.drink_item()
+	if _tonic_available(item, controller) and pack.consume_quick(controller.drink_slot):
 		controller.apply_tonic(item)
 
 
-func _potion_amount(automatic := false) -> int:
-	var pack := inventory.pack
-	if automatic and pack.quick_item == pack.MANA_POTION and selected_spell().is_empty():
-		return 0
-	return pack.potion_amount(_health.player, MAX_HEALTH, mana, max_mana(), automatic)
-
-
 func _on_potion_drunk() -> void:
-	# A slot change in the paused inventory must never consume a different bottle.
 	var pack := inventory.pack
 	var item := motion.drink_item()
-	if item != pack.quick_item:
+	var slot := motion.drink_slot
+	if item != pack.quick_slots[slot]:
 		return
 	if item in pack.BUFF_POTIONS:
 		_drink_tonic(pack, motion)
 		return
-	var amount := _potion_amount()
-	if amount <= 0 or not pack.consume_quick():
+	var amount := pack.potion_amount(_health.player, MAX_HEALTH, mana, max_mana(), slot)
+	if amount <= 0 or not pack.consume_quick(slot):
 		return
 	if item == pack.MANA_POTION:
 		mana += amount
@@ -2515,9 +2523,6 @@ func _refresh_passage() -> void:
 		_auto_button.visible = _health[&"player"] > 0 and not _stage.falling \
 			and not _debug_panel.visible and not equipment_stand.is_open()
 		_inventory_button.visible = _auto_button.visible
-	_quick_slot.visible = show_controls and _health.player > 0 and not _stage.falling and not equipment_stand.is_open()
-	if _quick_slot.visible:
-		_quick_slot.refresh(inventory.pack,25.0 if _inventory_button == null else _inventory_button.offset_right+16)
 	var rescue := party.rescue.hint(1) if party else ""
 	var label := _interaction_label(guard) if rescue.is_empty() else rescue
 	_passage.visible = show_controls and not equipment_stand.is_open() and not _menu_navigation \
@@ -2527,6 +2532,13 @@ func _refresh_passage() -> void:
 	var restart := "Menu" if _last_input_was_gamepad else "Backspace"
 	Inventory.Grid.highlight_staff(_passage, _near_display() and _stage.plan.herbalist)
 	_passage.text = label if _auto_button != null else "%s   %s" % [key, label]
+	# Never composite any player's shortcuts into the shared WebRTC frame.
+	if not party or party.bridge == null:
+		var show_bar: bool = show_controls and _health.player > 0 and not _stage.falling and not equipment_stand.is_open()
+		for button in _quick_slots:
+			button.visible = show_bar
+			if show_bar:
+				button.refresh(inventory.pack, _inventory_button != null, _passage.visible)
 	if not _in_crypt:
 		_boss_health.hide()
 		_boss_ability.hide()
@@ -2604,7 +2616,7 @@ func _refresh_passage() -> void:
 	else:
 		var hint := _encounter.grapple.hint() if _auto_button == null and not _last_input_was_gamepad else ""
 		if hint.is_empty() and _auto_button == null and not _last_input_was_gamepad and _props.nearest_barrel(guard.position) >= 0:
-			hint = "E   Lift barrel"
+			hint = "Q   Lift barrel"
 		_set_room_detail(hint if not hint.is_empty() or _auto_button != null else "%s Restart" % restart)
 
 
@@ -3262,7 +3274,7 @@ func _set_controls_hint(gamepad: bool) -> void:
 	_refresh_action_hint()
 	_debug_toggle.text = "Training tools · Menu" if gamepad else "Training tools · V"
 	_shortcuts.text = ("D-pad Navigate    A Select    Menu Close"
-		if gamepad else "G Weapon set    7–0, [, ] Damage    T Target    U Impulse")
+		if gamepad else "E Weapon set    7–0, [, ] Damage    T Target    U Impulse")
 
 
 func _firearm_hint(side: StringName) -> String:
@@ -3303,7 +3315,7 @@ func _refresh_action_hint() -> void:
 	if not _last_input_was_gamepad:
 		actions = actions.replace("   C Stance", "   C Stance   Tab Inventory")
 		if _in_crypt:
-			actions = actions.replace("Space ×2 Jump", "Space ×2 Jump   E Lift / Throw")
+			actions = actions.replace("Space ×2 Jump", "Space ×2 Jump   Q Lift / Throw")
 	_actions.text = actions
 
 
@@ -3315,7 +3327,7 @@ func _refresh_controls() -> void:
 	if _auto_button != null:
 		_equipment.text = "Set %s · " % preset + (near if guard.held_item(&"far").is_empty() else "%s · %s" % [near, far])
 		return
-	var set_hint := "Set %s     " % preset if _last_input_was_gamepad else "[G] Set %s     " % preset
+	var set_hint := "Set %s     " % preset if _last_input_was_gamepad else "[E] Set %s     " % preset
 	var legs: Dictionary = guard.leg_set_info(guard.equipped_leg_set())
 	if _in_crypt:
 		var armor: Dictionary = guard.armor_info(guard.armor_id())

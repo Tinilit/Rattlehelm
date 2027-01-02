@@ -39,6 +39,8 @@ const FLAME_HIT := {&"damage": 9, &"reaction": &"hit_reaction", &"pause": 0.0}
 const BLAST_RADIUS := 165.0
 const GRENADE := {&"speed": 920.0, &"radius": 6.0, &"damage": 92, &"reaction": &"knockdown",
 	&"color": Color("ff7429"), &"light": Color("ffdf68")}
+const MUSKET_BALL := {&"speed": 5000.0, &"radius": 4.0, &"damage": 80, &"reaction": &"knockdown",
+	&"pause": 0.035, &"color": Color("ff711c"), &"light": Color("fff4bc")}
 static var _rifle_round := BULLET.merged({&"speed": 5200.0, &"damage": 12}, true)
 static var _smg_round := BULLET.merged({&"speed": 3800.0, &"damage": 7}, true)
 static var _shotgun_pellet := BULLET.merged(
@@ -50,7 +52,7 @@ static func is_shotgun(kind: StringName) -> bool:
 
 
 static func is_bullet(kind: StringName) -> bool:
-	return kind in [GUNS.PISTOL.ID, GUNS.SMG, GUNS.RIFLE, GUNS.RAILGUN] or is_shotgun(kind)
+	return kind in [GUNS.PISTOL.ID, GUNS.SMG, GUNS.RIFLE, GUNS.MUSKET, GUNS.RAILGUN] or is_shotgun(kind)
 
 
 static func spread(kind: StringName) -> Array[float]:
@@ -68,6 +70,8 @@ static func projectile(kind: StringName) -> Dictionary:
 		return BREATH_HIT
 	if kind == GUNS.RIFLE:
 		return _rifle_round
+	if kind == GUNS.MUSKET:
+		return MUSKET_BALL
 	if kind == GUNS.SMG:
 		return _smg_round
 	if is_shotgun(kind):

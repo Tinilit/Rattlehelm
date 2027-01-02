@@ -1990,6 +1990,9 @@ func _place_two_handed(waist: Vector2, turn: float, pose: Dictionary) -> void:
 			&"far_fingers": 46, &"far_thumb": 47}, true)
 		return
 	_depths.merge({&"near_hand": 110, &"near_item": 112, &"far_fingers": 113, &"near_fingers": 115}, true)
+	# The low curved musket stock rests inside the crook of the arm.
+	if item_id == GUNS.MUSKET:
+		_depths[&"near_item"] = 98
 	# The cupped glove is one silhouette on the viewer side of the fore-end.
 	if firearm and not _open_cast_palm(&"far"):
 		_depths[&"far_hand"] = _depths[&"far_fingers"]

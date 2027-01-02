@@ -74,6 +74,7 @@ func _layouts() -> void:
 		"100 seeded streets vary, keep landmark approaches clear and spawn patrols without traps or pits")
 	_check(square.chest_reward.is_empty() and chest_count in range(20, 56)
 		and rewards.size() > Chest.LOOT.BASIC_REWARDS.size(), "Later street chests also offer advanced equipment")
+	_check(Plan.new(2, 893).chest_reward == &"musket", "A street chest can roll the musket before the first portal")
 
 
 func _interiors() -> void:
@@ -466,7 +467,7 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	_check(_choose_village(), "Enter the first patrol street from the guild board")
 	# Seed the following two streets before the next plan is prepared.
-	yard._stage.run_seed = 303
+	yard._stage.run_seed = 883
 	arena = yard._encounter
 	_check(not arena.progress().portal_room and arena.living_count() >= 4, "The opening patrol has no portal")
 	var stage = yard._stage

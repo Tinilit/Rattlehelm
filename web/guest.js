@@ -8,9 +8,9 @@
     const panel = $("training");
     const touch = matchMedia("(any-pointer:coarse)").matches;
     const actions = {
-        Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "potion",
+        Tab: "inventory", KeyJ: "recipes", KeyI: "workshop", KeyF: "interact", KeyQ: "grab",
         CapsLock: "pace", KeyC: "stance", KeyK: "getup", KeyL: "cheat", Backspace: "restart", KeyV: "tools",
-        KeyE: "grab", KeyG: "preset"
+        KeyE: "preset"
     };
     const aliases = { ArrowUp: "KeyW", ArrowDown: "KeyS", ArrowLeft: "KeyA", ArrowRight: "KeyD" };
     const simple = new Set([...Object.values(actions), "auto", "thrust", "close", "main", "cancel", "cancel_drag", "kick", "kick_stop"]);
@@ -18,6 +18,7 @@
         if (!Array.isArray(a)) return false;
         const [op, arg, n, button, pressed, double] = a;
         if (a.length === 1) return simple.has(op);
+        if (a.length === 2 && op === "quick") return Number.isInteger(arg) && arg >= 0 && arg < 4;
         if (a.length === 2 && op === "key") return typeof arg === "string" && arg.length < 16;
         if (a.length === 3 && op === "training") return typeof arg === "string" && arg.length < 16 &&
             Number.isInteger(n) && Math.abs(n) <= 64;
@@ -114,7 +115,14 @@
         if (op === "grab") send(true);
         action(op);
     }
+    function quick(index) {
+        if (blocked || panel.open) return;
+        // Bombs and other thrown items need the latest aim before the request.
+        send(true);
+        action("quick", index);
+    }
     function keyboard(e) {
+        if (e.code === "KeyG") return;
         if (panel.open) {
             if (e.code === "KeyV" && e.type === "keydown") panel.close();
             return;
@@ -129,6 +137,11 @@
         }
         if (blocked) return;
         const code = aliases[e.code] || e.code;
+        if (/^Digit[1-4]$/.test(code)) {
+            e.preventDefault();
+            if (!e.repeat && e.type === "keydown") quick(Number(code[5]) - 1);
+            return;
+        }
         if (actions[code]) {
             e.preventDefault();
             if (!e.repeat && e.type === "keydown") command(actions[code]);
@@ -297,5 +310,5 @@
         document.addEventListener("visibilitychange", release);
         return setInterval(() => { pollPad(); send(); }, 16);
     }
-    window.RattleGuest = { start, mode, stats, valid, training };
+    window.RattleGuest = { start, mode, stats, valid, training, quick };
 })();

@@ -4,6 +4,7 @@ extends RefCounted
 const PISTOL := preload("res://actors/ember_guard/guard_pistol.gd")
 const SMG := &"smg"
 const RIFLE := &"rifle"
+const MUSKET := &"musket"
 const SHOTGUN := &"shotgun"
 const SAWED_OFF := &"sawed_off"
 const LAUNCHER := &"grenade_launcher"
@@ -82,17 +83,24 @@ const ITEMS := {
 		&"end_px": PISTOL.HANDLE_CENTER + PISTOL.HANDLE_AXIS * 68.0,
 		&"muzzle_px": Vector2(546, 50), &"lower_muzzle_px": Vector2(546, 110),
 	},
+	MUSKET: {
+		&"label": "Musket", &"profile": MUSKET,
+		&"texture": preload("res://actors/ember_guard/art/props/musket.png"),
+		&"units_per_px": 0.046, &"pivot_px": Vector2(528, 402),
+		&"grip_px": {&"near": Vector2(528, 402), &"far": Vector2(1437, 368)},
+		&"end_px": Vector2(2132, 278), &"muzzle_px": Vector2(2132, 278),
+	},
 }
-const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, SHOTGUN: 0.70, TESLA: 0.20,
+const CADENCE := {PISTOL.ID: PISTOL.CADENCE, SMG: 0.10, RIFLE: 0.125, MUSKET: 1.07, SHOTGUN: 0.70, TESLA: 0.20,
 	LAUNCHER: 0.75, HAND_LAUNCHER: 0.90, FLAMETHROWER: 0.10, RAILGUN: 0.65, SAWED_OFF: 0.60}
-const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, SHOTGUN: 0.30, TESLA: 0.0,
+const RECOVERY := {PISTOL.ID: PISTOL.RECOVERY, SMG: 0.086, RIFLE: 0.115, MUSKET: 0.40, SHOTGUN: 0.30, TESLA: 0.0,
 	LAUNCHER: 0.36, HAND_LAUNCHER: 0.28, FLAMETHROWER: 0.09, RAILGUN: 0.36, SAWED_OFF: 0.28}
 # Magazine capacity / starting loose rounds, granted once per ammo type.
 const AMMUNITION := {PISTOL.ID: Vector2i(6, 112), SMG: Vector2i(14, 112),
-	RIFLE: Vector2i(30, 120), SHOTGUN: Vector2i(3, 30), TESLA: Vector2i(10, 70), LAUNCHER: Vector2i(6, 16),
+	RIFLE: Vector2i(30, 120), MUSKET: Vector2i(1, 120), SHOTGUN: Vector2i(3, 30), TESLA: Vector2i(10, 70), LAUNCHER: Vector2i(6, 16),
 	HAND_LAUNCHER: Vector2i(1, 16), FLAMETHROWER: Vector2i(50, 300), RAILGUN: Vector2i(1, 70),
 	SAWED_OFF: Vector2i(2, 30)}
-const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round",
+const AMMO_TYPE := {PISTOL.ID: &"light", SMG: &"light", RIFLE: &"rifle_round", MUSKET: &"rifle_round",
 	SHOTGUN: &"shell", TESLA: &"battery", LAUNCHER: &"grenade", HAND_LAUNCHER: &"grenade",
 	FLAMETHROWER: &"fuel", RAILGUN: &"battery", SAWED_OFF: &"shell"}
 
@@ -107,7 +115,7 @@ static func is_launcher(id: StringName) -> bool:
 
 
 static func is_long_gun(id: StringName) -> bool:
-	return id in [RIFLE, SHOTGUN, LAUNCHER, FLAMETHROWER, RAILGUN]
+	return id in [RIFLE, MUSKET, SHOTGUN, LAUNCHER, FLAMETHROWER, RAILGUN]
 
 
 static func guard_pose(base: Dictionary, gun: StringName = RIFLE) -> Dictionary:

@@ -32,7 +32,7 @@ func _advance(frames: int) -> void:
 
 
 func _run() -> void:
-	for scenario in [_manual, _mana, _amulet, _autoplay, _auto_mana, _guest]:
+	for scenario in [_shortcuts, _manual, _mana, _amulet, _autoplay, _auto_mana, _guest]:
 		_yard = MAIN.instantiate()
 		root.add_child(_yard)
 		_yard.set_physics_process(false)
@@ -50,26 +50,26 @@ func _run() -> void:
 func _manual() -> void:
 	var pack = _yard.inventory.pack
 	var impulse: Vector2 = _yard._debug_direction
-	_press(KEY_Q)
+	_press(KEY_1)
 	_check(_yard.motion.combat_state() != &"drink" and pack.quick_count() == 2
-		and _yard._debug_direction == impulse, "Q at full HP wastes nothing and never flips the training impulse")
+		and _yard._debug_direction == impulse, "Slot 1 at full HP wastes nothing and never flips the training impulse")
 	_press(KEY_U)
 	_check(_yard._debug_direction.x == -impulse.x, "U still changes training impulse")
 	_yard.set_training_health(&"player", 40)
 	pack.select_consumable(-1)
 	_check(not _yard.request_consumable(), "An empty quick slot cannot use a potion in the backpack")
 	pack.select_consumable(pack.entry(pack.POTION).index)
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(10)
 	_check(_yard.motion.combat_state() == &"drink" and not _yard.request_consumable()
-		and _yard.snapshot().player_health == 40 and pack.quick_count() == 2, "Q starts one drink without spending early")
+		and _yard.snapshot().player_health == 40 and pack.quick_count() == 2, "Slot 1 starts one drink without spending early")
 	_check(_yard.apply_training_hit(&"player", &"stagger"), "Interrupt the windup with a real hit")
 	var after_hit: int = _yard.snapshot().player_health
 	_advance(90)
 	_check(_yard.snapshot().player_health == after_hit and pack.quick_count() == 2, "Interrupted sips cost nothing")
 	_yard.reset_training()
 	_yard.set_training_health(&"player", 40)
-	_press(KEY_Q)
+	_press(KEY_1)
 	pack.select_consumable(-1)
 	_advance(75)
 	_check(_yard.snapshot().player_health == 40 and pack.entry(pack.POTION).stock == 2,
@@ -79,7 +79,7 @@ func _manual() -> void:
 		"A fatal hit cannot be reversed with a potion")
 	_yard.reset_training()
 	_yard.set_training_health(&"player", 40)
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(42)
 	_check(_yard.motion.combat_state() == &"drink" and pack.quick_count() == 1
 		and _yard.snapshot().player_health == 100, "Sip fills the health bar before the animation ends")
@@ -127,7 +127,7 @@ func _brew_mana(count: int) -> void:
 	pack.add_resource(&"sage", count)
 	for i in count:
 		_check(pack.craft(pack.MANA_POTION), "Brew a bottle from mint and sage")
-	_check(pack.select_consumable(pack.entry(pack.MANA_POTION).index), "Assign the new stack to Q")
+	_check(pack.select_consumable(pack.entry(pack.MANA_POTION).index), "Assign the new stack to slot 1")
 
 
 func _mana() -> void:
@@ -138,7 +138,7 @@ func _mana() -> void:
 	_check(not _yard.request_consumable() and pack.quick_count() == 2,
 		"A wounded guard with full mana keeps both blue bottles")
 	_yard.mana = 14
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(10)
 	_check(_yard.motion.drink_item() == pack.MANA_POTION and _yard.mana == 14 and pack.quick_count() == 2,
 		"The mana bottle is in hand and unspent before the sip")
@@ -147,15 +147,15 @@ func _mana() -> void:
 	_yard.inventory.close()
 	_advance(70)
 	_check(_yard.mana == 14 and _yard.snapshot().player_health == 52 and pack.quick_count() == 2
-		and pack.item_count(pack.MANA_POTION) == 2, "Switching Q during a drink never spends the wrong potion")
+		and pack.item_count(pack.MANA_POTION) == 2, "Switching Slot 1 during a drink never spends the wrong potion")
 	pack.select_consumable(pack.entry(pack.MANA_POTION).index)
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(42)
 	_check(_yard.mana == 90 and _yard._mana_meter._amount == 90 and _yard._health_meter._amount == 52
 		and pack.quick_count() == 1 and pack.item_count(pack.POTION) == 2, "Mana and HP update independently")
 	_advance(40)
 	_yard.mana = 87
-	_yard._quick_slot.pressed.emit()
+	_yard._quick_slots[0].pressed.emit()
 	_advance(65)
 	_check(_yard.mana == 90 and pack.quick_count() == 0 and _yard._health_meter._amount == 52,
 		"Tapping the flask caps a partial dose at full mana and frees the last cell")
@@ -170,12 +170,12 @@ func _amulet() -> void:
 	_check(pack.equip(amulet.index, &"amulet") and _yard.mana == 50 and _yard.snapshot().mana_max == 180
 		and _yard._mana_meter.visible and _yard._mana_meter._capacity == 180 and not _yard.request_spell(),
 		"A Mana Amulet doubles capacity and held mana without teaching lightning")
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(75)
-	_check(_yard.mana == 180 and pack.quick_count() == 2 and _yard._quick_slot.tooltip_text.contains("all mana"),
+	_check(_yard.mana == 180 and pack.quick_count() == 2 and _yard._quick_slots[0].tooltip_text.contains("all mana"),
 		"One potion fills both halves of the amulet's expanded mana pool")
 	_yard.mana = 155
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(75)
 	_check(_yard.mana == 180 and pack.quick_count() == 1, "A boosted potion respects the larger cap")
 	_yard.mana = 59
@@ -183,7 +183,7 @@ func _amulet() -> void:
 		and not _yard._mana_meter.visible, "Removing the amulet rounds down the filled fraction")
 	_check(pack.equip(amulet.index, &"amulet") and _yard.mana == 58 and pack.remove(&"amulet"),
 		"Repeated swaps never generate mana")
-	_press(KEY_Q)
+	_press(KEY_1)
 	_advance(75)
 	_check(_yard.mana == 90 and pack.quick_count() == 0, "Unequipping restores the normal mana capacity")
 	pack.equip(amulet.index, &"amulet")
@@ -243,3 +243,41 @@ func _guest() -> void:
 		"P2 can drink and follow the host on autoplay")
 	_advance(65)
 	_check(guest.mana == 180 and pack.quick_count() == 0, "Guest autoplay refills the entire expanded mana bar")
+
+
+func _shortcuts() -> void:
+	var pack = _yard.inventory.pack
+	var inv = _yard.inventory
+	_check(_yard._quick_slots.size() == 4 and pack.quick_slots == pack.QUICK_DEFAULTS,
+		"Four shortcuts are ready without granting items")
+	pack.collect(pack.MANA_POTION, &"consumable")
+	pack.collect(pack.HASTE_POTION, &"consumable")
+	_press(KEY_TAB)
+	inv._selected = pack.entry(pack.HASTE_POTION).index
+	_press(KEY_4)
+	_check(pack.quick_slots[3] == pack.HASTE_POTION and pack.quick_count(3) == 1, "Key 4 assigns while paused")
+	inv._selected = pack.entry(pack.MANA_POTION).index
+	inv._pointer = inv._quick_rect(2).get_center()
+	inv._drop()
+	_check(pack.quick_slots[2] == pack.MANA_POTION and pack.quick_slots[1] == pack.BOMB,
+		"Dropping a stack on a slot swaps the two bindings")
+	_press(KEY_TAB)
+	_yard.mana = 24
+	_press(KEY_3)
+	_press(KEY_4)
+	_advance(75)
+	_check(_yard.mana == 90 and pack.quick_count(2) == 0 and pack.quick_count(3) == 1,
+		"Another number during the sip cannot redirect it")
+	pack.collect(pack.MANA_POTION, &"consumable")
+	_check(pack.quick_count(2) == 1, "A refill goes straight back on the bar")
+	_press(KEY_4)
+	_advance(75)
+	_check(_yard.motion.haste_left > 28 and pack.quick_count(3) == 0, "Use a buff on key 4")
+	_press(KEY_TAB)
+	inv._selected = pack.entry(pack.POTION).index
+	_press(KEY_2)
+	_press(KEY_TAB)
+	_yard.set_training_health(&"player", 23)
+	_press(KEY_2)
+	_advance(75)
+	_check(_yard._health.player == 100 and pack.quick_count(1) == 1, "Key 2 drinks the new assignment")

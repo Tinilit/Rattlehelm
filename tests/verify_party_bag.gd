@@ -55,7 +55,7 @@ func _run() -> void:
 
 func _check_fresh_bag() -> void:
 	for pack: Pack in [host, guest, party.guests[3].pack, party.guests[4].pack]:
-		_check(pack.active_preset == 0 and pack.quick_item == Pack.POTION
+		_check(pack.active_preset == 0 and pack.quick_slots == Pack.QUICK_DEFAULTS
 			and pack.owned_count(&"dagger") == 1 and pack.items[pack.worn.near].id == &"dagger"
 			and not pack.items.any(func(item): return item.available > 0),
 			"Each player starts with a personal dagger and no loose inventory")
@@ -160,13 +160,19 @@ func _equipment() -> void:
 	party.command([2, "action", "close"])
 	_check(not paused and guest.owned_count(&"falchion") == 1 and host.owned_count(&"falchion") == 0
 		and not party.equip(party.guests[3], &"near"), "Only P2 can use the equipped sword")
+	var sword: int = guest.worn.near
 	party.command([2, "action", "preset"])
-	_check(guest.active_preset == 1 and host.active_preset == 0 and host.owned_count(&"falchion") == 1
-		and party.equip(party.guests[3], &"near"), "Switching sets makes the spare sword available to P3")
+	host.arrange()
+	_check(guest.active_preset == 1 and host.active_preset == 0 and host.owned_count(&"falchion") == 0
+		and guest.owned_count(&"falchion") == 1 and not guest.equip(sword, &"far")
+		and not host.sell(sword) and not party.equip(party.guests[3], &"near"),
+		"Sorting leaves P2's inactive sword unavailable to every bag and merchant")
 	party.command([2, "action", "preset"])
-	_check(party.guests[3].rig.held_item(&"near") == &"falchion" and guest.owned_count(&"falchion") == 0
-		and party.guests[2].rig.held_item(&"near") != &"falchion",
-		"P2's saved preset cannot steal or duplicate P3's weapon")
+	_check(guest.worn.near == sword and guest.remove(&"near") and party.equip(party.guests[3], &"near")
+		and party.guests[3].pack.worn.near == sword and guest.owned_count(&"falchion") == 0,
+		"Removing the sword from P2's active set releases exactly that copy for P3")
+	party.command([3, "action", "preset"])
+	_check(host.owned_count(&"falchion") == 0, "P3's inactive sword is also reserved")
 	for attempt in 2:
 		party.leave(3)
 		party.join(3)
@@ -222,7 +228,9 @@ func _consumables() -> void:
 	guest.collect(Pack.MANA_POTION, &"consumable")
 	var third: Pack = party.guests[3].pack
 	_check(third.select_consumable(third.entry(Pack.MANA_POTION).index)
-		and guest.quick_item == Pack.POTION and host.quick_item == Pack.POTION, "Quick selections stay personal")
+		and third.quick_slots[0] == Pack.MANA_POTION and third.quick_slots[1] == Pack.POTION
+		and guest.quick_slots == Pack.QUICK_DEFAULTS and host.quick_slots == Pack.QUICK_DEFAULTS,
+		"Swapping shortcuts changes only P3's quick slots")
 	yard.set_training_health(&"player", 40)
 	party.guests[2].health = 40
 	_check(yard.request_consumable() and party.use_potion(party.guests[2]), "Both players reach for the last bottle")

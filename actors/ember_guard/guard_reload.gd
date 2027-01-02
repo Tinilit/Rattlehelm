@@ -53,6 +53,8 @@ func sample(base: Dictionary, time: float) -> Dictionary:
 
 	if GUNS.is_long_gun(base.near_item):
 		# Reload contacts are painted marks in the shared gun sprite frame.
+		var gun: Dictionary = GUNS.ITEMS[base.near_item]
+		var support: Vector2 = gun.grip_px.far
 		pose.two_hand_hilt = (base.two_hand_hilt as Vector2).lerp(Vector2(13, -12), tuck) + Vector2(-4 * rack, 2 * draw - 3 * seat)
 		pose.two_hand_deg = lerpf(base.two_hand_deg, -20.0, tuck) + 6 * draw - 8 * seat + 7 * rack
 		var reach := smoothstep(0.16, LOWER, time) * (1.0 - smoothstep(duration - RISE, duration - 0.10, time))
@@ -61,7 +63,13 @@ func sample(base: Dictionary, time: float) -> Dictionary:
 		if base.near_item == GUNS.SHOTGUN:
 			grip = GUNS.SHOTGUN_LOAD_GATE + Vector2(-110, 200) * draw
 			chamber = GUNS.SHOTGUN_PUMP_REAR
-		pose[&"long_gun_support_px"] = GUNS.SUPPORT.lerp(grip.lerp(chamber, rack), reach)
+		elif base.near_item == GUNS.MUSKET:
+			# Tip up the barrel, bring a single round to the breech and
+			# cock the lock. Use the musket's own painting scale.
+			pose.two_hand_deg -= 4.0 * tuck
+			grip = gun.pivot_px + Vector2(24 - 6 * draw, -2 + 17 * draw - 2 * seat) / gun.units_per_px
+			chamber = gun.pivot_px + Vector2(13, -8) / gun.units_per_px
+		pose[&"long_gun_support_px"] = support.lerp(grip.lerp(chamber, rack), reach)
 		return pose
 
 	for hand: StringName in [&"near", &"far"]:

@@ -236,8 +236,10 @@ func _run() -> void:
 
 	rig.set_body_type(&"smith")
 	_check_both_hands(rig)
+	_check_musket(rig)
 	rig.set_body_type(&"ember_guard")
 	_check_both_hands(rig)
+	_check_musket(rig)
 	_check_automatics(rig)
 	_check_shotgun(rig)
 	_check_tesla(rig)
@@ -405,6 +407,33 @@ func _check_gunshots() -> void:
 	_yard._play_spell(&"smg", 1, muzzle)
 	_check(not _yard._shot_voices.any(func(voice): return voice.playing),
 		"Muting effects stops every report and suppresses new shots")
+
+
+func _check_musket(rig: EmberGuard) -> void:
+	_reset()
+	var id := BOOK.GUNS.MUSKET
+	_check(_yard.set_loadout(id) and rig.two_handed_item() == id and not rig.equip_hand(&"far", &"dagger")
+		and rig.get_part(&"near_item").texture != BOOK.GUNS.ITEMS[BOOK.GUNS.RIFLE].texture,
+		"The musket uses its own art and both hands on %s" % rig.body_type())
+	_yard.opponent.position = rig.position + Vector2(370, 0)
+	var target := rig.to_global(PISTOL.AIM_ORIGIN) + Vector2(370, 0)
+	_yard.motion.aim_at(target)
+	_yard.tick(0.25, Vector2.ZERO, false)
+	var muzzle := rig.pistol_origin()
+	_mouse_button(_yard.get_canvas_transform() * target, MOUSE_BUTTON_LEFT, true)
+	var peak := 0.0
+	var fitted := true
+	for frame in 35:
+		_yard.tick(STEP, Vector2.ZERO, false)
+		peak = maxf(peak, rig.pistol_origin().distance_to(muzzle))
+		for side in EmberGuard.SIDES:
+			fitted = fitted and rig.two_hand_socket(side).distance_to(rig.get_grip_point(side).global_position) < 0.05
+	_mouse_button(_yard.get_canvas_transform() * target, MOUSE_BUTTON_LEFT, false)
+	_check(fitted and peak > 4.0 and _released.size() == 1 and _released[0].kind == id
+		and _released[0].from.distance_to(muzzle) < 0.1 and _yard.motion.ammo(&"near").loaded == 0,
+		"One aimed musket shot keeps both hands attached through recoil on %s" % rig.body_type())
+	_check(BOOK.is_bullet(id) and _yard.snapshot().opponent_health == 20 and BOOK.projectile(id).reaction == &"knockdown",
+		"The musket delivers a single heavy knockdown hit beyond shotgun range")
 
 
 func _check_shotgun(rig: EmberGuard) -> void:

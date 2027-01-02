@@ -186,7 +186,7 @@ func _check_friendly_fire(p: Dictionary) -> void:
 		var effects = yard._magic if facing == 1 else p.effects
 		var shooter: EmberGuard = yard.guard if facing == 1 else p.rig
 		var ally: EmberGuard = p.rig if facing == 1 else yard.guard
-		for gun in [&"pistol", &"smg", &"rifle", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
+		for gun in [&"pistol", &"smg", &"rifle", &"musket", &"shotgun", &"grenade_launcher", &"hand_launcher"]:
 			yard.reset_training()
 			yard.opponent.position = Vector2(720, 550)
 			shooter.position = yard.opponent.position - axis * 240

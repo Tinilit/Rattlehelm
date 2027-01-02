@@ -122,7 +122,7 @@ func hint() -> String:
 	if not _room._active or _room._host.motion.visual_height() > 0.0:
 		return ""
 	if _room._host.motion.combat_state() == &"lift":
-		return "E / LMB   Throw"
+		return "Q / LMB   Throw"
 	var prone := _closest(_room._player, false)
 	if prone >= 0:
 		if _room._enemies[prone].downed_time > 0.0:
@@ -130,7 +130,7 @@ func hint() -> String:
 				return "LMB   Hammer stake through armour"
 			return "LMB   Stake zombie"
 		return "Hold LMB   Ground kick"
-	return "E   Lift" if _closest(_room._player, true) >= 0 else ""
+	return "Q   Lift" if _closest(_room._player, true) >= 0 else ""
 
 
 func _destination(hero, axis: Vector2) -> Vector2:

@@ -202,6 +202,7 @@ var _jump_takeoff_pose: Dictionary = {}
 var _attack := &""
 var _prop_pose: Dictionary
 var _drink_item: StringName
+var drink_slot := 0
 var _craft_item := -1
 var _craft_pool: Array[int] = []
 var _loot_spot := Vector2.INF
@@ -1076,10 +1077,11 @@ func drink_item() -> StringName:
 	return _drink_item if _state == &"drink" else &""
 
 
-func request_drink(item: StringName = &"healing_potion") -> bool:
+func request_drink(item: StringName = &"healing_potion", slot := 0) -> bool:
 	if not DRINK.FLASKS.has(item) or is_blocking() or not can_switch_stance():
 		return false
 	_drink_item = item
+	drink_slot = slot
 	_start_prop_action(&"drink", DRINK.GATHER)
 	return true
 
@@ -3283,7 +3285,7 @@ func _set_pose(pose: Dictionary) -> void:
 			var recoil := float(painted.near_recoil)
 			if long_gun == GUNS.FLAMETHROWER:
 				recoil = 0.0
-			elif long_gun == GUNS.LAUNCHER:
+			elif long_gun in [GUNS.LAUNCHER, GUNS.MUSKET]:
 				recoil *= 2.0
 			elif long_gun == GUNS.RAILGUN:
 				# Lean into the stock without changing the bore angle or either socket.
@@ -3298,6 +3300,8 @@ func _set_pose(pose: Dictionary) -> void:
 					var slide := smoothstep(.18, .48, cycle) * (1.0 - smoothstep(.52, .90, cycle))
 					painted[&"long_gun_support_px"] = GUNS.SUPPORT.lerp(GUNS.SHOTGUN_PUMP_REAR, slide)
 			GUNS.aim(painted, painted.aim_direction, weight, recoil)
+			if long_gun == GUNS.MUSKET:
+				painted.two_hand_hilt.y -= 11.0 * weight * absf(painted.aim_direction.x)
 			painted[&"torso_deg"] -= 3.0 * painted.near_recoil
 		else:
 			painted[&"pistol_weight"] = weight
@@ -3369,8 +3373,10 @@ func _mixed_pose(target: Dictionary, step: float) -> Dictionary:
 			result[key] = lerpf(_blend_from.get(key, 0.0), target.get(key, 0.0), weight)
 		elif key == &"long_gun_support_px":
 			# Return from the magazine to the fore-end on interrupted reloads.
-			var socket: Vector2 = _blend_from.get(key, GUNS.SUPPORT)
-			result[key] = socket.lerp(target.get(key, GUNS.SUPPORT), weight)
+			var gun := _rig.two_handed_item()
+			var support: Vector2 = GUNS.ITEMS[gun].grip_px.far if GUNS.is_long_gun(gun) else GUNS.SUPPORT
+			var socket: Vector2 = _blend_from.get(key, support)
+			result[key] = socket.lerp(target.get(key, support), weight)
 		elif key == &"arm_follow":
 			result[key] = (_blend_from.get(key, Vector2.ZERO) as Vector2).lerp(target.get(key, Vector2.ZERO), weight)
 		elif key == &"cast_weight":

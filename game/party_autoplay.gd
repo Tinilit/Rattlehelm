@@ -168,6 +168,9 @@ func _weapon() -> StringName:
 		elif _rig.held_profile(side) != &"none":
 			melee = side
 	if melee.is_empty() and _motion.can_switch_stance():
+		if _hero.pack.switch_to_spare_blade():
+			_party.refresh_gear(_hero)
+			return &""
 		# Keep the staff or shield equipped when the matching pistol runs dry.
 		var pair := [_rig.held_item(&"near"), _rig.held_item(&"far")]
 		pair[1 if _rig.has_shield() else 0] = &"falchion"

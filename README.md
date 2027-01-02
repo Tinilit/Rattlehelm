@@ -15,11 +15,11 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Breaking the necroshield.** Blocked shots and frontal melee blows spread cracks across the shield. It shatters after absorbing 500 damage. The breaking blow is still blocked and the last round still ricochets. The knight keeps its sword and magic ward. Even if it revives, its shield stays broken.
 
-**Finishing a knight.** Left-click once beside a fallen knight to kneel and drive the stake through its armor. The kill counts on the fourth hammer blow. You can move again while the knight twists, exhales and fades with the stake still in its chest. If interrupted before the last blow, start again before it rises with full health after five seconds. At zero HP, you can also lift the knight with **E** and throw it into a chasm.
+**Finishing a knight.** Left-click once beside a fallen knight to kneel and drive the stake through its armor. The kill counts on the fourth hammer blow. You can move again while the knight twists, exhales and fades with the stake still in its chest. If interrupted before the last blow, start again before it rises with full health after five seconds. At zero HP, you can also lift the knight with **Q** and throw it into a chasm.
 
 **Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last undead on The Last Hill to complete that contract.
 
-**Ground fighting.** Press **E** next to a standing or downed regular enemy. Aim with the mouse and press **E** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold left click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
+**Ground fighting.** Press **Q** next to a standing or downed regular enemy. Aim with the mouse and press **Q** again or left-click to throw. Brutes and bosses resist lifting. A thrown enemy stays down for three seconds. Hold left click up close to repeat the same stomp or soccer kick. The enemy stays down during the sequence. A new sequence rolls a fresh choice.
 
 **Village platforms.** Watch the shadow under your boots. Use a single jump for a low step. To reach the highest platform straight from the ground, jump again near the top of your first jump.
 
@@ -56,8 +56,8 @@ If a friend sees **Room not found** or the host sees **Reconnecting…**, use **
 
 ### Guest controls
 
-- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **Q** to drink. **E** lifts or throws a regular enemy. **G** switches between your two weapon sets. Set up each one in **Tab**. In the guild, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
-- **Touch** — Move with the pad. Use **Attack**, **Off hand**, **Swap**, **Reload**, **Dash**, **Jump** and **Drink**. Tap the nearby action prompt to interact or **Shared bag** to manage equipment.
+- **Keyboard and mouse** — Use WASD or arrows to move and point to aim. Left click attacks, right click uses the off hand and middle click thrusts. Use **Space** to jump or get up, **Shift** to dash, **R** to reload and **1–4** to use consumables. **Q** lifts or throws a regular enemy or a barrel. **E** switches between your two weapon sets. Set up each one in **Tab**. In the guild, **V** opens the guest training panel. Loadout and attack choices affect your guard. Target, speed and diagnostics affect everyone.
+- **Touch** — Move with the pad. Use **Attack**, **Off hand**, **Swap**, **Reload**, **Dash**, **Jump** and the four numbered consumables. Tap the nearby action prompt to interact or **Shared bag** to manage equipment.
 - **Controller** — On a standard browser gamepad, move with the left stick or D-pad and aim with the right stick. Use the combat buttons in the table below. In a menu you opened, move with the D-pad, confirm with **A** and close with **B** or **LB**.
 - **Auto** — Follow P1 through doors, fight, reload, heal and collect nearby loot. Move or attack to take over.
 
@@ -70,7 +70,7 @@ Use **Enable sound** to hear the game as a guest. The host streams the shared vi
 Press **Tab** or **X**, or choose **Shared bag** in browser co-op. The left panel shows the player who opened the bag. The grid on the right holds the party’s spare equipment, potions, materials and loose ammunition.
 
 - **Sort together.** P1 through P4 can drag different items around the grid at the same time. A colored player number follows each drag. The first player to grab an item controls it until they let go. If someone fills your destination first, your item stays in place.
-- **Manage your guard.** Only the player who opened the bag can change their equipment, choose a quick item, turn pages, craft or close the panel. Each player has two personal weapon sets and a **Q** shortcut. Each drink, reload or craft uses the shared supply.
+- **Manage your guard.** Only the player who opened the bag can change their equipment, assign consumables, turn pages, craft or close the panel. Each player has two personal weapon sets and four private shortcuts. Only your own shortcuts appear on your screen, including beside the shared bag. Each drink, reload or craft uses the shared supply.
 - **Pass gear to a teammate.** Remove the item and close the bag. Your teammate can then open it and equip the item. When a guest leaves, their acquired gear returns to the bag. A new run clears the bag and the party’s gold.
 
 ## Controls
@@ -90,7 +90,7 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Toggle unlimited HP, ammunition and mana | L | — |
 | Sprint at triple run speed for 4 s after a Crystal Staff hit | Automatic | Automatic |
 | Dash through enemies | Shift | LT |
-| Switch between weapon sets I and II | G | — |
+| Switch between weapon sets I and II | E | — |
 | Jump, then jump again in midair | Space, then Space | L3, then L3 |
 | One-handed combo or two-handed heavy cut | Left click | A |
 | Fire the main hand or off hand | Left click or right click, respectively | A or X, respectively |
@@ -98,13 +98,13 @@ When surrounded, the guard dashes toward a clear landing, then checks for pursue
 | Off-hand attack or two-handed melee heavy attack | Right click | X |
 | Block with an equipped shield | Hold right click (left click with staff) | Hold X (A with staff) |
 | Thrust with a compatible weapon | Middle click | Y |
-| Lift a barrel or a nearby regular enemy, standing or prone | E in combat | — |
-| Throw a captive or a barrel at the ground under the cursor | E again or left click | A |
+| Lift a barrel or a nearby regular enemy, standing or prone | Q in combat | — |
+| Throw a captive or a barrel at the ground under the cursor | Q again or left click | A |
 | Keep kicking a prone enemy | Hold left click | Hold A |
 | Kneel to stake a fallen zombie or hammer a stake through a knight’s armor | Left click | A |
 | Reload while standing, walking or running | R | B |
 | Open or close inventory | Tab to open, Tab or Esc to close | — |
-| Drink or throw the assigned consumable | Q or tap the quick slot | — |
+| Drink or throw the assigned consumable | 1–4 or tap a slot | — |
 | Open or close the recipe book | J or **Recipes** in the inventory | — |
 | Open or close the nearby Workshop | I | LB |
 | Toggle Relaxed and Combat stance | C | Back / View |
@@ -138,7 +138,9 @@ Pressing **Shift** or **LT** immediately cancels a swing, gun burst or cast and 
 
 Hold **LMB** (A) to fire the two-handed **Ember Rifle** or a main-hand **Ember SMG**. Hold **RMB** (X) for an off-hand SMG. Both SMGs can fire together. Each fires ten times per second, with the pistol sound triggered once per round. When firing stops, the main-hand gun lowers. The off hand keeps a one-handed weapon raised with the same elbow bend as a readied sword, even while idle or running. The **Ember Pistol** fires once per press. Each hand has its own cooldown. If the main hand is empty or carries a shield, **LMB** also uses the off-hand gun or blade. Moving down keeps your normal attack, including **S + LMB**. Use the cursor to aim firearms, including diagonally across the arena. The Tesla Gun and Crystal Staff choose targets automatically. Gunfire follows the visible shot from the muzzle. You can hit the head, body and each leg down to the toes, even across the street or while jumping. Melee cuts can reach enemies up to 48 units above or below your lane if they are within blade reach.
 
-Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. These weapons and the shotgun use [CC0 field recordings by Ben Jaszczak](content/audio/GUNSHOTS.md). Press **5** in the arena to equip an owned two-handed **Ember Shotgun**. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
+Pistol, SMG and rifle rounds leave bright, fast trails and push regular demons back. These weapons and the shotgun use [CC0 field recordings by Ben Jaszczak](content/audio/GUNSHOTS.md). Equip a two-handed **Ember Shotgun** through the inventory. Tap **LMB** (A) for one shell and wait for the pump to cycle before firing again. Each shell sends seven short-range pellets in a spread. A close target can take multiple hits from the same blast. The blast knocks regular demons down once, while the Ash Sovereign stays on his feet.
+
+The two-handed **Musket** can appear before the first portal. Each shot deals **80 base damage** and knocks regular enemies down. Press **R** after firing to load a single round from the shared rifle ammunition stack.
 
 The **Sawed-Off** fits either hand. Each press fires one shell of eight pellets in a wider, shorter cone than the Ember Shotgun. It fires the upper barrel first, then the lower barrel. Press **R** to refill from the shared shell stack.
 
@@ -156,6 +158,7 @@ Press **R** or **B** to reload. You keep your pace while walking or running. At 
 | --- | ---: | ---: | --- | ---: |
 | Ember Pistol | 6 | 112 | Light rounds | 40 |
 | Ember SMG | 14 | 112 | Light rounds | 40 |
+| Musket | 1 | 120 | Rifle rounds | 45 |
 | Ember Rifle | 30 | 120 | Rifle rounds | 45 |
 | Ember Shotgun | 3 | 30 | Shotgun shells | 16 |
 | Sawed-Off | 2 | 30 | Shotgun shells | 16 |
@@ -173,15 +176,15 @@ Hold a **Tesla Gun** trigger to lock onto the nearest enemy anywhere in the room
 
 ### Throwables, potions and recipes
 
-Each player’s **Q** slot starts set to healing potions. It shows the number of items left in that stack. Choose a stack in the inventory and use **Set Q** or **Clear Q** to change the shortcut. It remembers the item type even when the stack runs out. Press **Q** or tap the slot while standing, walking or running. A red potion fills your HP bar. A blue potion fills your mana bar, including the extra capacity from the Mana Amulet.
+**1** starts assigned to healing potions, **2** to mana potions, **3** to bombs and **4** to Molotovs. Each shortcut shows how many are left in the shared bag. In **Tab**, select any consumable and press a number or tap its numbered button. You can also drag the stack to the button. Select the same number again to clear it. Reassigning a bound item swaps the two shortcuts, and a binding stays in place when the stack runs out. Press **1–4** or tap the corresponding HUD icon during play. A red potion fills your HP bar and a blue potion fills your entire mana bar, including the extra capacity from the Mana Amulet.
 
 The guard drinks once during the one-second animation. A hit or a change of quick item before the sip at 0.5 seconds saves the potion. A full health or mana meter also prevents spending the corresponding bottle. Autoplay looks for a safe opening at 60% HP or below, or at two thirds of maximum mana or below when a spell is available.
 
-Select a throwable with **Set Q**, aim at an enemy or a spot on the ground, then press **Q**. A throw spends one item when it leaves the hand. A hit during the windup saves it. In co-op each guard can select a different quick item from the shared supply.
+Aim at an enemy or a spot on the ground and press the assigned number. A throw spends one item when it leaves the hand. A hit during the windup saves it.
 
 - **Bomb** deals up to 100 base damage in a radius of 175.
 - **Molotov** ignites the ground for five seconds. Enemies in the flames take 15 damage every half second.
-- **Holy water** deals 120 damage to undead and banishes fallen zombies and knights. Enter the church on village street 7 or in Chapel Close, room 6 of the cemetery. Press **F** to take one free bottle from the altar per party. Father Elias sells more for 12 gold apiece.
+- **Holy water** deals 120 damage to undead and banishes fallen zombies and knights. Enter the church on village street 7 or in Lantern Walk, room 6 of the cemetery. Press **F** to take one free bottle from the altar per party. Father Elias sells more for 12 gold apiece.
 - **Haste** gives the lightning staff’s triple movement speed for 30 seconds.
 - **Titan** doubles your size and melee weapon damage, launches enemies, halves incoming damage and adds 25 percentage points to your critical chance for 30 seconds. Haste and Titan can run together. Each affects the guard who drank it.
 
@@ -213,9 +216,9 @@ With mouse input the guard faces the cursor and backpedals when moving away from
 
 The Workshop offers three heads, six hairstyles and a bald option, and independent beard, moustache and hair color choices. **Body Armor** equips the upper armor, one-piece belt and lower guard, and the matching helmet. Use **Helmet** to select another helmet or go without one. **Lower Body** independently selects trousers and integrated boots. Pick the same family in both body menus to preview a complete set.
 
-Choose a falchion, dagger, pistol, SMG, Tesla Gun, Sawed-Off, Hand Launcher or empty slot independently for each hand. All three staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Ember Rifle, Ember Shotgun, Railgun, Ember Launcher and Flamethrower equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
+Choose a falchion, dagger, pistol, SMG, Tesla Gun, Sawed-Off, Hand Launcher or empty slot independently for each hand. All three staves fit only in the off hand. The three shields fit only in the main hand. The Greatsword, Battle Axe, Musket, Ember Rifle, Ember Shotgun, Railgun, Ember Launcher and Flamethrower equip from the main hand and reserve the off hand. Each has a Training Tools loadout. The Workshop previews movement, crafting, double jumps and attacks available for the equipped weapons. Close the panel with **I**, **Esc**, **LB** or **B**.
 
-The guild has no supply chest. Look for the guaranteed chest on Lantern Row or clear the house on that street for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
+The guild has no supply chest. Look for the guaranteed chest on Lantern Row or clear the house on that street for a reward. Press **F** or **RT** beside a chest to kneel and take its loot. The initial weapon pool contains the Dagger, Falchion, Greatsword, Ember Pistol, Ember SMG, Musket and Tesla Gun. Defeating the portal boss adds the Battle Axe, Ember Shotgun, Sawed-Off, Railgun, Ember Rifle, Flamethrower and both launchers. The same unlock applies to street and house chests, Havel’s weapon offers and the Workshop. Armor and amulets are available from the start. Chest weapons go into the backpack when either hand is occupied. With both hands empty, the guard draws the new weapon immediately. Each chest can be looted once.
 
 ## Town streets and houses
 
@@ -223,7 +226,7 @@ The [combat floor](docs/combat-space/01-floor.md) spans 368 units between the fu
 
 [Patrols](docs/combat-space/03-enemies.md) attack immediately. Some fighters come straight in while others move around the group or cut off your run. A front kick can still end a one-handed combo. Catch a [launched regular demon](docs/combat-space/04-impacts.md) with your blade for one extra lift.
 
-Get close and press **E** to lift a standing or downed enemy overhead. You can still walk. Point at the ground and press **E** or left click to throw. Guests on touchscreens can tap **Lift / throw**. Brutes and bosses are too heavy. A surviving enemy stays down for three seconds. Hold left click nearby to keep them down with a series of soccer kicks or stomps. Each new series picks one move and repeats it until you stop. You can also press **E** to lift them again.
+Get close and press **Q** to lift a standing or downed enemy overhead. You can still walk. Point at the ground and press **Q** or left click to throw. Guests on touchscreens can tap **Lift / throw**. Brutes and bosses are too heavy. A surviving enemy stays down for three seconds. Hold left click nearby to keep them down with a series of soccer kicks or stomps. Each new series picks one move and repeats it until you stop. You can also press **Q** to lift them again.
 
 In the cemetery, aim a throw into an open chasm to defeat the enemy. Jump across the short side. Smaller pits also leave a path around the edge. A fall costs up to 24 HP before armor. Survivors reappear on their own last safe patch of ground while the rest of the party keeps moving.
 
@@ -284,9 +287,9 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Trading houses** replace combat houses on village streets **2 and 6**. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. Two matching backpacks appear side by side. Havel’s is on the left and the party’s is on the right. Purchases and sales change the party’s gold balance. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (shields join the pool after the portal), one weapon, two distinct ammunition bundles, both potions and one amulet. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag sell one unit at a time. To undo a sale, drag the teal item back from Havel’s grid before closing the shop. You pay exactly what he gave you, including for a whole stack. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling travel pack and herb basket in the guild or the marked objects in houses and on streets. Stand by the curb beneath the sparkle and use **F** or **RT**. The guard kneels and picks up the item at the same moment as when looting a chest. If interrupted before the pickup, you can try again. Search both outdoor glints on every street from **1 to 4** to gather enough materials for all three staff recipes. Street 1 guarantees two ingots, street 2 sage, street 3 two ingots and a ruby, and street 4 two ingots and a crystal. These guaranteed supplies cover all three staff recipes before the portal. Other sites roll iron ingots, gunpowder, brass casings, sage, mint, yarrow, a ruby (2.5%) or a crystal (2.5%). Returning or restarting keeps the site searched. A pickup sound plays and the item icon, name and quantity float above the guard. Chest rewards appear in separate rows. Walk over loose ammunition and coins to collect them without stopping.
 
-After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Looted or purchased armor automatically replaces a weaker piece in that slot. The old item returns to the backpack unless it is part of the default outfit. Equal or weaker items stay in the backpack. These chests favor missing armor and stay looted when you return.
+After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Armor from a chest replaces a weaker piece immediately. Purchased armor enters the bag first. When the shop closes, the buyer equips the best upgrade still held from that visit for each of head, body and legs. The old item returns to the backpack unless it is part of the default outfit. Equal or weaker items stay in the backpack. These chests favor missing armor and stay looted when you return.
 
-Press **E** beside a barrel to lift it overhead. Move, aim and press **E** or left click to throw it. A regular barrel knocks foes down for 38 damage. About 30% of barrels are red powder kegs with a skull. They explode on impact or when damaged, including by another blast. The [powder blast](content/audio/POWDER.md) reaches 215 units and deals up to 125 base damage. The grenade launcher reaches 165 and deals up to 92.
+Press **Q** beside a barrel to lift it overhead. Move, aim and press **Q** or left click to throw it. A regular barrel knocks foes down for 38 damage. About 30% of barrels are red powder kegs with a skull. They explode on impact or when damaged, including by another blast. The [powder blast](content/audio/POWDER.md) reaches 215 units and deals up to 125 base damage. The grenade launcher reaches 165 and deals up to 92.
 
 Break wooden barrels for a **65%** chance of loose ammunition. Walk over the glowing pickup to collect it. Chests have a **90%** chance to add ammunition directly to the backpack. **Tab** shows one movable stack per ammo type. Select the stack to see compatible guns and its exact count.
 
@@ -294,9 +297,9 @@ Multiple demons can attack together or circle behind you. Push them into each ot
 
 ### Weapon sets
 
-Press **G** to switch both hands between **I** and **II**. Open **Tab** and select a set to edit it. On touchscreens, tap **Set I** or **Set II** in the inventory. Each player starts with a dagger in set I and empty hands in set II. Equipping or removing a weapon updates the selected set automatically. Armor, amulets and the quick slot stay the same.
+Press **E** to switch both hands between **I** and **II**. Open **Tab** and select a set to edit it. On touchscreens, tap **Set I** or **Set II** in the inventory. Each player starts with a dagger in set I and empty hands in set II. Equipping or removing a weapon updates the selected set automatically. Armor, amulets and all four consumable shortcuts stay the same.
 
-The inactive set remembers items in your backpack. You can use the same weapon in both sets. If a teammate equips a weapon in your inactive set, you can switch back once they return it to the bag. Selling a weapon clears it from saved sets. Both sets survive room changes and reset on a new run.
+Each weapon in either set belongs to that set until removed. It stays out of the shared backpack and cannot be sold or equipped by someone else. Remove it from the set to return it to the bag. To carry the same kind of weapon in both sets, find a second copy. Each gun keeps its own magazine. Both sets survive room changes and reset on a new run.
 
 Changing equipment interrupts your current action immediately, including a buffered attack, burst, cast or reload. You keep your jump trajectory, current hit reaction and weapon cooldowns.
 

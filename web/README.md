@@ -6,11 +6,11 @@ The host creates a random 128-bit room ID. Anyone with the link can join one of 
 
 ## Shared view and controls
 
-Press **E** or tap **Lift / throw** to lift an enemy, then use the same control or attack to throw. Attack near a fallen zombie at zero HP to stake it.
+Press **Q** or tap **Lift / throw** to lift an enemy or barrel, then use the same control or attack to throw. Attack near a fallen zombie at zero HP to stake it.
 
-Each player has two weapon sets. Press **G** or tap **Swap** to change sets. Guests send each change as a single ordered action. In the inventory, **G** goes to the menu owner’s equipment panel. Open the shared inventory with **Tab**, **X** or the **Shared bag** button.
+Each player has two weapon sets. Press **E** or tap **Swap** to change sets. Guests send each change as a single ordered action. In the inventory, **E** goes to the menu owner’s equipment panel. Open the shared inventory with **Tab**, **X** or the **Shared bag** button.
 
-Every browser draws its own upper-left HUD outside the shared video. The host sends each guest only their own health, mana, equipment, ammunition and supplies. Two guns show separate magazines and a single reserve if they use the same ammunition. The HUD clears while the inventory or shop is open.
+Every browser draws its own upper-left HUD outside the shared video. The host sends each guest only their own health, mana, equipment, ammunition and supplies. Two guns show separate magazines and a single reserve if they use the same ammunition. When the shared bag opens, your four quick slots move to the left margin so you can see your assignments. The shop hides the HUD.
 
 Only the host runs Godot. The camera follows the group. P1 and guests under manual control confirm the same door using **F**, **RT** or the touch prompt. After P1 confirms, guests on **Auto** approach that entrance and confirm as soon as they can use it. Walking away releases the player’s confirmation. If P1 leaves the doorway, followers withdraw their confirmations too. The host streams the game canvas and the Web Audio mix to guests over WebRTC. The browser never requests microphone, camera or desktop access. Guests select **Enable sound** to unmute.
 
@@ -29,7 +29,9 @@ The host assigns each connection a player slot. Keyboard, mouse, touch and stand
 
 ## Shared inventory
 
-The party shares loose equipment, gold, ingredients, consumables and ammunition reserves. Equipped items, loaded magazines, the two weapon presets and the quick-use selection belong to each player. Take off a weapon or armor piece to make it available to a teammate.
+The party shares loose equipment, gold, ingredients, consumables and ammunition reserves. Both weapon presets reserve their items for the wearer. Remove a weapon or armor piece to make it available to a teammate.
+
+Select a consumable in your inventory and press **1–4** to assign a personal shortcut. Use the number or tap its icon during play. The count comes from the shared bag. **F** interacts and **R** reloads.
 
 The inventory, recipe book (**J**), workshop (**I**) and merchant (**F**) pause the game for everyone. The [menu owner](../game/party_menus.gd) can equip items, change presets, craft or trade with the merchant. While the bag or recipe book is open, everyone can drag items in the same grid at once. Each pointer is associated with a player slot. Every browser sees the resulting arrangement on the shared stream. The workshop and shop only accept the owner’s controls.
 

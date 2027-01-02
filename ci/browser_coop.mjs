@@ -127,16 +127,18 @@ try {
       throw new Error('Expected menu owner ' + n + ', received ' + current + '. ' + error.message);
     }
   }
-  assert.match(await guest.locator('#vitals').innerText(), /Q ×0/);
   for (const [client, slot] of [[host, 'P1'], [guest, 'P2']]) {
     assert.equal(await client.locator('#hero-slot').innerText(), slot);
+    assert.equal(await client.locator('#quick-slots button:visible').count(), 4);
     const box = await client.locator('#vitals').boundingBox();
     assert.ok(box && box.y < 48 && box.x < 48, slot + ' has a personal upper-left HUD');
   }
   // Each guard starts with one equipped dagger. Put both in the same bag.
   await host.keyboard.press('Tab');
   await owner(1);
-  assert.ok(await guest.locator('#vitals').isHidden(), 'HUD clears the shared inventory');
+  assert.ok(await guest.locator('#hp').isHidden(), 'The health panel clears the shared inventory');
+  const quick = await guest.locator('#quick-slots').boundingBox();
+  assert.ok(quick && quick.x + quick.width < 110, 'Personal slots fit in the left margin of the shared bag');
   await fire.click();
   await guest.locator('#friendly-fire[aria-pressed=true]').waitFor();
   console.log('Guest inherited friendly fire off and saw the host re-enable it during inventory pause.');
@@ -183,13 +185,13 @@ try {
   assert.equal(await host.locator('#ammo').innerText(), '');
   // P2's second set starts empty. Switch back from P2's equipment panel.
   const hostGear = await host.locator('#gear').innerText();
-  await guest.keyboard.press('KeyG');
+  await guest.keyboard.press('KeyE');
   await guest.waitForFunction(() => !document.querySelector('#ammo').textContent);
   assert.match(await guest.locator('#gear').innerText(), /Set II.*Unarmed/);
   assert.equal(await host.locator('#gear').innerText(), hostGear);
   await guest.keyboard.press('Tab');
   await owner(2);
-  await guest.keyboard.press('KeyG');
+  await guest.keyboard.press('KeyE');
   await guest.keyboard.press('Tab');
   await owner(0);
   await guest.waitForFunction(() => document.querySelector('#ammo').textContent.includes('5/6'));

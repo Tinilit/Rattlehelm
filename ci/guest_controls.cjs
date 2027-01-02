@@ -88,7 +88,8 @@ test('a guest can drag while P1 sorts, with no combat input or ownership of othe
   const press = { pointerId: 2, clientX: 640, clientY: 360, button: 0, timeStamp: 22, preventDefault() {} };
   g.mode(1, 2, true);
   g.key('KeyE');
-  g.key('KeyG');
+  g.key('KeyQ');
+  g.key('Digit1');
   g.video.onpointerdown({...press, button: 2});
   g.video.onpointerdown(press);
   g.video.onpointermove({...press, pointerId: 3, clientX: 100});
@@ -111,44 +112,77 @@ test('a guest can drag while P1 sorts, with no combat input or ownership of othe
   assert.equal(g.packets.length, 5);
 });
 
-test('G and the Swap button send one preset change each, with no wheel, number or X weapon commands', () => {
+test('E and the Swap button send one preset change each, with no wheel, number or X weapon commands', () => {
   const g = guest();
   const wheel = { clientX: 640, clientY: 360, deltaY: 100, preventDefault() {} };
-  for (const code of ['Digit0', 'Digit1', 'Digit9', 'KeyX']) g.key(code);
+  for (const code of ['Digit0', 'KeyG', 'Digit9', 'KeyX']) g.key(code);
   g.video.onwheel(wheel);
   assert.deepEqual(g.packets, []);
   assert.ok(!g.valid(['hotbar', 1]) && !g.valid(['cycle', -1]));
-  g.key('KeyG');
-  g.handlers.keydown({ code: 'KeyG', type: 'keydown', repeat: true, preventDefault() {} });
-  g.key('KeyG', 'keyup');
+  g.key('KeyE');
+  g.handlers.keydown({ code: 'KeyE', type: 'keydown', repeat: true, preventDefault() {} });
+  g.key('KeyE', 'keyup');
   g.elements.swap.onclick();
   assert.ok(g.valid(['preset']) && !g.valid(['preset', 1]));
   assert.deepEqual(g.packets, [{action: ['preset']}, {action: ['preset']}]);
   g.mode(1, 2, false);
-  g.key('KeyG');
+  g.key('KeyE');
   assert.equal(g.packets.length, 2);
   g.mode(2, 2, false);
-  g.key('KeyG');
+  g.key('KeyE');
   g.video.onwheel(wheel);
   assert.deepEqual(g.packets.slice(2), [
-    {action: ['key', 'KeyG']}, {action: ['pointer', .5, .5, 5, true, false]},
+    {action: ['key', 'KeyE']}, {action: ['pointer', .5, .5, 5, true, false]},
   ]);
 });
 
-test('E and Lift / throw send the guest aim before each grab or throw', () => {
+test('Q and Lift / throw send the guest aim before each grab or throw', () => {
   const g = guest();
   assert.ok(g.valid(['grab']));
-  g.key('KeyE');
-  g.handlers.keydown({ code: 'KeyE', type: 'keydown', repeat: true, preventDefault() {} });
-  g.key('KeyE', 'keyup');
+  g.key('KeyQ');
+  g.handlers.keydown({ code: 'KeyQ', type: 'keydown', repeat: true, preventDefault() {} });
+  g.key('KeyQ', 'keyup');
   g.video.onpointermove({ clientX: 480, clientY: 540 });
-  g.key('KeyE');
+  g.key('KeyQ');
   assert.equal(g.packets.filter(packet => packet.action?.[0] === 'grab').length, 2);
   assert.deepEqual(g.packets.slice(-2), [
     {input: [0, 0, .375, .75, 0], force: true}, {action: ['grab']},
   ]);
   g.elements.grab.onclick();
   assert.deepEqual(g.packets.slice(-2), g.packets.slice(-4, -2));
+});
+
+test('guest quick items send aim, use one slot per press, and assign in the opener’s inventory', () => {
+  const g = guest();
+  for (const bad of [['quick'], ['quick', -1], ['quick', 1.5], ['quick', 4], ['quick', '2'], ['potion']]) {
+    assert.equal(g.valid(bad), false);
+  }
+  for (let i = 0; i < 4; i++) {
+    const code = 'Digit' + (i + 1);
+    assert.equal(g.valid(['quick', i]), true);
+    g.key(code);
+    g.handlers.keydown({ code, type: 'keydown', repeat: true, preventDefault() {} });
+    g.key(code, 'keyup');
+    assert.deepEqual(g.packets.slice(i * 2), [
+      {input: [0, 0, .8, .55, 0], force: true}, {action: ['quick', i]},
+    ]);
+  }
+  g.mode(2, 2, true);
+  g.key('Digit4');
+  g.key('KeyG');
+  g.mode(1, 2, true);
+  g.key('Digit1');
+  assert.deepEqual(g.packets.slice(8), [{action: ['key', 'Digit4']}]);
+});
+
+test('F interacts and R sends reload state', () => {
+  const g = guest();
+  g.key('KeyF');
+  g.key('KeyR');
+  g.key('KeyR', 'keyup');
+  assert.deepEqual(g.packets, [
+    {action: ['interact']}, {input: [0, 0, .8, .55, 16]}, {input: [0, 0, .8, .55, 0]},
+  ]);
 });
 
 test('Z is unbound and Attack uses the same contextual action as left click', () => {
@@ -245,8 +279,12 @@ function lobby(hash = '') {
     canvas: {style: {}, focus() {}, setPointerCapture() {},
       getBoundingClientRect: () => ({ left: 0, top: 90, width: 1280, height: 720 })},
     game: {dataset: {}}, players: {style: {}},
+    'hero-slot': {style: {}},
+    hp: {parentNode: {style: {setProperty() {}}}},
+    mp: {parentNode: {style: {setProperty() {}}}},
     'direct-room': {showModal() { this.open = true; }, close() {this.open = false;}},
   };
+  for (let i = 1; i <= 4; i++) nodes['quick-' + i] = {style: {}, dataset: {}, setAttribute() {}};
   const handlers = {}, attempts = [];
   const net = {
     broadcast() {}, menuMode() {},
@@ -273,7 +311,44 @@ function lobby(hash = '') {
   }};
 }
 
-test('the shared bag shortcut captures X and leaves E and G for the guest controls', () => {
+test('the HTML quick bar mirrors personal assignments, including empty stacks and touch activation', async () => {
+  const {net, nodes, context} = lobby();
+  net.onStatus('hosting', 'a'.repeat(32));
+  await new Promise(resolve => setImmediate(resolve));
+  const party = context.RattleParty;
+  const stats = {slot: 1, hp: 70, maxHp: 100, mana: 70, maxMana: 90, gear: 'Dagger', ammo: '',
+    quickSlots: [{id: 'mana_potion', name: 'Mana potion', count: 0}, {}, {id: 'bomb', name: 'Bomb', count: 2}, {}]};
+  party.vitals(1, JSON.stringify(stats));
+  assert.equal(nodes['quick-1'].disabled, true);
+  assert.match(nodes['quick-1'].style.backgroundImage, /mana-potion\.svg/);
+  assert.equal(nodes['quick-2'].disabled, true);
+  assert.equal(nodes['quick-3'].dataset.count, '2');
+  net.onJoin('friend');
+  net.onJoin('spectator');
+  party.drain();
+  const recipients = [];
+  net.sendTo = (id, packet) => recipients.push([id, packet.stats.quickSlots[0].id]);
+  net.broadcast = packet => assert.equal(packet.stats, undefined);
+  party.vitals(2, JSON.stringify({...stats, slot: 2, quickSlots: [{id: 'holy_water', name: 'Holy water', count: 3}]}));
+  assert.deepEqual(recipients, [['friend', 'holy_water']]);
+  assert.equal(nodes['quick-1'].dataset.item, 'mana_potion');
+  nodes['quick-1'].onclick();
+  nodes['quick-3'].onclick();
+  assert.deepEqual(JSON.parse(party.drain()), [[1, 'action', 'quick', 2]]);
+  party.menu(2, true);
+  nodes['quick-3'].onclick();
+  assert.equal(party.drain(), '');
+  assert.equal(nodes.vitals.hidden, false);
+  assert.equal(nodes['quick-3'].tabIndex, -1);
+  party.menu(2, false);
+  assert.equal(nodes.vitals.hidden, true);
+  party.menu(0, false);
+  stats.quickSlots[2].count = 0;
+  party.vitals(1, JSON.stringify(stats));
+  assert.equal(nodes['quick-3'].disabled, true);
+});
+
+test('the shared bag shortcut captures X and leaves E, Q and numbers for guest controls', () => {
   const {net, handlers, nodes} = lobby('#join=' + 'a'.repeat(32));
   const actions = [];
   net.send = packet => actions.push(packet.action[0]);
@@ -284,7 +359,8 @@ test('the shared bag shortcut captures X and leaves E and G for the guest contro
     code, repeat, stopImmediatePropagation() {}, preventDefault() { prevented = true; },
   });
   press('KeyE');
-  press('KeyG');
+  press('KeyQ');
+  press('Digit3');
   assert.equal(prevented, false);
   press('KeyX');
   press('KeyX', true);

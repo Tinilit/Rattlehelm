@@ -67,7 +67,7 @@ func _kick_audio() -> void:
 
 func _press_grab() -> void:
 	var grab := InputEventKey.new()
-	grab.physical_keycode = KEY_E
+	grab.physical_keycode = KEY_Q
 	grab.pressed = true
 	yard._unhandled_input(grab)
 
@@ -79,7 +79,7 @@ func _throw() -> void:
 	_press_grab()
 	_step(35)
 	_check(yard._health.player == 100 and yard.inventory.pack.active_preset == original_set,
-		"E lifts without switching weapon sets")
+		"Q lifts without switching weapon sets")
 	_check(yard.motion.combat_state() == &"lift" and enemy.motion.combat_state() == &"carried"
 		and enemy.motion.visual_height() > 125.0 and arena.footprints().is_empty(),
 		"A standing foe rides the hero's raised arms, with no phantom collision")
@@ -129,10 +129,10 @@ func _ground_series() -> void:
 	_press_grab()
 	_step(40)
 	_check(enemy.motion.visual_height() > 125 and yard.motion.combat_state() == &"lift",
-		"E picks a grounded opponent up again")
+		"Q picks a grounded opponent up again")
 	_press_grab()
 	_step(24)
-	_check(enemy.intent == &"thrown", "Pressing E again throws the captive")
+	_check(enemy.intent == &"thrown", "Pressing Q again throws the captive")
 
 
 func _interruption() -> void:

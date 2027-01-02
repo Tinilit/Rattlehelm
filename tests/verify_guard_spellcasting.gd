@@ -38,15 +38,15 @@ func _run() -> void:
 	for facing: int in [1, -1]:
 		for kind: StringName in BOOK.SPELLS:
 			_ready_case(yard, kind, facing, Vector2(155.0, 0.0))
-			_press(KEY_G)
+			_press(KEY_E)
 			_check(yard.inventory.pack.active_preset == 1 and yard.motion.cast_hand().is_empty()
 				and yard._inputs.is_empty() and "Hold E" not in yard._actions.text,
-				"G switches weapons without casting, even after learning lightning")
-			_press(KEY_G)
+				"E switches weapons without casting, even after learning lightning")
+			_press(KEY_E)
 			_check(yard.request_spell(), "A learned palm cast is available to autoplay")
 			for frame in 7:
 				yard.tick(0.17, Vector2.ZERO, false)
-				_press(KEY_G, true)
+				_press(KEY_E, true)
 			_check(yard.inventory.pack.active_preset == 0 and yard.snapshot().loadout == &"near",
 				"Repeated key events cannot switch the restored preset during a cast")
 			var spec: Dictionary = BOOK.SPELLS[kind]
@@ -444,6 +444,9 @@ func _check_arc_cover(yard: Node) -> void:
 	arena.demon_types = 1
 	yard.restart_encounter()
 	var target := yard.get_node(^"Demon1") as EmberGuard
+	# Test cover independently of the random powder blast, which can kill
+	# the demon behind the barrel before the second lightning pulse.
+	yard._props._items[0].container(yard._props.CASK)
 	var barrel: Vector2 = yard._props.PLACEMENT[0]
 	yard.guard.position = barrel - Vector2(130, 0)
 	target.position = barrel + Vector2(175, 0)

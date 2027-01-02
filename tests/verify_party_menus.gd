@@ -156,6 +156,10 @@ func _shop() -> void:
 	yard._set_room(true)
 	yard._enter_house()
 	yard._gold = 7
+	for room_seed in 128:
+		if Trade.stock(guest.pack, room_seed)[0].slot == &"armor":
+			yard._stage.plan.room_seed = room_seed
+			break
 	yard.inventory.pack.add_resource(&"ruby", 3)
 	guest.rig.position = yard._stage.merchant.position + Vector2(400, 0)
 	_check(not menus.open_shop(guest), "Remote shop cannot be opened from across the house")
@@ -181,8 +185,14 @@ func _shop() -> void:
 			"P2 buys the only amulet from the shared purse")
 		_check(menus.trade._goods.items[menus.trade._offers.size()].id == &"ruby",
 			"The guest's buyback lot still follows the remaining offers")
+		var armor: Dictionary = menus.trade._offers[0]
+		_click(menus.trade._row(0).get_center(), MOUSE_BUTTON_LEFT, true)
+		_check(armor.available == 1 and yard.inventory.pack.item_at(armor.cell) == armor.index
+			and guest.rig.armor_id() != armor.id, "P2's upgrade stays in the shared bag during trade")
 		_click(Trade.EXIT.get_center())
 		_check(not paused and menus.owner == 0, "Merchant close resumes play")
+		_check(armor.available == 0 and guest.rig.armor_id() == armor.id and yard.guard.armor_id() != armor.id,
+			"Only P2 wears the purchase on closing the merchant")
 		yard._leave_house()
 		yard._enter_house()
 		yard.guard.position = yard._stage.merchant.position + Vector2(-80, 20)

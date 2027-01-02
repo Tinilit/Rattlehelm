@@ -84,7 +84,7 @@ func _barrels() -> void:
 		yard._submit(&"grab")
 		_step(35)
 		_check(not cask.visible and yard.motion.combat_state() == &"lift" and yard._props.footprints().is_empty(),
-			"E reserves barrel and clears collision")
+			"Q reserves barrel and clears collision")
 		yard._submit(&"yard_attack" if texture == Props.CASK else &"grab")
 		_step(15)
 		_check(yard._throws._air.size() == 1 and target.health == 500, "Arc before impact")
@@ -176,10 +176,10 @@ func _shared() -> void:
 	guest.rig.position = yard.guard.position + Vector2(50, 0)
 	guest.motion.aim_at(yard.to_global(GOAL))
 	_supply(Pack.BOMB)
-	guest.pack.select_consumable(guest.pack.entry(Pack.BOMB).index)
-	_check(yard.party.use_potion(guest) and yard.request_consumable(), "Simultaneous attempt at shared bomb")
+	yard.party.command([2, "action", "quick", 2.0])
+	_check(yard._throws._hands.has(2) and yard.request_consumable(), "Different slots can target the last shared bomb")
 	_step(15)
-	_check(pack.quick_count() == 0 and guest.pack.quick_count() == 0 and yard._throws._air.size() == 1
+	_check(pack.quick_count() == 0 and guest.pack.quick_count(2) == 0 and yard._throws._air.size() == 1
 		and yard._throws._air[0].slot == 2, "Only one projectile with guest ownership")
 	_step(60)
 	_supply(Pack.TITAN_POTION)

@@ -108,10 +108,12 @@ func _decide() -> void:
 				_go(goal)
 			return
 	# Drinking occupies both hands, but still plan a route on this tick.
-	var can_drink: bool = _motion.drink_item().is_empty() and _yard._potion_amount(true) > 0
+	var potion: int = _yard.inventory.pack.auto_potion(_yard._health.player, _yard.MAX_HEALTH,
+		_yard.mana, _yard.max_mana(), not _yard.selected_spell().is_empty())
+	var can_drink: bool = _motion.drink_item().is_empty() and potion >= 0
 	if not _yard._in_crypt:
 		if can_drink:
-			_yard.request_consumable()
+			_yard.request_consumable(potion)
 		if visit_square_house:
 			if _yard._near_house():
 				_passage()
@@ -144,7 +146,7 @@ func _decide() -> void:
 	if _yard._throws.auto_use({}, foes, nearest):
 		return
 	if not engaged and can_drink:
-		_yard.request_consumable()
+		_yard.request_consumable(potion)
 	if nearest >= 0:
 		if engaged:
 			_fight(nearest, foes)
@@ -496,6 +498,9 @@ func _prepare_weapon() -> StringName:
 			_yard.set_loadout(&"falchion_emerald_staff")
 			return &""
 	elif not _hero.staff_hand().is_empty() and _yard._can_afford_spell(_yard.selected_spell()):
+		return &""
+	if _motion.can_switch_stance() and _yard.inventory.pack.switch_to_spare_blade():
+		_yard._manual_equipment_changed(&"near", _hero.held_item(&"near"))
 		return &""
 	# Keep the player's shield when the other hand needs a replacement.
 	var main := _hero.held_item(&"near")

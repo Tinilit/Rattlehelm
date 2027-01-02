@@ -9,12 +9,12 @@ const TWO_HANDED := preload("res://actors/ember_guard/guard_two_handed.gd")
 const BASIC_ARMOR := [&"hauberk", &"scale", &"blacksteel"]
 const ADVANCED_ARMOR := BASIC_ARMOR + [&"forge"]
 const BASIC_REWARDS: Array[StringName] = [
-	&"greatsword", &"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
+	&"greatsword", &"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA, GUNS.MUSKET,
 ]
 const REWARDS: Array[StringName] = [
 	&"greatsword", &"battle_axe", GUNS.SHOTGUN, GUNS.RIFLE, GUNS.LAUNCHER,
 	&"falchion", &"dagger", GUNS.PISTOL.ID, GUNS.SMG, GUNS.TESLA,
-	GUNS.FLAMETHROWER, GUNS.HAND_LAUNCHER, GUNS.RAILGUN, GUNS.SAWED_OFF,
+	GUNS.FLAMETHROWER, GUNS.HAND_LAUNCHER, GUNS.RAILGUN, GUNS.SAWED_OFF, GUNS.MUSKET,
 ]
 # Shared registration for the last frame in the chest and first frame in hand.
 const CHEST_OFFSET := Vector2(66, -4)

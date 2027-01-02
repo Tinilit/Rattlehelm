@@ -20,7 +20,7 @@ const ALL := {
 		ingredients = {&"casings": 6, &"powder": 1},
 	},
 	&"rifle_round": {
-		description = "Heavy rounds for the Ember Rifle.",
+		description = "Heavy rounds for the Musket\nand Ember Rifle.",
 		count = 6,
 		ingredients = {&"casings": 3, &"powder": 1, &"ingot": 1},
 	},

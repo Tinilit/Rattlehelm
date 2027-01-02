@@ -12,6 +12,7 @@ var unlimited := false
 var _rig: EmberGuard
 var _magazines: Dictionary[StringName, int] = {}
 var _hands: Dictionary[StringName, StringName] = {}
+var _copies: Dictionary[StringName, Dictionary] = {}
 var _starter: Dictionary[StringName, int] = {}
 var _reserves: Dictionary[StringName, int] = {}
 var _owns_reserves := true
@@ -31,6 +32,7 @@ func share_reserves(source) -> void:
 func reset(new_run := false) -> void:
 	_magazines.clear()
 	_hands.clear()
+	_copies.clear()
 	if _owns_reserves:
 		if new_run:
 			_starter.clear()
@@ -69,7 +71,30 @@ func register_gun(gun: StringName) -> void:
 		collect(kind, _starter[kind])
 
 
+func track_weapons(items: Array[Dictionary], worn: Dictionary) -> void:
+	# Keep the last pairing when a gun is stowed, so resupply checks can
+	# still see it. A second copy in the other preset has its own magazine.
+	var main: Dictionary = items[worn.near] if worn.has(&"near") else {}
+	var off: Dictionary = items[worn.far] if worn.has(&"far") else {}
+	if main.get(&"firearm", false):
+		var slot: StringName = main.get(&"magazine", main.id)
+		_copies[main.id] = {near = slot, far = slot}
+	if off.get(&"firearm", false):
+		var slot: StringName = off.get(&"magazine", off.id)
+		if off.id == main.get(&"id"):
+			_copies[off.id].far = slot
+		else:
+			_copies[off.id] = {near = slot, far = slot}
+
+
 func _magazine(side: StringName, gun: StringName) -> StringName:
+	if _copies.has(gun):
+		var slot: StringName = _copies[gun][side]
+		if not _magazines.has(slot):
+			_magazines[slot] = GUNS.AMMUNITION[gun].x
+			register_gun(gun)
+		return slot
+	# Standalone rigs without a backpack can identify guns only by hand.
 	# A single gun always uses the first slot. When the off-hand gun
 	# becomes the only copy (or gains a partner), keep its own rounds.
 	var paired := _rig.held_item(&"near") == gun and _rig.held_item(&"far") == gun
@@ -107,6 +132,10 @@ func loaded(side: StringName, gun: StringName) -> bool:
 
 # A resupply check must not register an unused weapon or grant starter ammo.
 func depleted(gun: StringName) -> bool:
+	if _copies.has(gun):
+		var pair := _copies[gun]
+		return not unlimited and _magazines.get(pair.near, 1) == 0 and _magazines.get(pair.far, 1) == 0 \
+			and reserve(GUNS.AMMO_TYPE[gun]) < GUNS.shot_cost(gun)
 	if unlimited or not _magazines.has(gun) or _magazines[gun] > 0:
 		return false
 	if _hands[gun] == &"both" and _magazines[StringName("second_" + str(gun))] > 0:

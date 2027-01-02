@@ -1,6 +1,6 @@
 extends RefCounted
 ## A player's view of the bag. All views share stock and grid positions.
-## Each view reserves the copies worn by its own character.
+## Each view reserves its character's worn gear and both weapon sets.
 
 signal outfit_upgraded
 
@@ -19,6 +19,8 @@ const MOLOTOV := &"molotov"
 const HOLY_WATER := &"holy_water"
 const HASTE_POTION := &"haste_potion"
 const TITAN_POTION := &"titan_potion"
+const QUICK_ACTIONS := [&"yard_quick_1", &"yard_quick_2", &"yard_quick_3", &"yard_quick_4"]
+const QUICK_DEFAULTS: Array[StringName] = [POTION, MANA_POTION, BOMB, MOLOTOV]
 const THROWABLES := [BOMB, MOLOTOV, HOLY_WATER]
 const BUFF_POTIONS := [HASTE_POTION, TITAN_POTION]
 const SHIELD_STATS := "+%d%% armor · +%d%% block" % [EmberGuard.SHIELD_ARMOR, EmberGuard.SHIELD_BLOCK]
@@ -69,12 +71,11 @@ var items: Array[Dictionary] = []
 var catalog_size := 0
 var advanced_gear := false
 var worn: Dictionary = {}
-# The active set is always the live equipment. The other set remembers
-# individual backpack copies without reserving or duplicating them.
+# The live hands and the inactive set each hold distinct physical copies.
 var active_preset := 0
 var _spare_hands: Dictionary = {}
 # Quick use remembers a type, not an extra item or a specific grid cell.
-var quick_item: StringName = POTION
+var quick_slots: Array[StringName] = QUICK_DEFAULTS.duplicate()
 var _stacks: Dictionary[StringName, Dictionary] = {}
 var _products: Dictionary[StringName, Dictionary] = {}
 var _actor: EmberGuard
@@ -148,7 +149,7 @@ func leave_party() -> void:
 	# remaining player has it equipped. Never take a found dagger in its place.
 	if starter >= 0:
 		for other in _loadouts.values():
-			if other.worn.values().has(starter):
+			if starter in other.worn.values() or starter in other.spare.values():
 				return
 		items[starter].stock = 0
 		_forget_weapon(starter)
@@ -159,7 +160,7 @@ func start_run() -> void:
 	advanced_gear = false
 	active_preset = 0
 	_spare_hands.clear()
-	quick_item = POTION
+	quick_slots.assign(QUICK_DEFAULTS)
 	worn.clear()
 	if _player == 1:
 		for kit in _loadouts.values():
@@ -196,7 +197,7 @@ func item_count(id: StringName) -> int:
 
 
 # Product art always comes from the catalogue, even after a weapon copy is
-# sold. A player's choices include loose copies and their own equipped copies.
+# sold. Ownership includes loose stock and both of this player's sets.
 func recipe_product(id: StringName) -> Dictionary:
 	return _products.get(id, {})
 
@@ -208,7 +209,7 @@ func owned_count(id: StringName) -> int:
 	var count := 0
 	for item in items:
 		if item.slot == &"weapon" and item.id == id:
-			count += int(_usable_weapon(item))
+			count += int(_usable_weapon(item) or item.index in _spare_hands.values())
 	return count
 
 
@@ -216,24 +217,38 @@ func _usable_weapon(item: Dictionary) -> bool:
 	return item.available > 0 or worn.get(&"near", -1) == item.index or worn.get(&"far", -1) == item.index
 
 
-func select_consumable(index: int) -> bool:
+static func quick_key(event: InputEvent) -> int:
+	if event is InputEventKey or event is InputEventAction:
+		for i in QUICK_ACTIONS.size():
+			if event.is_action_pressed(QUICK_ACTIONS[i]):
+				return i
+	return -1
+
+
+func select_consumable(index: int, slot := 0) -> bool:
+	if slot < 0 or slot >= quick_slots.size():
+		return false
 	if index == -1:
-		quick_item = &""
+		quick_slots[slot] = &""
 		return true
 	if index < 0 or index >= items.size():
 		return false
 	var item := items[index]
 	if item.slot != &"consumable" or item.available < 1:
 		return false
-	quick_item = item.id
+	# Moving an assigned type swaps the two shortcuts. Stock is never moved.
+	var previous := quick_slots.find(item.id)
+	if previous >= 0:
+		quick_slots[previous] = quick_slots[slot]
+	quick_slots[slot] = item.id
 	return true
 
 
-func quick_count() -> int:
-	return item_count(quick_item) if CONSUMABLES.has(quick_item) else 0
+func quick_count(slot := 0) -> int:
+	return item_count(quick_slots[slot]) if slot >= 0 and slot < quick_slots.size() else 0
 
 
-# The shop uses the short description. The inventory and Q slot can show
+# The shop uses the short description. The inventory and quick slots can show
 # the same two lines of effect details as the recipe, even for a bought item.
 static func consumable_details(id: StringName) -> String:
 	return Recipes.ALL[id].description if Recipes.ALL.has(id) else CONSUMABLES[id].details
@@ -241,10 +256,10 @@ static func consumable_details(id: StringName) -> String:
 
 # Recheck at the sip so an amulet swap or an ally's heal is reflected immediately.
 # Auto keeps its existing thresholds of 60% HP and two thirds of maximum mana.
-func potion_amount(hp: int, max_hp: int, mana: int, max_mana: int, automatic := false) -> int:
-	if hp <= 0 or quick_count() == 0:
+func potion_amount(hp: int, max_hp: int, mana: int, max_mana: int, slot := 0, automatic := false) -> int:
+	if hp <= 0 or quick_count(slot) == 0:
 		return 0
-	match quick_item:
+	match quick_slots[slot]:
 		POTION:
 			return 0 if automatic and hp > max_hp * 0.6 else maxi(0, max_hp - hp)
 		MANA_POTION:
@@ -252,17 +267,27 @@ func potion_amount(hp: int, max_hp: int, mana: int, max_mana: int, automatic := 
 	return 0
 
 
-func consume_quick() -> bool:
-	if quick_count() <= 0:
+func auto_potion(hp: int, max_hp: int, mana: int, max_mana: int, has_magic: bool) -> int:
+	for id in [POTION, MANA_POTION]:
+		if id == MANA_POTION and not has_magic:
+			continue
+		var slot := quick_slots.find(id)
+		if slot >= 0 and potion_amount(hp, max_hp, mana, max_mana, slot, true) > 0:
+			return slot
+	return -1
+
+
+func consume_quick(slot := 0) -> bool:
+	if quick_count(slot) <= 0:
 		return false
-	entry(quick_item).stock -= 1
+	entry(quick_slots[slot]).stock -= 1
 	reconcile()
 	return true
 
 
 func weapon_available(id: StringName) -> bool:
 	return id.is_empty() or advanced_gear or id in Loot.BASIC_REWARDS \
-		or (id in EmberGuard.STAFFS and owned_count(id) > 0)
+		or (id in EmberGuard.STAFFS and owns_weapons(&"", id))
 
 
 func can_craft(id: StringName) -> bool:
@@ -305,29 +330,46 @@ func _obtain(kind: StringName, id: StringName, allow_bone := false) -> Dictionar
 		return {}
 	var copy := original.duplicate()
 	copy.merge({index = items.size(), stock = 0, available = 0, cell = Vector2i(-1, -1)}, true)
+	if copy.firearm:
+		copy.magazine = StringName("%s_%d" % [id, copy.index])
 	items.append(copy)
 	return copy
 
 
-func collect(id: StringName, kind: StringName = &"weapon", count := 1, allow_bone := false) -> void:
+func collect(id: StringName, kind: StringName = &"weapon", count := 1, allow_bone := false, auto_wear := true) -> void:
 	if count <= 0:
 		return
 	if kind == &"ammo":
 		_ammo.collect(id, count)
 		return
-	var upgraded := false
 	for i in (count if kind == &"weapon" else 1):
 		var item := _obtain(kind, id, allow_bone)
 		if item.is_empty():
 			return
 		item.stock += 1 if kind == &"weapon" else count
-		# Chest and shop acquisitions use the same slot-specific protection
-		# as combat. Never re-equip old stock during a sort or a manual swap.
-		if kind in OUTFIT and not is_base_outfit(item) and fits_body(item):
-			sync()
-			var current := armor_bonus(items[worn[kind]]) if worn.has(kind) else 0
-			if armor_bonus(item) > current:
-				upgraded = equip(item.index, kind)
+		if kind in OUTFIT and auto_wear:
+			equip_upgrades([item.index])
+			return
+	reconcile()
+
+
+# Check field loot immediately and shop purchases together on departure.
+# Only consider newly acquired, still loose pieces in the buyer's own view.
+func equip_upgrades(indices: Array) -> void:
+	sync()
+	var best := {}
+	for index: int in indices:
+		var item := items[index]
+		var slot: StringName = item.slot
+		if slot not in OUTFIT or is_base_outfit(item) or not can_equip(index, slot):
+			continue
+		var current: int = best.get(slot, worn.get(slot, -1))
+		if armor_bonus(item) > (armor_bonus(items[current]) if current >= 0 else 0):
+			best[slot] = index
+	var upgraded := false
+	for slot: StringName in best:
+		if equip(best[slot], slot):
+			upgraded = true
 	reconcile()
 	if upgraded:
 		outfit_upgraded.emit()
@@ -480,8 +522,10 @@ func sync() -> void:
 			# Built-in garments have one copy per wearer and never enter the grid.
 			item.stock = int(equipped[item.slot] == item.id)
 		item.available = item.stock
+	# Reserve every inactive copy before matching the live hands by ID.
+	# Otherwise a matching duplicate could move between sets on a sort.
 	for kit in _loadouts.values():
-		for index: int in kit.worn.values():
+		for index: int in kit.worn.values() + kit.spare.values():
 			var reserved := items[index]
 			if is_base_outfit(reserved):
 				reserved.stock += 1
@@ -509,6 +553,7 @@ func sync() -> void:
 			if not added.is_empty():
 				added.stock += 1
 				worn[slot] = added.index
+	_ammo.track_weapons(items, worn)
 
 
 func owns_weapons(main: StringName, off: StringName) -> bool:
@@ -555,7 +600,7 @@ func equip(index: int, slot: StringName) -> bool:
 		&"legs": changed = _actor.equip_leg_set(id)
 	if changed:
 		worn[slot] = index
-	sync()
+	reconcile()
 	return changed
 
 
@@ -572,24 +617,27 @@ func remove(slot: StringName) -> bool:
 		_actor.equip_armor(&"")
 	elif slot == &"legs":
 		_actor.equip_leg_set(&"")
-	sync()
+	reconcile()
 	return true
+
+
+func switch_to_spare_blade() -> bool:
+	for index: int in _spare_hands.values():
+		if items[index].id in [&"dagger", &"falchion", &"greatsword", &"battle_axe"]:
+			return switch_preset()
+	return false
 
 
 func switch_preset() -> bool:
 	sync()
-	# A teammate may have equipped this exact copy since the last swap.
-	for index: int in _spare_hands.values():
-		if not _usable_weapon(items[index]):
-			return false
+	# The inactive set is already reserved. Exchange its exact indices
+	# without exposing either set to the shared bag between the two hands.
 	var current := {}
 	for hand in HANDS:
 		if worn.has(hand):
 			current[hand] = worn[hand]
 	var main: StringName = items[_spare_hands.near].id if _spare_hands.has(&"near") else &""
 	var off: StringName = items[_spare_hands.far].id if _spare_hands.has(&"far") else &""
-	if not owns_weapons(main, off):
-		return false
 	var old_main := _actor.held_item(&"near")
 	var old_off := _actor.held_item(&"far")
 	if not _actor.equip_hand(&"near", main):
@@ -598,9 +646,10 @@ func switch_preset() -> bool:
 		_actor.equip_hand(&"near", old_main)
 		_actor.equip_hand(&"far", old_off)
 		return false
-	worn.merge(_spare_hands, true)
-	_spare_hands.clear()
-	_spare_hands.merge(current)
+	for hand in HANDS:
+		worn.erase(hand)
+	worn.merge(_spare_hands)
+	_spare_hands.assign(current)
 	active_preset = 1 - active_preset
 	sync()
 	return true
@@ -613,6 +662,14 @@ func swap_hands() -> bool:
 		return false
 	_actor.equip_hand(&"near", off)
 	_actor.equip_hand(&"far", main)
+	# Follow the same copies even if another sword of that type is loose.
+	var before := worn.duplicate()
+	for hand in HANDS:
+		var other: StringName = &"far" if hand == &"near" else &"near"
+		if before.has(other):
+			worn[hand] = before[other]
+		else:
+			worn.erase(hand)
 	sync()
 	return true
 

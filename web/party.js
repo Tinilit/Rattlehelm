@@ -10,6 +10,7 @@
     const lastVitals = new Map();
     const colours = ["", "#ffcd71", "#66ebce", "#98c5ff", "#f79ac4"];
     const hud = $("vitals");
+    const quickButtons = [1, 2, 3, 4].map(n => $("quick-" + n));
     const events = [];
     const samples = new Map();
     function queue(event) {
@@ -104,7 +105,7 @@
     }
 
     function showHud() {
-        hud.hidden = !playing || !hud.dataset.slot || !!menuOwner;
+        hud.hidden = !playing || !hud.dataset.slot || (!!menuOwner && !sharedBag);
     }
     function line(id, text = "") {
         const item = $(id);
@@ -113,6 +114,21 @@
     function meter(id, value, maximum) {
         line(id, value + "/" + maximum);
         $(id).parentNode.style.setProperty("--fill", Math.max(0, Math.min(100, 100 * value / maximum)) + "%");
+    }
+    function showQuickSlots(stats) {
+        quickButtons.forEach((button, index) => {
+            const item = stats.quickSlots?.[index];
+            const id = /^[a-z_]+$/.test(item?.id || "") ? item.id : "";
+            const count = id ? String(item.count) : "";
+            button.disabled = !id || !(item.count > 0 && stats.hp > 0);
+            if (button.dataset.item === id && button.dataset.count === count) return;
+            button.dataset.item = id;
+            button.dataset.count = count;
+            button.style.backgroundImage = id ? 'url("consumables/' + id.replaceAll("_", "-") + '.svg")' : "";
+            const label = id ? item.name + " ×" + count : "Choose an item in the bag";
+            button.title = (index + 1) + " · " + label;
+            button.setAttribute("aria-label", button.title);
+        });
     }
     function drawHud(stats) {
         if (typeof stats.friendlyFire === "boolean") {
@@ -124,8 +140,8 @@
         $("hero-slot").style.color = colours[stats.slot];
         line("hero-slot", "P" + stats.slot);
         line("gear", stats.gear.replace(/ {4,}/g, " · "));
-        const quickName = stats.quick && stats.quickName ? " " + stats.quickName : "";
-        line("supplies", stats.gold + " gold  ·  Q" + quickName + " ×" + stats.quick);
+        line("supplies", stats.gold + " gold");
+        showQuickSlots(stats);
         meter("hp", stats.hp, stats.maxHp);
         meter("mp", stats.mana, stats.maxMana);
         line("cost", stats.cost);
@@ -166,10 +182,20 @@
         }
     };
     const party = window.RattleParty;
+    quickButtons.forEach((button, index) => {
+        button.onclick = () => {
+            if (button.disabled || menuOwner) return;
+            if (party.hosting) {
+                queue([1, "action", "quick", index]);
+                canvas.focus();
+            } else if (myId) RattleGuest.quick(index);
+        };
+    });
     function setMenu(owner, shared) {
         if (owner !== menuOwner || !shared) hostDrag = null;
         menuOwner = owner;
         sharedBag = !!owner && shared === true;
+        for (const button of quickButtons) button.tabIndex = sharedBag ? -1 : 0;
         showHud();
         video.dataset.menuOwner = String(owner);
         video.dataset.sharedBag = String(sharedBag);

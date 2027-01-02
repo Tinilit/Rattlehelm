@@ -35,19 +35,19 @@ func _run() -> void:
 
 func _check_quick_slot() -> void:
 	var potion := _bag.entry(PACK.POTION)
-	_check(potion.stock == 0 and not _bag.consume_quick(), "Q cannot spend an unearned potion")
+	_check(potion.stock == 0 and not _bag.consume_quick(), "Slot 1 cannot spend an unearned potion")
 	_bag.collect(PACK.POTION, &"consumable", 2)
-	_check(_bag.quick_item == PACK.POTION and _bag.quick_count() == 2 and potion.description.contains("all HP"),
+	_check(_bag.quick_slots[0] == PACK.POTION and _bag.quick_count() == 2 and potion.description.contains("all HP"),
 		"The first two collected potions share one selected stack")
 	_check(not _bag.can_equip(potion.index, &"near") and not _bag.select_consumable(_bag.worn.near)
 		and not _bag.select_consumable(-2) and not _bag.select_consumable(_bag.items.size()),
 		"Gear and quick-use selections cannot be confused")
 	_check(_bag.select_consumable(-1) and not _bag.consume_quick() and potion.available == 2,
-		"Clearing Q leaves the potion stack untouched")
-	_check(_bag.select_consumable(potion.index) and _bag.consume_quick(), "Q consumes one selected potion")
+		"Clearing Slot 1 leaves the potion stack untouched")
+	_check(_bag.select_consumable(potion.index) and _bag.consume_quick(), "Slot 1 consumes one selected potion")
 	_bag.arrange()
 	_check(_bag.quick_count() == 1 and _bag.item_at(potion.cell) == potion.index,
-		"Sorting preserves Q and never duplicates its contents")
+		"Sorting preserves Slot 1 and never duplicates its contents")
 	_check(_bag.consume_quick() and not _bag.consume_quick() and not _bag.select_consumable(potion.index)
 		and _bag.item_at(potion.cell) == -1 and potion.stock == 0, "The last dose frees its cell")
 
@@ -75,10 +75,10 @@ func _check_batches(ammo: PACK.Ammo) -> void:
 			and row.available == 2 * recipe.count and _bag.owned_count(id) == row.available,
 			"%s stacks on the same row" % id)
 		if id == PACK.POTION:
-			_check(_bag.quick_count() == row.available, "A crafted refill is available on Q again")
+			_check(_bag.quick_count() == row.available, "A crafted refill is available on Slot 1 again")
 		elif id == PACK.MANA_POTION:
 			_check(recipe.ingredients == {&"mint": 1, &"sage": 1} and recipe.count == 1 and row.description.contains("all mana")
-				and _bag.quick_item == PACK.POTION, "Craft mana potions without overriding the chosen bottle")
+				and _bag.quick_slots[0] == PACK.POTION, "Craft mana potions without overriding the chosen bottle")
 		elif row.slot == &"ammo":
 			_check(ammo.reserve(id) == row.available, "%s goes directly into shared reserves" % id)
 
@@ -96,10 +96,10 @@ func _check_supplies() -> void:
 		icons[item.icon] = true
 		_check(_bag.select_consumable(item.index) and _bag.quick_count() == 2
 			and _bag.consume_quick() and _bag.quick_count() == 1 and item.stock == 1,
-			"Q spends one %s from the selected stack" % id)
+			"Slot 1 spends one %s from the selected stack" % id)
 		_check(EmberGuard.DRINK.FLASKS.has(id) == (id in PACK.BUFF_POTIONS),
 			"Only drinkable potions use a flask at the lips")
-	_check(_bag.select_consumable(_bag.entry(PACK.POTION).index), "Restore healing on Q")
+	_check(_bag.select_consumable(_bag.entry(PACK.POTION).index), "Restore healing on slot 1")
 
 
 func _check_staff(guard: EmberGuard, id: StringName, gem: StringName) -> void:

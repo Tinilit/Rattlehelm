@@ -387,12 +387,13 @@ func _tracer(kind: StringName, origin: Vector2, tip: Vector2, fade: float) -> vo
 	# A fading amber wake and a fine white-hot core. Clip both at the
 	# true contact so even a long tracer never appears behind a wall.
 	var spec := BOOK.projectile(kind)
+	var width := 1.65 if kind == BOOK.GUNS.MUSKET else 1.0
 	var path := PackedVector2Array([tip + span, tip + span * 0.32, tip])
 	var amber := Color(spec.color, fade * (0.36 if pellet else 0.51))
 	draw_polyline_colors(path, PackedColorArray([Color(spec.color, 0.0), amber, Color(spec.light, fade * 0.25)]),
-		3.1 if pellet else 5.4, true)
+		3.1 if pellet else 5.4 * width, true)
 	draw_polyline_colors(path, PackedColorArray([Color(spec.light, 0.0), Color(spec.light, fade), Color(WHITE, fade)]),
-		1.0 if pellet else 2.0, true)
+		1.0 if pellet else 2.0 * width, true)
 	draw_line(path[1], tip, Color(WHITE, fade), 1.0 if pellet else 1.3, true)
 
 
@@ -444,12 +445,20 @@ func _draw_burst(burst: Dictionary, point: Vector2) -> void:
 			draw_circle(point, 4.5 * glow, Color(WHITE, glow), true, -1, true)
 			return
 		if BOOK.GUNS.is_long_gun(burst.kind) or burst.kind == BOOK.GUNS.SMG:
+			if burst.kind == BOOK.GUNS.MUSKET:
+				# A short cloud of powder smoke drifts up after the flash.
+				for i in 4:
+					var puff: Vector2 = point + burst.axis * (7 + i * 4 + phase * 16) \
+						+ Vector2(0, sin(i * 4.0) * phase * 9 - phase * 14)
+					draw_circle(puff, 5 + phase * (7 + i), Color("f1e6d7", 0.33 * fade * fade), true, -1, true)
 			var intensity := 1.0 - smoothstep(0.0, 0.073, burst.age)
 			if intensity <= 0.0:
 				return
 			var size := Vector2.ONE if burst.kind == BOOK.GUNS.RIFLE else Vector2.ONE * .72
 			if BOOK.is_shotgun(burst.kind) or burst.kind == BOOK.GUNS.LAUNCHER:
 				size = Vector2(1.30, 1.72)
+			elif burst.kind == BOOK.GUNS.MUSKET:
+				size = Vector2(1.78, 1.52)
 			var frame := Transform2D((burst.axis as Vector2).angle(), point).scaled_local(size * intensity)
 			var bloom := PackedVector2Array([Vector2(0, -3), Vector2(12, -10), Vector2(9, -4),
 				Vector2(29, 0), Vector2(11, 3), Vector2(15, 9), Vector2(0, 3)])

@@ -75,8 +75,10 @@ func setup(game, browser = null) -> void:
 
 # Continue accepting bag gestures from everyone while combat is paused.
 # During play the yard calls poll() itself, before stepping the simulation.
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	poll()
+	if bridge != null and menus.shared_inventory():
+		report_vitals(delta)
 
 
 func _sync_arena() -> void:
@@ -262,30 +264,25 @@ func toggle_auto(hero: Dictionary) -> void:
 	hero.auto = PartyAuto.new(self, hero) if hero.auto == null else null
 
 
-func use_potion(hero: Dictionary, automatic := false) -> bool:
-	var pack: Backpack = hero.pack
-	if pack.quick_item in Backpack.THROWABLES:
-		return not automatic and yard._throws.toss(hero)
-	if pack.quick_item in Backpack.BUFF_POTIONS:
-		return not automatic and yard._request_tonic(hero)
-	if automatic and pack.quick_item == Backpack.MANA_POTION and not yard.knows_lightning and hero.rig.staff_spell().is_empty():
-		return false
-	if pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana, automatic) <= 0:
-		return false
-	return hero.motion.request_drink(pack.quick_item)
+func use_potion(hero: Dictionary, automatic := false, slot := 0) -> bool:
+	if automatic:
+		slot = hero.pack.auto_potion(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana,
+			yard.knows_lightning or not hero.rig.staff_spell().is_empty())
+	return slot >= 0 and yard.request_consumable(slot, hero)
 
 
 func _sip(hero: Dictionary) -> void:
 	var pack: Backpack = hero.pack
-	var item := pack.quick_item
+	var slot: int = hero.motion.drink_slot
+	var item := pack.quick_slots[slot]
 	if hero.motion.drink_item() != item:
 		return
 	if item in Backpack.BUFF_POTIONS:
 		yard._drink_tonic(pack, hero.motion)
 		return
 	var mana := item == Backpack.MANA_POTION
-	var amount := pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana)
-	if amount <= 0 or not pack.consume_quick():
+	var amount := pack.potion_amount(hero.health, yard.MAX_HEALTH, hero.mana, hero.max_mana, slot)
+	if amount <= 0 or not pack.consume_quick(slot):
 		return
 	if mana:
 		hero.mana += amount
@@ -366,10 +363,11 @@ func _vitals(hero: Dictionary) -> Dictionary:
 		slot = hero.slot, hp = yard._health.player if leader else hero.health, maxHp = yard.MAX_HEALTH,
 		mana = yard.mana if leader else hero.mana, maxMana = yard.max_mana() if leader else hero.max_mana,
 		gold = yard._gold,
-		quick = supplies.quick_count(),
-		quickName = supplies.entry(supplies.quick_item).get(&"label", ""),
+		quickSlots = [],
 		ammo = "", cost = "",
 	}
+	for id in supplies.quick_slots:
+		stats.quickSlots.append({id = id, name = supplies.entry(id).get(&"label", ""), count = supplies.item_count(id)})
 	var spell := rig.staff_spell()
 	if not motion.cheats_enabled:
 		if not spell.is_empty():

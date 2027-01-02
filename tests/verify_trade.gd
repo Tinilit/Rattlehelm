@@ -117,7 +117,7 @@ func _check_stack_sales() -> void:
 	var doses := pack.quick_count()
 	_right_click(_bag_point(pack.entry(Pack.POTION)))
 	gold += 6 * doses
-	_check(yard._gold == gold and pack.quick_count() == 0 and pack.quick_item == Pack.POTION,
+	_check(yard._gold == gold and pack.quick_count() == 0 and pack.quick_slots[0] == Pack.POTION,
 		"The whole potion stack sells without changing the quick slot")
 	var ammo = yard.motion.ammunition()
 	var magazine: Dictionary = ammo.snapshot(&"near", &"pistol")
@@ -245,8 +245,9 @@ func _check_selection(advanced: bool) -> Dictionary:
 			&"railgun", &"sawed_off", &"oak_buckler", &"griffin_shield", &"ram_shield", &"forge_helmet"]),
 			"Different houses can sell every ammo type, shields, armor, blades and firearms")
 	else:
-		_check(weapon_ids.size() == Pack.Loot.BASIC_REWARDS.size() and weapon_ids.has_all(Pack.Loot.BASIC_REWARDS),
-			"Before the portal the dealer offers only swords, pistols, SMGs and Tesla Guns")
+		_check(weapon_ids.size() == Pack.Loot.BASIC_REWARDS.size() and weapon_ids.has_all(Pack.Loot.BASIC_REWARDS)
+			and seen.has_all([&"musket", &"rifle_round"]) and not seen.has(&"rifle"),
+			"Musket and heavy rounds are for sale before the portal, alongside other early weapons")
 	return amulet_seeds
 
 
@@ -311,7 +312,7 @@ func _run() -> void:
 		var street := Plan.new(depth,42)
 		_check(not street.merchant and street.merchant_house == (depth in [2,6,10,14]), "Trader schedule")
 	# This house sells a buckler, falchion and grenades for the transaction tests.
-	yard._stage.plan = Plan.new(6, 1604)
+	yard._stage.plan = Plan.new(6, 5744)
 	yard._set_room(true)
 	_check(yard._in_crypt, "Enter a street")
 	yard.guard.position = yard._stage.plan.house
@@ -453,12 +454,12 @@ func _run() -> void:
 		"The shared backpack keeps custom placements across transactions and visits")
 	var doses := pack.quick_count()
 	_click(_offer_point(Pack.POTION, &"consumable"), true)
-	_check(pack.quick_count() == doses + 1 and yard._gold == 15, "Purchased potions join the Q stack")
+	_check(pack.quick_count() == doses + 1 and yard._gold == 15, "Purchased potions join the quick slot stack")
 	_drag(_bag_point(pack.entry(Pack.POTION)), Trade.LEFT.get_center())
-	_check(pack.quick_count() == doses and yard._gold == 21, "Selling one potion preserves the Q selection")
+	_check(pack.quick_count() == doses and yard._gold == 21, "Selling one potion preserves the quick slot selection")
 	_click(_offer_point(Pack.MANA_POTION, &"consumable"), true)
 	_check(pack.item_count(Pack.MANA_POTION) == 1 and pack.quick_count() == doses
-		and pack.quick_item == Pack.POTION and yard._gold == 9, "Mana potions have a separate stack")
+		and pack.quick_slots[0] == Pack.POTION and yard._gold == 9, "Mana potions have a separate stack")
 	_drag(_bag_point(pack.entry(Pack.MANA_POTION)), Trade.LEFT.get_center())
 	_check(pack.item_count(Pack.MANA_POTION) == 0 and pack.quick_count() == doses
 		and yard._gold == 15, "Selling the mana potion leaves healing potions untouched")
@@ -503,7 +504,7 @@ func _run() -> void:
 			break
 	_check(_count(&"greatsword") == 21, "Sell exactly one sword from page two")
 	shop.close()
-	# Buy the same armor twice. Only the spare may appear in the sale grid.
+	# Purchases stay in the grid, including upgrades, until the shop closes.
 	var plate_seed := -1
 	for room_seed in 128:
 		var first := Trade.stock(pack, room_seed)[0]
@@ -512,11 +513,21 @@ func _run() -> void:
 			break
 	shop.open(pack, 100, _shop_plan(plate_seed))
 	var plate := shop._offers[0]
-	_check(plate_seed >= 0 and shop.transact() and yard.guard.armor_id() == &"blacksteel"
-		and pack.worn.armor == plate.index and plate.available == 0 and not pack.sell(plate.index),
-		"Buying an upgrade equips it and excludes the worn copy from trade")
-	_check(shop.transact() and plate.stock == 2 and plate.available == 1 and pack.item_at(plate.cell) == plate.index,
-		"A duplicate purchase goes into its own armor stack in the backpack")
+	var old_chest: StringName = yard.guard.armor_id()
+	_check(plate_seed >= 0 and shop.transact() and yard.guard.armor_id() == old_chest
+		and plate.available == 1 and pack.item_at(plate.cell) == plate.index,
+		"An armor upgrade appears in the backpack and leaves the current outfit alone during trade")
+	_check(shop.transact() and plate.stock == 2 and plate.available == 2,
+		"A second purchase joins the same loose stack")
+	shop._select_bag(plate.index)
+	_check(shop.transact() and plate.available == 1 and yard.guard.armor_id() == old_chest,
+		"One of two purchased upgrades can be sold before closing")
+	_click(Trade.SORT.get_center())
+	_click(Trade.EXIT.get_center())
+	_check(yard.guard.armor_id() == &"blacksteel" and pack.worn.armor == plate.index
+		and plate.available == 0 and not pack.sell(plate.index), "Closing equips the retained upgrade after sorting")
+	shop.open(pack, 100, _shop_plan(plate_seed))
+	_check(shop.transact() and plate.available == 1, "A duplicate of a worn piece remains for sale")
 	shop._select_bag(plate.index)
 	_right_click(_bag_point(plate))
 	_check(plate.stock == 1 and plate.available == 0 and pack.worn.armor == plate.index
@@ -532,8 +543,42 @@ func _run() -> void:
 			_check(shop.transact() and item.stock == 1 and shop.gold == before_bone_sale,
 				"Buying back Bone restores the original without changing stock generation")
 	shop.close()
+	_check_armor_buybacks(plate_seed)
 	pack.advanced_gear = false
 	_check_amulet_trade(amulet_seeds)
 	yard.free()
 	print("Trade failures: ", failures)
 	quit(int(failures > 0))
+
+
+func _check_armor_buybacks(room_seed: int) -> void:
+	# Selling the bought copy must not auto-equip the previously stowed one.
+	_check(pack.remove(&"armor"), "Stow the worn armor")
+	shop.open(pack, 100, _shop_plan(room_seed))
+	var plate := shop._offers[0]
+	_check(shop.transact() and plate.available == 2, "An upgrade can join older loose stock")
+	shop._select_bag(plate.index)
+	_check(shop.transact() and plate.available == 1, "Sell the newly purchased copy")
+	shop.close()
+	_check(yard.guard.armor_id() == &"ember_guard" and plate.available == 1, "Old stock is never auto-equipped")
+	# A merchant's buyback shelf can hold several different upgrades at once.
+	var lots: Array[Dictionary] = []
+	for pair in [[&"scale", &"armor"], [&"hauberk", &"legs"], [&"blacksteel_helmet", &"helmet"]]:
+		pack.collect(pair[0], pair[1])
+		_check(pack.remove(pair[1]), "Stow field loot for buyback")
+	shop.open(pack, 200, _shop_plan(room_seed))
+	for piece in pack.items:
+		if piece.available and piece.slot in Pack.OUTFIT and piece.id in [&"scale", &"hauberk", &"blacksteel_helmet"]:
+			shop._select_bag(piece.index)
+			_check(shop.transact(), "Sell armor to build the buyback selection")
+			lots.append(piece)
+	shop._select(0)
+	_check(shop.transact(), "Buy the stronger chest piece first")
+	for piece in lots:
+		shop._select(shop._offers.size())
+		_check(shop.transact() and piece.available == 1, "Bought-back equipment stays in the bag")
+	_check(lots.size() == 3 and yard.guard.outfit_rating() == 0, "No upgrades before leaving the merchant")
+	shop.close()
+	_check(yard.guard.armor_id() == &"blacksteel" and yard.guard.equipped_leg_set() == &"hauberk"
+		and yard.guard.helmet_id() == &"blacksteel_helmet" and plate.available == 1,
+		"Closing picks the strongest retained purchase per slot and keeps spares")

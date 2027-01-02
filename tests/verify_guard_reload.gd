@@ -39,6 +39,7 @@ func _run() -> void:
 	_check_pose(GUNS.LAUNCHER, &"", 1)
 	_check_pose(GUNS.LAUNCHER, &"", -1)
 	for facing in [1, -1]:
+		_check_pose(GUNS.MUSKET, &"", facing)
 		_check_pose(GUNS.RAILGUN, &"", facing)
 		_check_pose(GUNS.SAWED_OFF, GUNS.SAWED_OFF, facing)
 		_check_pose(GUNS.FLAMETHROWER, &"", facing)
@@ -80,6 +81,19 @@ func _leave_reserve(remaining: int) -> void:
 
 
 func _check_magazines() -> void:
+	_equip(GUNS.MUSKET)
+	_expect(_motion.ammo(&"near").capacity == 1 and _motion.ammo(&"near").type == &"rifle_round"
+		and not _motion.set_trigger(&"near", true) and _motion.request_shot(),
+		"The musket starts with a single heavy round and requires a deliberate shot")
+	_motion.advance(1.4, 0, false)
+	_expect(_shots == [&"near"] and _motion.ammo(&"near").loaded == 0 and not _motion.request_shot()
+		and not _motion.is_reloading() and _motion.request_reload(), "An empty musket waits for R")
+	_motion.advance(1.2, 1, true)
+	_expect(_shots.size() == 1 and _motion.ammo(&"near").loaded == 1 and _motion.ammo(&"near").reserve == RIFLE_RESERVE - 1,
+		"Reloading on the move chambers exactly one musket round")
+	_rig.equip_hand(&"near", GUNS.RIFLE)
+	_expect(_motion.ammo(&"near").loaded == RIFLE_CAPACITY and _motion.ammo(&"near").reserve == RIFLE_RESERVE - 1,
+		"Switching to the Ember Rifle uses the same reserve without creating more rounds")
 	_equip(&"pistol", &"pistol")
 	_expect(_motion.ammo(&"near").loaded == 6 and _motion.snapshot().ammo.far.reserve == LIGHT_RESERVE
 		and not _motion.request_reload(), "Pistols start full and cannot spend a full reload")
@@ -375,7 +389,7 @@ func _check_pose(near: StringName, far: StringName, facing: int) -> void:
 				if side == &"far" and _motion.is_reloading():
 					# Measure travel from the fixed fore-end, not the moving hand socket.
 					var gun := _rig.get_part(&"near_item")
-					var normal := gun.to_global(gun.offset + GUNS.SUPPORT)
+					var normal := gun.to_global(gun.offset + GUNS.ITEMS[near].grip_px.far)
 					support_travel = maxf(support_travel, normal.distance_to(_rig.get_grip_point(side).global_position))
 			elif _rig.is_firearm(side):
 				grip_error = maxf(grip_error, _rig.get_grip_point(side).global_position.distance_to(_rig.get_part(side + "_item").global_position))

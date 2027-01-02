@@ -36,6 +36,8 @@ var _pack: Pack
 var _house: Plan
 var _offers: Array[Dictionary] = []
 var _goods := Pack.new()
+# Count purchases separately from older copies in the same shared stack.
+var _bought_armor: Dictionary[int, int] = {}
 var _portrait := Merchant.Idle.new()
 var _page := 0
 var _bag_page := 0
@@ -113,6 +115,7 @@ static func stock(pack: Pack, room_seed: int, amulet_sold := false) -> Array[Dic
 func open(pack: Pack, coins: int, house: Plan) -> void:
 	_pack = pack
 	_house = house
+	_bought_armor.clear()
 	_pack.reconcile()
 	gold = coins
 	_notice = ""
@@ -128,7 +131,7 @@ func open(pack: Pack, coins: int, house: Plan) -> void:
 	else:
 		_offers = stock(pack, house.room_seed, house.amulet_sold)
 	_goods.items.clear()
-	_goods.quick_item = &""
+	_goods.quick_slots.fill(&"")
 	for offer in _offers:
 		_stock_item(offer, offer.count if offer.slot == &"ammo" else 1)
 	_select(0)
@@ -163,6 +166,9 @@ func close() -> void:
 		hide()
 		_goods.items.clear()
 		_selected = -1
+		if not _bought_armor.is_empty():
+			_pack.equip_upgrades(_bought_armor.keys())
+			_bought_armor.clear()
 		get_tree().paused = false
 		closed.emit()
 
@@ -199,9 +205,13 @@ func _buy(item: Dictionary, destination: Vector2i) -> void:
 	for copy in _pack.items:
 		if copy.available and copy.id == item.id and copy.slot == item.slot:
 			previous[copy.index] = true
-	_pack.collect(item.id, item.slot, item.available, item.has("buyback"))
+	_pack.collect(item.id, item.slot, item.available, item.has("buyback"), false)
 	for copy in _pack.items:
-		if copy.available and copy.id == item.id and copy.slot == item.slot and not previous.has(copy.index):
+		if not copy.available or copy.id != item.id or copy.slot != item.slot:
+			continue
+		if copy.slot in Pack.OUTFIT:
+			_bought_armor[copy.index] = _bought_armor.get(copy.index, 0) + item.available
+		if not previous.has(copy.index):
 			_pack.move(copy.index, destination)
 			_bag_page = copy.cell.y / Pack.GRID.y
 			break
@@ -236,6 +246,10 @@ func transact(sell_stack := false, destination := Vector2i(-1,-1)) -> bool:
 			return false
 		if not _pack.sell(item.index, quantity):
 			return false
+		if _bought_armor.has(item.index):
+			_bought_armor[item.index] -= quantity
+			if _bought_armor[item.index] <= 0:
+				_bought_armor.erase(item.index)
 		_stock_item(item, quantity, amount, destination)
 		gold += amount
 		if item.available == 0:
@@ -255,6 +269,8 @@ func transact(sell_stack := false, destination := Vector2i(-1,-1)) -> bool:
 		_notice += " ×%d   ·   +%d gold" % [quantity, amount]
 	elif not selling and item.available > 1:
 		_notice += " ×%d" % item.available
+	if not selling and item.slot in Pack.OUTFIT:
+		_notice += " · Upgrades equip on exit."
 	_notice_color = Grid.name_color(item.id, GOLD)
 	balance_changed.emit(gold)
 	queue_redraw()

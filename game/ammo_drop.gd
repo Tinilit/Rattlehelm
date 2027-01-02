@@ -6,7 +6,7 @@ const CHEST_CHANCE := 0.90
 const TYPES := {
 	&"light": {label = "Light rounds", fits = "Ember Pistol / SMG", count = 40,
 		icon = preload("res://content/ammo/light.svg")},
-	&"rifle_round": {label = "Rifle rounds", fits = "Ember Rifle", count = 45,
+	&"rifle_round": {label = "Rifle rounds", fits = "Ember Rifle / Musket", count = 45,
 		icon = preload("res://content/ammo/rifle.svg")},
 	&"shell": {label = "Shotgun shells", fits = "Ember Shotgun / Sawed-Off", count = 16,
 		icon = preload("res://content/ammo/shell.svg")},
