@@ -28,12 +28,15 @@ func _run() -> void:
 	yard.set_combat_effects(false)
 	yard.sound_event.connect(func(kind: StringName, _point: Vector2): reports.append(kind))
 	yard.motion.spell_released.connect(func(kind: StringName, origin: Vector2, _dir: int, _time: float):
-		if kind == Guns.SAWED_OFF:
+		# A point-blank return can already have knocked the gun aside when
+		# this second listener runs. Check the barrel pose in the firing range.
+		if kind == Guns.SAWED_OFF and not yard._in_crypt:
 			var side: StringName = yard.motion.firing_side()
 			var lower: bool = yard.motion.ammo(side).loaded == 0
 			_check(origin.is_equal_approx(yard.guard.pistol_origin(side, lower)), "Muzzle matches the fired barrel"))
 	arena = yard._encounter
 	_sawed_off()
+	_solo_return()
 	_railgun()
 	_boss_supply()
 	_necroshield()
@@ -201,8 +204,40 @@ func _boss_supply() -> void:
 	_check(_relief().is_empty(), "Defeating the last boss ends emergency resupplies")
 
 
+func _solo_return() -> void:
+	yard.reset_training()
+	_check(yard.set_loadout(&"pistol"), "Equip a pistol for a solo return")
+	var plan := Plan.new(1, 42, -1, false, &"", false, 1)
+	plan.pits.clear()
+	plan.props.clear()
+	plan.enemies = PackedVector2Array([Vector2(900, 535), Vector2(650, 535)])
+	yard._stage.plan = plan
+	yard._set_room(true)
+	yard.guard.position = Vector2(250, 535)
+	yard.set_training_health(&"player", 1)
+	arena.tick(STEP)
+	yard.motion.aim_at(Vector2(1150, 440))
+	_check(arena.knight_blocking(1) and yard.motion.request_shot(), "Fire at a guarding knight in solo")
+	for frame in 15:
+		yard.motion.advance_2d(STEP, Vector2.ZERO, false, yard._floor)
+	_check(yard._magic._shots.size() == 1 and yard._health.player == 1, "Shot in flight before the lethal return")
+	seed(13) # Force the shield to aim for the shooter.
+	yard._magic.advance(0.15)
+	_check(yard._magic._shots.is_empty() and yard._health.player == 0 and yard.motion.combat_state() == &"dying",
+		"The fatal return resolves once and releases the shot from the flight list")
+	for frame in 180:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if not yard._in_crypt:
+			break
+	_check(not yard._in_crypt and yard._health.player == 100 and yard._magic._tracers.is_empty(),
+		"Solo defeat after a ricochet starts a clean run")
+
+
 func _necroshield() -> void:
 	var guest: Dictionary = yard.party.guests[2]
+	yard.heal_training(&"player")
+	yard.motion.reset(1)
+	guest.health = 100
 	yard.party.friendly_fire = false
 	yard.guard.position = Vector2(340, 535)
 	guest.rig.position = Vector2(250, 535)
@@ -221,6 +256,7 @@ func _necroshield() -> void:
 	var knight = arena._enemies[1]
 	_check(arena.knight_blocking(1), "A knight raises its shield against the firing line")
 	# Advance only the shooter, keeping the knight in the blocking pose.
+	seed(13) # A return towards P2, with P1 in the way.
 	_fire(guest.motion, guest.rig, 1)
 	var rail = guest.effects._rail
 	_check(arena._enemies[2].health == 0 and rail != null and rail._impacts.size() == 2
@@ -231,9 +267,14 @@ func _necroshield() -> void:
 		and returns[0].position.x < returns[0].origin.x and rail != null
 		and returns[0].origin.is_equal_approx(rail._origin + Vector2.from_angle(rail._angle) * rail._length)
 		and yard._magic._tracers.is_empty(), "Only P2 draws the returning bolt from the beam endpoint")
+	_check(yard._health.player == 25 and arena._player_health == 25 and guest.health == 100,
+		"The return hits P1 before P2 with friendly fire off (host %d/%d, guest %d)"
+			% [yard._health.player, arena._player_health, guest.health])
 
 	for gun: StringName in [&"pistol", Guns.SAWED_OFF]:
 		var close := gun == Guns.SAWED_OFF
+		yard.heal_training(&"player")
+		guest.rig.position.y = 712
 		yard.guard.position.x = 585 if close else 250
 		yard.motion.reset(1)
 		yard.motion.reset_ammo()
@@ -249,10 +290,14 @@ func _necroshield() -> void:
 			_check(yard._magic._shots.is_empty(), "The shield already crosses the sawed-off barrel")
 		else:
 			_check(yard._magic._shots.size() == 1, "The pistol round flies before reaching the shield")
+			seed(13)
 			for frame in 20:
 				yard._magic.advance(STEP)
 				if yard._magic._shots.is_empty():
 					break
+			_check(yard._health.player == 95, "A reflected pistol round can hit the shooter")
+			yard._magic.advance(0.075)
+			_check(yard._magic._tracers.size() == 1, "A ricochet outlasts the direct tracer")
 		var reflected := 0
 		for trace: Dictionary in yard._magic._tracers:
 			if trace.get(&"reflected", false) and trace.kind == gun and trace.position.x < trace.origin.x:
@@ -260,3 +305,58 @@ func _necroshield() -> void:
 		_check(reflected == (Book.spread(gun).size() if close else 1)
 			and knight.health == knight.health_max and rear.health == rear.health_max,
 			"The shield returns each %s projectile exactly once and protects both enemies" % gun)
+	_ricochet_victims(plan, posts, guest)
+
+
+func _ricochet_victims(plan, posts: PackedVector2Array, guest: Dictionary) -> void:
+	yard.heal_training(&"player")
+	yard.motion.reset(1)
+	guest.motion.reset(1)
+	guest.health = 100
+	yard.guard.position = Vector2(250, 535)
+	guest.rig.position = Vector2(375, 535)
+	arena.start_room(yard._floor.world_rect(), posts, plan.pits, false, plan)
+	arena.tick(STEP)
+	var front = arena._enemies[2]
+	var start := Vector2(598, 440)
+	seed(13)
+	yard._on_spell_struck(1, &"pistol", start, Vector2.RIGHT, {})
+	_check(front.health == front.health_max - Book.BULLET.damage and guest.health == 100
+		and yard._health.player == 100, "The first intervening enemy takes the full returning bullet")
+	arena.start_room(yard._floor.world_rect(), posts.slice(0, 2), plan.pits, false, plan)
+	arena.tick(STEP)
+	seed(13)
+	yard._on_spell_struck(1, &"pistol", start, Vector2.RIGHT, {})
+	_check(guest.health == 95 and yard._health.player == 100, "P2 can intercept P1's ricochet with friendly fire off")
+
+	# A fatal return during muzzle contact must cancel the other queued hand.
+	yard.guard.position.x = 585
+	yard.motion.reset(1)
+	yard.motion.reset_ammo()
+	yard._magic.clear()
+	yard.set_training_health(&"player", 1)
+	_check(yard.set_loadout(&"dual_pistols"), "Prepare two shots at the same shield")
+	yard.motion.aim_at(Vector2(1150, 440))
+	_check(yard.motion.request_shot(&"near") and yard.motion.request_shot(&"far"), "Queue both hands")
+	seed(13)
+	for frame in 15:
+		yard.motion.advance_2d(STEP, Vector2.ZERO, false, yard._floor)
+	_check(yard._health.player == 0 and yard.motion.combat_state() == &"dying"
+		and yard.motion.ammo(&"far").loaded == 6 and not yard._resolve_defeat(),
+		"A fatal point-blank return interrupts the second shot while a teammate survives")
+
+	guest.motion.reset(1)
+	guest.motion.reset_ammo()
+	guest.effects.clear()
+	guest.health = 1
+	seed(13)
+	_fire(guest.motion, guest.rig, 1)
+	_check(guest.health == 0 and guest.motion.combat_state() == &"dying" and not yard._resolve_defeat(),
+		"The guest can fall to a reflected charge, and both death animations play")
+	for frame in 180:
+		yard.tick(STEP, Vector2.ZERO, false)
+		if not yard._in_crypt:
+			break
+	_check(not yard._in_crypt and yard._health.player == 100 and guest.health == 100
+		and yard._magic._tracers.is_empty() and guest.effects._tracers.is_empty(),
+		"The party restarts in the guild with no stale reflections")

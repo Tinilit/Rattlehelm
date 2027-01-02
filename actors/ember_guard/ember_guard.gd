@@ -2019,7 +2019,11 @@ func _place_arm(side: StringName, waist: Vector2, turn: float, pose: Dictionary)
 	var shoulder := _shoulder(side, waist, turn, pose)
 	var hand_angle := deg_to_rad(pose[_side_id(side, "hand_deg")])
 	var alignment := 0.0
-	if pose.has(_side_id(side, "socket_hand_deg")):
+	if pose.has(&"hammer_angle"):
+		alignment = pose[_side_id(side, "wrist_alignment")]
+		if side == &"near":
+			hand_angle = pose.hammer_angle - PI / 2.0 - deg_to_rad(float(_active_grip_specs[hand].grip_axis_offset_deg))
+	elif pose.has(_side_id(side, "socket_hand_deg")):
 		hand_angle = deg_to_rad(pose[_side_id(side, "socket_hand_deg")])
 	elif not pose.has(&"hands_free") and _active_grip_specs.has(item):
 		var native_axis: float = _active_grip_specs[hand].grip_axis_offset_deg

@@ -12,6 +12,7 @@ const CAST := preload("res://actors/ember_guard/guard_cast.gd")
 const FLIGHT := preload("res://game/ranged_trajectory.gd")
 const BEAM_LIFE := 0.12
 const TRACER_LIFE := 0.055
+const RICOCHET_LIFE := 0.14
 const BURST_LIFE := 0.22
 const RENEWAL_LIFE := 0.72
 const AURA := preload("res://actors/demon/art/aura.png")
@@ -58,7 +59,7 @@ func rail_fire(start: Vector2, end: Vector2, impacts: PackedVector2Array) -> voi
 
 
 func ricochet(kind: StringName, start: Vector2, tip: Vector2) -> void:
-	_tracers.append({kind = kind, origin = start, position = tip, age = 0.0, reflected = true})
+	_tracers.append({kind = kind, origin = start, position = tip, age = 0.0, reflected = true, life = RICOCHET_LIFE})
 	queue_redraw()
 
 
@@ -304,7 +305,7 @@ func muzzle_flash(kind: StringName, point: Vector2, direction := Vector2.RIGHT) 
 func _age(effects: Array[Dictionary], delta: float, lifetime: float) -> void:
 	for index in range(effects.size() - 1, -1, -1):
 		effects[index].age += delta
-		if effects[index].age >= lifetime:
+		if effects[index].age >= effects[index].get(&"life", lifetime):
 			effects.remove_at(index)
 
 
@@ -330,9 +331,11 @@ func _draw() -> void:
 			_tracer(shot.kind, local * shot.origin, local * shot.position, 1.0)
 	for trace: Dictionary in _tracers:
 		var tip: Vector2 = trace.position
+		var fade: float = 1.0 - trace.age / trace.get(&"life", TRACER_LIFE)
 		if trace.has(&"reflected"):
-			tip = trace.origin.lerp(tip, minf(1.0, 0.22 + trace.age * 22.0))
-		_tracer(trace.kind, local * trace.origin, local * tip, 1.0 - trace.age / TRACER_LIFE)
+			tip = trace.origin.lerp(tip, minf(1.0, 0.22 + trace.age * 15.0))
+			draw_circle(local * tip, 3.0, Color(WHITE, fade), true, -1, true)
+		_tracer(trace.kind, local * trace.origin, local * tip, fade)
 	for live: Dictionary in _channels.values():
 		_draw_beam(live, local)
 		var previous: Vector2 = local * live.end

@@ -57,6 +57,12 @@ const STRAW_SOUND := preload("res://content/audio/straw_contact.wav")
 const GUARD_SOUND := preload("res://content/audio/flesh_contact.wav")
 const KICK_SOUND := preload("res://content/audio/kick_impact.wav")
 const STAKE_SOUND := preload("res://content/audio/stake_impact.wav")
+const HAMMER_SOUNDS := {
+	&"hammer_1": preload("res://content/audio/hammer_1.wav"),
+	&"hammer_2": preload("res://content/audio/hammer_2.wav"),
+	&"hammer_3": preload("res://content/audio/hammer_3.wav"),
+	&"hammer_finish": preload("res://content/audio/hammer_finish.wav"),
+}
 const SPELL_AUDIO := {
 	&"lightning": [preload("res://content/audio/spell_lightning_charge.wav"), preload("res://content/audio/spell_lightning_release.wav"),
 		preload("res://content/audio/spell_lightning_impact.wav")],
@@ -455,6 +461,7 @@ func _connect_arena(arena: CryptEncounter) -> void:
 	arena.impact.connect(_show_impact)
 	arena.swing.connect(_play_swing)
 	arena.breath_started.connect(_play_breath)
+	arena.knight_exhale.connect(_play_knight_exhale)
 	arena.ground_impact.connect(_on_ground_impact)
 	arena.player_hit.connect(_on_crypt_player_hit)
 	arena.enemy_hit.connect(damage_event.emit)
@@ -1117,6 +1124,12 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
 
 
+func _play_knight_exhale(voice: AudioStreamPlayer2D, source: Vector2) -> void:
+	sound_event.emit(&"knight_exhale", source)
+	if effects_enabled:
+		voice.play()
+
+
 func _play_breath(voice: AudioStreamPlayer, source: Vector2) -> void:
 	sound_event.emit(&"ruby_breath", source)
 	if effects_enabled:
@@ -1453,19 +1466,20 @@ func _ricochet(target: int, kind: StringName, point: Vector2, direction: Vector2
 		guest: Dictionary, bounces: int) -> void:
 	var effects: SpellEffects = guest.get(&"effects", _magic)
 	var slot: int = guest.get(&"slot", 1)
-	var radius: float = SpellBook.projectile(kind).radius
+	var spec := SpellBook.projectile(kind)
 	var room: Rect2 = global_transform * _floor.world_rect()
 	room = room.grow_side(SIDE_TOP, 400)
-	# A raised shield can turn a shot into another enemy or a breakable.
-	# Ignore the owner for the outgoing sweep, even at point-blank range.
-	var axis := -direction.normalized().rotated(randf_range(-1.16, 1.16))
-	var reach := minf(SpellBook.SHOTGUN_RANGE if SpellBook.is_shotgun(kind) else 540.0,
-		Flight.ray_exit(point, axis, room, []))
-	var tip := point + axis * reach
-	var hit := _world_contact(0.0, point, tip, radius, true, slot, target)
+	var reach := SpellBook.SHOTGUN_RANGE if SpellBook.is_shotgun(kind) else 540.0
+	var axis := _encounter.ricochet_direction(target, point, direction, guest.get(&"rig", guard), reach)
+	var tip := point + axis * minf(reach, Flight.ray_exit(point, axis, room, []))
+	var hit := _world_contact(0.0, point, tip, spec.radius, true, slot, target)
 	if hit.fraction < INF:
 		tip = point.lerp(tip, hit.fraction)
 	_feedback_event(&"armour", point, axis)
+	var intercepted := _encounter.intercept_ricochet(point, tip, axis, spec)
+	if intercepted.is_finite():
+		effects.ricochet(kind, point, intercepted)
+		return
 	effects.ricochet(kind, point, tip)
 	if hit.fraction < INF:
 		_on_spell_struck(hit.target, kind, tip, axis, rolls, false, false, guest, bounces + 1)
@@ -3036,10 +3050,10 @@ func _show_impact(point: Vector2, attack: StringName = &"", sound: AudioStream =
 		match attack:
 			&"kick": sound = KICK_SOUND
 			&"stake": sound = STAKE_SOUND
-			&"hammer": sound = preload("res://content/audio/iron_contact.wav")
+			_: sound = HAMMER_SOUNDS.get(attack, sound)
 		_impact_sound.global_position = point
 		_impact_sound.stream = sound
-		_impact_sound.pitch_scale = randf_range(0.9, 1.1)
+		_impact_sound.pitch_scale = 1.0 if HAMMER_SOUNDS.has(attack) else randf_range(0.9, 1.1)
 		_impact_sound.play()
 
 

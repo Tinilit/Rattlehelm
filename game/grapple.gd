@@ -202,7 +202,7 @@ func command(guest: Dictionary, action: StringName, held: bool, axis: Vector2) -
 	return true
 
 
-func _heart(enemy) -> Vector2:
+func heart_point(enemy) -> Vector2:
 	var chest: Sprite2D = enemy.rig.get_part(&"torso")
 	var rect := chest.get_rect()
 	return chest.to_global(rect.position + rect.size * Vector2(0.55, 0.35))
@@ -211,15 +211,27 @@ func _heart(enemy) -> Vector2:
 func _stake(hero, enemy, index: int) -> bool:
 	# A prone torso can lie on either side of the enemy's ground origin.
 	enemy.motion.flush_paint()
-	var heart := _heart(enemy)
+	var heart := heart_point(enemy)
 	var target: Vector2 = hero.rig.get_parent().to_local(heart)
 	var facing := _facing(hero, target)
 	var start: Vector2 = hero.rig.position
 	var ground := Floor.new(_room._bounds, _room._avoid, _room.HALF_EXTENT)
 	var hammer: bool = enemy.kind == _room.KNIGHT
-	# Leave enough reach for the bracing elbow to clear the torso.
-	var reach := 60.0 if hammer else 55.0
-	var step := ground.move(start, target - Vector2(reach * facing, -8) - start) - start
+	var reach := 55.0
+	if hammer:
+		# The narrower shoulder on the original rig needs a closer stance.
+		reach = 65.0 if hero.rig.body_type() == &"smith" else 62.0
+	var goal := target - Vector2(reach * facing, -8)
+	var landing := ground.move(start, goal - start)
+	# At a wall there may be no room to swing from the nearer side.
+	# Step around the prone body only if the other side is reachable.
+	if hammer and landing.distance_to(goal) > 5.0:
+		var other := target + Vector2(reach * facing, 8)
+		var alternate := ground.move(start, other - start)
+		if alternate.distance_to(other) < landing.distance_to(goal):
+			facing = -facing
+			landing = alternate
+	var step := landing - start
 	if not hero.motion.begin_stake(facing, heart, step, hammer):
 		return false
 	var move := Move.new()
@@ -290,8 +302,8 @@ func _advance_stake(hero, move: Move, enemy, time: float, lost_target: bool) -> 
 		enemy.motion.hold_down(0.1)
 		while move.hammer_hits < Poses.Stake.BLOWS.size() and time >= Poses.Stake.BLOWS[move.hammer_hits]:
 			move.hammer_hits += 1
-			var point: Vector2 = _heart(enemy) + hero.rig.global_transform.basis_xform(Poses.Stake.head_offset(move.hammer_hits))
-			_room.impact.emit(point, &"hammer")
+			var point: Vector2 = heart_point(enemy) + hero.rig.global_transform.basis_xform(Poses.Stake.head_offset(move.hammer_hits))
+			_room.impact.emit(point, Poses.Stake.CONTACTS[move.hammer_hits - 1])
 			if move.hammer_hits < Poses.Stake.BLOWS.size():
 				enemy.flash = 0.055
 				_room.feedback.emit(&"armour", point, Vector2.UP)
@@ -299,8 +311,11 @@ func _advance_stake(hero, move: Move, enemy, time: float, lost_target: bool) -> 
 			return
 	elif time < Poses.STAKE_CONTACT:
 		return
-	var heart := _heart(enemy)
-	move.struck = _room._finishing_hit(move.victim, &"hit_reaction", Vector2.DOWN, 1, 0.0, heart)
+	var heart := heart_point(enemy)
+	if move.hammer_hits > 0:
+		move.struck = _room.hammer_finish(move.victim, heart, hero.rig.global_transform.y.length())
+	else:
+		move.struck = _room._finishing_hit(move.victim, &"hit_reaction", Vector2.DOWN, 1, 0.0, heart)
 	if not move.struck:
 		detach(hero)
 	elif move.hammer_hits == 0:

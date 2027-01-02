@@ -1552,7 +1552,9 @@ func receive_hit(profile: GuardDamageProfile, impulse_direction: Vector2, fatal:
 		if not execution_cut.is_empty():
 			reaction_blend = maxf(reaction_blend, 0.10)
 		if down:
-			if not execution_cut.is_empty():
+			if execution_cut == &"stake":
+				_damage.landing_duration = REACTIONS.LAST_BREATH
+			elif not execution_cut.is_empty():
 				# Leave time for the reach even when there is no flight phase.
 				_damage.landing_duration = maxf(_damage.landing_duration, 0.42)
 			_set_launch(0.0, 0.0, 0.0, _damage.gravity)
@@ -2697,6 +2699,8 @@ func _apply_reaction(step: float) -> void:
 			else:
 				clip = &"airborne_landing"
 				phase = clampf((_state_time - apex) / maxf(duration - apex, EPSILON), 0.0, 1.0)
+	elif _state == &"dying" and execution_cut == &"stake":
+		clip = &"impaled"
 	elif _state == &"dying":
 		var contact_time := _takeoff_time + _flight_time
 		if contact_time <= EPSILON:
@@ -2713,7 +2717,7 @@ func _apply_reaction(step: float) -> void:
 		# Recover with the free fist low, just as it is between rituals.
 		base = _standing_pose(base)
 	var reaction := REACTIONS.sample(clip, phase, base, local_direction, _damage.intensity)
-	if _fatal and not execution_cut.is_empty():
+	if _fatal and execution_cut in [&"head", &"arm"]:
 		REACTIONS.apply_execution(reaction, execution_cut, _reaction_time, phase, _flight_time <= EPSILON)
 	var pose := _mixed_pose(reaction, step)
 	if _stumble != null:

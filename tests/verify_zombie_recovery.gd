@@ -198,8 +198,13 @@ func _knights() -> void:
 		and arena._killed == 1, "An unstaked knight rises at ten seconds with all its health")
 	_down_knight(2)
 	var blows: Array[float] = []
+	var exhalations: Array[Vector2] = []
+	var listen_breath := func(_voice: AudioStreamPlayer2D, at: Vector2) -> void: exhalations.append(at)
+	arena.knight_exhale.connect(listen_breath)
 	var listen := func(_at: Vector2, kind: StringName) -> void:
-		if kind == &"hammer":
+		if kind in Poses.Stake.CONTACTS:
+			_check(Poses.Stake.CONTACTS.find(kind) == blows.size() and yard.HAMMER_SOUNDS.has(kind),
+				"Each hammer strike plays its own impact in order")
 			blows.append(yard.motion.brawl_time())
 	arena.impact.connect(listen)
 	yard._submit(&"yard_attack")
@@ -208,27 +213,63 @@ func _knights() -> void:
 		"Three hammer blows do not break through the armour")
 	yard.motion.cancel_for_equipment()
 	_step(25)
-	_check(blows.size() == 3 and foe.motion.is_prone() and not yard.guard._stake.visible
+	_check(blows.size() == 3 and exhalations.is_empty() and foe.motion.is_prone() and not yard.guard._stake.visible
 		and not yard.guard._stake._hammer.visible, "An interrupted hammer sequence releases both props without kill credit")
 	blows.clear()
 	_step(maxi(0, floori((foe.downed_time - 0.18) / STEP)))
 	yard._submit(&"yard_attack")
 	var kneeling := true
+	var aligned := true
+	var contacts := 0
+	var arch := 0.0
 	var touchdown: Vector2 = foe.rig.get_part(&"head").global_position
 	for i in ceili((Poses.Stake.HAMMER_TIME + 0.20) / STEP):
 		_step(1)
-		if blows.size() == 4 and not foe.dispersed:
+		if yard.motion.combat_state() == &"stake":
+			aligned = aligned and _grip_aligned(yard.guard)
+		if blows.size() > contacts:
+			contacts += 1
 			kneeling = kneeling and yard.motion.combat_state() == &"stake" \
 				and foe.rig.get_part(&"head").global_position.distance_to(touchdown) < 9.0 \
 				and yard.guard.get_part(&"pelvis").position.y > -48.0
+			_check(_face_on_cap(yard.guard), "The striking face lands on the stake, blow %d" % contacts)
+		if foe.last_breath != null:
+			arch = maxf(arch, foe.rig.get_part(&"head").global_position.distance_to(touchdown))
+			aligned = aligned and foe.last_breath.global_position.distance_to(arena.grapple.heart_point(foe)) < 0.1
+	_check(aligned and contacts == 4, "The hammer stays in the fist and the stake follows the cuirass")
 	var synchronized := blows.size() == 4
 	for i in blows.size():
 		synchronized = synchronized and absf(blows[i] - Poses.Stake.BLOWS[i]) < STEP * 1.5
-	_check(synchronized and arena._killed == 2 and foe.dispersed and arena.cleared(),
+	_check(synchronized and arena._killed == 2 and not foe.alive() and arena.cleared(),
 		"A new attempt begun just before revival earns one kill on its fourth hammer blow")
+	_check(not foe.dispersed and foe.rig.visible and exhalations.size() == 1 and arch > 9.0
+		and yard.motion.combat_state() != &"stake", "The knight exhales and convulses after the hero releases the stake")
+	_step(90)
+	_check(foe.dispersed and not foe.rig.visible and foe.last_breath == null and exhalations.size() == 1
+		and arena._killed == 2, "The embedded stake disappears with the knight without a second kill or breath")
 	_check(kneeling and yard.guard.get_part(&"far_hand").z_index == 0 and yard.guard.get_part(&"near_hand").z_index == 0,
 		"The knight stays flat and the hero kneels through impact, then both hands restore their depth")
 	arena.impact.disconnect(listen)
+	arena.knight_exhale.disconnect(listen_breath)
+
+
+func _grip_aligned(rig: EmberGuard) -> bool:
+	var hammer := rig._stake._hammer
+	if hammer == null or not hammer.visible or hammer.modulate.a < 0.1:
+		return true
+	var grip := rig.get_grip_point(&"near").global_transform
+	var shaft := -hammer.global_transform.y.normalized()
+	var wrist: Vector2 = rig._bones[&"near_hand"].global_transform.x
+	var forearm: Vector2 = rig._bones[&"near_forearm"].global_transform.x
+	return grip.origin.distance_to(hammer.global_position) < 0.1 and grip.x.normalized().dot(shaft) > 0.999 \
+		and absf(wrist.angle_to(forearm)) < deg_to_rad(45)
+
+
+func _face_on_cap(rig: EmberGuard) -> bool:
+	var hammer := rig._stake._hammer
+	var face := hammer.to_global(Poses.Stake.HAMMER_FACE * hammer.texture.get_height() / Poses.Stake.HAMMER_SIZE)
+	var cap := rig._stake.to_global(Vector2(0.0, -Poses.Stake.CAP_HEIGHT))
+	return face.distance_to(cap) < 1.0
 
 
 func _auto() -> void:
@@ -284,12 +325,14 @@ func _coop() -> void:
 	yard._submit(&"yard_attack")
 	_step(ceili(Poses.Stake.BLOWS[2] / STEP))
 	_check(guest.motion.combat_state() == &"stake" and yard.motion.combat_state() != &"stake"
-		and foe.motion.is_prone(), "The guest alone holds the knight through the third blow")
+		and foe.motion.is_prone() and _grip_aligned(guest.rig) and _face_on_cap(guest.rig),
+		"The guest alone holds the knight through the third blow with a mirrored grip")
 	_step(ceili((Poses.Stake.HAMMER_TIME - Poses.Stake.BLOWS[2]) / STEP) + 2)
 	_check(arena.cleared() and arena._killed == 2 and guest.motion.combat_state() != &"stake",
 		"A guest's single tap drives all four blows and releases the knight")
 	yard.party.command([1, "friendly_fire", true])
 	_setup()
+	_check(foe.last_breath == null and foe.motion.execution_cut.is_empty(), "Reusing a knight clears the death animation")
 	_down()
 	guest.rig.position = foe.rig.position + Vector2(164, 0)
 	yard.party.command([2, "action", "auto"])

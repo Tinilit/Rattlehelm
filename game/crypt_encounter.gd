@@ -3,6 +3,7 @@ extends Node
 
 signal impact(position: Vector2, attack: StringName)
 signal breath_started(voice: AudioStreamPlayer, origin: Vector2)
+signal knight_exhale(voice: AudioStreamPlayer2D, origin: Vector2)
 signal swing(actor: EmberGuard, side: StringName, position: Vector2)
 signal ground_impact(position: Vector2, fatal: bool, target: StringName)
 signal player_hit(kind: StringName, direction: Vector2, amount: int, fatal: bool)
@@ -22,6 +23,7 @@ const Approach := preload("res://game/patrol_approach.gd")
 const Grapple := preload("res://game/grapple.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const NightWard := preload("res://actors/undead/knights/night_ward.gd")
+const LastBreath := preload("res://actors/undead/knights/last_breath.gd")
 const Portal := preload("res://game/demon_portal.gd")
 const Brute := preload("res://game/brute_ability.gd")
 const Lord := preload("res://game/gate_lord.gd")
@@ -49,6 +51,7 @@ const KNIGHT := 6
 const NECRO_IMPACT := 1.2
 const KNIGHT_WARD_DURATION := 5.0
 const KNIGHT_WARD_RECOVERY := 7.0
+const RICOCHET_PLAYER_SCALE := 0.25
 const UNDEAD_RECOVERY := 10.0
 enum ImpactMode { NORMAL, KICK, FINISH }
 const GATE_LORDS := [&"kragmol", &"velzar", &"gornox"]
@@ -134,6 +137,7 @@ class Demon:
 	var special: Brute
 	var magic: Magic
 	var ward: NightWard
+	var last_breath: LastBreath
 	var shaft := PackedVector2Array()
 	var arc_crit_delay := 0.0
 	var execution: Execution
@@ -465,7 +469,7 @@ func _acquire_slot() -> int:
 	# finisher owns its rig through the last second on the ground.
 	if _enemies.size() >= capacity or _killed == _total:
 		for i in pool_size:
-			if not _enemies[i].alive() and _enemies[i].execution == null:
+			if not _enemies[i].alive() and _enemies[i].execution == null and _enemies[i].last_breath == null:
 				return i
 		return -1
 	var index := _enemies.size()
@@ -1014,7 +1018,7 @@ func tick(delta: float) -> void:
 		elif enemy.special != null and not enemy.special.kind.is_empty():
 			enemy.motion.flush_paint(enemy.special.pose)
 			_special_contacts(enemy, origin)
-		elif paint or enemy.execution != null:
+		elif paint or enemy.execution != null or enemy.last_breath != null:
 			enemy.motion.flush_paint()
 			enemy.last_paint_frame = frame
 		if body >= 0:
@@ -1050,6 +1054,11 @@ func tick(delta: float) -> void:
 			var color := Color(0.56, 1.14, 1.85) if enemy.shocked else Color(0.56, 1.4, 0.84)
 			tint = tint.lerp(color, minf(1.0, enemy.stun * 4.0))
 		enemy.rig.modulate = tint.lerp(Color(3.0, 1.7, 1.3), enemy.flash / 0.095)
+		if enemy.last_breath != null:
+			var heart := grapple.heart_point(enemy)
+			if enemy.last_breath.advance(step, heart):
+				knight_exhale.emit(enemy.last_breath.voice, heart)
+			enemy.rig.modulate.a = enemy.last_breath.opacity()
 	# Wait for all movement and secondary impacts before claiming a spawn
 	# point or reusing a slot from the current floor simulation.
 	for mage in _mages:
@@ -1327,6 +1336,12 @@ func _disperse(enemy: Demon) -> void:
 	enemy.dispersed = true
 	enemy.painted_bounds = Rect2()
 	enemy.rig.hide()
+	if enemy.last_breath != null:
+		enemy.last_breath.hide()
+		enemy.last_breath.voice.stop()
+		enemy.last_breath.queue_free()
+		enemy.last_breath = null
+		enemy.motion.execution_cut = &""
 	if enemy.execution != null:
 		enemy.execution.retire()
 		enemy.execution = null
@@ -1989,6 +2004,53 @@ func _hero_sweep(hero: Hero, side: StringName, serial: int, previous: PackedVect
 	return first
 
 
+# A quarter of returns aim back at the shooter. Half favor another body on
+# the exposed side of the shield. Cover can still intercept any of them.
+func ricochet_direction(shield: int, start: Vector2, incoming: Vector2, shooter: EmberGuard, reach: float) -> Vector2:
+	var roll := randf()
+	var targets := PackedVector2Array()
+	if roll < 0.75:
+		for hero in _party:
+			if hero.health <= 0 or hero.motion.descent.active or (hero.rig == shooter) != (roll < 0.25):
+				continue
+			var chest := hero.rig.get_part(&"torso")
+			var offset := chest.to_global(chest.get_rect().get_center()) - start
+			if offset.dot(incoming) < 0.0 and offset.length_squared() <= reach * reach:
+				targets.append(offset)
+		if roll >= 0.25:
+			for index in _enemies.size():
+				if index == shield or _reserved.has(index) or _enemies[index].health <= 0:
+					continue
+				var offset := aim_point(index) - start
+				if offset.dot(incoming) < 0.0 and offset.length_squared() <= reach * reach:
+					targets.append(offset)
+	if not targets.is_empty():
+		return targets[randi_range(0, targets.size() - 1)].normalized()
+	return -incoming.normalized().rotated(randf_range(-1.36, 1.36))
+
+
+# The shield turns a player round into a hostile shot. Trace the whole party,
+# including the shooter in solo, only as far as the nearest object or enemy.
+func intercept_ricochet(start: Vector2, end: Vector2, direction: Vector2, spec: Dictionary) -> Vector2:
+	var first := INF
+	var victim: Hero
+	for hero in _party:
+		if hero.health <= 0 or hero.motion.descent.active:
+			continue
+		var fraction := Sweep.spell_fraction(hero.rig, start, end, spec.radius, 0.0, Combat.LANE_REACH, true)
+		if fraction < first:
+			first = fraction
+			victim = hero
+	if victim == null:
+		return Vector2.INF
+	var point := start.lerp(end, first)
+	var damage := maxi(1, roundi(spec.damage * RICOCHET_PLAYER_SCALE))
+	var hit := Combat.apply_damage(victim.motion, victim.health, &"hit_reaction", direction, damage, 0.0, true)
+	if not hit.is_empty():
+		_damage_hero(victim, &"hit_reaction", direction, hit, point)
+	return point
+
+
 func rail_contacts(height: float, start: Vector2, end: Vector2, radius: float, stop: Dictionary, hits: Dictionary,
 		shooter := 1) -> Dictionary:
 	# An active necroshield terminates the piercing segment. Find the nearest
@@ -2287,6 +2349,17 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 
 # Only a ground finisher, dismemberment or chasm can permanently end an
 # undead life. Keep those paths on the same kill/loot/door accounting.
+func hammer_finish(index: int, heart: Vector2, size_factor: float) -> bool:
+	var enemy := _enemies[index]
+	enemy.motion.execution_cut = &"stake"
+	if not _finishing_hit(index, &"hit_reaction", Vector2.DOWN, 1, 0.0, heart):
+		enemy.motion.execution_cut = &""
+		return false
+	enemy.last_breath = LastBreath.new()
+	enemy.last_breath.attach(enemy.rig, size_factor)
+	return true
+
+
 func _finishing_hit(index: int, reaction: StringName, direction: Vector2, damage: int,
 		pause: float, point: Vector2, critical := false) -> bool:
 	return _hit(index, reaction, direction, damage, pause, point, critical, false, ImpactMode.FINISH)

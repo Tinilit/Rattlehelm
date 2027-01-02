@@ -65,6 +65,22 @@ const SETTLE := [
 ]
 const DEAD := [1.00, Vector2(0, -20), Vector4(-91, -92, -96, -97), Vector3(1, 9, -59), Vector3(8, 15, -64), Vector3(-51, 29, 62), Vector3(4, 18, 58), -4.0]
 
+# Keep the chest steady while the hammer rebounds. Then the knees draw
+# up, the upper back arches and the helmet falls back between contractions.
+const LAST_BREATH := 1.96
+const IMPALED := [
+	[0.09, REST[1], REST[2], REST[3], REST[4], REST[5], REST[6], REST[7]],
+	[0.19, Vector2(1, -21), Vector4(-77, -75, -67, -64), Vector3(-45, 29, -50), Vector3(-29, 10, -71), Vector3(-53, -8, 26), Vector3(-18, 2, 27), -12.0],
+	[0.26, Vector2(0, -20), Vector4(-82, -80, -82, -92), Vector3(-28, 25, -57), Vector3(-37, 14, -74), Vector3(-55, 5, 36), Vector3(-14, 10, 38), -8.0],
+	[0.32, Vector2(1, -20), Vector4(-75, -73, -70, -72), Vector3(-36, 22, -61), Vector3(-45, 26, -59), Vector3(-51, -3, 28), Vector3(-20, 4, 31), -11.0],
+	[0.44, Vector2(0, -20), Vector4(-90, -92, -94, -99), Vector3(-10, 10, -78), Vector3(-21, 0, -82), Vector3(-37, 20, 54), Vector3(6, 30, 46), -4.0],
+	[0.52, Vector2(0, -20), Vector4(-81, -81, -73, -78), Vector3(-29, 19, -61), Vector3(-14, 5, -72), Vector3(-49, 7, 39), Vector3(-7, 12, 31), -8.0],
+	[0.62, Vector2(0, -20), Vector4(-89, -90, -96, -98), Vector3(-7, 12, -63), Vector3(-10, 10, -74), Vector3(-44, 25, 59), Vector3(4, 23, 52), -4.0],
+	[0.67, Vector2(0, -20), Vector4(-87, -86, -89, -88), Vector3(-12, 13, -68), Vector3(-18, 12, -66), Vector3(-47, 18, 49), Vector3(-2, 17, 43), -6.0],
+	[0.80, DEAD[1], DEAD[2], DEAD[3], DEAD[4], DEAD[5], DEAD[6], DEAD[7]],
+	DEAD,
+]
+
 # Recovery first gathers the knees and rolls onto the hips. From the brace key,
 # authored sole targets keep the body supported while the shoulder comes forward.
 const GATHER := [1.00, Vector2(-2, -17), Vector4(-64, -67, -55, -47), Vector3(-46, 39, -46), Vector3(-41, 35, -40), Vector3(-12, 8, 45), Vector3(42, 33, 50), -5.0]
@@ -120,6 +136,7 @@ static func sample(state: StringName, normalized_t: float, base_pose: Dictionary
 		&"airborne_landing": return _land_upright(base, t, direction, strength)
 		&"knockdown": return _fallen(base, _key(SETTLE, t), &"pain" if t < 0.44 else &"closed")
 		&"grounded": return _fallen(base, REST, &"closed")
+		&"impaled": return _fallen(base, _key(IMPALED, maxf(t, IMPALED[0][0])), &"closed")
 		&"get_up": return _get_up(base, t)
 		&"dying":
 			if t < 0.70:
