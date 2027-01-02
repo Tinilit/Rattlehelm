@@ -46,6 +46,7 @@ const CRYSTAL_STAFF := &"crystal_staff"
 const EMERALD_STAFF := &"emerald_staff"
 const SHIELD_ARMOR := 20
 const SHIELD_BLOCK := 30
+const SET_ARMOR := 5
 const EMBER_GUARD_ONLY := [&"leather", &"chainmail", &"plate"]
 # Percentage points per piece, in torso / legs / helmet order.
 const ARMOR_PROTECTION := {
@@ -770,7 +771,19 @@ static func armor_value(slot: StringName, id: StringName) -> int:
 	return 0
 
 
+static func full_set_rating(family: StringName) -> int:
+	var pieces: Vector3i = ARMOR_PROTECTION[family]
+	return pieces.x + pieces.y + pieces.z + (0 if family == ARMOR_EQUIPMENT.DEFAULT_ID else SET_ARMOR)
+
+
+func has_armor_set() -> bool:
+	return _armor != ARMOR_EQUIPMENT.DEFAULT_ID and _armor == _leg_set \
+		and _helmet_id == HELMET_EQUIPMENT.for_armor(_armor)
+
+
 func outfit_rating() -> int:
+	if has_armor_set():
+		return full_set_rating(_armor)
 	return armor_value(&"torso", _armor) + armor_value(&"legs", _leg_set) + armor_value(&"helmet", _helmet_id)
 
 

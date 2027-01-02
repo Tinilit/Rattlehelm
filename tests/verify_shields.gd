@@ -107,6 +107,16 @@ func _check_protection() -> void:
 	_check(guard.armor_rating() == 0 and Combat.mitigated(motion, 20, false) == 20,
 		"Starter clothing leaves the ordinary damage budget intact")
 	guard.set_body_type(&"ember_guard")
+	guard.equip_helmet(&"ember_guard_helmet")
+	_check(guard.outfit_rating() == 2, "The basic helmet and starter clothes grant no set bonus")
+	guard.equip_armor(&"hauberk")
+	guard.equip_leg_set(&"hauberk")
+	guard.equip_helmet(&"hauberk_helmet")
+	_check(guard.outfit_rating() == 35 and Combat.mitigated(motion, 100, false) == 65,
+		"Completing Hauberk cuts another five points from a 100 damage hit")
+	guard.equip_helmet(&"scale_helmet")
+	_check(guard.outfit_rating() == 30 and Combat.mitigated(motion, 100, false) == 70,
+		"An equally strong helmet from another family immediately removes the bonus")
 	guard.equip_armor(&"leather")
 	guard.equip_leg_set(&"chainmail")
 	guard.equip_helmet(&"plate_helmet")
@@ -140,13 +150,15 @@ func _check_protection() -> void:
 	guard.equip_leg_set(&"plate")
 	_check(guard.armor_rating() == 60 and motion.protection(true) == 90, "Plate without helmet leaves ten percent")
 	guard.equip_helmet(&"plate_helmet")
+	_check(guard.outfit_rating() == 55 and guard.armor_rating() == 75 and motion.protection(true) == 100,
+		"Plate and passive shield stack, and active block caps at full protection")
 	motion.reset(1)
 	motion.set_blocking(true)
 	var saved := Combat.apply_damage(motion, 100, &"knockdown", Vector2.LEFT, 20)
 	_check(saved.get(&"blocked", false) and saved.amount == 0 and motion.is_blocking(),
 		"Sufficient plate and an active shield negate the full blow")
 	var fire := Combat.apply_damage(motion, 100, &"stagger", Vector2.LEFT, 20, 0.0, false, Combat.Guard.BYPASS)
-	_check(fire.amount == 6 and not fire.get(&"blocked", false), "Fire bypasses active block and respects all passive armor")
+	_check(fire.amount == 5 and not fire.get(&"blocked", false), "Fire bypasses active block and respects all passive armor")
 	motion.reset(1)
 	guard.equip_helmet(&"")
 	guard.equip_armor(&"ember_guard")

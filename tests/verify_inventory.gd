@@ -693,8 +693,10 @@ func _check_outfit_loot() -> void:
 			var piece := _pack.roll_armor(rng)
 			_expect(piece.index in allowed and (i >= missing or piece.stock == 0),
 				"%s receives only unlocked chest gear, prioritizing missing pieces · %s" % [_guard.body_type(), piece.label])
+			var before := _guard.outfit_rating()
 			_pack.collect(piece.id, piece.slot)
-		_expect(_guard.armor_rating() == (45 if advanced else 42) and _valid_grid(),
+			_expect(_guard.outfit_rating() >= before, "Auto-equipping %s never loses protection" % piece.label)
+		_expect(_guard.armor_rating() == (50 if advanced else 47) and _valid_grid(),
 			"Chests equip Blacksteel before the portal and Forge afterwards")
 
 

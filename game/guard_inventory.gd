@@ -606,7 +606,7 @@ func _description(item: Dictionary) -> String:
 		return "%d in reserve" % item.available
 	if item.slot == &"resource":
 		return "Material   /   %d gold each" % item.value
-	return Backpack.equipment_stats(item)
+	return pack.equipment_stats(item)
 
 
 func _hover_item() -> void:
@@ -656,8 +656,7 @@ func _draw() -> void:
 	_button(BOOK,"Equipment" if book.visible else "Recipe book   [J]",true)
 	if not book.visible:
 		_draw_presets()
-		_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()),Vector2(330,152),16,MANA_BLUE)
-		_label("%d%% armor" % _guard.armor_rating(),Vector2(435,152),16,MUTED)
+		_draw_protection(Vector2(324,152), 218, 16)
 		if _guard.body_type() == &"smith":
 			_label(BodyPicker.SMITH_CAPTION,Vector2(244,494),14,GOLD,277)
 		_paper_doll()
@@ -852,12 +851,22 @@ func _draw_touch() -> void:
 		_touch_button(TOUCH_MAIN, "Equip", true)
 
 
+func _draw_protection(origin: Vector2, width: int, font_size: int) -> void:
+	var full := _guard.has_armor_set()
+	var mp_width := int(width * (0.30 if full else 0.5))
+	var mp := Spells.MAX_MANA * _guard.mana_multiplier()
+	_label(("%d MP" if full else "%d max MP") % mp, origin, font_size, MANA_BLUE, mp_width)
+	var armor := "%d%% armor" % _guard.armor_rating()
+	if full:
+		armor += " (+%d%%)" % EmberGuard.SET_ARMOR
+	_label(armor, origin + Vector2(mp_width, 0), font_size, GOLD if full or touch_mode else MUTED, width - mp_width)
+
+
 func _touch_equipment() -> void:
 	_frame(Rect2(205, 126, 291, 396), Color("251d1d"), BRASS)
 	if _guard.body_type() == &"smith":
 		_label(BodyPicker.SMITH_CAPTION,Vector2(205,201),16,GOLD,291)
-	_label("%d max MP" % (Spells.MAX_MANA * _guard.mana_multiplier()), Vector2(205, 500), 22, MANA_BLUE, 145)
-	_label("%d%% armor" % _guard.armor_rating(), Vector2(350, 500), 22, GOLD, 146)
+	_draw_protection(Vector2(205, 500), 291, 21)
 	for key: StringName in TOUCH_SLOTS:
 		var rect: Rect2 = TOUCH_SLOTS[key]
 		var active := key == _slot

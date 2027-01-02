@@ -354,22 +354,42 @@ func collect(id: StringName, kind: StringName = &"weapon", count := 1, allow_bon
 
 
 # Check field loot immediately and shop purchases together on departure.
-# Only consider newly acquired, still loose pieces in the buyer's own view.
+# A new piece may finish a set with parts already worn or waiting in the bag.
 func equip_upgrades(indices: Array) -> void:
 	sync()
 	var best := {}
+	var sets := {}
 	for index: int in indices:
 		var item := items[index]
 		var slot: StringName = item.slot
 		if slot not in OUTFIT or is_base_outfit(item) or not can_equip(index, slot):
 			continue
+		sets[item.get(&"armor_id", item.id)] = {}
 		var current: int = best.get(slot, worn.get(slot, -1))
 		if armor_bonus(item) > (armor_bonus(items[current]) if current >= 0 else 0):
 			best[slot] = index
+	# Compare the strongest individual pieces with complete matching sets.
+	# Other players' worn pieces are unavailable even in the shared bag.
+	var rating := 0
+	for slot in OUTFIT:
+		var index: int = best.get(slot, worn.get(slot, -1))
+		if index >= 0:
+			rating += armor_bonus(items[index])
+	for item in items:
+		if item.slot not in OUTFIT:
+			continue
+		var family: StringName = item.get(&"armor_id", item.id)
+		if sets.has(family) and (worn.get(item.slot, -1) == item.index or can_equip(item.index, item.slot)):
+			sets[family][item.slot] = item.index
+	for family: StringName in sets:
+		if sets[family].size() == OUTFIT.size() and EmberGuard.full_set_rating(family) > rating:
+			rating = EmberGuard.full_set_rating(family)
+			best = sets[family]
 	var upgraded := false
-	for slot: StringName in best:
-		if equip(best[slot], slot):
-			upgraded = true
+	if rating > _actor.outfit_rating():
+		for slot: StringName in best:
+			if worn.get(slot, -1) != best[slot] and equip(best[slot], slot):
+				upgraded = true
 	reconcile()
 	if upgraded:
 		outfit_upgraded.emit()
@@ -421,10 +441,18 @@ static func _opening_damage(item: Dictionary) -> int:
 	return Combat.melee_damage(Combat.ATTACK_REACTIONS.horizontal, item.impact_scale)
 
 
-static func equipment_stats(item: Dictionary) -> String:
+func equipment_stats(item: Dictionary) -> String:
 	if item.slot in OUTFIT:
 		var part: String = {&"helmet": "Head", &"armor": "Body", &"legs": "Legs"}[item.slot]
-		return "%s · %d%% armor" % [part, armor_bonus(item)]
+		var family: StringName = item.get(&"armor_id", item.id)
+		if family == EmberGuard.ARMOR_EQUIPMENT.DEFAULT_ID:
+			return "%s · %d%% armor" % [part, armor_bonus(item)]
+		var count := 0
+		for slot in OUTFIT:
+			if worn.has(slot):
+				var piece := items[worn[slot]]
+				count += int(piece.get(&"armor_id", piece.id) == family)
+		return "%s %d%% · Set %d/3 (+%d%%)" % [part, armor_bonus(item), count, EmberGuard.SET_ARMOR]
 	if item.slot == &"amulet":
 		return item.description
 	if item.shield:

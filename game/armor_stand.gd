@@ -15,8 +15,7 @@ var family: StringName:
 static func upgrade_for(weakest: int, advanced_gear: bool) -> StringName:
 	var families := Loot.armor_families(advanced_gear)
 	for id: StringName in families:
-		var pieces: Vector3i = EmberGuard.ARMOR_PROTECTION[id]
-		if weakest < pieces.x + pieces.y + pieces.z:
+		if weakest < EmberGuard.full_set_rating(id):
 			return id
 	return families.back()
 

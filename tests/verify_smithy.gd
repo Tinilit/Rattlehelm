@@ -31,16 +31,17 @@ func _run() -> void:
 		var total: int = ratings[kit]
 		var helmet := EmberGuard.HELMET_EQUIPMENT.for_armor(kit)
 		_check(EmberGuard.armor_value(&"torso", kit) + EmberGuard.armor_value(&"legs", kit)
-			+ EmberGuard.armor_value(&"helmet", helmet) == total, "Full protection for %s" % kit)
+			+ EmberGuard.armor_value(&"helmet", helmet) == total, "Base protection before set bonus for %s" % kit)
 	for advanced: bool in [false, true]:
 		var previous := 0
 		var families := [&"hauberk", &"scale", &"blacksteel"]
 		if advanced:
 			families.append(&"forge")
 		for kit: StringName in families:
-			for worn in range(previous, ratings[kit]):
+			var full: int = ratings[kit] + EmberGuard.SET_ARMOR
+			for worn in range(previous, full):
 				_check(Stand.upgrade_for(worn, advanced) == kit, "Next complete set at %d%% protection is %s" % [worn, kit])
-			previous = ratings[kit]
+			previous = full
 		_check(Stand.upgrade_for(50, advanced) == families.back(), "Spare sets respect the portal unlock")
 	for depth in range(1, 25):
 		var street := Plan.new(depth, 17)
@@ -127,10 +128,12 @@ func _guest_pickup() -> void:
 		and home.stand_items.is_empty(), "The shared stand grants exactly one complete set")
 	for item in host.items:
 		if item.id in [&"hauberk", &"hauberk_helmet"]:
-			_check(item.available == int(item.slot == &"legs"), "Only the spare leggings enter the bag")
+			_check(item.available == 0, "All three Hauberk pieces are worn")
+		elif item.id == &"plate" and item.slot == &"legs":
+			_check(item.available == 1, "The guest returns the spare Plate leggings to the shared bag")
 	_check(guest.rig.armor_id() == &"hauberk" and guest.rig.helmet_id() == &"hauberk_helmet"
-		and guest.rig.equipped_leg_set() == &"plate" and guest.rig.has_shield(),
-		"Upgrade only weaker pieces and keep the shield")
+		and guest.rig.equipped_leg_set() == &"hauberk" and guest.rig.has_shield() and guest.rig.outfit_rating() == 35,
+		"Full Hauberk beats the 34% mix with Plate legs and keeps the shield")
 	_door(home.exit)
 	_door(street.house)
 	_check(yard._stage.plan == home and home.stand_items.is_empty(), "Returning cannot duplicate a set")
@@ -149,7 +152,8 @@ func _mixed_bodies() -> void:
 	guest.rig.position = yard._stage.display.approach(1)
 	_check(yard.guest_interact(guest), "Smith guest reaches for shared gear")
 	_step(90)
-	_check(_stock(guest.pack, &"hauberk", 1) and guest.rig.outfit_rating() == 30, "Smith guest equips the full set")
+	_check(_stock(guest.pack, &"hauberk", 1) and guest.rig.outfit_rating() == 35 and yard.guard.outfit_rating() == 0,
+		"Only the guest wearing the shared set gains its bonus")
 	yard.free()
 
 
@@ -168,7 +172,7 @@ func _armor_cap(depth: int, family: StringName) -> void:
 		"Street %d caps at %s and updates when changing gear" % [depth, family])
 	_check(yard.request_interaction(), "The player can claim the best available set")
 	_step(90)
-	_check(_stock(pack, family, 2 if depth == 3 else 1) and yard.guard.outfit_rating() == (42 if depth == 3 else 45),
+	_check(_stock(pack, family, 2 if depth == 3 else 1) and yard.guard.outfit_rating() == (47 if depth == 3 else 50),
 		"Blacksteel repeats before the portal and upgrades to Forge afterwards")
 	yard.free()
 
@@ -181,5 +185,5 @@ func _autoplay() -> void:
 		if street.house_cleared:
 			break
 	_check(street.house_cleared and yard._stage.plan == street and _stock(yard.inventory.pack, &"hauberk", 1)
-		and yard.guard.armor_rating() == 30, "Unarmored Smith takes Hauberk, equips it and returns outside")
+		and yard.guard.armor_rating() == 35, "Unarmored Smith takes Hauberk, equips it and returns outside")
 	yard.free()

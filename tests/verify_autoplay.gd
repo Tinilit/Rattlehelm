@@ -88,7 +88,7 @@ func _run() -> void:
 	pack.collect(&"plate_helmet", &"helmet")
 	pack.collect(EmberGuard.CRIT_MEDALLION, &"amulet")
 	_check(pack.equip(pack.entry(EmberGuard.CRIT_MEDALLION).index, &"amulet")
-		and yard.guard.armor_rating() == 50 and is_equal_approx(yard.guard.critical_rate(), 0.25),
+		and yard.guard.armor_rating() == 55 and is_equal_approx(yard.guard.critical_rate(), 0.25),
 		"Autoplay enters the boss street with plate and a critical medallion")
 	# With the deeper platforms and direct street entry, roll 58 ends
 	# in a defeat during melee. Roll 59 still exercises the fire breath

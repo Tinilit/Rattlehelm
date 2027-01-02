@@ -287,7 +287,7 @@ The summoner starts with **100 mana**. Spells cost mana when they start, even if
 - **Trading houses** replace combat houses on village streets **2 and 6**. The gold coin over the door marks a safe interior. The central door stays open for your return. Approach Havel, the shopkeeper with the swaying scales, and use **F** or **RT**. Two matching backpacks appear side by side. Havel’s is on the left and the party’s is on the right. Purchases and sales change the party’s gold balance. Double-click an item or drag it to the opposite side to buy or sell it. You can also select the item and tap the price button. On a controller use **X** to switch sides, the D-pad to browse and **A** to confirm. Each trader offers one piece of protective gear (shields join the pool after the portal), one weapon, two distinct ammunition bundles, both potions and one amulet. Drag a backpack item to an empty space on the right or drop it onto an item of the same size to swap their positions. Right-click a stack in your backpack to sell all available units at once. The sell button, double-click and drag sell one unit at a time. To undo a sale, drag the teal item back from Havel’s grid before closing the shop. You pay exactly what he gave you, including for a whole stack. Equipped items, loaded rounds and the base outfit stay with you. You can revisit his house until you leave the street.
 - **Search** the sparkling travel pack and herb basket in the guild or the marked objects in houses and on streets. Stand by the curb beneath the sparkle and use **F** or **RT**. The guard kneels and picks up the item at the same moment as when looting a chest. If interrupted before the pickup, you can try again. Search both outdoor glints on every street from **1 to 4** to gather enough materials for all three staff recipes. Street 1 guarantees two ingots, street 2 sage, street 3 two ingots and a ruby, and street 4 two ingots and a crystal. These guaranteed supplies cover all three staff recipes before the portal. Other sites roll iron ingots, gunpowder, brass casings, sage, mint, yarrow, a ruby (2.5%) or a crystal (2.5%). Returning or restarting keeps the site searched. A pickup sound plays and the item icon, name and quantity float above the guard. Chest rewards appear in separate rows. Walk over loose ammunition and coins to collect them without stopping.
 
-After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Armor from a chest replaces a weaker piece immediately. Purchased armor enters the bag first. When the shop closes, the buyer equips the best upgrade still held from that visit for each of head, body and legs. The old item returns to the backpack unless it is part of the default outfit. Equal or weaker items stay in the backpack. These chests favor missing armor and stay looted when you return.
+After Lantern Row, each patrol street has a **36%** chance of a bonus equipment chest. Press **F** or **RT** to collect a weapon from the same pool and receive a helmet, body armor or leg set. Armor upgrades from a chest equip immediately. Purchased armor enters the bag first. When the shop closes, the buyer tries the upgrades still held from that visit. Both checks compare total protection, including sets that the new pieces can complete with gear in the bag. Only a higher total triggers a change. Replaced pieces return to the backpack unless they belong to the default outfit. These chests favor missing armor and stay looted when you return.
 
 Press **Q** beside a barrel to lift it overhead. Move, aim and press **Q** or left click to throw it. A regular barrel knocks foes down for 38 damage. About 30% of barrels are red powder kegs with a skull. They explode on impact or when damaged, including by another blast. The [powder blast](content/audio/POWDER.md) reaches 215 units and deals up to 125 base damage. The grenade launcher reaches 165 and deals up to 92.
 
@@ -332,14 +332,17 @@ The Workshop and Training Tools follow the weapon unlocks. Enabling cheats with 
 
 The inventory adds up the protection of the pieces you wear, including mixed sets. You start in a shirt without a helmet, for 0% protection. For both bodies, chests, Havel and the smithy offer **Hauberk**, **Scale** and **Blacksteel**. Clearing the first portal unlocks the **Forge** set. The Workshop follows the same unlock for Forge.
 
-| Family | Body | Legs | Helmet | Complete set |
-| --- | ---: | ---: | ---: | ---: |
-| Hauberk | 18% | 6% | 6% | 30% |
-| Scale | 22% | 6% | 6% | 34% |
-| Blacksteel | 26% | 8% | 8% | 42% |
-| Forge | 27% | 9% | 9% | 45% |
+Wearing the matching helmet, body armor and legwear adds **5 percentage points** of armor. The inventory total includes this bonus. Each player earns it independently. Starter clothes are excluded.
 
-Any equipped shield adds 20 percentage points of passive armor. A successful frontal block adds 30 more. A full Forge set and a raised shield stop 95% of a frontal weapon hit. Attacks from behind, spells and fire bypass the active block but still meet passive armor.
+| Family | Body | Legs | Helmet | Complete set (includes +5%) |
+| --- | ---: | ---: | ---: | ---: |
+| Bone (cemetery) | 17% | 5% | 5% | 32% |
+| Hauberk | 18% | 6% | 6% | 35% |
+| Scale | 22% | 6% | 6% | 39% |
+| Blacksteel | 26% | 8% | 8% | 47% |
+| Forge | 27% | 9% | 9% | 50% |
+
+Any equipped shield adds 20 percentage points of passive armor. A successful frontal block adds 30 more. A full Forge set and a raised shield stop 100% of a frontal weapon hit. Attacks from behind, spells and fire bypass the active block but still meet passive armor.
 
 ## Attacks and movement
 

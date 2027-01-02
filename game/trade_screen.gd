@@ -464,7 +464,7 @@ func _hint(item: Dictionary) -> String:
 		return "Crafting material"
 	if item.slot == &"consumable":
 		return item.description
-	return Pack.equipment_stats(item)
+	return (_pack if _pack else _goods).equipment_stats(item)
 
 
 func _frame(rect: Rect2, tint: Color) -> void:
