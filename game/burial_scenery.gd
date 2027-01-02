@@ -4,8 +4,11 @@ extends RefCounted
 const CURB := 461.0
 const FLOOR := preload("res://content/contracts/floor.png")
 const TILE := preload("res://game/chasm.gd").TILE
-const PIER_CENTRES := [157, 470, 784, 1097]
-const STONE_TINT := [Color("959dc2"), Color("ba9b9d"), Color("818da8"), Color("aa919f")]
+# Only the two tree trunks from the trim atlas belong on the open hillside.
+const TREE_CENTRES := [157, 470]
+const AUTUMN := [5, 6, 10, 11]
+const WICKET_SIZE := Vector2(244, 223)
+const STONE_TINT := [Color("c5ceef"), Color("d1c6e3"), Color("b9d6e3"), Color("c0b8dc")]
 # Mortar joints along the straight back lip of the three pit paintings.
 # Keep the iron grate out of the short corner and side pieces.
 const PIT_ART := [1, 1, 0, 2]
@@ -19,7 +22,8 @@ var pit: Texture2D
 var variant: int
 var ground: int
 var _panels: Array[Texture2D] = []
-var _piers: Texture2D
+var _trees: Texture2D
+var _wicket: Texture2D
 var _paving: Texture2D
 
 
@@ -31,7 +35,9 @@ func _init(plan) -> void:
 	ground = (plan.painting_id - 1) / 4
 	pit = load("res://content/contracts/pit%d.png" % PIT_ART[ground])
 	_paving = load("res://content/contracts/paving.png")
-	_piers = load("res://content/contracts/piers.png")
+	_trees = load("res://content/contracts/piers.png")
+	if plan.merchant_house:
+		_wicket = load("res://content/contracts/wicket.png")
 	for panel in plan.burial_panels:
 		_panels.append(load("res://content/contracts/views%d.png" % panel))
 
@@ -82,33 +88,49 @@ func _bay(canvas: Node2D, panel: Array, start: float, end: float, tint: Color) -
 	canvas.draw_texture_rect_region(wall, target, source, tint)
 
 
+# The marker and the painted handles follow the same entrance, even when
+# the room is wider or narrower than the neighboring stretch of path.
+static func gate_rect(plan) -> Rect2:
+	if not plan.cemetery or plan.indoors or not plan.merchant_house:
+		return Rect2()
+	return Rect2(Vector2(plan.house.x - WICKET_SIZE.x * 0.5, CURB + 9 - WICKET_SIZE.y), WICKET_SIZE)
+
+
 func _street(canvas: Node2D, plan) -> void:
 	var span := float(plan.width) / _panels.size()
+	var autumn: bool = plan.painting_id in AUTUMN
+	var tint := Color("c8b2b7") if autumn else Color("b4b9d0")
 	for i in _panels.size():
-		canvas.draw_texture_rect(_panels[i], Rect2(i * span, 76, span + 1, CURB - 75), false, Color("c5bfd0"))
-	# A single course pattern spans the entire walkable depth. Mirror the
-	# side edges so the paving never cuts across the middle of the lane.
-	for i in ceili(plan.width / 960.0):
-		var width := 961.0 if i % 2 == 0 else -961.0
-		canvas.draw_texture_rect(_paving, Rect2(i * 960, CURB, width, 504), false, STONE_TINT[ground])
+		# Keep the stones round on long streets. Crop sky at the top when
+		# the panel is wider, and trees at the edges when it is narrower.
+		var art := _panels[i]
+		var target := Rect2(i * span, 76, span + 1, CURB - 75)
+		var factor := maxf(target.size.x / art.get_width(), target.size.y / art.get_height())
+		var size := target.size / factor
+		var origin := (art.get_size() - size) * Vector2(0.5, 1)
+		canvas.draw_texture_rect_region(art, target, Rect2(origin, size), tint)
+	# Mirror the path across its short edges. The cobbles are smaller
+	# than the old indoor floor blocks and share one course under the trees.
+	var paving_tint: Color = Color("d4b5ae") if autumn else STONE_TINT[ground]
+	for i in ceili(plan.width / 800.0):
+		var width := 801.0 if i % 2 == 0 else -801.0
+		canvas.draw_texture_rect(_paving, Rect2(i * 800, CURB, width, 480), false, paving_tint)
 	canvas._shade(CURB, CURB + 62, Color("100c1bd8"), Color("100c1b00"))
 	canvas._shade(CURB + 260, CURB + 500, Color("0d0a1700"), Color("0d0a17c0"))
 	for i in range(1, _panels.size()):
 		var x := i * span
-		var pier := ground
-		if ground >= 2:
-			pier = 2 + i % 2
-			if plan.painting_id == 14 and i == 1:
-				pier = 0
-		elif plan.painting_id in [6, 7]:
-			pier = 0 if i % 2 == 0 else 3
-		var src := Rect2(PIER_CENTRES[pier] - 151, 0, 302, 1240)
+		var src := Rect2(TREE_CENTRES[int(autumn)] - 151, 0, 302, 1240)
+		var w := 113.0 if i % 2 else -125.0
 		canvas.draw_texture_rect(canvas._light, Rect2(x - 81, CURB - 10, 162, 32), false, Color("0d0816bb"))
-		canvas.draw_texture_rect_region(_piers, Rect2(x - 51, 72, 102, CURB - 66), src, Color("c1b9c9"))
-		if pier == 3:
-			canvas.draw_texture_rect(canvas._light, Rect2(x - 142, CURB - 9, 284, 118), false, Color("ffb45431"))
-	if plan.merchant_house:
-		canvas.draw_texture_rect(canvas._light, Rect2(plan.house.x - 150, CURB - 14, 300, 147), false, Color("ff963c3d"))
+		canvas.draw_texture_rect_region(_trees, Rect2(x - absf(w) * 0.5, 72, w, CURB - 66), src, tint)
+	if _wicket:
+		var gate := gate_rect(plan)
+		canvas.draw_texture_rect(canvas._light, Rect2(plan.house.x - 148, CURB - 15, 296, 37), false, Color("120b1ccb"))
+		canvas.draw_texture_rect(_wicket, gate, false, Color("eee1de"))
+		for side in [-1, 1]:
+			var lamp := Vector2(plan.house.x + side * 84, gate.position.y + 28)
+			canvas.draw_texture_rect(canvas._light, Rect2(lamp - Vector2(62, 62), Vector2(124, 124)), false, Color("ff9a394a"))
+		canvas.draw_texture_rect(canvas._light, Rect2(plan.house.x - 150, CURB - 9, 300, 132), false, Color("ff963c32"))
 	if not plan.pits.is_empty():
 		_opening(canvas, plan.pits)
 

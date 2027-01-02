@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercise the same board, menu, linked plans and pooled actors as the Web game.
 const MAIN := preload("res://game/Main.tscn")
 const Plan := preload("res://game/depth_room.gd")
+const Burial := preload("res://game/burial_scenery.gd")
 const FINISH := {&"damage": 100000, &"reaction": &"hit_reaction"}
 var yard
 var failures := 0
@@ -99,7 +100,7 @@ func _run() -> void:
 		var plan = stage.plan
 		_check(yard._in_crypt and plan.cemetery and plan.number == n and not plan.has_portal
 			and plan.painting_id == n and arena.living_count() >= 4 and plan.pits.is_empty() == (n == 1),
-			"Vault %d has its own scenery, a patrol and the correct terrain" % n)
+			"Cemetery area %d has its own scenery, a patrol and the correct terrain" % n)
 		if plan.number != n:
 			break
 		for id in arena.live_positions():
@@ -122,9 +123,9 @@ func _run() -> void:
 				and board.visible and board.choice == 2, "Returning from a quest offers that quest at the board")
 			board._accept()
 			_check(yard._in_crypt and yard._stage.plan == plan and not arena.cleared(),
-				"Resuming through the board keeps the same tomb and patrol")
+				"Resuming through the board keeps the same graveyard and patrol")
 		if plan.finale:
-			_check(stage.gate.lift == 0.0, "The Last Mausoleum cannot be bypassed")
+			_check(plan.location_name() == "The Last Hill" and stage.gate.lift == 0.0, "The Last Hill cannot be bypassed")
 		if plan.merchant_house or plan.finale:
 			# Clear the outside horde before asking for the shop or the final exit.
 			yard.guard.position = arena.wave_approach(yard.guard.position)
@@ -143,7 +144,7 @@ func _run() -> void:
 			_check(stage.marker.visible and stage.marker.position.x == plan.house.x
 				and yard.interaction_hint(guest) == ("Enter church" if plan.number == 6 else "Visit trader")
 				and yard.request_interaction() and yard.guest_interact(guest),
-				"Both players can use F at the marked doorway in %s" % plan.location_name())
+				"Both players can use F at the marked gate in %s" % plan.location_name())
 			var house = yard._stage.plan
 			passages[house.painting_id] = true
 			_check(house.cemetery and house.merchant and yard._encounter.cleared()
@@ -189,7 +190,7 @@ func _check_church(street: Plan, guest: Dictionary) -> void:
 		"The village has its own accessible church without replacing a specialist")
 	var room: Plan = yard._stage.plan
 	_check(room.church and room.painting_id == Plan.SANCTUARY and yard._stage.merchant.figure.priest,
-		"The chapel leads to the priest and the stained-glass sanctuary")
+		"The gate leads to the priest and the stained-glass sanctuary")
 	var flask: Dictionary = guest.pack.entry(&"holy_water")
 	var initial: int = flask.stock
 	yard.guard.position = yard._stage.display.approach(-1)
@@ -209,48 +210,39 @@ func _check_church(street: Plan, guest: Dictionary) -> void:
 
 
 func _check_refuges() -> void:
-	# Panorama ID and measured door centre in the full-size image.
-	var doors := {2: Vector2i(2, 558), 6: Vector2i(6, 886), 10: Vector2i(23, 873), 14: Vector2i(14, 683)}
-	var entrances := []
-	for door in doors.values():
-		entrances.append(door.x)
-	var paintings := {}
-	var panels := entrances.duplicate()
-	var isolated := true
-	for row in Plan.BURIAL_WALLS:
-		for id in row:
-			isolated = isolated and id not in entrances
-			if id not in panels:
-				panels.append(id)
-	_check(isolated, "Interactive entrances never appear as decorations")
-	for id in panels:
+	# View 6 belongs to the village church. View 21 replaces it outdoors.
+	var outdoors := [1, 2, 3, 4, 5, 21, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+	for id in outdoors:
 		var art := load("res://content/contracts/views%d.png" % id) as Texture2D
 		_check(art != null and art.get_width() >= 1700 and art.get_height() >= 880,
 			"Full-resolution cemetery panorama %d" % id)
-		paintings[id] = art.get_width()
+	var gate := load("res://content/contracts/wicket.png") as Texture2D
+	_check(gate != null and gate.get_image().get_pixel(0, 0).a < 0.05, "The cemetery gate has a transparent surround")
 	var aligned := true
+	var open_air := true
 	var widths := {}
 	for run in 24:
+		var leads := {}
 		for n in range(1, Plan.LAST_VAULT + 1):
 			var plan := Plan.new(n, run, -1, false, &"", false, n)
-			var thresholds := 0
+			if not plan.burial_panels.is_empty():
+				leads[plan.burial_panels[0]] = true
 			for panel in plan.burial_panels:
-				thresholds += int(panel in entrances)
-			aligned = aligned and thresholds == int(doors.has(n))
-			if not doors.has(n):
-				aligned = aligned and plan.house.is_zero_approx()
+				open_air = open_air and panel in outdoors
+			var rect := Burial.gate_rect(plan)
+			if n not in [2, 6, 10, 14]:
+				aligned = aligned and not rect.has_area() and plan.house.is_zero_approx()
 				continue
 			widths[plan.width] = true
-			var door: Vector2i = doors[n]
-			var span := float(plan.width) / plan.burial_panels.size()
-			var bay := floori(plan.house.x / span)
-			var x := (plan.house.x - bay * span) / (span + 1) * float(paintings[door.x])
-			aligned = aligned and plan.burial_panels[bay] == door.x and absf(x - door.y) < 4
+			aligned = aligned and rect.has_area() and is_equal_approx(rect.get_center().x, plan.house.x) \
+				and absf(rect.end.y - Burial.CURB) < 20 and rect.position.x > 0 and rect.end.x < plan.width
 			for prop in plan.props:
 				aligned = aligned and absf(plan.house.x - prop.x) > 205
 			for gap in plan.pits:
 				aligned = aligned and not gap.grow(60).has_point(plan.house)
-	_check(aligned and widths.size() >= 5, "Only painted doorways have shop markers, with clear approaches at all street widths")
+		open_air = open_air and leads.has_all(outdoors)
+	_check(open_air, "Every area opens on its own outdoor graveyard and uses only cemetery panoramas")
+	_check(aligned and widths.size() >= 5, "Only the four working entrances get gates with clear approaches at every width")
 
 
 func _check_bone(pack) -> void:

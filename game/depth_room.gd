@@ -4,35 +4,33 @@ const Loot := preload("res://actors/ember_guard/guard_loot.gd")
 const Pack := preload("res://game/guard_backpack.gd")
 const Chasm := preload("res://game/chasm.gd")
 const NECROPOLIS := [
-	"Raven Hill", "Gravekeeper's Walk", "Willow Mere", "Angel's Rest",
-	"Autumn Graves", "Chapel Close", "Ossuary Yard", "Harvest Hill",
-	"Forgotten Vault", "Flooded Crypt", "Catacombs", "Knight's Tomb",
-	"Royal Tomb", "Hollow Roots", "Sunken Cloister", "The Last Mausoleum",
+	"Raven Hill", "Ivy Hollow", "Willow Graves", "Angel's Rest",
+	"Autumn Graves", "Lantern Walk", "Pale Roses", "The Last Watch",
+	"Lantern Hollow", "Fallen Leaves", "Bramble Acre", "Yew Grove",
+	"Heather Ridge", "Silver Birches", "Thorn Watch", "The Last Hill",
 	"Keeper's Lodge", "Watch Post", "Sanctuary", "Infirmary",
 ]
 const LAST_VAULT := 16
 # Patrol counts include the knights. Climbers are counted separately so
 # they can arrive gradually without overcrowding the entrance.
 const VAULT_PATROLS := [4, 4, 7, 8, 9]
-# Each street has a distinct sequence of full-resolution paintings. The two
-# moonless graveyard walls separate open skies on the longest walks.
-const IVY := 21
-const OAK := 22
-# These panels can repeat anywhere. Keep entrances out of this pool.
+# Each cemetery starts with its own vista. Group adjoining views by
+# lighting so the sky stays consistent across the walk. Panel 6 belongs
+# to the village church, so Lantern Walk uses 21.
 const BURIAL_WALLS := [
-	[1, IVY, 7, 3], [IVY, 7, 3], [3, IVY, 1, 7], [4, OAK, 7, IVY],
-	[5, OAK, 4, IVY], [7, IVY, 1], [7, IVY, 9, 12], [8, OAK, 5, IVY],
-	[9, 12, 13, 10], [10, 9, 12], [11, 9, 10, 12], [12, 13, 9, 10],
-	[13, 12, 9, 15], [IVY, 10, 15], [15, IVY, 4, 7], [16, 13, 12, 9],
+	[1, 2, 3, 9], [2, 3, 9, 1], [3, 9, 2, 12], [4, 13, 14, 7],
+	[5, 21, 10, 11], [21, 11, 5, 10], [7, 13, 4, 14], [8, 15, 7, 13],
+	[9, 12, 1, 3], [10, 5, 11, 21], [11, 21, 10, 5], [12, 2, 3, 9],
+	[13, 4, 7, 14], [14, 12, 3, 2], [15, 8, 7, 13], [16, 8, 15, 7],
 ]
-# One playable entrance per refuge. The centre is measured from the
-# left edge of its painting as a fraction of the full panorama width.
+# The gate sprite and its marker share one world-space anchor. Preserve
+# the original approaches so the surrounding props and rifts stay clear.
 const SANCTUARY := 19
 const REFUGES := {
-	2: {"panel": 2, "centre": 0.315, "interior": 17}, # Keeper's cottage
-	6: {"panel": 6, "centre": 0.500, "interior": SANCTUARY}, # Chapel doors
-	10: {"panel": 23, "centre": 0.507, "interior": 18}, # Dry passage beside the flooded crypt
-	14: {"panel": 14, "centre": 0.397, "interior": 20}, # Gate under the roots
+	2: {"centre": 0.315, "interior": 17},
+	6: {"centre": 0.500, "interior": SANCTUARY},
+	10: {"centre": 0.507, "interior": 18},
+	14: {"centre": 0.397, "interior": 20},
 }
 const PORTAL_STREET := 5
 const SECOND_PORTAL := 10
@@ -321,11 +319,10 @@ func _init(index: int, run_seed: int, home_scenery := -1, shop := false, kind: S
 func _layout_burial_wall() -> void:
 	var count := maxi(2, roundi(width / 855.0))
 	var walls: Array = BURIAL_WALLS[painting_id - 1]
-	for i in count - int(merchant_house):
+	for i in count:
 		burial_panels.append(walls[i % walls.size()])
 	if merchant_house:
 		var refuge: Dictionary = REFUGES[painting_id]
-		burial_panels.insert(1, refuge.panel)
 		var span := float(width) / count
 		house = Vector2(span + (span + 1.0) * refuge.centre, 530)
 
