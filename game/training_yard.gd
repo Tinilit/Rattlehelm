@@ -459,6 +459,9 @@ func _connect_arena(arena: CryptEncounter) -> void:
 	arena.obstacle_hit.connect(_props.crash)
 	arena.feedback.connect(_feedback_event)
 	arena.impact.connect(_show_impact)
+	arena.chasm_drop.connect(_play_world_sound.bind(&"chasm_drop", preload("res://content/audio/chasm_drop.wav"), -10.0))
+	arena.shield_broken.connect(_play_world_sound.bind(&"necroshield_break",
+		preload("res://content/audio/necroshield_break.wav"), -13.0))
 	arena.swing.connect(_play_swing)
 	arena.breath_started.connect(_play_breath)
 	arena.knight_exhale.connect(_play_knight_exhale)
@@ -1124,6 +1127,18 @@ func _on_spell_released(kind: StringName, source: Vector2, _facing: int, frame_r
 		_spell_blockers(kind, source), frame_remaining, _in_crypt or Guns.ITEMS.has(kind))
 
 
+func _play_world_sound(source: Vector2, id: StringName, sound: AudioStream, volume: float) -> void:
+	sound_event.emit(id, source)
+	if effects_enabled:
+		var voice := _shot_voices[_next_shot_voice]
+		_next_shot_voice = (_next_shot_voice + 1) % _shot_voices.size()
+		voice.global_position = source
+		voice.stream = sound
+		voice.volume_db = volume
+		voice.pitch_scale = 1.0
+		voice.play()
+
+
 func _play_knight_exhale(voice: AudioStreamPlayer2D, source: Vector2) -> void:
 	sound_event.emit(&"knight_exhale", source)
 	if effects_enabled:
@@ -1489,7 +1504,7 @@ func _on_spell_struck(target: int, kind: StringName, point: Vector2, direction: 
 		shell_rolls: Dictionary, sustained := false, chained := false, guest := {}, bounces := 0) -> bool:
 	if party and target < Party.PLAYER_TARGET:
 		return party.shot_friend(target, kind, point, direction)
-	if _in_crypt and SpellBook.is_bullet(kind) and _encounter.knight_blocking(target):
+	if _in_crypt and SpellBook.is_bullet(kind) and _encounter.block_bullet(target, SpellBook.projectile(kind).damage):
 		# Bound the return path between two overlapping shields.
 		if bounces < 2:
 			_ricochet(target, kind, point, direction, shell_rolls, guest, bounces)
@@ -2545,7 +2560,7 @@ func _on_crypt_player_hit(kind: StringName, direction: Vector2, amount: int, fat
 	_show_damage(guard, amount)
 	if kind == &"block":
 		_feedback_event(&"armour", guard.get_grip_point(&"near").global_position, direction)
-	else:
+	elif kind != &"chasm":
 		_flash_time[&"player"] = HIT_FLASH_LENGTH
 		_feedback_event(&"blood", guard.global_position - Vector2(0, 94), direction)
 	damage_event.emit(&"player", kind, direction, amount, fatal)

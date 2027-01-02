@@ -2214,7 +2214,7 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 	var grounded_shape: bool = pose.get(&"ground_on_art", false)
 	var ground_fit := clampf(pose.get(&"ground_fit", 1.0 if grounded_shape else 0.0), 0.0, 1.0)
 	var lift := maxf(pose.get(&"visual_lift", 0.0), 0.0)
-	if is_zero_approx(roll) and is_zero_approx(lift) and is_zero_approx(ground_fit):
+	if is_zero_approx(roll) and is_zero_approx(lift) and is_zero_approx(ground_fit) and not pose.has(&"plunge_frame"):
 		return
 	var frame := Transform2D(roll, pivot - pivot.rotated(roll))
 	if ground_fit > 0.0:
@@ -2228,6 +2228,10 @@ func _apply_body_roll(pivot: Vector2, pose: Dictionary) -> void:
 		_floor_anchor = Vector2(lowest.x, 0.0)
 	# Ground shadow and gameplay origin belong to the actor, outside the lifted rig.
 	frame.origin.y -= lift
+	if pose.has(&"plunge_frame"):
+		# RemoteTransform2D drives each piece of armour from these bones.
+		# Offset the same skeleton that also positions the painted boots.
+		frame = pose.plunge_frame * frame
 	_skeleton.transform = frame
 	for id: StringName in _sprites:
 		_sprites[id].global_transform = _attachments[id].global_transform

@@ -149,8 +149,7 @@ func _decide() -> void:
 		_release()
 	_follow_up = Vector2.ZERO
 	if not _arena.cleared():
-		# The portal has a short gap between waves, including before the boss.
-		_go(_arena.portal_position + Vector2(-324, 42))
+		_go(_arena.wave_approach(_hero.position))
 		return
 	var plan = _yard._stage.plan
 	if plan.watchman:

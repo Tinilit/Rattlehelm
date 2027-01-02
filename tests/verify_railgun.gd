@@ -256,6 +256,7 @@ func _necroshield() -> void:
 	var knight = arena._enemies[1]
 	_check(arena.knight_blocking(1), "A knight raises its shield against the firing line")
 	# Advance only the shooter, keeping the knight in the blocking pose.
+	reports.clear()
 	seed(13) # A return towards P2, with P1 in the way.
 	_fire(guest.motion, guest.rig, 1)
 	var rail = guest.effects._rail
@@ -270,6 +271,24 @@ func _necroshield() -> void:
 	_check(yard._health.player == 25 and arena._player_health == 25 and guest.health == 100,
 		"The return hits P1 before P2 with friendly fire off (host %d/%d, guest %d)"
 			% [yard._health.player, arena._player_health, guest.health])
+	_check(knight.shield_hp == 500 - Book.RAIL.damage and not reports.has(&"necroshield_break"),
+		"A reflected rail charge wears one base hit off a fresh shield")
+	yard.heal_training(&"player")
+	yard.motion.reset(1)
+	guest.motion.ammunition().collect(&"battery", 50)
+	_reload(guest.motion)
+	guest.effects.clear()
+	seed(13)
+	_fire(guest.motion, guest.rig, 1)
+	var last_return: Array = guest.effects._tracers
+	_check(knight.shield_hp == 0 and not arena.knight_blocking(1) and not knight.rig.has_shield()
+		and knight.health == knight.health_max and rear.health == rear.health_max
+		and last_return.size() == 1 and last_return[0].get(&"reflected", false)
+		and reports.count(&"necroshield_break") == 1,
+		"The breaking rail shot still reflects, protects the rear rank and plays one shatter")
+	yard._on_spell_struck(1, &"pistol", Vector2(598, 440), Vector2.RIGHT, {})
+	_check(knight.health == knight.health_max - Book.BULLET.damage and knight.shield_hp == 0
+		and reports.count(&"necroshield_break") == 1, "The next round hits the knight without a second shatter")
 
 	for gun: StringName in [&"pistol", Guns.SAWED_OFF]:
 		var close := gun == Guns.SAWED_OFF
@@ -305,6 +324,8 @@ func _necroshield() -> void:
 		_check(reflected == (Book.spread(gun).size() if close else 1)
 			and knight.health == knight.health_max and rear.health == rear.health_max,
 			"The shield returns each %s projectile exactly once and protects both enemies" % gun)
+		_check(knight.shield_hp == 500 - reflected * Book.projectile(gun).damage,
+			"Each reflected %s projectile spends its base damage exactly once" % gun)
 	_ricochet_victims(plan, posts, guest)
 
 

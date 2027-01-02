@@ -29,7 +29,7 @@ func _draw() -> void:
 
 
 func _display(rig: EmberGuard, motion, slot: int, health: int, mana: int, capacity: int, taken: Array[Rect2]) -> void:
-	if health <= 0 or not rig.is_visible_in_tree():
+	if health <= 0 or motion.descent.active or not rig.is_visible_in_tree():
 		return
 	var pos := to_local(Vitals.head_top(rig)).round() - Vector2(35, 24)
 	# Keep the strips above the captive during the overhead hold.

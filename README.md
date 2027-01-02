@@ -13,6 +13,8 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Vampire knights** sprint into melee with three times a common zombie’s health. One in four carries a necrosword that deals 20% more damage. While kneeling they deflect bullets, shotgun pellets and even railgun fire with a large necroshield. Ricochets can hit other enemies, your teammates or you, even with friendly fire off. Players take a quarter of the shot’s base damage before armor and shield protection. Watch for the violet glow. It protects the knights from magic for five seconds, followed by seven seconds of vulnerability.
 
+**Breaking the necroshield.** Blocked shots and frontal melee blows spread cracks across the shield. It shatters after absorbing 500 damage. The breaking blow is still blocked and the last round still ricochets. The knight keeps its sword and magic ward. Even if it revives, its shield stays broken.
+
 **Finishing a knight.** Left-click once beside a fallen knight to kneel and drive the stake through its armor. The kill counts on the fourth hammer blow. You can move again while the knight twists, exhales and fades with the stake still in its chest. If interrupted before the last blow, start again before it rises with full health after ten seconds. Critical strikes and explosions can knock a knight down. A chasm can finish it outright.
 
 **Leaving a fight.** The east passage to the next area stays open during combat, including at the first demon portal. Leaving enemies behind awards no victory, boss chest or revival. Side houses still require a clear street. Defeat the final wave in the village or finish the last undead in the mausoleum to complete that contract.
@@ -21,7 +23,9 @@ Choose adventures at the guild board. Press **F** or **RT** at the starting poin
 
 **Platforms.** Watch the shadow under your boots. Use a single jump for a low step. To reach the highest platform straight from the ground, jump again near the top of your first jump.
 
-**Chasms.** In the second contract, connected tiles form winding chasms. Some span the full depth of the road. Take a running jump across a narrow section or throw a zombie in. A guard who falls takes 24 base damage and returns to their own last safe footing.
+**Chasms.** In the second contract, connected tiles form broad hollows, hooks and winding faults. Some span the full depth of the road. A running jump clears a two-tile neck. To cross the widest sections, jump again just after the peak. Zombies and Auto look for narrower crossings. Throw a zombie into a chasm to finish it. A guard who falls takes 24 base damage and returns to their own last safe footing.
+
+**Green mist.** Look for a glowing chasm on Raven Hill and in some later areas. When anyone in the party approaches it, ten extra zombies climb out in small groups along both banks. They can be attacked once they reach the paving. The glow fades as the last zombie climbs out. The gap remains dangerous.
 
 ## Choose a body
 

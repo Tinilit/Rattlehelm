@@ -2,6 +2,8 @@ extends Node
 ## Portal waves, patrols and reinforcements share the same rig pool.
 
 signal impact(position: Vector2, attack: StringName)
+signal chasm_drop(origin: Vector2)
+signal shield_broken(origin: Vector2)
 signal breath_started(voice: AudioStreamPlayer, origin: Vector2)
 signal knight_exhale(voice: AudioStreamPlayer2D, origin: Vector2)
 signal swing(actor: EmberGuard, side: StringName, position: Vector2)
@@ -23,8 +25,11 @@ const Approach := preload("res://game/patrol_approach.gd")
 const Grapple := preload("res://game/grapple.gd")
 const DemonSkin := preload("res://actors/demon/demon_skin.gd")
 const NightWard := preload("res://actors/undead/knights/night_ward.gd")
+const Necroshield := preload("res://actors/undead/knights/necroshield.gd")
 const LastBreath := preload("res://actors/undead/knights/last_breath.gd")
 const Portal := preload("res://game/demon_portal.gd")
+const Horde := preload("res://game/rift_horde.gd")
+const Climb := preload("res://game/rift_climb.gd")
 const Brute := preload("res://game/brute_ability.gd")
 const Lord := preload("res://game/gate_lord.gd")
 const Street := preload("res://game/depth_room.gd")
@@ -160,6 +165,9 @@ class Demon:
 	var kind := -1
 	var skin: StringName
 	var necro_sword := false
+	var shield_hp := 0
+	var fracture: Necroshield
+	var climb: Climb
 	var mirror := false
 	var gate_lord: bool:
 		get: return not mirror and skin in GATE_LORDS
@@ -227,6 +235,7 @@ var _roster: Array[int] = []
 var _vitals: Vitals
 var _mages: Array[Demon] = []
 var _pits: Array[Rect2] = []
+var _rift := Horde.new()
 var _rims: Array[Rect2] = []
 var _crossing_floor: WalkableArea
 var _execution_banks: WalkableArea
@@ -352,6 +361,7 @@ func start_room(bounds: Rect2, positions: PackedVector2Array, pits: Array[Rect2]
 	if not cemetery and street != null and street.number > Street.PORTAL_STREET:
 		_build_patrol(street)
 	_room_positions = positions.duplicate()
+	_rift.select(street, pits)
 	_set_floor(bounds, pits)
 	reset()
 
@@ -366,6 +376,7 @@ func start_portal_room(bounds: Rect2, pits: Array[Rect2] = [], second := false, 
 	_with_elites = false
 	_roster.clear()
 	_room_positions.clear()
+	_rift.select(null, pits)
 	_set_floor(bounds, pits)
 	reset()
 
@@ -421,11 +432,16 @@ func reset() -> void:
 	if _portal != null:
 		_portal.reset()
 		_portal.visible = _active and _portal_room
+	_rift.hide()
 	if _active:
 		if _portal_room:
 			_try_spawn()
 		else:
 			_place_patrol()
+			if not _rift.rows.is_empty():
+				_rift.reset(get_parent().get_node(^"WatchCrypt"))
+				_total += Horde.COUNT
+				_cleared = false
 
 
 func set_active(active: bool, player_health: int) -> void:
@@ -439,6 +455,7 @@ func set_active(active: bool, player_health: int) -> void:
 		# The ruin survives a trip back to the Yard. Only restart repairs it.
 		_portal.visible = active and _portal_room
 		if not active:
+			_rift.hide()
 			grapple.clear()
 			_retire_lord()
 			_clear_magic()
@@ -459,6 +476,8 @@ func update_player_health(health: int) -> void:
 func _acquire_slot() -> int:
 	# Lifetime summon counts can grow without increasing the rig budget.
 	var capacity := max_demons if _portal_room else _room_positions.size() + SUMMON_LIMIT
+	if not _rift.rows.is_empty():
+		capacity = _room_positions.size() + Horde.COUNT
 	if _second_portal:
 		capacity = GATE_ARMY + 2 # Velzar's mirrors are outside the portal count.
 	var pool_size := mini(_enemies.size(), capacity)
@@ -805,6 +824,7 @@ func _spawn(point: Vector2, kind: int, summoned := false, mirror := false) -> in
 	enemy.cooldown = 0.0
 	enemy.block_time = 0.0
 	enemy.block_cooldown = 0.0
+	enemy.shield_hp = Necroshield.DURABILITY if kind == KNIGHT else 0
 	if kind == KNIGHT:
 		_end_knight_stance(enemy)
 	enemy.flash = 0.0
@@ -830,7 +850,7 @@ func _occupied(point: Vector2) -> bool:
 		if hero.health > 0 and ((hero.rig.position - point) / spacing).length_squared() < 1.0:
 			return true
 	for enemy in _enemies:
-		if enemy.health > 0 and ((enemy.rig.position - point) / spacing).length_squared() < 1.0:
+		if (enemy.health > 0 or enemy.climb != null) and ((enemy.rig.position - point) / spacing).length_squared() < 1.0:
 			return true
 	return false
 
@@ -894,10 +914,34 @@ func repel_enemies(origin: Vector2, radius: float) -> void:
 		enemy.painted_bounds = Rect2()
 
 
+func _advance_rift(delta: float) -> void:
+	if _rift.advance(delta, _party):
+		var edge := _rift.choose_edge(_occupied)
+		var lip := Vector2(edge.x, edge.y)
+		var landing := lip + Vector2(edge.z * Horde.STEP_OUT, 0)
+		var index := _spawn(landing, FIEND)
+		if index < 0:
+			return
+		_rift.release()
+		_spawned += 1
+		var enemy := _enemies[index]
+		# A climber is visible but has no collision or target until it
+		# reaches the paving. Its reserved slot still counts toward the wave.
+		enemy.health = 0
+		enemy.intent = &"climb"
+		enemy.motion.reset(int(edge.z))
+		enemy.climb = Climb.new()
+		enemy.climb.start(enemy.rig, lip, landing, _rift.rows)
+	elif _rift.released < Horde.COUNT:
+		prepare_slots(mini(_room_positions.size() + Horde.COUNT, _spawned + 2))
+
+
 func tick(delta: float) -> void:
 	if not _active or delta <= 0.0:
 		return
 	grapple.advance(delta)
+	if not _rift.rows.is_empty():
+		_advance_rift(delta)
 	if _portal_room:
 		_portal.advance(delta)
 		_next_spawn -= delta
@@ -932,6 +976,17 @@ func tick(delta: float) -> void:
 		enemy.painted_bounds = Rect2()
 		if enemy.dispersed or _reserved.has(index):
 			continue
+		if enemy.climb != null:
+			if enemy.climb.advance(delta):
+				enemy.climb = null
+				enemy.health = enemy.health_max
+				enemy.intent = &"approach"
+				_rift.landed += 1
+				_floor_dirty = true
+			continue
+		if enemy.fracture != null and enemy.shield_hp == 0 and enemy.fracture.advance(delta):
+			enemy.fracture.free()
+			enemy.fracture = null
 		if enemy.motion.descent.active:
 			if enemy.motion.descent.advance(enemy.rig, delta):
 				_disperse(enemy)
@@ -1328,6 +1383,12 @@ func _advance_ritual(enemy: Demon) -> void:
 
 func _disperse(enemy: Demon) -> void:
 	enemy.downed_time = 0.0
+	if enemy.climb != null:
+		enemy.climb.finish()
+		enemy.climb = null
+	if enemy.fracture != null:
+		enemy.fracture.free()
+		enemy.fracture = null
 	if enemy.kind == KNIGHT:
 		_end_knight_stance(enemy)
 	enemy.motion.descent.restore(enemy.rig)
@@ -1355,6 +1416,34 @@ func _standing_knight(index: int) -> bool:
 
 func knight_blocking(index: int) -> bool:
 	return _standing_knight(index) and _enemies[index].motion.is_blocking()
+
+
+func block_bullet(index: int, damage: int) -> bool:
+	if not knight_blocking(index):
+		return false
+	# Resolve this contact before tracing its return. Even a breaking shot
+	# bounces, but the very next pellet can reach the knight.
+	_wear_shield(_enemies[index], damage)
+	return true
+
+
+func _wear_shield(enemy: Demon, damage: int) -> void:
+	if damage <= 0 or enemy.shield_hp <= 0:
+		return
+	var sprite := enemy.rig.get_part(&"near_item")
+	if enemy.fracture == null:
+		enemy.fracture = Necroshield.new()
+		sprite.add_child(enemy.fracture)
+		enemy.fracture.position = sprite.get_rect().position
+	enemy.shield_hp = maxi(0, enemy.shield_hp - damage)
+	enemy.fracture.mark(enemy.shield_hp)
+	if enemy.shield_hp == 0:
+		var origin := sprite.to_global(sprite.get_rect().get_center())
+		enemy.fracture.shatter(enemy.rig)
+		enemy.block_time = 0.0
+		enemy.motion.set_blocking(false)
+		enemy.rig.equip_hand(&"near", &"")
+		shield_broken.emit(origin)
 
 
 func knight_antimagic(index: int) -> bool:
@@ -1397,6 +1486,8 @@ func _advance_knight_stance(enemy: Demon, delta: float, action: StringName, enga
 
 
 func _guard_knight(enemy: Demon) -> bool:
+	if enemy.shield_hp == 0:
+		return false
 	if enemy.block_time > 0.0:
 		return true
 	if enemy.block_cooldown > Motion.EPSILON:
@@ -1661,7 +1752,8 @@ func _enemy_fell(index: int) -> bool:
 			if enemy.alive():
 				return false
 		enemy.intent = &"falling"
-		enemy.motion.descent.enter(enemy.rig, gap)
+		enemy.motion.descent.enter(enemy.rig, gap, _pits)
+		chasm_drop.emit(enemy.rig.global_position)
 		_floor_dirty = true
 		return true
 	return false
@@ -1683,7 +1775,9 @@ func advance_chasms(delta: float, damage: int) -> bool:
 				fall.restore(rig)
 				rig.position = banks.move(rescue, Vector2.ZERO)
 				if hero.health > 0:
-					motion.reset(motion.facing())
+					motion.land_on_bank()
+				else:
+					motion.reset(motion.facing(), true)
 				rig.reset_physics_interpolation()
 			continue
 		if hero.health <= 0 or motion.visual_height() > 0.0:
@@ -1698,8 +1792,9 @@ func advance_chasms(delta: float, damage: int) -> bool:
 				damage, 0.0, false, Combat.Guard.BYPASS)
 			if not hit.is_empty():
 				grapple.detach(hero)
-				_damage_hero(hero, &"stagger", Vector2.DOWN, hit, rig.global_position)
-				fall.enter(rig, gap)
+				_damage_hero(hero, &"chasm", Vector2.DOWN, hit, rig.global_position)
+				fall.enter(rig, gap, _pits)
+				chasm_drop.emit(rig.global_position)
 			break
 		if stable:
 			fall.safe = rig.position
@@ -1737,6 +1832,12 @@ func living_count() -> int:
 
 func cleared() -> bool:
 	return _cleared
+
+
+func wave_approach(point: Vector2) -> Vector2:
+	if not _rift.rows.is_empty():
+		return _rift.approach(point)
+	return portal_position + Vector2(-324, 42)
 
 
 func fighting_boss() -> bool:
@@ -1868,6 +1969,12 @@ func _player_hit(hero: Hero, index: int, reaction: StringName, direction: Vector
 		# Double the ordinary integer hit, including the weapon's rounding.
 		damage *= 2
 	if blocked and damage > 0:
+		if enemy.kind == KNIGHT and not melee_hand.is_empty():
+			var contact := enemy.rig.get_grip_point(&"near").global_position
+			_wear_shield(enemy, damage)
+			enemy_hit.emit(_enemy_id(index), &"block", direction, 0, false)
+			feedback.emit(&"armour", contact, direction)
+			return true
 		damage = Combat.mitigated(enemy.motion, damage, true)
 	if critical and damage >= enemy.health and enemy.kind != KNIGHT and not enemy.gate_lord and not enemy.mirror:
 		if not melee_hand.is_empty():
@@ -2315,7 +2422,7 @@ func _hero_spell_hit(hero: Hero, index: int, spell: Dictionary, direction: Vecto
 	var reaction: StringName = spell.reaction
 	var enemy := _enemies[index]
 	if enemy.kind == KNIGHT:
-		if Book.is_bullet(kind) and knight_blocking(index):
+		if Book.is_bullet(kind) and block_bullet(index, spell.damage):
 			return false
 		if knight_antimagic(index) and (kind.is_empty() or kind in [&"lightning", &"fire_breath", Guns.TESLA]):
 			return false
@@ -2663,7 +2770,8 @@ func _damage_hero(hero: Hero, kind: StringName, direction: Vector2, hit: Diction
 		player_hit.emit(reaction, direction, hit.amount, hit.fatal)
 	else:
 		ally_hit.emit(hero.rig, reaction, direction, hit.amount, hit.fatal)
-	impact.emit(point, &"")
+	if kind != &"chasm":
+		impact.emit(point, &"")
 
 
 func _enemy_landed(position: Vector2, fatal: bool, index: int) -> void:

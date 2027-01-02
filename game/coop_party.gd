@@ -790,6 +790,7 @@ func _friendly(other: Dictionary, raw: int, source: Vector2) -> bool:
 	return true
 
 
-func _hurt(rig: EmberGuard, _kind: StringName, direction: Vector2, amount: int, _fatal: bool) -> void:
+func _hurt(rig: EmberGuard, kind: StringName, direction: Vector2, amount: int, _fatal: bool) -> void:
 	yard._show_damage(rig, amount)
-	yard._feedback_event(&"blood", rig.global_position - Vector2(0, 94), direction)
+	if kind != &"chasm":
+		yard._feedback_event(&"blood", rig.global_position - Vector2(0, 94), direction)

@@ -715,7 +715,7 @@ func _check_cemetery() -> void:
 					"Undead %s extends both arms and walks even on a run request" % enemy.skin)
 				seen[enemy.skin] = true
 			outfits[enemy.skin] = true
-		var total: int = _encounter.progress().total
+		var total: int = _encounter.progress().spawned
 		_check(patrol and guards == (2 if depth >= 5 and total >= 6 else 1) and outfits.size() == mini(5, total - guards)
 			and not _encounter.progress().portal_room,
 			"Vault %d mixes shamblers and Smith knights without portal reinforcements" % depth)
@@ -779,6 +779,7 @@ func _check_knights() -> void:
 	_check(hits.has_all([false, true]) and hits[true] > hits[false], "The rare necro blade hits harder")
 	_check(blades.has_all([false, true]) and blades[true] != null and blades[false] != null and blades[true] != blades[false],
 		"The necro sword and the ordinary falchion have different artwork")
+	_check_shield_wear(posts)
 	_player.equip_hand(&"near", weapon)
 	motion.reset(1)
 	_player.position = Vector2(160, 516)
@@ -799,6 +800,45 @@ func _check_knights() -> void:
 		"A shield knight vaults a full-depth rift and lands on the hero's bank")
 
 
+func _check_shield_wear(posts: PackedVector2Array) -> void:
+	var room := Encounter.Street.new(5, 2, -1, false, &"", true, 5)
+	var patrol := posts.duplicate()
+	for x in [1860, 1680, 1500, 1320]:
+		patrol.append(Vector2(x, 516))
+	_encounter.start_room(FLOOR, patrol, [], false, room)
+	_advance(2)
+	var knight := _encounter._enemies[1]
+	var point := _encounter.aim_point(1)
+	var hero := _encounter._host
+	_check(_encounter.knight_blocking(1) and knight.shield_hp == 500, "A fresh necroshield has 500 HP")
+	_encounter._player_hit(hero, 1, &"hit_reaction", Vector2.RIGHT, 17, 0.0, point, true, &"near")
+	_check(knight.health == knight.health_max and knight.shield_hp == 466 and _encounter._enemies[5].shield_hp == 500,
+		"A frontal melee critical spends its full doubled damage on one knight's shield")
+	_encounter._player_hit(hero, 1, &"hit_reaction", Vector2.LEFT, 17, 0.0, point, false, &"near")
+	_check(knight.health == knight.health_max - 17 and knight.shield_hp == 466,
+		"A sword strike from behind bypasses shield durability")
+
+	# Break through while both kinds of protection are up.
+	_encounter.start_room(FLOOR, posts, [], false, room)
+	knight.antimagic_cooldown = 0.0
+	_advance(2)
+	var sword := knight.rig.get_part(&"far_item").texture
+	_encounter._player_hit(hero, 1, &"hit_reaction", Vector2.RIGHT, 501, 0.0, point, false, &"near")
+	_check(knight.shield_hp == 0 and knight.health == knight.health_max and not knight.rig.has_shield()
+		and not _encounter.knight_blocking(1) and knight.rig.get_part(&"far_item").texture == sword
+		and knight.rig.weapon_segment(&"far").size() == 2 and _encounter.knight_antimagic(1)
+		and not _encounter.spell_hit(1, Encounter.Book.SPELLS.lightning, Vector2.RIGHT, &"lightning"),
+		"The last block absorbs excess damage and leaves the knight's blade and magic ward intact")
+	var dropped := _encounter.trap_hit(1, 1000, Vector2.RIGHT) and knight.health == 0 and knight.downed_time > 0.0
+	_advance(675)
+	_check(dropped and knight.health == knight.health_max and knight.shield_hp == 0 and not knight.rig.has_shield()
+		and not _encounter.knight_blocking(1), "Revival does not regrow the destroyed shield")
+	_encounter.start_room(FLOOR, posts, [], false, room)
+	_advance(2)
+	_check(knight == _encounter._enemies[1] and knight.shield_hp == 500 and knight.rig.has_shield()
+		and _encounter.knight_blocking(1), "Reusing the same knight in a new patrol restores its shield")
+
+
 func _check_knight_cover(posts: PackedVector2Array) -> void:
 	var shooter := Guard.instantiate() as EmberGuard
 	_stage.add_child(shooter)
@@ -816,6 +856,7 @@ func _check_knight_cover(posts: PackedVector2Array) -> void:
 	_check(knight.rig.position.x < posts[1].x and _encounter.knight_antimagic(1)
 		and _encounter.ally_spell_hit(guest, 1, 19, Vector2.LEFT, &"pistol") and knight.health < knight.health_max,
 		"The charge resumes and a physical shot can penetrate the magic ward")
+	_check(knight.shield_hp == 500 - 19, "Only the guest shot fired into a raised shield consumes durability")
 	_encounter.set_allies([])
 	shooter.free()
 
@@ -842,6 +883,7 @@ func _check_knight_ward(posts: PackedVector2Array) -> void:
 	_check(not _encounter.knight_antimagic(1) and not knight.ward.visible
 		and _encounter.spell_hit(1, Encounter.Book.SPELLS.lightning, Vector2.RIGHT, &"lightning") and knight.health < hp,
 		"Magic deals damage again precisely five seconds later")
+	_check(knight.shield_hp == 500, "Neither a warded nor an unwarded spell damages the necroshield")
 	_advance(419)
 	_check(not _encounter.knight_antimagic(1), "The ward leaves a seven-second opening")
 	_advance(1)

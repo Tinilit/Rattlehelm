@@ -1663,6 +1663,17 @@ func reset(facing: int = 0, fallen := false) -> void:
 	_rig.advance_pauldrons(0.0, true)
 
 
+func land_on_bank() -> void:
+	reset(_facing)
+	# Cushion the return without locking movement or adding a jump.
+	var pose := JUMP_POSES.landing(_pose, 0.28, 0.6)
+	pose.pelvis.y += 4.0
+	pose.torso_deg += 7.0
+	_set_pose(pose)
+	_begin_pose_blend(0.16)
+	flush_paint()
+
+
 func snapshot() -> Dictionary:
 	var attacking := not _attack.is_empty()
 	var reacting := _damage != null

@@ -4,27 +4,40 @@ extends RefCounted
 
 const TILE := 52.0
 const ROW := 54.0
-const FALL_TIME := 0.46
+const Plunge := preload("res://game/chasm_plunge.gd")
+const FALL_TIME := 0.62
 const RIM := 22.0
-# Each character is one tile. Every row has a clear horizontal crossing
-# shorter than a running jump. Adjacent rows share at least one full edge.
+# Each row is a single connected run. The wide lobes take a double jump,
+# while the two-tile necks are reachable on foot with one running jump.
 const RIFTS := [
-	["##...", ".##..", "..##.", "...##", "...#.", "..##.", ".##.."],
-	["..#.", ".##.", ".#..", "##..", ".##.", "..##", "...#"],
-	[".#..", "##..", ".##.", "..##", "..#.", ".##.", ".#.."],
-	[".#...", ".##..", "..##.", "...##", "...#.", "..##.", "..#.."],
-	["#..", "##.", ".##", "..#", ".##", "##.", ".#."],
+	# Diagonal faults and doglegs.
+	["###......", "####.....", "..##.....", "...###...", ".....##..", ".....####", "......###"],
+	["##......", ".###....", "..####..", "....####", ".....##.", "...###..", "..###..."],
+	["....####", "....###.", ".....##.", "..####..", ".##.....", "####....", ".###...."],
+	["..##...", ".###...", "####...", "..###..", "....##.", "...####", "....###"],
+	# Hooks, double bends and broad basins with a narrow crossing.
+	["###....", "..##...", "..####.", "...####", "..##...", "####...", "##....."],
+	["..####", "...##.", ".###..", "###...", ".##...", ".####.", "...###"],
+	["..##..", ".####.", "####..", ".####.", "...###", "...##.", "..###."],
+	[".####", "..###", "..##.", ".##..", "####.", "###..", ".###."],
+	["..##.", "..##.", ".####", "####.", ".###.", ".##..", "###.."],
+	["####", "###.", "##..", "###.", "####", "..##", ".###"],
 ]
 const HOLLOWS := [
-	["#..", "##.", ".##", "..#"],
-	["..#", ".##", "##.", ".##"],
-	[".#.", ".##", ".#.", "##.", "#.."],
-	[".#.", "##.", ".##"],
+	["###.....", ".####...", "...##...", "....####", ".....###"],
+	["...###.", "..####.", "###....", ".##....", ".####..", "...####"],
+	["##.....", ".####..", "...####", "....##.", "..###.."],
+	[".##...", "####..", "..##..", "...###", "..####", "...##."],
+	["...##.", ".####.", "###...", ".####.", "...###"],
+	["..##.", ".####", "####.", ".###.", "..##."],
+	["###..", ".###.", "..###", ".####", "##..."],
+	[".##..", "####.", "..###", "...##"],
+	[".##.", "####", "####", "###.", ".##."],
+	["###.", "####", "..##", ".###"],
 ]
 var active := false
 var safe := Vector2.INF
-var _start := Transform2D.IDENTITY
-var _sink := Vector2.ZERO
+var _plunge: Plunge
 var _elapsed := 0.0
 
 
@@ -37,11 +50,27 @@ static func place(plan) -> void:
 	# curb to curb, forcing a leap. Both banks stay clear for the run-up.
 	var full: bool = plan.number >= 3 and (plan.number % 4 == 0 or rng.randf() < 0.42)
 	if full:
-		_find_site(plan, rng, RIFTS[rng.randi_range(0, RIFTS.size() - 1)])
+		_place_shape(plan, rng, RIFTS)
 	if plan.pits.is_empty() or (plan.width > 2600 and rng.randf() < 0.55):
-		_find_site(plan, rng, HOLLOWS[rng.randi_range(0, HOLLOWS.size() - 1)])
+		_place_shape(plan, rng, HOLLOWS)
+	# A crowded entrance can have just one unobstructed strip along the
+	# front of the street. Preserve a proper crossing even in that case.
 	if plan.pits.is_empty():
-		_find_site(plan, rng, ["#.", "##", ".#"])
+		_find_site(plan, rng, ["##.", "###", "###", ".##"])
+	if plan.pits.is_empty():
+		_find_site(plan, rng, ["##", "##", "##"])
+
+
+static func _place_shape(plan, rng: RandomNumberGenerator, shapes: Array) -> void:
+	var start := rng.randi_range(0, shapes.size() - 1)
+	var previous: int = plan.pits.size()
+	for i in shapes.size():
+		var pattern: Array = shapes[(start + i) % shapes.size()].duplicate()
+		if rng.randf() < 0.5:
+			pattern.reverse()
+		_find_site(plan, rng, pattern)
+		if plan.pits.size() > previous:
+			return
 
 
 static func _find_site(plan, rng: RandomNumberGenerator, pattern: Array) -> void:
@@ -50,10 +79,14 @@ static func _find_site(plan, rng: RandomNumberGenerator, pattern: Array) -> void
 	var left := 565
 	var right := floori(plan.bounds.end.x - width - 300)
 	var y: float = plan.bounds.get_center().y - height * 0.5
-	if width == TILE * 2:
+	if width <= TILE * 3:
 		y = plan.bounds.end.y - height - 24
-	elif pattern.size() < 6:
-		y += rng.randi_range(-38, 38)
+	elif pattern.size() < 7:
+		var margin: int = floori(plan.bounds.size.y - height)
+		var inset := rng.randi_range(9, margin / 2)
+		if rng.randf() < 0.5:
+			inset = margin - inset
+		y = plan.bounds.position.y + inset
 	var span := right - left
 	if span <= 0:
 		return
@@ -124,29 +157,23 @@ static func _move_posts(plan, area: Rect2) -> void:
 				break
 
 
-func enter(actor: EmberGuard, gap: Rect2) -> void:
+func enter(actor: EmberGuard, gap: Rect2, rows: Array[Rect2]) -> void:
 	active = true
 	_elapsed = 0.0
-	_start = actor.transform
-	# A wide opening can be several tiles long. Sink at the point of
-	# entry instead of sliding sideways along the full length of the gap.
-	var x := clampf(actor.position.x, gap.position.x + RIM, gap.end.x - RIM)
-	_sink = Vector2(x, gap.get_center().y + 14)
+	_plunge = Plunge.new()
+	actor.add_child(_plunge)
+	_plunge.start(actor, gap, rows)
 
 
 func advance(actor: EmberGuard, delta: float) -> bool:
 	_elapsed += delta
-	var t := smoothstep(0.0, FALL_TIME, _elapsed)
-	# Preserve left-facing rigs' reflected X basis.
-	actor.transform = _start.scaled_local(Vector2.ONE * (1.0 - 0.87 * t))
-	actor.position = _start.origin.lerp(_sink, t)
-	actor.modulate.a = 1.0 - t * t
+	_plunge.present(actor, minf(_elapsed / FALL_TIME, 1.0))
 	return _elapsed >= FALL_TIME
 
 
 func restore(actor: EmberGuard) -> void:
 	if active:
 		active = false
-		actor.transform = _start
-		actor.modulate.a = 1
+		_plunge.finish(actor)
+		_plunge = null
 	safe = Vector2.INF

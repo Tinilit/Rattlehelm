@@ -8,6 +8,27 @@ const LEG := Vector2(26.0, 25.0) * 0.889
 const SHAFT_FROM_PALM := -81.8
 const SIDES: Array[StringName] = [&"near", &"far"]
 
+# The heel slips, the arms counterbalance in opposite directions, then
+# the knees kick out as the shoulders drop below the edge.
+const PLUNGE := [
+	[0.00, Vector2(0, -54), Vector4(1, 8, 14, 20), Vector3(53, 100, 3), Vector3(76, 118, 12), Vector3(105, 77, 69), Vector3(43, -6, -9), 6.0],
+	[0.18, Vector2(1, -49), Vector4(9, 21, 24, 37), Vector3(22, 96, -7), Vector3(93, 131, 32), Vector3(148, 161, 153), Vector3(8, -50, -56), 13.0],
+	[0.36, Vector2(0, -54), Vector4(-5, -14, -8, -9), Vector3(91, 129, 26), Vector3(29, 74, -21), Vector3(179, 231, 237), Vector3(-32, -77, -83), 29.0],
+	[0.55, Vector2(0, -52), Vector4(-14, -19, -23, -28), Vector3(10, 69, -32), Vector3(88, 121, 14), Vector3(215, 261, 253), Vector3(5, -43, -53), 46.0],
+	[0.74, Vector2(0, -56), Vector4(6, 9, 0, -14), Vector3(60, 126, 25), Vector3(36, 80, -11), Vector3(169, 221, 226), Vector3(-48, -80, -82), 66.0],
+	[1.00, Vector2(0, -55), Vector4(1, -6, -12, -28), Vector3(50, 99, 10), Vector3(86, 126, 34), Vector3(217, 259, 265), Vector3(-60, -89, -94), 89.0],
+]
+
+
+static func plunge(base: Dictionary, time: float) -> Dictionary:
+	var pose := _fallen(base, _key(PLUNGE, time), &"pain" if time >= 0.24 else &"effort")
+	pose.support = &"air"
+	pose.ground_fit = 0.0
+	pose.hands_free = true
+	pose.near_empty_style = &"support"
+	pose.far_empty_style = &"support"
+	return pose
+
 # Recoil keys: phase, pelvis travel/compression, signed body angles, then wrist response.
 # Body angles are pelvis/chest/neck/head. Wrist response is extension, drop, grip turn.
 const HIT := [

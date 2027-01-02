@@ -6,6 +6,14 @@ const FLOOR := preload("res://content/contracts/floor.png")
 const TILE := preload("res://game/chasm.gd").TILE
 const PIER_CENTRES := [157, 470, 784, 1097]
 const STONE_TINT := [Color("959dc2"), Color("ba9b9d"), Color("818da8"), Color("aa919f")]
+# Mortar joints along the straight back lip of the three pit paintings.
+# Keep the iron grate out of the short corner and side pieces.
+const PIT_ART := [1, 1, 0, 2]
+const JOINTS := [
+	[223, 289, 367, 446, 497, 591, 737, 857, 972, 1046, 1162, 1274, 1367, 1487, 1563],
+	[189, 347, 447, 538, 610, 802, 912, 1051, 1177, 1261, 1393, 1519, 1624, 1751, 1875],
+	[176, 312, 391, 483, 556, 682, 819, 965, 1096, 1250, 1397, 1559, 1636, 1732, 1804],
+]
 var wall: Texture2D
 var pit: Texture2D
 var variant: int
@@ -21,7 +29,7 @@ func _init(plan) -> void:
 		wall = load("res://content/contracts/views17.png")
 		return
 	ground = (plan.painting_id - 1) / 4
-	pit = load("res://content/contracts/pit%d.png" % [1, 1, 0, 2][ground])
+	pit = load("res://content/contracts/pit%d.png" % PIT_ART[ground])
 	_paving = load("res://content/contracts/paving.png")
 	_piers = load("res://content/contracts/piers.png")
 	for panel in plan.burial_panels:
@@ -131,7 +139,8 @@ func paint(canvas: Node2D, plan) -> void:
 func _opening(canvas: Node2D, gaps: Array[Rect2]) -> void:
 	var first := 0
 	for i in gaps.size():
-		if i + 1 < gaps.size() and gaps[i].end.y == gaps[i + 1].position.y:
+		if i + 1 < gaps.size() and gaps[i].end.y == gaps[i + 1].position.y \
+				and gaps[i].position.x < gaps[i + 1].end.x and gaps[i].end.x > gaps[i + 1].position.x:
 			continue
 		var outline := PackedVector2Array()
 		for row in range(first, i + 1):
@@ -167,28 +176,51 @@ func _lining(canvas: Node2D, tiles: PackedVector2Array) -> void:
 		var next := rim[i].direction_to(rim[(i + 1) % rim.size()])
 		var normal := (prev + next).orthogonal() / (1 + prev.dot(next))
 		outside.append(rim[i] + normal * (14 + posmod(i * 3, 4)))
-		depth.append(rim[i] - normal * 11 + Vector2.DOWN * 31)
-	canvas.draw_colored_polygon(outside, Color("080511"))
+		depth.append(rim[i] - normal * 14 + Vector2.DOWN * 36)
+	canvas.draw_colored_polygon(outside, Color("060411"))
 	var border := outside.duplicate()
 	border.append(outside[0])
 	canvas.draw_polyline(border, Color("110c18ab"), 6.0, true)
 	# The interior is behind the lower lip. Taper the visible rear wall
 	# into shadow, using the lit niches near either end of the painting.
-	const DIM := Color("dad5f811")
+	const DIM := Color("9189c000")
 	for i in rim.size():
 		var a := rim[i - 1]
 		var b := rim[i]
 		if b.x < a.x:
 			continue
-		var u := 0.118 if i % 5 < 3 else 0.83
-		var v := u + minf(0.088, a.distance_to(b) * 0.0016)
-		canvas.draw_polygon([a, b, depth[i], depth[i - 1]], [Color("fff6ed"), Color("fff6ed"), DIM, DIM],
-			[Vector2(u, 0.27), Vector2(v, 0.27), Vector2(v, 0.73), Vector2(u, 0.73)], pit)
+		# Sample at a fixed scale, allowing the niches to run into the
+		# painted darkness on wide spans. The side walls sit in shade.
+		var side := b.x == a.x
+		var light := Color("655b74") if side else Color("fff8f4")
+		var span := a.distance_to(b) * (0.0012 if side else 0.00145)
+		var edge := 0.10 + posmod(i * 7, 5) * 0.009
+		var u := edge if i % 5 < 3 else 1.0 - edge - span
+		var top := 0.38 if ground == 2 else 0.30
+		canvas.draw_polygon([a, b, depth[i], depth[i - 1]], [light, light, DIM, DIM],
+			[Vector2(u, top), Vector2(u + span, top), Vector2(u + span, 0.72), Vector2(u, 0.72)], pit)
+	var lip := rim.duplicate()
+	lip.append(lip[0])
+	canvas.draw_polyline(lip, Color("090713bf"), 4.0, true)
+	var joints: Array = JOINTS[PIT_ART[ground]]
+	var crown := 0.01 if ground == 3 else 0.05
+	var base := 0.27 if ground == 3 else 0.335
 	for i in rim.size():
 		var a := rim[i - 1]
 		var b := rim[i]
-		var u := 0.102 + posmod(i * 5, 11) * 0.06
-		var v := u + a.distance_to(b) / TILE * 0.125
+		# Pick whole stones close to the target length. Include both
+		# edges when sizing the trapezoid around a bend.
+		var length := 0.5 * (a.distance_to(b) + outside[i - 1].distance_to(outside[i]))
+		var span := length / TILE * 230.0
+		var limit := joints.size() - 2
+		while limit > 0 and joints.back() - joints[limit] < span:
+			limit -= 1
+		var first := posmod(hash(Vector2i(a)), limit + 1)
+		var last := first + 1
+		while last < joints.size() - 1 and (joints[last] + joints[last + 1]) * 0.5 - joints[first] < span:
+			last += 1
+		var u := float(joints[first]) / pit.get_width()
+		var v := float(joints[last]) / pit.get_width()
 		var tint := Color.WHITE if b.x >= a.x else Color("c4b4c3")
 		canvas.draw_polygon([outside[i - 1], outside[i], b, a], [tint],
-			[Vector2(u, 0.02), Vector2(v, 0.02), Vector2(v, 0.35), Vector2(u, 0.35)], pit)
+			[Vector2(u, crown), Vector2(v, crown), Vector2(v, base), Vector2(u, base)], pit)

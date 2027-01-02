@@ -2,8 +2,11 @@ extends SceneTree
 ## Joined graveyard tiles, stable banks, jumps and independent party rescues.
 
 const Main := preload("res://game/Main.tscn")
+const Encounter := preload("res://game/crypt_encounter.gd")
 const Plan := preload("res://game/depth_room.gd")
 const STEP := 1.0 / 60.0
+const TILE := Plan.Chasm.TILE
+const ROW := Plan.Chasm.ROW
 const GAP := Rect2(530, 632, 216, 72)
 const P1 := Vector2(405, 622)
 const P2 := Vector2(825, 645)
@@ -23,7 +26,7 @@ func _run() -> void:
 	yard.set_physics_process(false)
 	yard.set_combat_effects(false)
 	yard._set_room(true)
-	var arena = yard._encounter
+	var arena: Encounter = yard._encounter
 	yard._stage.plan.pits.assign([GAP])
 	yard._stage.plan.barriers.clear()
 	yard._stage.plan.platform_heights.clear()
@@ -32,16 +35,29 @@ func _run() -> void:
 	yard.start_coop()
 	yard.party.join(2)
 	var hero: Dictionary = yard.party.guests[2]
+	var sounds: Array[StringName] = []
+	yard.sound_event.connect(func(id, _where): sounds.append(id))
+	# Entry takes a tick of its own, then allow the fall and rescue to finish.
+	var rescue_frames := ceili(Plan.Chasm.FALL_TIME / STEP) + 4
 	hero.rig.position = P2
 	hero.motion.reset(-1)
+	# The guest's cursor sets facing again on the next simulation tick.
+	yard.party.command([2, "input", 0.0, 0.0, 0.1, 0.8, 0])
 	_step(2)
 	hero.rig.position = GAP.get_center()
 	_step(12, Vector2.LEFT)
 	_check(hero.motion.descent.active and hero.health == 76 and yard._health.player == 100
 		and yard.guard.position.x < P1.x, "A guest drops independently while P1 keeps moving")
-	_step(25)
+	_step(16)
+	_check(hero.rig.clip_children == CanvasItem.CLIP_CHILDREN_ONLY and not hero.rig.get_node(^"GroundShadow").visible
+		and hero.rig.get_node(^"Skeleton").position.y > 75.0 and hero.rig.position == GAP.get_center()
+		and hero.rig.transform.x.x < 0 and sounds.count(&"chasm_drop") == 1 and not sounds.has(&"attack_impact"),
+		"The reflected guest sinks behind the bank with one falling sound and no camera displacement")
+	_step(rescue_frames - 28)
 	_check(hero.rig.position.distance_to(P2) < 1 and not hero.motion.descent.active and hero.health == 76
-		and hero.rig.transform.x.length() > 0.99 and hero.rig.modulate.a == 1.0,
+		and hero.rig.transform.x.length() > 0.99 and hero.rig.modulate.a == 1.0
+		and hero.rig.get_node(^"GroundShadow").visible and hero.rig.get_node(^"PaintedParts").modulate == Color.WHITE
+		and hero.rig.clip_children == CanvasItem.CLIP_CHILDREN_DISABLED,
 		"Restore P2 on their own last bank once, with normal size and visibility")
 	yard.guard.position = P1
 	_step(1)
@@ -51,7 +67,7 @@ func _run() -> void:
 	_check(yard._stage.falling and yard._health.player == 76 and hero.rig.position.x > P2.x,
 		"A falling host does not freeze the guest")
 	yard.party.command([2, "input", 0.0, 0.0, 0.9, 0.8, 0])
-	_step(24)
+	_step(rescue_frames - 14)
 	_check(not yard._stage.falling and yard.guard.position.distance_to(P1) < 1 and hero.rig.position.x > P2.x,
 		"Restoring P1 does not relocate the party")
 	yard.guard.position = P1
@@ -59,9 +75,9 @@ func _run() -> void:
 	_step(3)
 	yard.guard.position = GAP.get_center() - Vector2(45, 0)
 	hero.rig.position = GAP.get_center() + Vector2(45, 0)
-	_step(36)
+	_step(rescue_frames)
 	_check(yard.guard.position.distance_to(P1) < 1 and hero.rig.position.distance_to(P2) < 1
-		and yard._health.player == 52 and hero.health == 52,
+		and yard._health.player == 52 and hero.health == 52 and sounds.count(&"chasm_drop") == 4,
 		"Simultaneous falls use independent safe points and deal damage once each")
 	yard.guard.position = Vector2(GAP.get_center().x, GAP.position.y - 34)
 	_step(2)
@@ -74,6 +90,7 @@ func _run() -> void:
 	_step(36)
 	_check(not yard._stage.falling and yard._health.player == 52, "Landing beyond the rim is safe")
 	_crossings(hero)
+	_horde(hero)
 	yard.free()
 	quit(int(failures > 0))
 
@@ -82,24 +99,59 @@ func _layout() -> void:
 	var valid := true
 	var required := 0
 	var bends := {}
+	var shapes := {}
+	var widths := {}
+	var openings := 0
+	var area := 0.0
+	var active := 0
+	var rift := preload("res://game/rift_horde.gd").new()
 	for seed_id in 60:
 		for n in range(1, Plan.LAST_VAULT + 1):
 			var plan := Plan.new(n, seed_id, -1, false, &"", true, n)
 			var same := Plan.new(n, seed_id, -1, false, &"", true, n)
+			rift.select(plan, plan.pits)
+			if not rift.rows.is_empty():
+				active += 1
+				valid = valid and not plan.merchant_house and not plan.finale
+				for row in rift.rows:
+					for sign_x in [-1, 1]:
+						var x: float = (row.position.x if sign_x < 0 else row.end.x) + rift.STEP_OUT * sign_x
+						var landing := Vector2(x, row.get_center().y)
+						valid = valid and plan.bounds.has_point(landing)
+						for tile in plan.pits:
+							valid = valid and not tile.grow(22).has_point(landing)
+			else:
+				valid = valid and n != 1
 			valid = valid and plan.pits == same.pits and plan.pits.size() >= 3
 			valid = valid and Plan.new(n, seed_id).pits.is_empty()
 			if plan.pits.is_empty():
 				continue
 			if plan.pits.front().position.y < plan.bounds.position.y + 7:
 				required += 1
-				valid = valid and plan.pits[6].end.y > plan.bounds.end.y - 7
+				valid = valid and plan.pits.size() >= 7 and plan.pits[6].end.y > plan.bounds.end.y - 7
 			var last := Rect2()
-			for gap in plan.pits:
-				valid = valid and gap.size.y == Plan.Chasm.ROW and gap.size.x in [Plan.Chasm.TILE, 2 * Plan.Chasm.TILE]
+			var shape := PackedVector2Array()
+			var narrow := false
+			for i in plan.pits.size():
+				var gap: Rect2 = plan.pits[i]
+				valid = valid and gap.size.y == ROW and gap.size.x in [2 * TILE, 3 * TILE, 4 * TILE]
 				valid = valid and plan.bounds.encloses(gap)
-				if gap.position.y == last.end.y:
-					valid = valid and minf(last.end.x, gap.end.x) - maxf(last.position.x, gap.position.x) >= Plan.Chasm.TILE
-					bends[gap.position.x - last.position.x] = true
+				widths[gap.size.x] = true
+				area += gap.get_area()
+				var turn := 0.0 if shape.is_empty() else gap.position.x - last.position.x
+				if not shape.is_empty():
+					var overlap := minf(last.end.x, gap.end.x) - maxf(last.position.x, gap.position.x)
+					valid = valid and fmod(turn, TILE) == 0 and overlap >= TILE
+					bends[turn] = true
+				# Count turns and widths independently of the opening's location.
+				shape.append(Vector2(turn, gap.size.x))
+				narrow = narrow or gap.size.x == 2 * TILE
+				if i + 1 == plan.pits.size() or plan.pits[i + 1].position.y != gap.end.y:
+					valid = valid and shape.size() >= 3 and narrow
+					shapes[shape] = true
+					openings += 1
+					shape = PackedVector2Array()
+					narrow = false
 				last = gap
 				for spawn in plan.enemies:
 					valid = valid and not gap.grow(34).has_point(spawn)
@@ -110,18 +162,26 @@ func _layout() -> void:
 				for item in [plan.chest_position, plan.house, plan.well]:
 					valid = valid and not gap.grow(60).has_point(item)
 	_check(valid and bends.size() >= 3 and required in range(270, 740),
-		"Joined rows turn both ways, leave clear banks and sometimes span the entire combat floor")
+		"Connected rows leave a narrow crossing, clear banks and safe spawns even in full-depth rifts")
+	_check(widths.size() == 3 and shapes.size() >= 20 and area >= openings * 14.0 * TILE * ROW,
+		"Distinct layouts span two to four tiles per row and average at least fourteen tiles per opening")
+	_check(active in range(250, 550), "Only some cemetery streets have a glowing chasm")
 
 
 func _crossings(hero: Dictionary) -> void:
-	var plan := Plan.new(4, 3, -1, false, &"", true, 4)
-	var gap: Rect2 = plan.pits[3]
+	var plan := Plan.new(4, 1, -1, false, &"", true, 4)
+	var lanes := plan.pits.size() >= 4 and plan.pits[1].size.x == 3 * TILE \
+		and plan.pits[2].size.x == 2 * TILE and plan.pits[3].size.x == 4 * TILE
+	_check(lanes, "The crossing fixture has a narrow neck and both broader widths")
+	if not lanes:
+		return
+	var gap: Rect2 = plan.pits[2]
 	var west := gap.get_center() - Vector2(217, 0)
 	var east := gap.get_center() + Vector2(217, 0)
 	plan.enemies = PackedVector2Array([east])
 	yard._stage._upcoming = plan
 	yard._next_room()
-	var arena = yard._encounter
+	var arena: Encounter = yard._encounter
 	yard.guard.position = west
 	hero.rig.position = west - Vector2(65, 0)
 	var zombie = arena._enemies.front()
@@ -130,23 +190,16 @@ func _crossings(hero: Dictionary) -> void:
 	for frame in 390:
 		_step(1)
 		ran = ran or zombie.motion.combat_state() == &"run"
-		airborne = airborne or (zombie.motion.is_jumping() and zombie.motion.visual_height() > 18)
+		airborne = airborne or (gap.has_point(zombie.rig.position) and zombie.motion.visual_height() > 18)
 		if airborne and not zombie.motion.is_jumping():
 			break
 	_check(airborne and not ran and zombie.rig.position.x < gap.position.x and zombie.health == zombie.health_max,
 		"A walking zombie takes off, clears the bend and lands alive on the player's side")
-	arena.start_room(plan.bounds, [], plan.pits, false, plan)
-	# A normal running jump can clear the full two-tile width without boosts.
-	yard.guard.position = Vector2(gap.position.x - 18, gap.get_center().y)
-	yard.motion.reset(1)
-	var hp: int = yard._health.player
-	yard.motion.request_jump(Vector2.RIGHT, true)
-	for frame in 60:
-		yard.tick(STEP, Vector2.RIGHT, true)
-		if not yard.motion.is_jumping():
-			break
-	_check(yard.guard.position.x > gap.end.x and not yard.motion.descent.active and hp == yard._health.player,
-		"A player can cross the wide row in one uninterrupted jump")
+	# The empty crossing checks following, without a new combat target.
+	arena.start_room(plan.bounds, [], plan.pits)
+	_check(_jump_across(gap, false), "A running jump clears the two-tile neck")
+	_check(_jump_across(plan.pits[1], true), "A double jump clears a three-tile row")
+	_check(_jump_across(plan.pits[3], true), "A double jump clears the widest four-tile row")
 	yard.guard.position = east
 	hero.rig.position = west
 	hero.motion.reset(1)
@@ -154,11 +207,65 @@ func _crossings(hero: Dictionary) -> void:
 	airborne = false
 	for frame in 265:
 		_step(1)
-		airborne = airborne or hero.motion.is_jumping()
+		airborne = airborne or (gap.has_point(hero.rig.position) and hero.motion.visual_height() > 18)
 		if airborne and not hero.motion.is_jumping():
 			break
 	_check(airborne and hero.rig.position.x > gap.end.x and not hero.motion.descent.active,
 		"The co-op guest on Auto follows across a mandatory jump")
+
+
+func _horde(guest: Dictionary) -> void:
+	var arena: Encounter = yard._encounter
+	var plan := Plan.new(1, 10, -1, false, &"", false, 1)
+	arena.set_obstacles([])
+	yard.guard.position = Vector2(100, 600)
+	guest.rig.position = yard.guard.position
+	arena.start_room(plan.bounds, [], plan.pits, false, plan)
+	var rift = arena._rift
+	for i in 45:
+		arena.tick(STEP)
+	_check(rift.mist.visible and rift.released == 0 and arena.progress().total == 10
+		and not arena.cleared(), "A dormant opening lights up before the party arrives")
+	guest.rig.position = arena.wave_approach(guest.rig.position)
+	for i in 24:
+		arena.tick(STEP)
+	_check(rift.released == 1 and arena.live_positions().is_empty() and arena._enemies[0].climb != null,
+		"P2 wakes a single shared horde and the first climber is still below the rim")
+	guest.rig.position = yard.guard.position
+	var last_climbing := false
+	for i in 620:
+		arena.tick(STEP)
+		if rift.released == 10 and rift.landed < 10 and rift.mist.visible:
+			last_climbing = true
+	_check(last_climbing and not rift.mist.visible and rift.landed == 10 and arena.live_positions().size() == 10
+		and not arena.cleared(), "After the tenth climb the glow dies even though every zombie is still alive")
+	arena.critical_chance = 1.0
+	for id in arena.live_positions():
+		arena.spell_hit(id, {damage = 1000, reaction = &"hit_reaction"}, Vector2.RIGHT, &"pistol")
+	_check(arena.cleared() and arena.progress().killed == 10, "All ten count toward clearing the street once")
+	arena.reset()
+	for i in 35:
+		guest.rig.position = arena.wave_approach(guest.rig.position)
+		arena.tick(STEP)
+	arena.start_room(plan.bounds, [P1])
+	_check(not rift.mist.visible and arena._enemies[0].climb == null and arena._enemies[0].rig.clip_children
+		== CanvasItem.CLIP_CHILDREN_DISABLED, "Leaving mid-climb clears the fog and the reused actor's mask")
+
+
+func _jump_across(gap: Rect2, twice: bool) -> bool:
+	yard.guard.position = Vector2(gap.position.x - 18, gap.get_center().y)
+	yard.motion.reset(1)
+	var hp: int = yard._health.player
+	if not yard.motion.request_jump(Vector2.RIGHT, true):
+		return false
+	for frame in 90:
+		if twice and frame == 24 and not yard.motion.request_jump(Vector2.RIGHT, true):
+			return false
+		yard.tick(STEP, Vector2.RIGHT, true)
+		if not yard.motion.is_jumping():
+			break
+	return not yard.motion.is_jumping() and yard.guard.position.x > gap.end.x \
+		and not yard.motion.descent.active and hp == yard._health.player
 
 
 func _step(frames: int, axis := Vector2.ZERO) -> void:
